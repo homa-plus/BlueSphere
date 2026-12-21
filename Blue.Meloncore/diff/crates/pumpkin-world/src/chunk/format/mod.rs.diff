@@ -1,18 +1,36 @@
 --- a/crates/pumpkin-world/src/chunk/format/mod.rs
 +++ b/crates/pumpkin-world/src/chunk/format/mod.rs
-@@ -336,1 +336,1 @@
--                        .map_or(LightContainer::Empty(0), LightContainer::Full);
-+                        .map_or(LightContainer::Empty(0), LightContainer::new);
-@@ -339,1 +339,1 @@
--                        .map_or(LightContainer::Empty(0), LightContainer::Full);
-+                        .map_or(LightContainer::Empty(0), LightContainer::new);
-@@ -975,1 +975,1 @@
--                LightContainer::Full(data)
-+                LightContainer::new(data)
-@@ -987,1 +987,1 @@
--                LightContainer::Full(data)
-+                LightContainer::new(data)
-@@ -1367,1 +1367,7 @@
+@@ -498,6 +498,3 @@
+-        fn extract_light_ref(light: Option<&LightContainer>) -> Option<&[u8]> {
+-            match light {
+-                Some(LightContainer::Full(data)) => Some(data.as_ref()),
+-                _ => None,
+-            }
++        fn extract_light_ref(light: Option<&LightContainer>) -> Option<std::borrow::Cow<'_, [u8]>> {
++            light_container_data(light)
+         }
+@@ -798,12 +795,2 @@
+-            let bl = match light_lock.block_light.get(i) {
+-                Some(LightContainer::Full(data)) if data.len() == LightContainer::ARRAY_SIZE => {
+-                    Some(data.as_ref())
+-                }
+-                _ => None,
+-            };
+-            let sl = match light_lock.sky_light.get(i) {
+-                Some(LightContainer::Full(data)) if data.len() == LightContainer::ARRAY_SIZE => {
+-                    Some(data.as_ref())
+-                }
+-                _ => None,
+-            };
++            let bl = light_container_data(light_lock.block_light.get(i));
++            let sl = light_container_data(light_lock.sky_light.get(i));
+@@ -818,2 +805,2 @@
+-                out.extend_from_slice(data);
++                out.extend_from_slice(data.as_ref());
+@@ -821,2 +808,2 @@
+-                out.extend_from_slice(data);
++                out.extend_from_slice(data.as_ref());
+@@ -1367,1 +1354,7 @@
 -        Self::Full(data)
 +        let first = data[0];
 +        let value = first & 0x0F;
@@ -21,10 +39,10 @@
 +        } else {
 +            Self::Full(data)
 +        }
-@@ -1451,1 +1457,1 @@
+@@ -1451,1 +1444,1 @@
 -        *self = Self::new_filled(value);
 +        *self = Self::new_empty(value);
-@@ -1453,1 +1459,21 @@
+@@ -1453,1 +1446,21 @@
 -}
 +    /// Releases the backing array when every nibble contains the same light level.
 +    ///
@@ -46,6 +64,29 @@
 +        if let Some(value) = compact_value {
 +            *self = Self::Empty(value);
 +        }
++    }
+@@ -1455,5 +1468,18 @@
+ impl Default for LightContainer {
+     fn default() -> Self {
+         Self::new_empty(15)
+     }
+ }
++
++fn light_container_data(
++    light: Option<&LightContainer>,
++) -> Option<std::borrow::Cow<'_, [u8]>> {
++    match light {
++        Some(LightContainer::Full(data)) if data.len() == LightContainer::ARRAY_SIZE => {
++            Some(std::borrow::Cow::Borrowed(data))
++        }
++        Some(LightContainer::Empty(value)) if *value != 0 => {
++            let value = *value & 0x0F;
++            Some(std::borrow::Cow::Owned(vec![
++                (value << 4) | value;
++                LightContainer::ARRAY_SIZE
++            ]))
++        }
++        _ => None,
 +    }
 +}
 @@ -1466,1 +1492,23 @@
