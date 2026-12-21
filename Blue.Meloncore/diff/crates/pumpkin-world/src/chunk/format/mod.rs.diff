@@ -24,10 +24,10 @@
 -            };
 +            let bl = light_container_data(light_lock.block_light.get(i));
 +            let sl = light_container_data(light_lock.sky_light.get(i));
-@@ -818,2 +805,2 @@
+@@ -819,1 +809,1 @@
 -                out.extend_from_slice(data);
 +                out.extend_from_slice(data.as_ref());
-@@ -821,2 +808,2 @@
+@@ -822,1 +812,1 @@
 -                out.extend_from_slice(data);
 +                out.extend_from_slice(data.as_ref());
 @@ -1367,1 +1354,7 @@
@@ -65,7 +65,7 @@
 +            *self = Self::Empty(value);
 +        }
 +    }
-@@ -1455,5 +1468,18 @@
+@@ -1455,5 +1468,22 @@
  impl Default for LightContainer {
      fn default() -> Self {
          Self::new_empty(15)
@@ -89,7 +89,7 @@
 +        _ => None,
 +    }
 +}
-@@ -1466,1 +1492,23 @@
+@@ -1466,1 +1496,23 @@
      use pumpkin_nbt::tag::NbtTag;
 +
 +    #[test]
