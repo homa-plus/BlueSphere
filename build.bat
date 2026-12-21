@@ -17,7 +17,7 @@ if errorlevel 1 exit /b 1
 echo [1/3] Building buildtool...
 pushd "%ROOT%Blue.Buildtool\buildtool"
 if errorlevel 1 exit /b 1
-go build -trimpath -o "%OUT%\buildtool.exe" .
+go build -trimpath -o "%OUT%\buildtool.exe" -ldflags "-s -w" .
 set "ERR=%ERRORLEVEL%"
 popd
 if not "%ERR%"=="0" goto :failed
@@ -25,7 +25,7 @@ if not "%ERR%"=="0" goto :failed
 echo [2/3] Building inject...
 pushd "%ROOT%Blue.Buildtool\tools\inject"
 if errorlevel 1 exit /b 1
-go build -trimpath -o "%OUT%\inject.exe" .
+go build -trimpath -o "%OUT%\inject.exe" -ldflags "-s -w" .
 set "ERR=%ERRORLEVEL%"
 popd
 if not "%ERR%"=="0" goto :failed
@@ -33,7 +33,7 @@ if not "%ERR%"=="0" goto :failed
 echo [3/3] Building packdir...
 pushd "%ROOT%Blue.Buildtool\tools\packdir"
 if errorlevel 1 exit /b 1
-go build -trimpath -o "%OUT%\packdir.exe" .
+go build -trimpath -o "%OUT%\packdir.exe" -ldflags "-s -w" .
 set "ERR=%ERRORLEVEL%"
 popd
 if not "%ERR%"=="0" goto :failed
