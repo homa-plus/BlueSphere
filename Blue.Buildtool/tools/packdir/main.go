@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"buildtool/packq"
+	"gitignore"
 )
 
 func main() {
@@ -68,6 +69,21 @@ func build(source, output string, meta packq.MetaData) error {
 		meta.Name = filepath.Base(filepath.Clean(root))
 	}
 
+	// Only the root .gitignore is loaded. Its rules are evaluated against
+	// paths relative to root, so they apply consistently at every depth.
+	var filter *gitignore.GitIgnore
+	ignorePath := filepath.Join(root, ".gitignore")
+	ignoreData, err := os.ReadFile(ignorePath)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("read .gitignore: %w", err)
+	}
+	if err == nil {
+		filter, err = gitignore.New(ignoreData)
+		if err != nil {
+			return fmt.Errorf("parse .gitignore: %w", err)
+		}
+	}
+
 	files := make([]packq.WFileEntry, 0)
 	err = filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -77,9 +93,31 @@ func build(source, output string, meta packq.MetaData) error {
 			return nil
 		}
 
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return fmt.Errorf("relative path for %s: %w", path, err)
+		}
+		relSlash := filepath.ToSlash(rel)
+
+		// .gitignore files are configuration, never archive content.
+		if entry.Name() == ".gitignore" {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+
 		if entry.Type()&os.ModeSymlink != 0 {
 			return fmt.Errorf("symbolic links are not supported: %s", path)
 		}
+
+		if filter != nil && filter.Match(relSlash, entry.IsDir()) {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+
 		if entry.IsDir() {
 			return nil
 		}
@@ -97,13 +135,8 @@ func build(source, output string, meta packq.MetaData) error {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
 
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return fmt.Errorf("relative path for %s: %w", path, err)
-		}
-
 		files = append(files, packq.WFileEntry{
-			Name: filepath.ToSlash(rel),
+			Name: relSlash,
 			Data: &data,
 		})
 		return nil
