@@ -1,0 +1,30 @@
+// Конфигурация Blue.Buildtool. Запускать из корня репозитория.
+// Профили: common (Windows), linux (-profile linux).
+{
+	core: "server-%version%.pq"   // главный файл; версия берётся из имени
+	plugins: "plugins"            // каталог с plugin.pq
+	build: "build"
+	dist: "dist"
+	logbuild: "dist/build.log"
+
+	command: {
+		common: {
+			check_env: { command: "rustup run 1.97 rustc --version && rustup run 1.97 cargo --version", result: "rustc 1.97" }
+			setup_env: { command: "rustup toolchain install 1.97 --profile minimal" }
+			build: {
+				command: "rustup run 1.97 cargo build --release --locked -p pumpkin --manifest-path melonmc-core/source/Cargo.toml --target-dir target --config profile.release.debug=0 --config profile.release.strip=true --config profile.release.incremental=false"
+				result: "target/release/melon.exe"
+			}
+			run: { command: "melon.exe" }
+		}
+		linux: {
+			check_env: { command: "rustup run 1.97 rustc --version && rustup run 1.97 cargo --version", result: "rustc 1.97" }
+			setup_env: { command: "rustup toolchain install 1.97 --profile minimal" }
+			build: {
+				command: "rustup run 1.97 cargo build --release --locked -p pumpkin --manifest-path melonmc-core/source/Cargo.toml --target-dir target --config profile.release.debug=0 --config profile.release.strip=true --config profile.release.incremental=false"
+				result: "target/release/melon"
+			}
+			run: { command: "./melon" }
+		}
+	}
+}
