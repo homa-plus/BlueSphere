@@ -1,0 +1,115 @@
+--- a/crates/pumpkin-world/src/chunk/format/mod.rs
++++ b/crates/pumpkin-world/src/chunk/format/mod.rs
+@@ -498,6 +498,3 @@
+-        fn extract_light_ref(light: Option<&LightContainer>) -> Option<&[u8]> {
+-            match light {
+-                Some(LightContainer::Full(data)) => Some(data.as_ref()),
+-                _ => None,
+-            }
++        fn extract_light_ref(light: Option<&LightContainer>) -> Option<std::borrow::Cow<'_, [u8]>> {
++            light_container_data(light)
+         }
+@@ -798,12 +795,2 @@
+-            let bl = match light_lock.block_light.get(i) {
+-                Some(LightContainer::Full(data)) if data.len() == LightContainer::ARRAY_SIZE => {
+-                    Some(data.as_ref())
+-                }
+-                _ => None,
+-            };
+-            let sl = match light_lock.sky_light.get(i) {
+-                Some(LightContainer::Full(data)) if data.len() == LightContainer::ARRAY_SIZE => {
+-                    Some(data.as_ref())
+-                }
+-                _ => None,
+-            };
++            let bl = light_container_data(light_lock.block_light.get(i));
++            let sl = light_container_data(light_lock.sky_light.get(i));
+@@ -819,1 +806,1 @@
+-                out.extend_from_slice(data);
++                out.extend_from_slice(data.as_ref());
+@@ -822,1 +809,1 @@
+-                out.extend_from_slice(data);
++                out.extend_from_slice(data.as_ref());
+@@ -1367,1 +1354,7 @@
+-        Self::Full(data)
++        let first = data[0];
++        let value = first & 0x0F;
++        if first >> 4 == value && data.iter().all(|&byte| byte == first) {
++            Self::Empty(value)
++        } else {
++            Self::Full(data)
++        }
+@@ -1451,1 +1444,1 @@
+-        *self = Self::new_filled(value);
++        *self = Self::new_empty(value);
+@@ -1453,1 +1446,21 @@
+-}
++    /// Releases the backing array when every nibble contains the same light level.
++    ///
++    /// This is deliberately explicit: scanning 2048 bytes after every single-cell
++    /// update would cost more than it saves. The lighting engine calls this after
++    /// a propagation batch has completed.
++    #[inline]
++    pub fn try_compact(&mut self) {
++        let compact_value = match self {
++            Self::Full(data) => {
++                let first = data[0];
++                let value = first & 0x0F;
++                (first >> 4 == value && data.iter().all(|&byte| byte == first))
++                    .then_some(value)
++            }
++            Self::Empty(_) => None,
++        };
++
++        if let Some(value) = compact_value {
++            *self = Self::Empty(value);
++        }
++    }
+@@ -1455,5 +1468,22 @@
+ impl Default for LightContainer {
+     fn default() -> Self {
+         Self::new_empty(15)
+     }
+ }
++
++fn light_container_data(
++    light: Option<&LightContainer>,
++) -> Option<std::borrow::Cow<'_, [u8]>> {
++    match light {
++        Some(LightContainer::Full(data)) if data.len() == LightContainer::ARRAY_SIZE => {
++            Some(std::borrow::Cow::Borrowed(data))
++        }
++        Some(LightContainer::Empty(value)) if *value != 0 => {
++            let value = *value & 0x0F;
++            Some(std::borrow::Cow::Owned(vec![
++                (value << 4) | value;
++                LightContainer::ARRAY_SIZE
++            ]))
++        }
++        _ => None,
++    }
++}
+@@ -1466,1 +1496,23 @@
+     use pumpkin_nbt::tag::NbtTag;
++
++    #[test]
++    fn uniform_light_data_is_compacted_on_load() {
++        let zero = LightContainer::new(vec![0x00; LightContainer::ARRAY_SIZE].into_boxed_slice());
++        let full = LightContainer::new(vec![0xFF; LightContainer::ARRAY_SIZE].into_boxed_slice());
++
++        assert!(matches!(zero, LightContainer::Empty(0)));
++        assert!(matches!(full, LightContainer::Empty(15)));
++    }
++
++    #[test]
++    fn fill_uses_compact_storage_and_compaction_releases_full_data() {
++        let mut light = LightContainer::default();
++        light.fill(7);
++        assert!(matches!(light, LightContainer::Empty(7)));
++
++        light.set(0, 0, 0, 8);
++        assert!(!light.is_empty());
++        light.set(0, 0, 0, 7);
++        light.try_compact();
++        assert!(matches!(light, LightContainer::Empty(7)));
++    }
