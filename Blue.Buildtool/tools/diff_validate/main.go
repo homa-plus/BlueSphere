@@ -143,6 +143,10 @@ func validateHunks(data []byte) error {
 			if strings.HasPrefix(content, "@@") || strings.HasPrefix(content, "diff --git ") {
 				break
 			}
+			// A plain unified diff may start the next file with --- / +++.
+			if strings.HasPrefix(content, "--- ") && j+1 < len(lines) && strings.HasPrefix(lines[j+1].text, "+++ ") {
+				break
+			}
 			if content == "\\ No newline at end of file" {
 				continue
 			}
