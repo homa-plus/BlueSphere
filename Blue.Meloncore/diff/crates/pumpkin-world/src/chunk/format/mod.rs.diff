@@ -12,7 +12,7 @@
 @@ -987,1 +987,1 @@
 -                LightContainer::Full(data)
 +                LightContainer::new(data)
-@@ -1367,1 +1367,6 @@
+@@ -1367,1 +1367,7 @@
 -        Self::Full(data)
 +        let first = data[0];
 +        let value = first & 0x0F;
@@ -21,10 +21,10 @@
 +        } else {
 +            Self::Full(data)
 +        }
-@@ -1451,1 +1451,1 @@
+@@ -1451,1 +1457,1 @@
 -        *self = Self::new_filled(value);
 +        *self = Self::new_empty(value);
-@@ -1453,1 +1453,21 @@
+@@ -1453,1 +1459,21 @@
 -}
 +    /// Releases the backing array when every nibble contains the same light level.
 +    ///
@@ -48,7 +48,7 @@
 +        }
 +    }
 +}
-@@ -1466,1 +1486,23 @@
+@@ -1466,1 +1492,23 @@
      use pumpkin_nbt::tag::NbtTag;
 +
 +    #[test]
