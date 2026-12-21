@@ -1,0 +1,68 @@
+--- a/crates/pumpkin-world/src/lighting/engine.rs
++++ b/crates/pumpkin-world/src/lighting/engine.rs
+@@ -13,6 +13,23 @@
+ 
+ use crate::ProtoChunk;
+ 
++/// Compact uniform light sections after a batch of propagation has finished.
++/// Doing this once per batch avoids scanning the 2048-byte nibble array on every
++/// individual light update.
++fn compact_cache_lights(cache: &mut Cache) {
++    for chunk in &mut cache.chunks {
++        match chunk {
++            Chunk::Level(chunk) => {
++                let mut light = chunk
++                    .light_engine
++                    .lock()
++                    .unwrap_or_else(std::sync::PoisonError::into_inner);
++                for section in light.block_light.iter_mut().chain(light.sky_light.iter_mut()) {
++                    section.try_compact();
++                }
++            }
++            Chunk::Proto(chunk) => {
++                for section in chunk
++                    .light
++                    .block_light
++                    .iter_mut()
++                    .chain(chunk.light.sky_light.iter_mut())
++                {
++                    section.try_compact();
++                }
++            }
++        }
++    }
++}
++
+ pub trait LightProvider {
+@@ -903,6 +920,7 @@
+             self.block_light.propagate_light(cache);
+         }
++        compact_cache_lights(cache);
+ 
+         self.block_light.clear();
+         self.sky_light.clear();
+@@ -944,6 +962,7 @@
+     pub fn run_light_updates(&mut self, cache: &mut Cache) {
++        let mut changed = false;
+         if !self.block_light.decrease_queue.is_empty() {
+             self.block_light.process_decrease_queue(cache);
++            changed = true;
+         }
+         if !self.block_light.queue.is_empty() {
+             self.block_light.propagate(cache);
+             self.block_light.visited.clear();
++            changed = true;
+         }
+         if !self.sky_light.decrease_queue.is_empty() {
+             self.sky_light.process_decrease_queue(cache);
++            changed = true;
+         }
+         if !self.sky_light.queue.is_empty() {
+             self.sky_light.propagate(cache);
+             self.sky_light.visited.clear();
++            changed = true;
++        }
++        if changed {
++            compact_cache_lights(cache);
+         }
+     }
