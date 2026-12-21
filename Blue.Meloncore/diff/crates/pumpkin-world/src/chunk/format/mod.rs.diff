@@ -1,39 +1,18 @@
 --- a/crates/pumpkin-world/src/chunk/format/mod.rs
 +++ b/crates/pumpkin-world/src/chunk/format/mod.rs
-@@ -334,4 +334,4 @@
-                     block_lights[index] = block_light
-                         .filter(|data| data.len() == LightContainer::ARRAY_SIZE)
+@@ -337,1 +337,1 @@
 -                        .map_or(LightContainer::Empty(0), LightContainer::Full);
 +                        .map_or(LightContainer::Empty(0), LightContainer::new);
-                     sky_lights[index] = sky_light
-                         .filter(|data| data.len() == LightContainer::ARRAY_SIZE)
+@@ -339,1 +339,1 @@
 -                        .map_or(LightContainer::Empty(0), LightContainer::Full);
 +                        .map_or(LightContainer::Empty(0), LightContainer::new);
-@@ -970,7 +970,7 @@
-                 }
-                 let data: Box<[u8]> = buf[..LightContainer::ARRAY_SIZE].into();
-                 buf.advance(LightContainer::ARRAY_SIZE);
+@@ -973,1 +973,1 @@
 -                LightContainer::Full(data)
 +                LightContainer::new(data)
-             } else {
-                 LightContainer::Empty(0)
-             };
-@@ -982,7 +982,7 @@
-                 }
-                 let data: Box<[u8]> = buf[..LightContainer::ARRAY_SIZE].into();
-                 buf.advance(LightContainer::ARRAY_SIZE);
+@@ -985,1 +985,1 @@
 -                LightContainer::Full(data)
 +                LightContainer::new(data)
-             } else {
-                 LightContainer::Empty(0)
-             };
-@@ -1360,7 +1360,7 @@
-     pub fn new(data: Box<[u8]>) -> Self {
-         assert!(
-             data.len() == Self::ARRAY_SIZE,
-             "Data length must be {}",
-             Self::ARRAY_SIZE
-         );
+@@ -1367,1 +1367,6 @@
 -        Self::Full(data)
 +        let first = data[0];
 +        let value = first & 0x0F;
@@ -42,13 +21,11 @@
 +        } else {
 +            Self::Full(data)
 +        }
-@@ -1448,7 +1448,24 @@
-     #[inline]
-     pub fn fill(&mut self, value: u8) {
+@@ -1451,1 +1451,1 @@
 -        *self = Self::new_filled(value);
 +        *self = Self::new_empty(value);
-+    }
-+
+@@ -1453,1 +1453,19 @@
+-}
 +    /// Releases the backing array when every nibble contains the same light level.
 +    ///
 +    /// This is deliberately explicit: scanning 2048 bytes after every single-cell
@@ -69,9 +46,9 @@
 +        if let Some(value) = compact_value {
 +            *self = Self::Empty(value);
 +        }
-     }
- }
-@@ -1465,6 +1482,24 @@
++    }
++}
+@@ -1465,1 +1483,19 @@
      use pumpkin_data::Block;
      use pumpkin_nbt::compound::NbtCompound;
      use pumpkin_nbt::tag::NbtTag;
@@ -98,4 +75,3 @@
 +        assert!(matches!(light, LightContainer::Empty(7)));
 +    }
 +
-     fn test_section(y: i32, block: &str, with_biomes: bool) -> NbtCompound {
