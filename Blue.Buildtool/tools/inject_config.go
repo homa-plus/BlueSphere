@@ -1,13 +1,12 @@
 package main
 
 import (
+	"buildtool/selfdata"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-
-	"slfdata/selfdata"
 )
 
 func main() {
