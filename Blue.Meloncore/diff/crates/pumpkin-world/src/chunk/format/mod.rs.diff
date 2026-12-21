@@ -24,7 +24,7 @@
 @@ -1451,1 +1451,1 @@
 -        *self = Self::new_filled(value);
 +        *self = Self::new_empty(value);
-@@ -1453,1 +1453,19 @@
+@@ -1453,1 +1453,21 @@
 -}
 +    /// Releases the backing array when every nibble contains the same light level.
 +    ///
@@ -48,9 +48,7 @@
 +        }
 +    }
 +}
-@@ -1465,1 +1483,19 @@
-     use pumpkin_data::Block;
-     use pumpkin_nbt::compound::NbtCompound;
+@@ -1466,1 +1486,22 @@
      use pumpkin_nbt::tag::NbtTag;
  
 +    #[test]
@@ -74,4 +72,3 @@
 +        light.try_compact();
 +        assert!(matches!(light, LightContainer::Empty(7)));
 +    }
-+
