@@ -116,17 +116,17 @@ func readArchive(path string) error {
 
 Основные ошибки формата: `ErrBadMagic`, `ErrChecksum`, `ErrCorrupt`, `ErrNotBound`, `ErrTooLarge`.
 
-## selfdata — данные в конце EXE
+## selfdata — данные в конце файла
 
-Пакет `selfdata` позволяет внешнему инструменту дописать сжатый блок данных в конец исполняемого файла, а самому приложению — прочитать этот блок при запуске.
+Пакет `selfdata` позволяет дописать сжатый блок данных в конец любого файла, а затем прочитать его. Это можно использовать, например, чтобы хранить дополнительные данные внутри EXE.
 
 ### Добавление данных
 
 ```go
 import "selfdata"
 
-func attachData(exePath string, payload []byte) error {
-    return selfdata.AppendData(exePath, payload)
+func attachData(path string, payload []byte) error {
+    return selfdata.AppendData(path, payload)
 }
 ```
 
@@ -138,11 +138,11 @@ func attachData(exePath string, payload []byte) error {
 
 Размер исходного и сжатого блока не должен превышать диапазон uint32. Обычно этот метод вызывается упаковщиком после сборки EXE, когда целевой файл уже закрыт.
 
-### Чтение из текущего EXE
+### Чтение данных из файла
 
 ```go
-func loadEmbeddedData() ([]byte, error) {
-    data, err := selfdata.ReadSelfData()
+func loadData(path string) ([]byte, error) {
+    data, err := selfdata.ReadData(path)
     if err != nil {
         return nil, err
     }
@@ -151,7 +151,21 @@ func loadEmbeddedData() ([]byte, error) {
 }
 ```
 
-`ReadSelfData` самостоятельно определяет путь текущего исполняемого файла через `os.Executable()`, читает footer с конца, проверяет CRC32 и распаковывает данные. Если дополнительного блока нет (файл короче footer), возвращает `nil, nil`. Повреждённый блок может вернуть `ErrInvalidData` или `ErrChecksum`.
+`ReadData(path)` читает footer и блок из указанного файла. Метод открывает файл самостоятельно, проверяет CRC32 и распаковывает данные.
+
+### Чтение из текущего EXE
+
+```go
+func loadEmbeddedData() ([]byte, error) {
+    data, err := selfdata.ReadSelfData()
+    if err != nil {
+        return nil, err
+    }
+    return data, nil
+}
+```
+
+`ReadSelfData()` определяет путь текущего исполняемого файла через `os.Executable()` и делегирует чтение в `ReadData(path)`. Оба метода возвращают `nil, nil`, если файл короче footer (дополнительного блока нет). Повреждённый блок может вернуть `ErrInvalidData` или `ErrChecksum`.
 
 ---
 
