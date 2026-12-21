@@ -1,6 +1,6 @@
 --- a/crates/pumpkin-world/src/chunk/format/mod.rs
 +++ b/crates/pumpkin-world/src/chunk/format/mod.rs
-@@ -337,1 +337,1 @@
+@@ -336,1 +336,1 @@
 -                        .map_or(LightContainer::Empty(0), LightContainer::Full);
 +                        .map_or(LightContainer::Empty(0), LightContainer::new);
 @@ -339,1 +339,1 @@
