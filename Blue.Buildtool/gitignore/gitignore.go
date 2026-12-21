@@ -72,11 +72,18 @@ func New(data []byte) (*GitIgnore, error) {
 // Match возвращает true, если путь нужно игнорировать.
 // isDir указывает, является ли проверяемый путь директорией.
 func (g *GitIgnore) Match(name string, isDir bool) bool {
+	_, ignored := g.Decide(name, isDir)
+	return ignored
+}
+
+// Decide сообщает, совпало ли хоть одно правило с путем (matched) и,
+// если совпало, нужно ли игнорировать путь (ignored). Последнее совпавшее
+// правило побеждает, как в git. Нужно, когда несколько фильтров
+// накладываются друг на друга (вложенные .gitignore).
+func (g *GitIgnore) Decide(name string, isDir bool) (matched, ignored bool) {
 	name = strings.ReplaceAll(name, `\`, "/")
 	name = strings.TrimPrefix(name, "./")
 	name = strings.TrimSuffix(name, "/")
-
-	ignored := false
 
 	for _, rule := range g.rules {
 		if rule.DirOnly && !isDir {
@@ -84,11 +91,12 @@ func (g *GitIgnore) Match(name string, isDir bool) bool {
 		}
 
 		if matchRule(rule, name) {
+			matched = true
 			ignored = !rule.Negate
 		}
 	}
 
-	return ignored
+	return matched, ignored
 }
 
 func matchRule(rule Rule, name string) bool {
