@@ -60,15 +60,10 @@ func AppendData(path string, data []byte) error {
 	return err
 }
 
-// ReadSelfData читает данные, добавленные в конец собственного EXE.
+// ReadData читает данные, добавленные в конец указанного файла.
 //
 // Возвращает nil, nil если дополнительного блока нет.
-func ReadSelfData() ([]byte, error) {
-	path, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
-
+func ReadData(path string) ([]byte, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -85,7 +80,6 @@ func ReadSelfData() ([]byte, error) {
 	}
 
 	footer := make([]byte, footerSize)
-
 	if _, err = file.ReadAt(footer, stat.Size()-footerSize); err != nil {
 		return nil, err
 	}
@@ -100,15 +94,13 @@ func ReadSelfData() ([]byte, error) {
 	}
 
 	offset := stat.Size() - footerSize - int64(compressedSize)
-
 	compressed := make([]byte, int(compressedSize))
 
 	if _, err = file.ReadAt(compressed, offset); err != nil {
 		return nil, err
 	}
 
-	actualCRC := crc32.ChecksumIEEE(compressed)
-	if actualCRC != expectedCRC {
+	if crc32.ChecksumIEEE(compressed) != expectedCRC {
 		return nil, ErrChecksum
 	}
 
@@ -128,4 +120,16 @@ func ReadSelfData() ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+// ReadSelfData читает данные, добавленные в конец собственного EXE.
+//
+// Возвращает nil, nil если дополнительного блока нет.
+func ReadSelfData() ([]byte, error) {
+	path, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+
+	return ReadData(path)
 }
