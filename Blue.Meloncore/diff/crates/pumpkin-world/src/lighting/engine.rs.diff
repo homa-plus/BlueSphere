@@ -1,6 +1,6 @@
 --- a/crates/pumpkin-world/src/lighting/engine.rs
 +++ b/crates/pumpkin-world/src/lighting/engine.rs
-@@ -14,1 +14,18 @@
+@@ -14,1 +14,29 @@
  use crate::ProtoChunk;
  
 +/// Compact uniform light sections after a batch of propagation has finished.
