@@ -31,10 +31,10 @@
 +        }
 +    }
 +}
-@@ -906,1 +923,2 @@
+@@ -906,1 +935,2 @@
          self.block_light.propagate_light(cache);
 +        compact_cache_lights(cache);
-@@ -944,16 +962,24 @@
+@@ -944,16 +974,24 @@
      pub fn run_light_updates(&mut self, cache: &mut Cache) {
 +        let mut changed = false;
          if !self.block_light.decrease_queue.is_empty() {
