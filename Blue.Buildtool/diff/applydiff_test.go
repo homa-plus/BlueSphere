@@ -1,0 +1,139 @@
+package applydiff
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/bluekeyes/go-gitdiff/gitdiff"
+)
+
+func TestApplyUnified(t *testing.T) {
+	src := []byte("one\ntwo\nthree\nfour\n")
+	patch := []byte(`--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ one
+-two
++TWO
+ three
+-four
++FOUR
+`)
+	want := "one\nTWO\nthree\nFOUR\n"
+
+	got, err := Apply(src, patch)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if string(got) != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if string(src) != "one\ntwo\nthree\nfour\n" {
+		t.Fatalf("src was modified: %q", src)
+	}
+}
+
+func TestApplyGitMultipleHunks(t *testing.T) {
+	src := []byte("a\nb\nc\nd\ne\nf\ng\nh\n")
+	patch := []byte(`diff --git a/f b/f
+index 1111111..2222222 100644
+--- a/f
++++ b/f
+@@ -1,3 +1,4 @@
+ a
++a2
+ b
+ c
+@@ -6,3 +7,2 @@
+ f
+-g
+ h
+`)
+	want := "a\na2\nb\nc\nd\ne\nf\nh\n"
+
+	got, err := Apply(src, patch)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if string(got) != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestApplyNoTrailingNewline(t *testing.T) {
+	src := []byte("x\ny")
+	patch := []byte(`--- a
++++ b
+@@ -1,2 +1,2 @@
+ x
+-y
+\ No newline at end of file
++z
+\ No newline at end of file
+`)
+	got, err := Apply(src, patch)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if string(got) != "x\nz" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestApplyConflict(t *testing.T) {
+	src := []byte("completely\ndifferent\n")
+	patch := []byte(`--- a
++++ b
+@@ -1,2 +1,2 @@
+ one
+-two
++TWO
+`)
+	_, err := Apply(src, patch)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	var conflict *gitdiff.Conflict
+	if !errors.As(err, &conflict) {
+		t.Fatalf("expected *gitdiff.Conflict, got %T: %v", err, err)
+	}
+}
+
+func TestApplyRejectsMultipleFiles(t *testing.T) {
+	patch := []byte(`--- a/x
++++ b/x
+@@ -1 +1 @@
+-a
++b
+--- a/y
++++ b/y
+@@ -1 +1 @@
+-c
++d
+`)
+	if _, err := Apply([]byte("a\n"), patch); err == nil {
+		t.Fatal("expected error for multi-file patch")
+	}
+}
+
+func TestApplyRejectsGarbage(t *testing.T) {
+	if _, err := Apply([]byte("x\n"), []byte("not a patch")); err == nil {
+		t.Fatal("expected error")
+	}
+}
+
+func TestApplyNilSourceCreatesFile(t *testing.T) {
+	patch := []byte(`--- /dev/null
++++ b/new.txt
+@@ -0,0 +1,2 @@
++hello
++world
+`)
+	got, err := Apply(nil, patch)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if string(got) != "hello\nworld\n" {
+		t.Fatalf("got %q", got)
+	}
+}
