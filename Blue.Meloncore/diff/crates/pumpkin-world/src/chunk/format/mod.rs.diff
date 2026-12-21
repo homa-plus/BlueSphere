@@ -6,10 +6,10 @@
 @@ -339,1 +339,1 @@
 -                        .map_or(LightContainer::Empty(0), LightContainer::Full);
 +                        .map_or(LightContainer::Empty(0), LightContainer::new);
-@@ -973,1 +973,1 @@
+@@ -975,1 +975,1 @@
 -                LightContainer::Full(data)
 +                LightContainer::new(data)
-@@ -985,1 +985,1 @@
+@@ -987,1 +987,1 @@
 -                LightContainer::Full(data)
 +                LightContainer::new(data)
 @@ -1367,1 +1367,6 @@
