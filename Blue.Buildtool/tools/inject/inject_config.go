@@ -1,7 +1,7 @@
 package main
 
 import (
-	"selfdata"
+	"buildtool/selfdata"
 	"flag"
 	"fmt"
 	"io"

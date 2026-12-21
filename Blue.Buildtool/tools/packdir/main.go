@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"packq"
+	"buildtool/packq"
 )
 
 func main() {
