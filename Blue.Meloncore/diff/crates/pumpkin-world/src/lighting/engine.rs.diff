@@ -1,8 +1,8 @@
 --- a/crates/pumpkin-world/src/lighting/engine.rs
 +++ b/crates/pumpkin-world/src/lighting/engine.rs
-@@ -14,1 +14,29 @@
+@@ -14,1 +14,30 @@
  use crate::ProtoChunk;
- 
++
 +/// Compact uniform light sections after a batch of propagation has finished.
 +/// Doing this once per batch avoids scanning the 2048-byte nibble array on every
 +/// individual light update.
