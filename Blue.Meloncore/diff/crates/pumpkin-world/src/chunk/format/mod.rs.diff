@@ -48,9 +48,9 @@
 +        }
 +    }
 +}
-@@ -1466,1 +1486,22 @@
+@@ -1466,1 +1486,23 @@
      use pumpkin_nbt::tag::NbtTag;
- 
++
 +    #[test]
 +    fn uniform_light_data_is_compacted_on_load() {
 +        let zero = LightContainer::new(vec![0x00; LightContainer::ARRAY_SIZE].into_boxed_slice());
