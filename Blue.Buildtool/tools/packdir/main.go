@@ -69,19 +69,14 @@ func build(source, output string, meta packq.MetaData) error {
 		meta.Name = filepath.Base(filepath.Clean(root))
 	}
 
-	// Only the root .gitignore is loaded. Its rules are evaluated against
-	// paths relative to root, so they apply consistently at every depth.
-	var filter *gitignore.GitIgnore
-	ignorePath := filepath.Join(root, ".gitignore")
-	ignoreData, err := os.ReadFile(ignorePath)
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("read .gitignore: %w", err)
-	}
-	if err == nil {
-		filter, err = gitignore.New(ignoreData)
-		if err != nil {
-			return fmt.Errorf("parse .gitignore: %w", err)
-		}
+	// Each directory may carry its own .gitignore. Its rules apply to paths
+	// below that directory, relative to it, as in git. Deeper files override
+	// shallower ones. scopes is keyed by directory path relative to root
+	// ("" is root), and a directory's file is loaded before its children are
+	// visited because WalkDir visits a directory before its contents.
+	scopes := make(map[string]*gitignore.GitIgnore)
+	if err := loadScope(root, "", scopes); err != nil {
+		return err
 	}
 
 	files := make([]packq.WFileEntry, 0)
@@ -107,19 +102,19 @@ func build(source, output string, meta packq.MetaData) error {
 			return nil
 		}
 
-		if entry.Type()&os.ModeSymlink != 0 {
-			return fmt.Errorf("symbolic links are not supported: %s", path)
-		}
-
-		if filter != nil && filter.Match(relSlash, entry.IsDir()) {
+		if ignored(relSlash, entry.IsDir(), scopes) {
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
 
+		if entry.Type()&os.ModeSymlink != 0 {
+			return fmt.Errorf("symbolic links are not supported: %s", path)
+		}
+
 		if entry.IsDir() {
-			return nil
+			return loadScope(path, relSlash, scopes)
 		}
 
 		fileInfo, err := entry.Info()
@@ -154,4 +149,41 @@ func build(source, output string, meta packq.MetaData) error {
 	fmt.Println("Files:  ", len(files))
 	fmt.Println("Output: ", out)
 	return nil
+}
+
+// loadScope reads the .gitignore in dirPath, if there is one, and stores it
+// under relDir. A missing file is not an error.
+func loadScope(dirPath, relDir string, scopes map[string]*gitignore.GitIgnore) error {
+	data, err := os.ReadFile(filepath.Join(dirPath, ".gitignore"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read .gitignore in %s: %w", dirPath, err)
+	}
+
+	filter, err := gitignore.New(data)
+	if err != nil {
+		return fmt.Errorf("parse .gitignore in %s: %w", dirPath, err)
+	}
+	scopes[relDir] = filter
+	return nil
+}
+
+// ignored reports whether relSlash is excluded. It checks the .gitignore of
+// every ancestor directory, deepest first, each against the path relative to
+// that directory. The first file with a matching rule decides.
+func ignored(relSlash string, isDir bool, scopes map[string]*gitignore.GitIgnore) bool {
+	parts := strings.Split(relSlash, "/")
+	for depth := len(parts) - 1; depth >= 0; depth-- {
+		filter, ok := scopes[strings.Join(parts[:depth], "/")]
+		if !ok {
+			continue
+		}
+		sub := strings.Join(parts[depth:], "/")
+		if matched, ign := filter.Decide(sub, isDir); matched {
+			return ign
+		}
+	}
+	return false
 }
