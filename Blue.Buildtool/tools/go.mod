@@ -1,6 +1,12 @@
 module main
 
-require github.com/klauspost/compress v1.21.0 // indirect
+require (
+	packq v0.0.0
+	github.com/klauspost/compress v1.21.0 // indirect
+)
+
+replace packq => ../pack
+
 require selfdata v0.0.0
 replace selfdata => ../slfdata
 
