@@ -1,7 +1,6 @@
 --- a/crates/pumpkin-world/src/lighting/engine.rs
 +++ b/crates/pumpkin-world/src/lighting/engine.rs
-@@ -13,6 +13,23 @@
- 
+@@ -14,1 +14,18 @@
  use crate::ProtoChunk;
  
 +/// Compact uniform light sections after a batch of propagation has finished.
@@ -32,16 +31,10 @@
 +        }
 +    }
 +}
-+
- pub trait LightProvider {
-@@ -903,6 +920,7 @@
-             self.block_light.propagate_light(cache);
-         }
+@@ -906,1 +923,2 @@
+         self.block_light.propagate_light(cache);
 +        compact_cache_lights(cache);
- 
-         self.block_light.clear();
-         self.sky_light.clear();
-@@ -944,6 +962,7 @@
+@@ -944,16 +962,24 @@
      pub fn run_light_updates(&mut self, cache: &mut Cache) {
 +        let mut changed = false;
          if !self.block_light.decrease_queue.is_empty() {
