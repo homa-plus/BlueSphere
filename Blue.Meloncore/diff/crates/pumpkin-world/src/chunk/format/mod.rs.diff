@@ -24,10 +24,10 @@
 -            };
 +            let bl = light_container_data(light_lock.block_light.get(i));
 +            let sl = light_container_data(light_lock.sky_light.get(i));
-@@ -819,1 +809,1 @@
+@@ -819,1 +806,1 @@
 -                out.extend_from_slice(data);
 +                out.extend_from_slice(data.as_ref());
-@@ -822,1 +812,1 @@
+@@ -822,1 +809,1 @@
 -                out.extend_from_slice(data);
 +                out.extend_from_slice(data.as_ref());
 @@ -1367,1 +1354,7 @@
