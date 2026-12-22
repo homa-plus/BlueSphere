@@ -116,7 +116,7 @@ pub(crate) async fn handle(
 pub(crate) async fn handle_virtual(
     shared: Arc<Shared>,
     from_client: tokio::sync::mpsc::Receiver<Vec<u8>>,
-    to_client: tokio::sync::mpsc::Sender<Vec<u8>>,
+    to_client: soulshale_net::BodySender,
     addr: SocketAddr,
     guard: ConnectionGuard,
     profile: GameProfile,

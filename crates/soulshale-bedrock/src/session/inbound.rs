@@ -115,6 +115,7 @@ impl Session {
     /// [`RESYNC_INTERVAL`] (the next tick sends one that had to wait).
     pub(super) fn resync_inventory(&mut self, now: Instant) {
         if !self.inventory_resync
+            || self.backlogged()
             || self
                 .last_resync
                 .is_some_and(|t| now.saturating_duration_since(t) < RESYNC_INTERVAL)

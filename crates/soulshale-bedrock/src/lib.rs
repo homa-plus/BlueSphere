@@ -35,6 +35,7 @@
 
 mod batch;
 mod blockentity;
+mod budget;
 mod chunk;
 pub mod client;
 mod commands;

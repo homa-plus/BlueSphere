@@ -35,7 +35,7 @@ enum Source {
 enum Sink {
     Socket(OwnedWriteHalf),
     /// Packet bodies of a virtual connection.
-    Virtual(mpsc::Sender<Vec<u8>>),
+    Virtual(soulshale_net::BodySender),
 }
 
 /// Reading side.
@@ -198,7 +198,7 @@ impl Tx {
 }
 
 /// Sends the frames (uncompressed, unencrypted) of `out` as bodies.
-async fn send_frames(tx: &mpsc::Sender<Vec<u8>>, out: &[u8]) -> std::io::Result<()> {
+async fn send_frames(tx: &mut soulshale_net::BodySender, out: &[u8]) -> std::io::Result<()> {
     let mut r = Reader::new(out);
     while r.remaining() > 0 {
         let len = r
@@ -218,7 +218,7 @@ async fn send_frames(tx: &mpsc::Sender<Vec<u8>>, out: &[u8]) -> std::io::Result<
 /// `to_client` the proxy's bodies to it.
 pub(crate) fn virtual_link(
     from_client: mpsc::Receiver<Vec<u8>>,
-    to_client: mpsc::Sender<Vec<u8>>,
+    to_client: soulshale_net::BodySender,
 ) -> (Rx, Tx) {
     (
         Rx {

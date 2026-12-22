@@ -227,7 +227,7 @@ impl Session {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::{Entity, Event, JavaState, Link, Phase, Shared};
     use super::*;
     use base64::Engine;
@@ -236,7 +236,8 @@ mod tests {
     const OWN: u128 = 1;
     const OTHER: u128 = 2;
 
-    fn session() -> Session {
+    /// A session that joined the Java server.
+    pub(in crate::session) fn session() -> Session {
         let config = crate::BedrockConfig::default();
         let now = soulshale_platform::time::now();
         let peer = config.bind;

@@ -97,6 +97,13 @@ version shows its section.
 - World generators can name the settings their density functions depend on: the server then keeps
   the stronghold positions it searched with them for the next start (plugin ABI 1.14).
 
+### Bedrock
+
+- Each Bedrock connection has fixed limits for memory, streams, resends and inventory clicks,
+  smaller before the login than after it. Players on slow or lossy links stay connected.
+- `bedrock.lan-discovery`: players whose connection offer names no Xbox Live identity always get
+  the offline UUID of their name, as the option describes. Off by default.
+
 ### Fixes
 
 - On servers with Java plugins a player takes no damage after a change of world until its client has

@@ -1187,7 +1187,7 @@ pub(crate) async fn tcp_writer(
 
 /// Forwards to a virtual connection: plain packet bodies, no framing, compression or cipher.
 pub(crate) async fn virtual_writer(
-    tx: mpsc::Sender<Vec<u8>>,
+    mut tx: crate::BodySender,
     mut rx: OutReceiver,
     queued: Arc<AtomicUsize>,
     sent: Arc<SentLog>,

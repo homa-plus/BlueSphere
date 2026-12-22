@@ -804,9 +804,9 @@ rules! {
             /// on the same network under "Friends → LAN Games": answer NetherNet LAN discovery
             /// on `lan-discovery-bind` and accept joins from that list. An Xbox Live login is
             /// verified as usual; joins through the list from private addresses (RFC 1918, IPv6
-            /// unique local and link-local) may come without one even with `online-mode`, and
-            /// such players get the offline UUID of their name instead of their XUID's (whitelist
-            /// and bans still apply). Anyone on the network can claim any name that way: never
+            /// unique local and link-local) may come without one even with `online-mode`:
+            /// such players, and those whose connection offer names no identity, get the offline
+            /// UUID of their name instead of their XUID's (whitelist and bans still apply). Anyone on the network can claim any name that way: never
             /// forward the discovery port from the internet. Broadcasts do not cross Docker's
             /// default bridge network: give the container its own address (macvlan) or the host
             /// network. Off: the port is not bound.

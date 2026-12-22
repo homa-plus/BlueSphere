@@ -36,6 +36,7 @@ use soulshale_protocol::packets::play::serverbound as psb;
 use tokio::sync::mpsc;
 
 use crate::batch::{self, Codec};
+use crate::budget::Budget;
 use crate::chunk::{self, BiomeTable, ChunkCache, Layout};
 use crate::dump::Recent;
 use crate::login::TokenKeys;
@@ -388,7 +389,7 @@ pub(crate) struct Session {
     skin: Arc<Skin>,
     java_tx: Option<mpsc::Sender<Vec<u8>>>,
     /// A new Java receiver for the task loop to take.
-    pub java_rx: Option<mpsc::Receiver<Vec<u8>>>,
+    pub java_rx: Option<soulshale_net::BodyReceiver>,
     java: JavaState,
     biome_names: Vec<String>,
     /// `minecraft:banner_pattern` entries and tags of the server (the loom's button order).
@@ -403,6 +404,8 @@ pub(crate) struct Session {
     chunk_radius: i32,
     scratch: Vec<Vec<u8>>,
     inv: inventory::Inventory,
+    /// The clicks and actions the player's item stack requests may still become.
+    inventory_work: Budget,
     /// The block or entity the player used last (a menu opens at it).
     used: Option<(container::Used, Instant)>,
     /// The last Bedrock window id of a menu.
@@ -463,6 +466,9 @@ pub(crate) struct Session {
     inventory_resync: bool,
     /// When the whole inventory was last sent for a refused request.
     last_resync: Option<Instant>,
+    /// The server sent the whole inventory: the client gets it with the next flush, once
+    /// however often it came.
+    inventory_due: bool,
     inventory_open: bool,
     /// Names of the `minecraft:world_clock` registry (ids of `set_time`).
     world_clocks: Vec<String>,
@@ -485,6 +491,7 @@ pub(crate) struct Session {
     /// Packets translated before `start_game`, sent right after it (the client must get
     /// `start_game` first, as from Vanilla and Geyser; #280).
     held: Vec<(u32, Vec<u8>)>,
+    held_bytes: usize,
     /// Debug dump of the session's packets (`SOULSHALE_BEDROCK_DUMP`).
     dump: Option<crate::dump::Dump>,
 }
@@ -554,6 +561,7 @@ impl Session {
             chunk_radius,
             scratch: Vec::new(),
             inv: inventory::Inventory::default(),
+            inventory_work: Budget::new(inventory::WORK, now),
             used: None,
             next_window: 0,
             recipes: crate::recipes::Recipes::default(),
@@ -585,6 +593,7 @@ impl Session {
             next_probe: 0,
             inventory_resync: false,
             last_resync: None,
+            inventory_due: false,
             inventory_open: false,
             world_clocks: Vec::new(),
             equipment: play::Equipment::default(),
@@ -598,6 +607,7 @@ impl Session {
             game_version: String::new(),
             server_address: None,
             held: Vec::new(),
+            held_bytes: 0,
             dump,
         }
     }
@@ -612,6 +622,11 @@ impl Session {
             && packet != id::DISCONNECT
             && self.world.as_ref().is_none_or(|w| !w.started)
         {
+            self.held_bytes = self.held_bytes.saturating_add(body.len());
+            if self.held_bytes > self.shared.config.raknet.max_send_queue {
+                self.close_silently("too much data before the start of the game");
+                return;
+            }
             self.held.push((packet, body.to_vec()));
             return;
         }
@@ -654,8 +669,29 @@ impl Session {
         }
     }
 
+    /// Whether so much waits for the client that large updates wait as well.
+    fn backlogged(&self) -> bool {
+        let backlog = match &self.link {
+            Link::Rak(rak) => rak.backlog(),
+            Link::Net(net) => net.backlog(),
+        };
+        backlog >= self.shared.config.chunk_backlog
+    }
+
+    /// The client proved who it is: from now on the limits of a player hold.
+    fn logged_in(&mut self) {
+        match &mut self.link {
+            Link::Rak(rak) => rak.logged_in(),
+            Link::Net(net) => net.logged_in(),
+        }
+    }
+
     /// Sends everything due on the socket.
     pub(crate) fn flush(&mut self, socket: &UdpSocket, now: Instant) {
+        if self.inventory_due && self.closing.is_none() && !self.backlogged() {
+            self.inventory_due = false;
+            self.send_inventory();
+        }
         self.flush_batch();
         let peer = self.peer;
         // A full socket buffer drops the datagram; RakNet and SCTP resend it.
@@ -786,6 +822,10 @@ impl Session {
             Link::Rak(rak) => (rak.overloaded() || rak.stalled(now), rak.backlog()),
             Link::Net(net) => (net.overloaded(c.raknet.max_send_queue), net.backlog()),
         };
+        if matches!(&self.link, Link::Rak(rak) if rak.given_up()) {
+            self.kick("Connection loses too much data");
+            return;
+        }
         let pre_login = matches!(
             self.phase,
             Phase::NetworkSettings | Phase::Login | Phase::Handshake
@@ -801,6 +841,7 @@ impl Session {
             self.kick("Login timed out");
             return;
         }
+        self.inventory_work.refill(now);
         self.resync_inventory(now);
         self.flush_book(now);
         self.expire_event_flags(now);
@@ -1325,7 +1366,7 @@ pub(crate) async fn run(
     }
     let mut s = Session::new(shared, peer, link, soulshale_platform::time::now());
     s.pending = Some(pending);
-    let mut java: Option<mpsc::Receiver<Vec<u8>>> = None;
+    let mut java: Option<soulshale_net::BodyReceiver> = None;
     let mut events = s.events_rx.take();
     let mut tick = tokio::time::interval(Duration::from_millis(10));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

@@ -729,6 +729,9 @@ fn start_bedrock(
     Ok(())
 }
 
+/// Packet bytes that wait for a Bedrock player before its server is read no further.
+const VIRTUAL_CLIENT_BYTES: usize = 8 << 20;
+
 fn bedrock_frontend(
     shared: &Arc<Shared>,
     runtime: tokio::runtime::Handle,
@@ -752,7 +755,7 @@ fn bedrock_frontend(
     let owner = Arc::clone(shared);
     let connector: soulshale_bedrock::Connector = Arc::new(move |profile, address| {
         let (to_server, from_client) = tokio::sync::mpsc::channel(256);
-        let (to_client, from_server) = tokio::sync::mpsc::channel(1024);
+        let (to_client, from_server) = soulshale_net::body_channel(1024, VIRTUAL_CLIENT_BYTES);
         // The proxy's connection limits apply (SEC-18); a refused player sees its connection
         // close at once.
         if let Some(guard) = owner.limiter.admit(address.ip()) {

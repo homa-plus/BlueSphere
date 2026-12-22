@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::budget::Budget;
 use crate::io::{Error, Reader, Result};
 
 /// RakNet protocol version of current Bedrock clients.
@@ -65,11 +66,22 @@ const WINDOW: usize = 1024;
 const MAX_QUEUED_UNRELIABLE: usize = 256;
 /// Connected pings answered per second.
 const MAX_PONGS_PER_SECOND: u32 = 10;
+/// Bytes the server sends again at once and per second before the login (it sends a few small
+/// packets then). Every confirmed byte allows another one, so any loss a connection can live with
+/// is covered, while a peer that only reports losses gets this fixed rate.
+const RESENDS_BEFORE_LOGIN: (usize, usize) = (64 << 10, 16 << 10);
+/// After it: more than a full window at once, so a link that was away recovers at once.
+const RESENDS_PLAYING: (usize, usize) = (2 << 20, 256 << 10);
 /// Doublings of the resend timeout at most.
 const MAX_BACKOFF: u32 = 3;
 /// Time without any acknowledgement while datagrams wait for one after which the peer is
 /// dropped.
 const STALL_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Times a frame is sent again at most. A link that loses every second datagram needs that many
+/// once in four billion frames, and the resend timeouts alone never get there before
+/// [`STALL_TIMEOUT`].
+const MAX_RESENDS: u8 = 32;
 
 /// Bytes a queued frame counts: its body and its largest header.
 fn frame_cost(body: usize) -> usize {
@@ -108,6 +120,21 @@ impl Default for Limits {
             max_datagrams_per_second: 2000,
             reliable_window: 8192,
             max_send_queue: 32 << 20,
+        }
+    }
+}
+
+impl Limits {
+    /// The limits until the peer logged in: a login (its skin is the largest part, a megabyte or
+    /// two) fits, little else.
+    fn before_login(self) -> Self {
+        const LOGIN: usize = 3 << 20;
+        Self {
+            max_message: self.max_message.min(LOGIN),
+            max_concurrent_splits: self.max_concurrent_splits.min(4),
+            max_out_of_order: self.max_out_of_order.min(128),
+            max_buffered: self.max_buffered.min(LOGIN),
+            ..self
         }
     }
 }
@@ -181,6 +208,8 @@ struct Frame {
     order_index: u32,
     split: Option<(u32, u16, u32)>,
     body: Body,
+    /// Times it was sent again.
+    resends: u8,
 }
 
 impl Frame {
@@ -232,6 +261,13 @@ struct InFlight {
     sent: Instant,
 }
 
+impl InFlight {
+    /// The bytes its frames count.
+    fn cost(&self) -> usize {
+        self.frames.iter().map(Frame::wire_len).sum()
+    }
+}
+
 /// Why a peer is dropped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RakError {
@@ -272,7 +308,9 @@ pub struct Received {
 pub struct RakConn {
     peer: SocketAddr,
     mtu: usize,
+    /// The limits now, and the configured ones that hold after the login.
     limits: Limits,
+    playing_limits: Limits,
     // Receiving.
     acks: Vec<u32>,
     naks: Vec<u32>,
@@ -301,6 +339,8 @@ pub struct RakConn {
     backoff: u32,
     /// Last acknowledgement, or when the first datagram after an idle time went out.
     last_ack: Instant,
+    resends: Budget,
+    given_up: bool,
     /// The `connection_request` was answered (once per connection).
     accepted: bool,
     /// Start of the current one-second window and the pongs sent in it.
@@ -315,7 +355,8 @@ impl RakConn {
         Self {
             peer,
             mtu: usize::from(mtu.clamp(MIN_MTU, MAX_MTU)),
-            limits,
+            limits: limits.before_login(),
+            playing_limits: limits,
             acks: Vec::new(),
             naks: Vec::new(),
             highest_datagram: None,
@@ -338,6 +379,8 @@ impl RakConn {
             srtt: Duration::from_millis(100),
             backoff: 0,
             last_ack: now,
+            resends: Budget::new(RESENDS_BEFORE_LOGIN, now),
+            given_up: false,
             accepted: false,
             pongs: (now, 0),
             last_receive: now,
@@ -357,6 +400,17 @@ impl RakConn {
     /// Whether the peer stopped acknowledging so much data that it must be dropped.
     pub fn overloaded(&self) -> bool {
         self.queued_bytes > self.limits.max_send_queue
+    }
+
+    /// The peer logged in: from now on the configured limits hold.
+    pub fn logged_in(&mut self) {
+        self.limits = self.playing_limits;
+        self.resends.set(RESENDS_PLAYING);
+    }
+
+    /// Whether data was sent [`MAX_RESENDS`] times and never confirmed.
+    pub fn given_up(&self) -> bool {
+        self.given_up
     }
 
     /// Whether datagrams wait for acknowledgement and none came for [`STALL_TIMEOUT`]: the
@@ -389,12 +443,17 @@ impl RakConn {
         let mut r = Reader::new(data.get(1..).unwrap_or_default());
         if flags & FLAG_ACK != 0 {
             let ranges = read_ranges(&mut r, self.next_datagram)?;
-            let acked = self.take_in_flight(&ranges);
+            let acked: Vec<InFlight> = self
+                .named_in_flight(&ranges)
+                .iter()
+                .filter_map(|seq| self.in_flight.remove(seq))
+                .collect();
             if !acked.is_empty() {
                 self.last_ack = now;
                 self.backoff = 0;
             }
-            for (_, f) in acked {
+            for f in acked {
+                self.resends.add(f.cost());
                 self.release(&f.frames);
                 let sample = now.saturating_duration_since(f.sent);
                 self.srtt = (self.srtt.saturating_mul(7).saturating_add(sample))
@@ -405,15 +464,8 @@ impl RakConn {
         }
         if flags & FLAG_NAK != 0 {
             let ranges = read_ranges(&mut r, self.next_datagram)?;
-            let mut lost = self.take_in_flight(&ranges);
-            // Oldest first in the queue.
-            let next = self.next_datagram;
-            lost.sort_unstable_by_key(|&(s, _)| std::cmp::Reverse(diff24(s, next)));
-            for (_, f) in lost {
-                for frame in f.frames.into_iter().rev() {
-                    self.queue.push_front(frame);
-                }
-            }
+            let lost = self.named_in_flight(&ranges);
+            self.send_again(lost, now);
             return Ok(out);
         }
         let seq = read_u24(&mut r)?;
@@ -424,26 +476,21 @@ impl RakConn {
         Ok(out)
     }
 
-    /// Removes the datagrams in flight that `ranges` (from [`read_ranges`]) name. The work is
-    /// the smaller of the ranges' size and the datagrams in flight: wide ranges are never
-    /// expanded.
-    fn take_in_flight(&mut self, ranges: &[(u32, u32)]) -> Vec<(u32, InFlight)> {
+    /// The datagrams in flight that `ranges` (from [`read_ranges`]) name. The work is the
+    /// smaller of the ranges' size and the datagrams in flight: wide ranges are never expanded.
+    fn named_in_flight(&self, ranges: &[(u32, u32)]) -> Vec<u32> {
         let next = self.next_datagram;
         let covered = ranges.iter().fold(0usize, |n, &(lo, hi)| {
             n.saturating_add(usize::try_from(hi.saturating_sub(lo)).unwrap_or(usize::MAX))
                 .saturating_add(1)
         });
-        let mut taken = Vec::new();
         if covered <= self.in_flight.len() {
-            for &(lo, hi) in ranges {
-                for back in lo..=hi {
-                    let seq = next.wrapping_sub(back) & U24_MASK;
-                    if let Some(f) = self.in_flight.remove(&seq) {
-                        taken.push((seq, f));
-                    }
-                }
-            }
-            return taken;
+            return ranges
+                .iter()
+                .flat_map(|&(lo, hi)| lo..=hi)
+                .map(|back| next.wrapping_sub(back) & U24_MASK)
+                .filter(|seq| self.in_flight.contains_key(seq))
+                .collect();
         }
         let named = |seq: &u32| {
             let back = diff24(next, *seq);
@@ -452,13 +499,33 @@ impl RakConn {
                 .and_then(|i| ranges.get(i))
                 .is_some_and(|&(_, hi)| back <= hi)
         };
-        let seqs: Vec<u32> = self.in_flight.keys().copied().filter(named).collect();
-        for seq in seqs {
+        self.in_flight.keys().copied().filter(named).collect()
+    }
+
+    /// Queues the frames of the datagrams `lost` (all in flight) to be sent first, the oldest
+    /// before the others. What the resend budget does not cover stays in flight and times out
+    /// again. Returns whether anything was queued.
+    fn send_again(&mut self, mut lost: Vec<u32>, now: Instant) -> bool {
+        self.resends.refill(now);
+        let next = self.next_datagram;
+        lost.sort_unstable_by_key(|&s| diff24(s, next));
+        let mut again = Vec::new();
+        for seq in lost {
+            let cost = self.in_flight.get(&seq).map_or(0, InFlight::cost);
+            if !self.resends.take(cost) {
+                break;
+            }
             if let Some(f) = self.in_flight.remove(&seq) {
-                taken.push((seq, f));
+                again.extend(f.frames);
             }
         }
-        taken
+        let any = !again.is_empty();
+        for mut frame in again.into_iter().rev() {
+            frame.resends = frame.resends.saturating_add(1);
+            self.given_up |= frame.resends > MAX_RESENDS;
+            self.queue.push_front(frame);
+        }
+        any
     }
 
     fn track_datagram(&mut self, seq: u32) {
@@ -846,6 +913,7 @@ impl RakConn {
                     start,
                     end,
                 },
+                resends: 0,
             });
         }
     }
@@ -879,22 +947,14 @@ impl RakConn {
             .saturating_add(Duration::from_millis(50))
             .clamp(Duration::from_millis(100), Duration::from_secs(2))
             .saturating_mul(1 << self.backoff.min(MAX_BACKOFF));
-        let mut expired: Vec<u32> = self
+        let expired: Vec<u32> = self
             .in_flight
             .iter()
             .filter(|(_, f)| now.saturating_duration_since(f.sent) >= rto)
             .map(|(&seq, _)| seq)
             .collect();
-        expired.sort_unstable_by_key(|&s| std::cmp::Reverse(diff24(s, self.next_datagram)));
-        if !expired.is_empty() {
+        if !expired.is_empty() && self.send_again(expired, now) {
             self.backoff = self.backoff.saturating_add(1);
-        }
-        for seq in expired {
-            if let Some(f) = self.in_flight.remove(&seq) {
-                for frame in f.frames.into_iter().rev() {
-                    self.queue.push_front(frame);
-                }
-            }
         }
         // At most this many datagrams wait for acknowledgement (a fixed congestion window).
         while !self.queue.is_empty() && self.in_flight.len() < WINDOW {
@@ -919,7 +979,8 @@ impl RakConn {
             }
             self.next_datagram = next24(seq);
             if !reliable.is_empty() {
-                if self.in_flight.is_empty() {
+                // Data sent again was waiting for its acknowledgement all the time.
+                if self.in_flight.is_empty() && reliable.iter().all(|f| f.resends == 0) {
                     self.last_ack = now;
                 }
                 self.in_flight.insert(
@@ -1352,3 +1413,11 @@ mod tests {
         assert!(!c.check(addr, v) || c.issue(addr) == v);
     }
 }
+
+#[cfg(test)]
+#[allow(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "tests build input by hand"
+)]
+mod limit_tests;

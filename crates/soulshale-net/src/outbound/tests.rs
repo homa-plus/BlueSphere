@@ -266,3 +266,42 @@ fn batches_are_framed_anew_only_around_listened_packets() {
         );
     }
 }
+
+/// A virtual client that takes nothing reaches the outbound limit like a TCP client.
+#[test]
+fn an_idle_virtual_client_reaches_the_outbound_limit() {
+    let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+    else {
+        panic!("runtime");
+    };
+    rt.block_on(async {
+        let (out, rx, queued) = Outbound::new(8 << 20, 1, None);
+        let (to_client, mut from_server) = crate::body_channel(4096, 8 << 20);
+        let writer = tokio::spawn(virtual_writer(
+            to_client,
+            rx,
+            queued,
+            out.sent_log(),
+            Arc::new(PacketTap::new()),
+            Peer::default(),
+        ));
+        let mut taken = 0;
+        while taken < 100 && out.send_body(vec![0; 1 << 20]) {
+            taken += 1;
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            taken <= 17,
+            "{taken} MiB held for a client that takes nothing"
+        );
+        assert!(out.close_cause().is_some());
+        let mut got = 0;
+        while from_server.recv().await.is_some() {
+            got += 1;
+        }
+        assert_eq!(got, taken, "what was queued before still arrives");
+        assert!(writer.await.is_ok());
+    });
+}

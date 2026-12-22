@@ -8,6 +8,7 @@
 
 pub mod accept_retry;
 mod auth;
+mod bodies;
 pub mod bungee;
 mod compression;
 mod config;
@@ -41,6 +42,7 @@ pub use auth::{
     AuthResult, Authenticator, KeyPair, SessionServer, changed_profile, is_valid_player_name,
     off_io, properties_json, server_hash,
 };
+pub use bodies::{BodyReceiver, BodySender, body_channel};
 pub use config::{
     ConfigureHook, ConfigureRequest, Hooks, HttpHandoff, HttpReceiver, HttpSender, IdleHook,
     NetConfig, RateLimit, ResourcePackInfo, StatusAnswer, StatusHook, StatusRequest,
@@ -183,8 +185,8 @@ impl Shared {
 pub struct VirtualConnection {
     /// Packets to the server (bounded).
     pub to_server: mpsc::Sender<Vec<u8>>,
-    /// Packets from the server.
-    pub from_server: mpsc::Receiver<Vec<u8>>,
+    /// Packets from the server (bounded).
+    pub from_server: BodyReceiver,
 }
 
 /// Opens virtual connections (Bedrock layer, proxies, tests). Cheap to clone.
@@ -237,7 +239,13 @@ impl VirtualOpener {
         } else {
             1
         };
-        let (client_tx, from_server) = mpsc::channel(capacity);
+        // An in-process client is part of the server; everyone else may hold only so much.
+        let bytes = if memory && bound == usize::MAX {
+            usize::MAX
+        } else {
+            self.shared.config.max_outbound_bytes
+        };
+        let (client_tx, from_server) = body_channel(capacity, bytes);
         let tap = Arc::clone(&self.shared.config.tap);
         let connection = tap.next_connection();
         let (out, out_rx, queued) = Outbound::new(

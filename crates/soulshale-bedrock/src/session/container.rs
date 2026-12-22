@@ -575,7 +575,7 @@ impl Session {
         }
         self.inv.put(Target::Cursor, c.carried);
         self.send_open_content();
-        self.send_inventory();
+        self.inventory_due = true;
         self.send_lectern();
         self.send_crafter();
     }

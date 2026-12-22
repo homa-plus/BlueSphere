@@ -22,8 +22,11 @@ impl Session {
     pub(super) fn login(&mut self, request: &[u8]) {
         let online = self.shared.config.online_mode;
         let now = login::now_secs();
-        let lan = matches!(&self.link, Link::Net(net) if net.lan);
-        let verified = match login::verify(request, &self.shared.keys, online, now) {
+        let (lan, unproven) = match &self.link {
+            Link::Net(net) => (net.lan, net.client_key.is_none()),
+            Link::Rak(_) => (false, false),
+        };
+        let mut verified = match login::verify(request, &self.shared.keys, online, now) {
             Ok(v) => v,
             // A LAN discovery join from a private address: an Xbox Live login is verified as
             // usual, one without is accepted under the offline name.
@@ -50,6 +53,12 @@ impl Session {
                 return;
             }
         };
+        if unproven {
+            // Only an offer with an identity ties an Xbox Live account to this connection: without
+            // one the player joins under its offline name.
+            verified.identity.authenticated = false;
+            verified.identity.xuid.clear();
+        }
         let (uuid, name) = login::java_profile(&verified.identity, &self.shared.config.name_prefix);
         if !self.join_allowed(uuid) {
             log::info!(
@@ -188,6 +197,7 @@ impl Session {
     }
 
     pub(super) fn client_to_server_handshake(&mut self) {
+        self.logged_in();
         self.send(id::PLAY_STATUS, &bp::play_status(status::LOGIN_SUCCESS));
         self.send(id::RESOURCE_PACKS_INFO, &bp::resource_packs_info());
         self.phase = Phase::Packs;
@@ -403,7 +413,38 @@ pub(super) fn server_address(text: &str) -> Option<(String, u16)> {
 
 #[cfg(test)]
 mod tests {
-    use super::server_address;
+    use super::super::skins::tests::session;
+    use super::super::{Link, Phase, Session};
+    use super::{login, server_address};
+    use soulshale_protocol::types::Uuid;
+
+    /// A session at the login whose offer named `client_key`; Xbox Live's keys are `keys`.
+    fn at_login(client_key: Option<p384::PublicKey>, keys: &serde_json::Value) -> Session {
+        let mut s = session();
+        assert_eq!(s.shared.keys.set_from_jwks(keys), 1);
+        assert!(s.shared.config.online_mode);
+        let mut conn = crate::nethernet::tests::connection(client_key);
+        conn.lan = true;
+        s.link = Link::Net(Box::new(conn));
+        s.phase = Phase::Login;
+        s
+    }
+
+    #[test]
+    fn an_account_needs_the_key_of_its_login() {
+        let secret = <p384::SecretKey as p384::elliptic_curve::Generate>::generate();
+        let (request, keys) = login::tests::online_request(&secret, "2535400000000001", "Tag");
+        let mut named = at_login(Some(secret.public_key()), &keys);
+        named.login(&request);
+        assert_eq!(named.uuid, 2_535_400_000_000_001);
+        assert!(named.closing.is_none());
+
+        let mut unnamed = at_login(None, &keys);
+        unnamed.login(&request);
+        assert_eq!(unnamed.uuid, Uuid::offline(".Tag").0);
+        assert_eq!(unnamed.xuid, "");
+        assert!(unnamed.closing.is_none());
+    }
 
     #[test]
     fn server_address_of_the_login_data() {

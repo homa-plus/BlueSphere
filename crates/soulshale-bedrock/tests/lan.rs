@@ -131,7 +131,7 @@ fn start() -> (soulshale_bedrock::Frontend, SocketAddr) {
     };
     let connector: soulshale_bedrock::Connector = Arc::new(|_, _| {
         let (to_server, _) = tokio::sync::mpsc::channel(1);
-        let (_, from_server) = tokio::sync::mpsc::channel(1);
+        let (_, from_server) = soulshale_net::body_channel(1, 1);
         soulshale_net::VirtualConnection {
             to_server,
             from_server,
