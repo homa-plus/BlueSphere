@@ -13,6 +13,8 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+serde_json = "1"
+soulshale-multiversion = { path = "../crates/soulshale-multiversion" }
 soulshale-nbt = { path = "../crates/soulshale-nbt" }
 soulshale-protocol = { path = "../crates/soulshale-protocol" }
 
@@ -88,6 +90,20 @@ bench = false
 [[bin]]
 name = "item_components"
 path = "fuzz_targets/item_components.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_json"
+path = "fuzz_targets/text_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "multiversion"
+path = "fuzz_targets/multiversion.rs"
 test = false
 doc = false
 bench = false

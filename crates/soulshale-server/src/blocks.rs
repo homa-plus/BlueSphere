@@ -203,7 +203,19 @@ fn install_registry_info(packs: &LoadedPacks) {
             .unwrap_or_default();
         info.tags.insert(registry.to_owned(), tags);
     }
+    info.selector = Some(selector_parses);
     soulshale_protocol::item::install_registries(info);
+}
+
+/// Whether `pattern` is an entity selector, a name or a UUID and nothing else.
+fn selector_parses(pattern: &str) -> bool {
+    use soulshale_command::{Limits, reader::StringReader, selector::SelectorParser};
+    let limits = Limits::default();
+    let mut reader = StringReader::new(pattern);
+    SelectorParser::new(&mut reader, true, &limits)
+        .parse()
+        .is_ok()
+        && !reader.can_read()
 }
 
 /// The block transformers, with block state providers resolved from the registry.

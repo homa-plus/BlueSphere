@@ -311,13 +311,13 @@ impl Style {
         if !v.is_map() {
             return Err(TextError::new("not a map"));
         }
-        let mut style = decode_style(&v)?;
+        let work = Work::stored();
+        let at = At {
+            text: 1,
+            ..At::start(&work)
+        };
+        let mut style = decode_style(&v, at)?;
         if let Some(e) = v.field("hover_event") {
-            let work = Work::stored();
-            let at = At {
-                text: 1,
-                ..At::start(&work)
-            };
             style.hover_event = Some(decode_hover(&e, at)?);
         }
         Ok(style)

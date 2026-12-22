@@ -518,6 +518,9 @@ pub struct RegistryInfo {
     pub tags: HashMap<String, HashSet<String>>,
     /// Dynamic registry → its entry names in id order (for saved item components).
     pub names: HashMap<String, Vec<String>>,
+    /// Whether a text's entity selector parses (the parser is the command system's). A client
+    /// refuses a text with one that does not.
+    pub selector: Option<fn(&str) -> bool>,
 }
 
 /// The installed information with the entry ids by name.
@@ -553,6 +556,14 @@ fn dynamic_name(registry: &str, id: usize) -> Option<std::borrow::Cow<'static, s
 /// Whether [`install_registries`] ran.
 pub fn registries_installed() -> bool {
     INSTALLED.get().is_some()
+}
+
+/// Whether the entity selector of a text parses; every one until the server is loaded.
+pub(crate) fn selector_parses(pattern: &str) -> bool {
+    INSTALLED
+        .get()
+        .and_then(|i| i.info.selector)
+        .is_none_or(|parses| parses(pattern))
 }
 
 /// Installs the registry information. Later calls are ignored: registries are frozen for the
