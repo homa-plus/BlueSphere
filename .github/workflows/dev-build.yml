@@ -2,7 +2,7 @@ name: Dev build
 
 # Unstable builds of dev for testing, published as GitHub pre-releases (docs/development.md,
 # "Dev builds"): the server for Linux x86_64, Windows x86_64 and macOS (aarch64, x86_64), the
-# Open Bukkit Layer that fits it, with SHA256SUMS. Tag dev-YYYYMMDD-HHMM
+# Open Bukkit Layer that fits it, with SHA256SUMS and its keyless signature. Tag dev-YYYYMMDD-HHMM
 # (Europe/Berlin time), title "Dev build <date> (dev@<sha>)", never marked latest; only the
 # newest ten are kept (older pre-releases and their tags are deleted). The tags never match the
 # release tags v*, so nothing that reads the releases (install.sh, the website's release, the
@@ -430,6 +430,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
+      id-token: write # the keyless signature of SHA256SUMS
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -472,6 +473,21 @@ jobs:
           (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
           scripts/release/dev-build.sh notes "$GITHUB_SHA" "$PREVIOUS" "$LAYER" "$SIGNED" > notes.md
           cat notes.md
+      # Signed like a release's (release.yml): the server's updater and the layer's setup of a dev
+      # build take only what this workflow on dev signed.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: needs.plan.outputs.publish == 'true'
+      - name: Sign SHA256SUMS
+        if: needs.plan.outputs.publish == 'true'
+        run: |
+          for wait in 15 45 120 0; do
+            cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS && break
+            [[ "$wait" == 0 ]] && exit 1
+            echo "trying again in $wait s"; sleep "$wait"
+          done
+          cosign verify-blob --bundle dist/SHA256SUMS.sigstore.json \
+              --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/dev-build.yml@refs/heads/dev" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com dist/SHA256SUMS
       - name: Create the pre-release
         if: needs.plan.outputs.publish == 'true'
         env:
