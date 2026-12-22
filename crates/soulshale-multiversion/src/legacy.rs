@@ -335,11 +335,24 @@ pub(crate) fn component(r: &mut Reader<'_>, out: &mut Vec<u8>, json: bool) -> Re
         return io::nbt(r, out);
     }
     let text = match read_tag(r)? {
-        Some(tag) => json_text(&tag),
+        Some(tag) => short_json_text(tag),
         None => "\"\"".to_owned(),
     };
     write_str(out, &text);
     Ok(())
+}
+
+/// [`json_text`] no longer than the client reads: a longer one without its hover events, else
+/// an empty one.
+fn short_json_text(mut tag: Tag) -> String {
+    let fits = |text: &str| text.encode_utf16().count() <= crate::step::JSON_TEXT_MAX;
+    let text = json_text(&tag);
+    if fits(&text) {
+        return text;
+    }
+    crate::hover::strip(&mut tag);
+    let text = json_text(&tag);
+    if fits(&text) { text } else { "\"\"".to_owned() }
 }
 
 /// An optional text component (presence flag, component).
@@ -622,7 +635,7 @@ fn component_to_nbt(
             if r.u8()? != 0 {
                 tag.insert("CustomPotionColor", r.i32()?);
             }
-            let n = io::len(r, 256, 2)?;
+            let n = io::len(r, soulshale_protocol::components::MAX_LIST, 2)?;
             let mut effects = Vec::new();
             for _ in 0..n {
                 let effect = r.varint()?;
@@ -732,7 +745,7 @@ fn component_to_nbt(
 
 /// `MobEffectInstance.Details` (1.20.5) as the fields of an older effect tag.
 fn effect_details(r: &mut Reader<'_>, e: &mut Compound, depth: u8) -> Result<()> {
-    if depth > 16 {
+    if depth > crate::portable::MAX_EFFECT_DEPTH {
         return Err(Error::Invalid("effect details too deep"));
     }
     e.insert(

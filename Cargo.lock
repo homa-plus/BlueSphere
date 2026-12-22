@@ -2162,6 +2162,7 @@ name = "soulshale-multiversion"
 version = "0.1.0-beta.36"
 dependencies = [
  "log",
+ "memchr",
  "serde_json",
  "soulshale-base",
  "soulshale-data",
