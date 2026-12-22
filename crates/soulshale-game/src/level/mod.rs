@@ -380,6 +380,7 @@ impl Level {
             sound_seeds: LegacyRandom::new(seed ^ 0x50_4E_44_53),
             next_entity_seed: None,
             rand_value: LegacyRandom::new(seed ^ 0x5DEE_CE66).next_int(),
+            tile_key: seed,
             fluid_shapes: Arc::default(),
             random_sequences: Arc::new(std::sync::Mutex::new(
                 crate::random_sequences::RandomSequences::new(seed),
@@ -446,6 +447,23 @@ impl Level {
         &self,
     ) -> Option<&Arc<soulshale_worldgen::template::manager::StructureTemplateManager>> {
         self.templates.as_ref()
+    }
+
+    /// Starts the level's own randoms anew from unique seeds, as `Level` makes them with
+    /// `RandomSource.create()`. [`Self::new`] starts them from the world seed instead, so that
+    /// scenarios repeat; a server's worlds call this first, as clients see what they draw.
+    pub fn use_unique_randoms(&mut self) {
+        let unique = || crate::seeds::generate_unique_seed().cast_signed();
+        self.random = LegacyRandom::new(unique());
+        self.sound_seeds = LegacyRandom::new(unique());
+        self.rand_value = LegacyRandom::new(unique()).next_int();
+        self.tile_key = unique();
+    }
+
+    /// What the tiles' random streams of parallel chunk ticks are seeded with
+    /// ([`tiles::tile_seed`]).
+    pub(crate) fn tile_key(&self) -> i64 {
+        self.tile_key
     }
 
     /// `getSeed`.

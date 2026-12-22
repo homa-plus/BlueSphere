@@ -1036,6 +1036,32 @@ fn event_views_read_the_current_spawn_of_each_world() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Worlds of one seed draw their own randoms ([`soulshale_game::level::Level`]'s
+/// `use_unique_randoms`): what clients see of them says nothing about the seed.
+#[test]
+fn worlds_of_one_seed_draw_different_randoms() {
+    let (dir, server) = start(
+        "own-randoms",
+        "[extra-worlds.a]\ngenerator = \"void\"\nseed = \"5\"\n\
+         [extra-worlds.b]\ngenerator = \"void\"\nseed = \"5\"\n",
+    );
+    let Worlds::Sequential(worlds) = &server.worlds else {
+        unreachable!("sequential test server")
+    };
+    let states: Vec<_> = worlds
+        .iter()
+        .flatten()
+        .filter(|w| w.level().seed() == 5)
+        .map(|w| w.level().random_ref().state())
+        .collect();
+    let [a, b] = states[..] else {
+        panic!("two worlds of seed 5, got {}", states.len())
+    };
+    assert_ne!(a, b);
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[path = "extra_worlds_tests/plugin_transfers.rs"]
 mod plugin_transfers;
 

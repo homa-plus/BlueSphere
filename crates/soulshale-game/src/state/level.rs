@@ -280,6 +280,8 @@ pub struct Level {
     pub(crate) next_entity_seed: Option<i64>,
     /// `randValue` of `getBlockRandomPos`.
     pub(crate) rand_value: i32,
+    /// Seeds the tiles' random streams of parallel chunk ticks ([`Level::tile_key`]).
+    pub(crate) tile_key: i64,
     /// The server's fluid shapes for clips (`FlowingFluid.shapes`): shared by the levels that
     /// tick one after another, the level's own otherwise ([`fluid_shapes`]).
     pub(crate) fluid_shapes: Arc<fluid_shapes::FluidShapes>,
