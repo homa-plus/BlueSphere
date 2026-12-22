@@ -137,3 +137,98 @@ func TestApplyNilSourceCreatesFile(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestApplyLFPatchToCRLFSource(t *testing.T) {
+	src := []byte("one\r\ntwo\r\nthree\r\nfour\r\n")
+	patch := []byte(`--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ one
+-two
++TWO
+ three
+-four
++FOUR
+`)
+	want := "one\r\nTWO\r\nthree\r\nFOUR\r\n"
+
+	got, err := Apply(src, patch)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if string(got) != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if string(src) != "one\r\ntwo\r\nthree\r\nfour\r\n" {
+		t.Fatalf("src was modified: %q", src)
+	}
+}
+
+func TestApplyCRLFSourceNoTrailingNewline(t *testing.T) {
+	src := []byte("x\r\ny")
+	patch := []byte(`--- a
++++ b
+@@ -1,2 +1,2 @@
+ x
+-y
+\ No newline at end of file
++z
+\ No newline at end of file
+`)
+	got, err := Apply(src, patch)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if string(got) != "x\r\nz" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestApplyCRLFPatchToCRLFSource(t *testing.T) {
+	src := []byte("one\r\ntwo\r\n")
+	patch := []byte("--- a\r\n+++ b\r\n@@ -1,2 +1,2 @@\r\n one\r\n-two\r\n+TWO\r\n")
+	want := "one\r\nTWO\r\n"
+
+	got, err := Apply(src, patch)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if string(got) != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestApplyLFSourceUnchanged(t *testing.T) {
+	src := []byte("one\ntwo\n")
+	patch := []byte(`--- a
++++ b
+@@ -1,2 +1,2 @@
+ one
+-two
++TWO
+`)
+	got, err := Apply(src, patch)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if string(got) != "one\nTWO\n" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestApplyMixedEndingsStillConflict(t *testing.T) {
+	src := []byte("one\r\ntwo\nthree\r\n")
+	patch := []byte(`--- a
++++ b
+@@ -1,3 +1,3 @@
+ one
+-two
++TWO
+ three
+`)
+	_, err := Apply(src, patch)
+	var conflict *gitdiff.Conflict
+	if !errors.As(err, &conflict) {
+		t.Fatalf("expected *gitdiff.Conflict, got %T: %v", err, err)
+	}
+}
