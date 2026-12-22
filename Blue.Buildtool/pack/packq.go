@@ -34,11 +34,11 @@ import (
 
 // Ошибки формата.
 var (
-	ErrBadMagic = errors.New("packq: неверное контрольное значение заголовка")
-	ErrChecksum = errors.New("packq: несовпадение чексуммы")
-	ErrCorrupt  = errors.New("packq: повреждённые данные")
-	ErrNotBound = errors.New("packq: запись не привязана к архиву (получите её через ReadPQ)")
-	ErrTooLarge = errors.New("packq: структура не помещается в поля заголовка")
+	ErrBadMagic = errors.New("packq: invalid header magic value")
+	ErrChecksum = errors.New("packq: checksum mismatch")
+	ErrCorrupt  = errors.New("packq: corrupted data")
+	ErrNotBound = errors.New("packq: entry is not bound to an archive (obtain it through ReadPQ)")
+	ErrTooLarge = errors.New("packq: metadata structure does not fit in the header fields")
 )
 
 const (
@@ -115,18 +115,18 @@ func (inst FileEntry) Read() ([]byte, error) {
 
 	comp := make([]byte, inst.Length)
 	if _, err := f.ReadAt(comp, int64(inst.arc.dataStart+inst.Offset)); err != nil {
-		return nil, fmt.Errorf("packq: чтение %q: %w", inst.Name, err)
+		return nil, fmt.Errorf("packq: reading %q: %w", inst.Name, err)
 	}
 	if crc32.ChecksumIEEE(comp) != inst.Checksumm {
-		return nil, fmt.Errorf("packq: файл %q: %w", inst.Name, ErrChecksum)
+		return nil, fmt.Errorf("packq: file %q: %w", inst.Name, ErrChecksum)
 	}
 
 	raw, err := inst.arc.dec.DecodeAll(comp, nil)
 	if err != nil {
-		return nil, fmt.Errorf("packq: распаковка %q: %w", inst.Name, err)
+		return nil, fmt.Errorf("packq: decompressing %q: %w", inst.Name, err)
 	}
 	if uint64(len(raw)) != inst.UncompressedLength {
-		return nil, fmt.Errorf("packq: файл %q: %w", inst.Name, ErrCorrupt)
+		return nil, fmt.Errorf("packq: file %q: %w", inst.Name, ErrCorrupt)
 	}
 	return raw, nil
 }
@@ -142,7 +142,7 @@ func ReadPQ(path string) (PackQ, error) {
 
 	var hdr [headerSize]byte
 	if _, err := io.ReadFull(f, hdr[:]); err != nil {
-		return PackQ{}, fmt.Errorf("packq: заголовок: %w", err)
+		return PackQ{}, fmt.Errorf("packq: header: %w", err)
 	}
 	compLen, rawLen, sum, err := decodeHeader(hdr)
 	if err != nil {
@@ -151,10 +151,10 @@ func ReadPQ(path string) (PackQ, error) {
 
 	metaZ := make([]byte, compLen)
 	if _, err := io.ReadFull(f, metaZ); err != nil {
-		return PackQ{}, fmt.Errorf("packq: структура PackQ: %w", err)
+		return PackQ{}, fmt.Errorf("packq: PackQ structure: %w", err)
 	}
 	if crc32.ChecksumIEEE(metaZ) != sum {
-		return PackQ{}, fmt.Errorf("packq: структура PackQ: %w", ErrChecksum)
+		return PackQ{}, fmt.Errorf("packq: PackQ structure: %w", ErrChecksum)
 	}
 
 	raw, err := zstdDecode(metaZ, rawLen)
@@ -168,11 +168,11 @@ func ReadPQ(path string) (PackQ, error) {
 	}
 
 	if d := pq.Meta.CompressionDict; d != nil && crc32.ChecksumIEEE(*d) != pq.Meta.CompressionDictSummChecksumm {
-		return PackQ{}, fmt.Errorf("packq: словарь: %w", ErrChecksum)
+		return PackQ{}, fmt.Errorf("packq: dictionary: %w", ErrChecksum)
 	}
 	dec, err := newDataDecoder(pq.Meta.CompressionDict)
 	if err != nil {
-		return PackQ{}, fmt.Errorf("packq: словарь сжатия: %w", err)
+		return PackQ{}, fmt.Errorf("packq: compression dictionary: %w", err)
 	}
 
 	arc := &archive{
@@ -213,7 +213,7 @@ func buildDictionary(files []WFileEntry) (d *[]byte, err error) {
 	}()
 	raw, err := dict.BuildZstdDict(samples, dict.Options{MaxDictSize: dictMaxSize, HashBytes: 6})
 	if err != nil {
-		return nil, fmt.Errorf("packq: построение словаря: %w", err)
+		return nil, fmt.Errorf("packq: building dictionary: %w", err)
 	}
 	if len(raw) == 0 {
 		return nil, nil
@@ -245,7 +245,7 @@ func WritePQ(path string, meta MetaData, files []WFileEntry) (err error) {
 
 	enc, err := zstd.NewWriter(nil, encOpts...)
 	if err != nil {
-		return fmt.Errorf("packq: словарь сжатия: %w", err)
+		return fmt.Errorf("packq: compression dictionary: %w", err)
 	}
 	defer enc.Close()
 
@@ -377,10 +377,10 @@ func zstdDecode(src []byte, wantLen uint64) ([]byte, error) {
 
 	out, err := dec.DecodeAll(src, nil)
 	if err != nil {
-		return nil, fmt.Errorf("packq: распаковка структуры PackQ: %w", err)
+		return nil, fmt.Errorf("packq: decompressing PackQ structure: %w", err)
 	}
 	if uint64(len(out)) != wantLen {
-		return nil, fmt.Errorf("packq: структура PackQ: %w", ErrCorrupt)
+		return nil, fmt.Errorf("packq: PackQ structure: %w", ErrCorrupt)
 	}
 	return out, nil
 }
