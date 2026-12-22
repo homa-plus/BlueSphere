@@ -26,11 +26,11 @@ func ResolveCore(pattern string) (string, string, error) {
 
 	dir, base := filepath.Split(pattern)
 	if strings.Contains(dir, VersionToken) {
-		return "", "", fmt.Errorf("core %s: %s допустим только в имени файла", pattern, VersionToken)
+		return "", "", fmt.Errorf("core %s: %s is only allowed in the file name", pattern, VersionToken)
 	}
 	parts := strings.Split(base, VersionToken)
 	if len(parts) != 2 {
-		return "", "", fmt.Errorf("core %s: %s должен встречаться ровно один раз", pattern, VersionToken)
+		return "", "", fmt.Errorf("core %s: %s must occur exactly once", pattern, VersionToken)
 	}
 	re := regexp.MustCompile("^" + regexp.QuoteMeta(parts[0]) + "(.+)" + regexp.QuoteMeta(parts[1]) + "$")
 
@@ -51,11 +51,11 @@ func ResolveCore(pattern string) (string, string, error) {
 	}
 	switch len(found) {
 	case 0:
-		return "", "", fmt.Errorf("core: файл по шаблону %s не найден", pattern)
+		return "", "", fmt.Errorf("core: no file matched pattern %s", pattern)
 	case 1:
 		return found[0], versions[0], nil
 	default:
-		return "", "", fmt.Errorf("core: по шаблону %s найдено несколько версий: %s",
+		return "", "", fmt.Errorf("core: multiple versions matched pattern %s: %s",
 			pattern, strings.Join(versions, ", "))
 	}
 }
