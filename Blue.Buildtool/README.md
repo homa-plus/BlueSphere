@@ -179,24 +179,29 @@ func loadEmbeddedData() ([]byte, error) {
 
 Формат конфигурации — мягкий JSON: допускаются комментарии `//` и `/* */`, пояснения в круглых скобках, ключи без кавычек, а запятые между строками и лишние запятые перед `}` или `]` можно опускать.
 
-Пример структуры:
+Пример (сокращённый вариант структуры из корневого `config.json`):
 
-```js
+```json
 {
-    core: "server-%version%.pq"
-    plugins: "plugins"
-    build: "build"
-    dist: "dist"
-    logbuild: "dist/build.log"
-
-    command: {
-        common: {
-            check_env: { command: "go version", result: "go1.2" }
-            setup_env: { command: "./install-deps.sh" }
-            build:     { command: "go build -o server.exe .", result: "server.exe" }
-            run:       { command: "./server.exe" }
-        }
+  "core": "server-%version%.pq",
+  "plugins": "plugins",
+  "build": "build",
+  "dist": "dist",
+  "logbuild": "dist/build.log",
+  "command": {
+    "common": {
+      "check_env": { "command": "rustc --version", "result": "rustc 1.97" },
+      "setup_env": { "command": "rustup toolchain install 1.97 --profile minimal" },
+      "build": { "command": "cargo build --release", "result": "target/release/server.exe" },
+      "run": { "command": "server.exe" }
+    },
+    "linux": {
+      "check_env": { "command": "rustc --version", "result": "rustc 1.97" },
+      "setup_env": { "command": "rustup toolchain install 1.97 --profile minimal" },
+      "build": { "command": "cargo build --release", "result": "target/release/server" },
+      "run": { "command": "./server" }
     }
+  }
 }
 ```
 
