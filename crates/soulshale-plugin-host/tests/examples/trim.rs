@@ -372,6 +372,7 @@ fn trim_plugin_trims_through_the_server() {
         Settings {
             enabled: true,
             skip_crashed: false,
+            required: Vec::new(),
             data_version: 1,
             ..Settings::default()
         },

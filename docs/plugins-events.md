@@ -64,6 +64,32 @@ harvests of berry bushes and cave vines, item frame changes, cookie answers
 than a bit test. The crate
 documentation of `soulshale_plugin::event` lists every kind with its record.
 
+## When a handler panics
+
+A handler that returns an error changes nothing: the error is logged and the event goes on, like an
+exception in a Bukkit listener. A **panic** in a handler of a native plugin means that the plugin
+could not decide. The plugin stays enabled and gets the next events, and the event is **cancelled**,
+so a protection plugin never lets something pass because it failed. The console names the plugin and
+the event, at most once a minute per kind of event.
+
+This holds for every cancellable event of the server, except where cancelling would do harm of its
+own. These go on as the handlers before left them:
+
+| Events | Why |
+|---|---|
+| `PlayerKick` | The player would stay. |
+| `ServerCommand`, `ServerRestartSchedule`, `ServerBackupStart`, `ServerListPing`, `WorldPregenStart`, `WorldUnload` | They are the operator's and the server's own work. |
+| `EntitySpawn`, `EntityDropItem`, `ProjectileLaunch`, `BlockDrop`, `BlockDispenseLoot`, `LootGenerate`, `DragonEggForm` | Items would be lost. |
+| `EntityResurrect` | The player would die. |
+| `StructureGenerate` | The structure would be missing for good. |
+| `PlayerAdvancementCriterion`, `PlayerStatistic`, `RecipeDiscover` | Progress would be lost. |
+| Handlers with `Priority::MONITOR` | They only watch. |
+| Events of plugins (`ctx.fire`) | Only that plugin knows what cancelling means. |
+
+A panic anywhere else (a command, a task, a packet listener, `load` or `enable`) disables the plugin.
+WebAssembly plugins stop at every panic; `cancel-on-crash` in their manifest names the events that
+stay cancelled until they run again.
+
 ## Resource packs before the join
 
 `event::PlayerConfigure` (events 1.44, like Paper's `AsyncPlayerConnectionConfigureEvent`) fires

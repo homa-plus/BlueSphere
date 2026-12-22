@@ -1465,6 +1465,7 @@ impl Server {
             .plugin
             .plugins
             .enable_all(&mut lent::LentWorlds::new(self));
+        self.review_required_at_start();
         phases.lap("extra worlds, plugins");
         let bots = self.config.server.debug.test_bots;
         if bots > 0

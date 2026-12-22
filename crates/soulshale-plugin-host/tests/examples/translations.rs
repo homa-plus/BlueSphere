@@ -114,6 +114,7 @@ fn hello_example_answers_in_each_players_language() {
         Settings {
             enabled: true,
             skip_crashed: false,
+            required: Vec::new(),
             data_version: 1,
             packet_protocol: Some(Protocol(Arc::new(ChatProtocol))),
             ..Settings::default()

@@ -361,6 +361,8 @@ pub(crate) fn plugin_named(
         tag: crash::Tag::new(id, "0"),
         serialized,
         enabled: AtomicBool::new(true),
+        stopped: CheckedMutex::new("host.stopped", None),
+        panics: CheckedMutex::new("host.panics", Vec::new()),
         config: CheckedMutex::new("host.config", None),
         refused: CheckedMutex::new("host.refused", std::collections::HashSet::new()),
         timing: timing::Timing::default(),

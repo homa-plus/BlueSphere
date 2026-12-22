@@ -44,8 +44,8 @@
 //! - **Values**: players and entities are [`Uuid`]s, worlds [`World`] handles, types of
 //!   blocks, items and entities [`Key`]s, item stacks [`ItemStack`] handles; text is [`Text`].
 //! - **Errors**: calls return [`Result`]; a failed host call carries the host's message.
-//!   Handlers return `Result` too: an error is logged under the plugin's name, a panic
-//!   disables the plugin.
+//!   Handlers return `Result` too: an error is logged under the plugin's name. A panic in an
+//!   event handler cancels the event, any other panic disables the plugin.
 //! - **Boss bars and scoreboards**: [`bossbar`] and [`scoreboard`], global and per player.
 //! - **Everything else**: [`raw`] has one function per function of the ABI.
 
