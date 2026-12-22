@@ -408,19 +408,35 @@ fn sha1_hex(path: &Path) -> Result<String, Error> {
     }))
 }
 
+/// Largest server jar accepted; its hash is known only once it is on the disk.
+#[cfg(feature = "fetch")]
+const MAX_SERVER_JAR: u64 = 512 * 1024 * 1024;
+
+/// The client of the downloads: a stalled answer ends as an error.
+#[cfg(feature = "fetch")]
+fn client() -> soulshale_platform::http::Client {
+    soulshale_platform::http::Client::new(&soulshale_platform::http::Config {
+        connect: Some(std::time::Duration::from_secs(30)),
+        send: Some(std::time::Duration::from_secs(30)),
+        response: Some(std::time::Duration::from_secs(60)),
+        per_read: Some(std::time::Duration::from_secs(60)),
+        https_only: true,
+        ..soulshale_platform::http::Config::default()
+    })
+}
+
 #[cfg(feature = "fetch")]
 fn download(url: &str, to: &Path) -> Result<(), Error> {
     let part = to.with_extension("part");
-    let response =
-        soulshale_platform::http::Client::new(&soulshale_platform::http::Config::default())
-            .get(url)
-            .call()
-            .map_err(|e| Error::Download(format!("{url}: {e}")))?;
+    let response = client()
+        .get(url)
+        .call()
+        .map_err(|e| Error::Download(format!("{url}: {e}")))?;
     let total = response
         .header("content-length")
         .and_then(|v| v.parse().ok());
     let mut reader = crate::download::Progress::new(
-        response.into_reader(u64::MAX),
+        response.into_reader(MAX_SERVER_JAR),
         format!("the Minecraft {VERSION_ID} server jar"),
         total,
     );
