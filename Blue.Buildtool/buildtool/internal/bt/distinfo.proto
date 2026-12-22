@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package bluesphere.buildtool;
+
+option go_package = "buildtool/internal/bt";
+
+// Compressed with Zstandard after protobuf serialization.
+message Distinfo {
+  uint32 format = 1;
+  string core = 2;
+  string target = 3;
+  Step build = 4;
+  repeated string order = 5;
+  repeated DistPackage packages = 6;
+}
+
+message Step {
+  string command = 1;
+  string result = 2;
+}
+
+message DistPackage {
+  string id = 1;
+  string role = 2;
+  string version = 3;
+  int64 priority = 4;
+  repeated Dependency dependencies = 5;
+  repeated Tool tools = 6;
+  repeated DistFile files = 7;
+}
+
+message Dependency {
+  string id = 1;
+  string version = 2;
+}
+
+message Tool {
+  string name = 1;
+  string path = 2;
+  string phase = 3;
+  string apply = 4;
+  repeated string args = 5;
+}
+
+message DistFile {
+  string name = 1;
+  uint64 size = 2;
+  uint32 crc32 = 3;
+}
