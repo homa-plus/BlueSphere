@@ -1,9 +1,12 @@
+diff --git a/crates/pumpkin-world/src/lighting/engine.rs b/crates/pumpkin-world/src/lighting/engine.rs
+index 7b05c8e..ef8433c 100644
 --- a/crates/pumpkin-world/src/lighting/engine.rs
 +++ b/crates/pumpkin-world/src/lighting/engine.rs
-@@ -14,1 +14,30 @@
+@@ -13,6 +13,39 @@ use std::collections::VecDeque;
+ 
  use crate::ProtoChunk;
-+
-+/// Compact uniform light sections after a batch of propagation has finished.
+ 
++/// Compacts uniform light sections after a batch of propagation has finished.
 +/// Doing this once per batch avoids scanning the 2048-byte nibble array on every
 +/// individual light update.
 +fn compact_cache_lights(cache: &mut Cache) {
@@ -14,7 +17,11 @@
 +                    .light_engine
 +                    .lock()
 +                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-+                for section in light.block_light.iter_mut().chain(light.sky_light.iter_mut()) {
++                for section in light
++                    .block_light
++                    .iter_mut()
++                    .chain(light.sky_light.iter_mut())
++                {
 +                    section.try_compact();
 +                }
 +            }
@@ -31,10 +38,21 @@
 +        }
 +    }
 +}
-@@ -906,1 +935,2 @@
++
+ pub trait LightProvider {
+     fn get_light(cache: &Cache, pos: BlockPos) -> u8;
+     fn set_light(cache: &mut Cache, pos: BlockPos, level: u8);
+@@ -904,6 +937,7 @@ impl LightEngine {
+             }
+         }
          self.block_light.propagate_light(cache);
 +        compact_cache_lights(cache);
-@@ -944,16 +974,24 @@
+ 
+         self.block_light.clear();
+         self.sky_light.clear();
+@@ -942,19 +976,27 @@ impl LightEngine {
+     }
+ 
      pub fn run_light_updates(&mut self, cache: &mut Cache) {
 +        let mut changed = false;
          if !self.block_light.decrease_queue.is_empty() {
@@ -59,3 +77,4 @@
 +            compact_cache_lights(cache);
          }
      }
+ 
