@@ -135,10 +135,9 @@ func build(source, output string, meta packq.MetaData, minifyJSON bool) error {
 
 		if minifyJSON && strings.EqualFold(filepath.Ext(entry.Name()), ".json") {
 			var compact bytes.Buffer
-			if err := json.Compact(&compact, data); err != nil {
-				return fmt.Errorf("minify JSON %s: %w", relSlash, err)
+			if err := json.Compact(&compact, data); err == nil {
+				data = compact.Bytes()
 			}
-			data = compact.Bytes()
 		}
 
 		files = append(files, packq.WFileEntry{
