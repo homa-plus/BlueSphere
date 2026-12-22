@@ -44,10 +44,10 @@ func (l lockedWriter) Write(p []byte) (int, error) {
 }
 
 func run() error {
-	cfgPath := flag.String("config", "", "файл конфигурации вместо встроенной (по умолчанию: встроенная, затем config.json)")
-	profileName := flag.String("profile", bt.DefaultProfile, "профиль из command")
-	force := flag.Bool("force", false, "пересобрать, даже если distinfo совпадает")
-	noRun := flag.Bool("no-run", false, "только собрать, без запуска run")
+	cfgPath := flag.String("config", "", "configuration file instead of the embedded one (default: embedded, then config.json)")
+	profileName := flag.String("profile", bt.DefaultProfile, "profile from command")
+	force := flag.Bool("force", false, "rebuild even if distinfo matches")
+	noRun := flag.Bool("no-run", false, "build only, do not run")
 	logLvl := flag.Int("log-lvl", 0, "Logging lvl")
 
 	//0 - только системные
