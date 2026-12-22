@@ -116,6 +116,8 @@ pub struct Outbound {
     session: Option<Arc<Session>>,
     queued: Arc<AtomicUsize>,
     max_bytes: usize,
+    /// [`crate::NetConfig::degrade_oversized_packets`].
+    degrade: bool,
     closed: Arc<AtomicBool>,
     /// The last compression threshold queued ([`NO_COMPRESSION`] = off).
     threshold: Arc<AtomicUsize>,
@@ -180,6 +182,7 @@ impl Outbound {
         max_bytes: usize,
         connection: u64,
         gate: Option<Arc<TickGate>>,
+        degrade: bool,
     ) -> (Self, OutReceiver, Arc<AtomicUsize>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let queued = Arc::new(AtomicUsize::new(0));
@@ -209,6 +212,7 @@ impl Outbound {
                 session: None,
                 queued: Arc::clone(&queued),
                 max_bytes,
+                degrade,
                 closed,
                 threshold: Arc::new(AtomicUsize::new(NO_COMPRESSION)),
                 buffers,
@@ -238,6 +242,14 @@ impl Outbound {
             Out::Batch(..) => bytes,
             _ => charge(bytes),
         };
+        let (msg, bytes) = if self.degrade && bytes >= oversized::LARGE {
+            match self.fit(msg, bytes) {
+                Some(fitting) => fitting,
+                None => return true,
+            }
+        } else {
+            (msg, bytes)
+        };
         let total = self
             .queued
             .fetch_add(bytes, Ordering::Relaxed)
@@ -258,6 +270,36 @@ impl Outbound {
             self.flushes.wake();
         }
         sent
+    }
+
+    /// `msg` of `bytes` without the large item data of entities that would fill more than half
+    /// of the outbound limit: many of them shown at once are no client that reads too slowly.
+    /// `None`: nothing is left of it.
+    fn fit(&self, msg: Out, bytes: usize) -> Option<(Out, usize)> {
+        let queued = self.queued.load(Ordering::Relaxed);
+        let room = (self.max_bytes / 2).saturating_sub(queued);
+        if bytes <= room {
+            return Some((msg, bytes));
+        }
+        let (msg, left_out) = match msg {
+            Out::Body(body) if oversized::large_items(&body) => (None, 1),
+            Out::Shared(packet) if oversized::large_items(packet.body()) => (None, 1),
+            Out::Batch(frames, threshold, mark) => {
+                match oversized::without_large(&frames, threshold, room) {
+                    Some((kept, n)) => {
+                        let bytes = kept.len();
+                        let kept = Out::Batch(kept, threshold, mark);
+                        ((bytes > 0).then_some((kept, bytes)), n)
+                    }
+                    None => (Some((Out::Batch(frames, threshold, mark), bytes)), 0),
+                }
+            }
+            msg => (Some((msg, bytes)), 0),
+        };
+        if left_out > 0 {
+            log::debug!("Left out the items of {left_out} entities: too large to send at once");
+        }
+        msg
     }
 
     /// Writes what is queued; from the first call on, the connection writes only on these
