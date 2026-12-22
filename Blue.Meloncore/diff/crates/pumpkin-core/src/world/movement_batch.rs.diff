@@ -1,0 +1,431 @@
+diff --git a/crates/pumpkin-core/src/world/movement_batch.rs b/crates/pumpkin-core/src/world/movement_batch.rs
+new file mode 100644
+index 0000000..b84e700
+--- /dev/null
++++ b/crates/pumpkin-core/src/world/movement_batch.rs
+@@ -0,0 +1,425 @@
++//! Batched mob movement and pushing, ported from ElcaServer's `EMoveHelper`.
++//!
++//! One batch belongs to one run of the entity loop: an entity island, or the whole list when the
++//! tick runs serially. While it is open, `travel` of an eligible mob only queues its movement.
++//! When the loop ends the queue is resolved: movement first, then pushes and cramming.
++//!
++//! Entities are grouped by chunk section. Pairs that only meet across a section border are
++//! ignored on purpose.
++
++use std::cell::RefCell;
++use std::sync::Arc;
++use std::sync::atomic::Ordering;
++
++use pumpkin_config::world::MovementBatchingConfig;
++use pumpkin_util::math::{boundingbox::BoundingBox, vector3::Vector3};
++use pumpkin_world::tick::order;
++use rustc_hash::FxHashMap;
++
++use crate::entity::{EntityBase, living::TravelTail};
++use crate::world::{World, entity_islands};
++
++type Section = [i32; 3];
++/// Box corners cut to whole blocks, like `ElcaServer`'s `AABKey`. Different boxes share a key on
++/// purpose: in a crowd that is what makes the cache hit.
++type QueryKey = [i32; 6];
++
++struct Current {
++    entity: Arc<dyn EntityBase>,
++    /// Entity order reserved for the events its queued movement fires.
++    order: u64,
++}
++
++struct Task {
++    entity: Arc<dyn EntityBase>,
++    /// Movement to resolve, block multipliers already applied.
++    motion: Vector3<f64>,
++    /// Velocity right after queueing. Anything that changes it before the flush is kept.
++    velocity: Vector3<f64>,
++    /// Where it queued. A teleport since then makes `motion` stale.
++    position: Vector3<f64>,
++    tail: TravelTail,
++    order: u64,
++}
++
++struct Batch {
++    /// The cache only answers for the world being ticked.
++    world: usize,
++    config: MovementBatchingConfig,
++    current: Option<Current>,
++    tasks: Vec<Task>,
++    queries: FxHashMap<QueryKey, Vec<Arc<dyn EntityBase>>>,
++}
++
++thread_local! {
++    static BATCH: RefCell<Option<Batch>> = const { RefCell::new(None) };
++}
++
++/// An open batch on this thread. Dropping it without [`Scope::flush`] discards the queue.
++pub(crate) struct Scope {
++    /// Rayon can run another island on a thread that is waiting inside this one.
++    previous: Option<Batch>,
++}
++
++impl Scope {
++    pub(crate) fn open(world: &World, config: MovementBatchingConfig) -> Self {
++        let batch = config.enabled.then(|| Batch {
++            world: std::ptr::from_ref(world) as usize,
++            config,
++            current: None,
++            tasks: Vec::new(),
++            queries: FxHashMap::default(),
++        });
++        Self {
++            previous: BATCH.replace(batch),
++        }
++    }
++
++    /// Resolves everything queued since [`Scope::open`].
++    #[expect(clippy::unused_self, reason = "the scope must outlive the flush")]
++    pub(crate) fn flush(self, world: &World) {
++        // Taken out first: resolving a movement can query entities and re-enter this module.
++        let taken = BATCH.with_borrow_mut(|batch| {
++            batch
++                .as_mut()
++                .map(|batch| (std::mem::take(&mut batch.tasks), batch.config))
++        });
++        let Some((tasks, config)) = taken else {
++            return;
++        };
++        BATCH.with_borrow_mut(|batch| {
++            if let Some(batch) = batch {
++                batch.current = None;
++                batch.queries.clear();
++            }
++        });
++        resolve(world, &tasks, config);
++    }
++}
++
++impl Drop for Scope {
++    fn drop(&mut self) {
++        BATCH.set(self.previous.take());
++    }
++}
++
++/// Marks the entity whose tick starts now. Only its own movement can be queued.
++pub(crate) fn set_current(entity: &Arc<dyn EntityBase>, order: u64) {
++    BATCH.with_borrow_mut(|batch| {
++        if let Some(batch) = batch {
++            batch.current = Some(Current {
++                entity: entity.clone(),
++                order,
++            });
++        }
++    });
++}
++
++/// Mobs take part unless something makes a one-tick-late movement wrong.
++fn is_eligible(caller: &dyn EntityBase) -> bool {
++    let entity = caller.get_entity();
++    caller.get_living_entity().is_some()
++        && caller.get_player().is_none()
++        && entity.batchable.load(Ordering::Relaxed)
++        && !entity.no_physics.load(Ordering::Relaxed)
++        && !entity.has_vehicle()
++        && !entity.has_passengers()
++}
++
++/// Queues the movement of the ticking mob. Returns `false` when it must move right away.
++pub(crate) fn defer_move(caller: &dyn EntityBase, tail: TravelTail) -> bool {
++    let id = caller.get_entity().entity_id;
++    let current = BATCH.with_borrow(|batch| {
++        let current = batch.as_ref()?.current.as_ref()?;
++        (current.entity.get_entity().entity_id == id)
++            .then(|| (current.entity.clone(), current.order))
++    });
++    let Some((entity, order)) = current else {
++        return false;
++    };
++    if !is_eligible(caller) {
++        return false;
++    }
++
++    let base = entity.get_entity();
++    let motion = base.take_movement_multiplier(base.velocity.load());
++    let velocity = base.velocity.load();
++    let position = base.pos.load();
++    BATCH.with_borrow_mut(|batch| {
++        if let Some(batch) = batch {
++            batch.tasks.push(Task {
++                entity,
++                motion,
++                velocity,
++                position,
++                tail,
++                order,
++            });
++        }
++    });
++    true
++}
++
++/// Whether the flush pushes for this mob, or nobody should. A mob with `NoAI` never travels, so
++/// it is left to be pushed by the ones that move.
++pub(crate) fn defers_push(caller: &dyn EntityBase) -> bool {
++    let id = caller.get_entity().entity_id;
++    BATCH.with_borrow(|batch| {
++        let Some(batch) = batch else {
++            return false;
++        };
++        batch
++            .tasks
++            .iter()
++            .rev()
++            .any(|task| task.entity.get_entity().entity_id == id)
++            || (batch
++                .current
++                .as_ref()
++                .is_some_and(|current| current.entity.get_entity().entity_id == id)
++                && is_eligible(caller)
++                && caller
++                    .get_mob()
++                    .is_some_and(|mob| mob.get_mob_entity().is_no_ai()))
++    })
++}
++
++fn query_key(area: &BoundingBox) -> QueryKey {
++    // `as` truncates toward zero, like the Java cast.
++    [
++        area.min.x as i32,
++        area.min.y as i32,
++        area.min.z as i32,
++        area.max.x as i32,
++        area.max.y as i32,
++        area.max.z as i32,
++    ]
++}
++
++/// Entity query with the inexact cache of the open batch, or `query` as is.
++pub(crate) fn cached_query(
++    world: &World,
++    area: &BoundingBox,
++    players: bool,
++    query: impl FnOnce() -> Vec<Arc<dyn EntityBase>>,
++) -> Vec<Arc<dyn EntityBase>> {
++    let enabled = BATCH.with_borrow(|batch| {
++        batch.as_ref().is_some_and(|batch| {
++            batch.config.inexact_query_cache && batch.world == std::ptr::from_ref(world) as usize
++        })
++    });
++    if !enabled {
++        return query();
++    }
++    let mut key = query_key(area);
++    // Queries with and without players must not share a result.
++    if players {
++        key[1] ^= i32::MIN;
++    }
++    let hit = BATCH.with_borrow(|batch| batch.as_ref()?.queries.get(&key).cloned());
++    if let Some(found) = hit {
++        return found;
++    }
++    let found = query();
++    BATCH.with_borrow_mut(|batch| {
++        if let Some(batch) = batch {
++            batch.queries.insert(key, found.clone());
++        }
++    });
++    found
++}
++
++fn section_of(position: Vector3<f64>) -> Section {
++    [
++        position.x.floor() as i32 >> 4,
++        position.y.floor() as i32 >> 4,
++        position.z.floor() as i32 >> 4,
++    ]
++}
++
++/// Everything in one section that a queued mob could touch.
++struct Bucket {
++    members: Vec<Arc<dyn EntityBase>>,
++    /// Indexes into the task list.
++    movers: Vec<usize>,
++}
++
++fn buckets(world: &World, tasks: &[Task]) -> Vec<Bucket> {
++    let mut sections: FxHashMap<Section, usize> = FxHashMap::default();
++    let mut grouped: Vec<(Vec<usize>, BoundingBox)> = Vec::new();
++    for (index, task) in tasks.iter().enumerate() {
++        let entity = task.entity.get_entity();
++        let swept = entity.bounding_box.load().stretch(task.motion);
++        let slot = *sections
++            .entry(section_of(entity.pos.load()))
++            .or_insert_with(|| {
++                grouped.push((Vec::new(), swept));
++                grouped.len() - 1
++            });
++        let (movers, area) = &mut grouped[slot];
++        movers.push(index);
++        area.min = Vector3::new(
++            area.min.x.min(swept.min.x),
++            area.min.y.min(swept.min.y),
++            area.min.z.min(swept.min.z),
++        );
++        area.max = Vector3::new(
++            area.max.x.max(swept.max.x),
++            area.max.y.max(swept.max.y),
++            area.max.z.max(swept.max.z),
++        );
++    }
++
++    let players = world.players.load();
++    let registry = world.entities.load_full();
++    grouped
++        .into_iter()
++        .map(|(movers, area)| {
++            // One query for the whole section. It skips the island reach check: only members
++            // that really overlap a mover are touched, and those are checked then.
++            let mut members: Vec<Arc<dyn EntityBase>> =
++                world.entity_index.query(registry.clone(), area).collect();
++            members.extend(
++                players
++                    .iter()
++                    .filter(|player| player.get_entity().bounding_box.load().intersects(&area))
++                    .map(|player| player.clone() as Arc<dyn EntityBase>),
++            );
++            Bucket { members, movers }
++        })
++        .collect()
++}
++
++/// Can block or push others, and be blocked or pushed by them.
++fn collides(entity: &dyn EntityBase) -> bool {
++    entity
++        .get_entity()
++        .entity_collisions
++        .load(Ordering::Relaxed)
++        && !entity.is_spectator()
++        && entity.is_pushable()
++}
++
++/// Walks the members starting after `id`, so a crowd does not all pick the same first ones.
++fn after(
++    members: &[Arc<dyn EntityBase>],
++    start: usize,
++) -> impl Iterator<Item = &Arc<dyn EntityBase>> {
++    let (head, tail) = members.split_at(start.min(members.len()));
++    tail.iter().chain(head)
++}
++
++fn member_positions(members: &[Arc<dyn EntityBase>]) -> FxHashMap<i32, usize> {
++    members
++        .iter()
++        .enumerate()
++        .map(|(index, member)| (member.get_entity().entity_id, index))
++        .collect()
++}
++
++fn obstacles_for(tasks: &[Task], buckets: &[Bucket], limit: usize) -> Vec<Vec<BoundingBox>> {
++    let mut obstacles = vec![Vec::new(); tasks.len()];
++    if limit == 0 {
++        return obstacles;
++    }
++    // Where each moving entity will be during the tick.
++    let swept: FxHashMap<i32, BoundingBox> = tasks
++        .iter()
++        .map(|task| {
++            let entity = task.entity.get_entity();
++            (
++                entity.entity_id,
++                entity.bounding_box.load().stretch(task.motion),
++            )
++        })
++        .collect();
++
++    for bucket in buckets {
++        let positions = member_positions(&bucket.members);
++        for &index in &bucket.movers {
++            let task = &tasks[index];
++            if !collides(task.entity.as_ref()) {
++                continue;
++            }
++            let id = task.entity.get_entity().entity_id;
++            let area = swept[&id];
++            let start = positions.get(&id).map_or(0, |position| position + 1);
++            for other in after(&bucket.members, start) {
++                let other_entity = other.get_entity();
++                if other_entity.entity_id == id || !collides(other.as_ref()) {
++                    continue;
++                }
++                let other_box = swept
++                    .get(&other_entity.entity_id)
++                    .copied()
++                    .unwrap_or_else(|| other_entity.bounding_box.load());
++                if other_box.intersects(&area) {
++                    entity_islands::check_reached(other_entity.entity_id);
++                    obstacles[index].push(other_box);
++                    if obstacles[index].len() >= limit {
++                        break;
++                    }
++                }
++            }
++        }
++    }
++    obstacles
++}
++
++fn resolve(world: &World, tasks: &[Task], config: MovementBatchingConfig) {
++    if tasks.is_empty() {
++        return;
++    }
++    let buckets = buckets(world, tasks);
++    let obstacles = obstacles_for(tasks, &buckets, config.max_obstacles);
++
++    let mut moved = vec![false; tasks.len()];
++    for (index, task) in tasks.iter().enumerate() {
++        let caller = task.entity.as_ref();
++        let entity = caller.get_entity();
++        let Some(living) = caller.get_living_entity() else {
++            continue;
++        };
++        if entity.is_removed() || !std::ptr::eq(entity.world.load().as_ref(), world) {
++            continue;
++        }
++        order::set_entity_order(Some(task.order));
++        // Block contact, knockback and the like that happened since the mob queued.
++        let added = entity.velocity.load() - task.velocity;
++        let from = entity.pos.load();
++        // Teleported, mounted or ridden since queueing: the movement no longer applies.
++        if from == task.position && !entity.has_vehicle() && !entity.has_passengers() {
++            entity.apply_motion(caller, task.motion, &obstacles[index]);
++            living.check_climbing(caller);
++        }
++        living.finish_travel(caller, task.tail);
++        entity.velocity.store(entity.velocity.load() + added);
++        moved[index] = entity.pos.load() != from;
++    }
++
++    // Vanilla pushes after travel, so this needs the positions from the loop above.
++    for bucket in &buckets {
++        let positions = member_positions(&bucket.members);
++        for &index in &bucket.movers {
++            // Only mobs that moved push. Cramming still applies to the ones standing still.
++            let max_pushes = if moved[index] { config.max_pushes } else { 0 };
++            order::set_entity_order(Some(tasks[index].order));
++            let caller = tasks[index].entity.as_ref();
++            let id = caller.get_entity().entity_id;
++            let Some(living) = caller.get_living_entity() else {
++                continue;
++            };
++            if !caller
++                .get_entity()
++                .entity_collisions
++                .load(Ordering::Relaxed)
++                || caller.get_entity().is_removed()
++            {
++                continue;
++            }
++            let start = positions.get(&id).map_or(0, |position| position + 1);
++            living.push_from(caller, after(&bucket.members, start), max_pushes);
++        }
++    }
++    order::set_entity_order(None);
++}

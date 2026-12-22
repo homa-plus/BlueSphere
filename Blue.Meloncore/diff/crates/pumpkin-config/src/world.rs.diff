@@ -1,0 +1,51 @@
+diff --git a/crates/pumpkin-config/src/world.rs b/crates/pumpkin-config/src/world.rs
+index 390ba9f..ec78a74 100644
+--- a/crates/pumpkin-config/src/world.rs
++++ b/crates/pumpkin-config/src/world.rs
+@@ -18,9 +18,38 @@ pub struct LevelConfig {
+     /// Margins for ticking entities in parallel islands.
+     #[serde(default)]
+     pub entity_islands: EntityIslandsConfig,
++    /// Batched mob movement and pushing.
++    #[serde(default)]
++    pub movement_batching: MovementBatchingConfig,
+     // TODO: More options
+ }
+ 
++/// Resolves mob movement and pushing once per entity loop instead of once per mob.
++/// Faster in crowds, but not vanilla: mobs block each other and see a slightly late world.
++#[derive(Deserialize, Serialize, Clone, Copy)]
++#[serde(default)]
++pub struct MovementBatchingConfig {
++    /// `false` restores vanilla movement and pushing.
++    pub enabled: bool,
++    /// Entity boxes that can block one mob's movement. 0 lets mobs pass through each other.
++    pub max_obstacles: usize,
++    /// Entities one moving mob pushes per tick.
++    pub max_pushes: usize,
++    /// Entity queries whose boxes round to the same whole blocks share a result.
++    pub inexact_query_cache: bool,
++}
++
++impl Default for MovementBatchingConfig {
++    fn default() -> Self {
++        Self {
++            enabled: true,
++            max_obstacles: 1,
++            max_pushes: 3,
++            inexact_query_cache: true,
++        }
++    }
++}
++
+ /// Safety margins for ticking entities in parallel islands. Lower values tick more entities in
+ /// parallel but can let interactions run out of tick order.
+ #[derive(Deserialize, Serialize, Clone, Copy)]
+@@ -81,6 +110,7 @@ impl Default for LevelConfig {
+             lighting: LightingEngineConfig::default(),
+             autosave_ticks: default_autosave_ticks(),
+             entity_islands: EntityIslandsConfig::default(),
++            movement_batching: MovementBatchingConfig::default(),
+         }
+     }
+ }
