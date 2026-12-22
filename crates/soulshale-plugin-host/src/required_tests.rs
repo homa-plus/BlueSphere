@@ -197,11 +197,11 @@ fn players_wait_for_a_reload() {
     assert_eq!(host.review_required(), Admission::Everyone);
 }
 
-unsafe extern "C" fn panics(_: *mut c_void, _: abi::Ctx, _: *mut EventHeader) -> abi::Status {
+extern "C" fn panics(_: *mut c_void, _: abi::Ctx, _: *mut EventHeader) -> abi::Status {
     status::PANICKED
 }
 
-unsafe extern "C" fn fails(_: *mut c_void, _: abi::Ctx, _: *mut EventHeader) -> abi::Status {
+extern "C" fn fails(_: *mut c_void, _: abi::Ctx, _: *mut EventHeader) -> abi::Status {
     status::ERROR
 }
 
