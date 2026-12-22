@@ -348,6 +348,23 @@ impl Compound {
 
     /// `CompoundTag.merge`: compounds merge, other values replace.
     pub fn merge(&mut self, from: &Compound) {
+        self.take_over(from, true);
+    }
+
+    /// [`Self::insert`] of every entry of `from`: compounds are replaced too.
+    pub fn insert_all(&mut self, from: &Compound) {
+        self.take_over(from, false);
+    }
+
+    /// The entries `keep` chooses.
+    #[must_use]
+    pub fn filtered(&self, keep: impl Fn(&str, &Tag) -> bool) -> Compound {
+        let mut entries = self.distinct();
+        entries.retain(|(name, value)| keep(name, value));
+        Compound(entries.into_iter().cloned().collect())
+    }
+
+    fn take_over(&mut self, from: &Compound, deep: bool) {
         let from = from.distinct();
         // All looked up before the first new entry: the names are distinct.
         let places: Vec<Option<usize>> = if from.len() <= SCANNED {
@@ -366,7 +383,7 @@ impl Compound {
         };
         for ((name, value), place) in from.into_iter().zip(places) {
             match (place.and_then(|i| self.0.get_mut(i)), value) {
-                (Some((_, Tag::Compound(a))), Tag::Compound(b)) => a.merge(b),
+                (Some((_, Tag::Compound(a))), Tag::Compound(b)) if deep => a.merge(b),
                 (Some((_, old)), _) => *old = value.clone(),
                 (None, _) => self.0.push((name.clone(), value.clone())),
             }
@@ -600,6 +617,21 @@ mod tests {
             assert_eq!(into.get("k0"), Some(&Tag::Int(8)));
             assert_eq!(into.len(), usize::try_from(n * 2 + 1).unwrap());
         }
+    }
+
+    #[test]
+    fn insert_all_replaces_compounds_and_filtered_keeps_the_last_of_a_name() {
+        let mut into = numbered(0..2, 1).with("in", numbered(0..2, 1));
+        into.insert_all(&numbered(1..3, 2).with("in", numbered(5..6, 2)));
+        let expected = Compound::new()
+            .with("k0", 1)
+            .with("k1", 2)
+            .with("in", numbered(5..6, 2))
+            .with("k2", 2);
+        assert_eq!(into, expected);
+        into.push_unchecked("k0".to_owned(), Tag::Int(9));
+        let kept = into.filtered(|name, _| name != "in" && name != "k2");
+        assert_eq!(kept, numbered(1..2, 2).with("k0", 9));
     }
 
     #[test]

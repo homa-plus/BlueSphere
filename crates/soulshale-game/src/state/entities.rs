@@ -273,13 +273,7 @@ pub fn mod_data_key(key: &str) -> bool {
 /// The keys of saved entity data that [`foreign_entity_key`] accepts; empty (and allocating
 /// nothing) for data without any.
 pub fn foreign_entity_data(nbt: &soulshale_nbt::Compound) -> soulshale_nbt::Compound {
-    let mut foreign = soulshale_nbt::Compound::new();
-    for (key, value) in nbt.iter() {
-        if foreign_entity_key(key) {
-            foreign.insert(key, value.clone());
-        }
-    }
-    foreign
+    nbt.filtered(|key, _| foreign_entity_key(key))
 }
 
 /// `ServerLevel.isPositionEntityTicking`: the entities of the chunk at `pos` tick

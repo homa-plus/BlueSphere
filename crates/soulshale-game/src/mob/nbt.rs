@@ -962,9 +962,7 @@ pub fn save_minecart(core: &EntityRef<'_>, m: &crate::state::minecart::MinecartD
         MinecartKind::CommandBlock => {
             let mut base = Compound::new();
             m.command.save(&mut base);
-            for (key, value) in base.iter() {
-                out.insert(key, value.clone());
-            }
+            out.insert_all(&base);
         }
         MinecartKind::Spawner => {
             if let Some(spawner) = &m.spawner {
@@ -973,11 +971,8 @@ pub fn save_minecart(core: &EntityRef<'_>, m: &crate::state::minecart::MinecartD
         }
         MinecartKind::Plain => {}
     }
-    for (key, value) in m.extra.iter() {
-        if out.get(key).is_none() {
-            out.insert(key, value.clone());
-        }
-    }
+    let extra = m.extra.filtered(|key, _| out.get(key).is_none());
+    out.insert_all(&extra);
     out
 }
 

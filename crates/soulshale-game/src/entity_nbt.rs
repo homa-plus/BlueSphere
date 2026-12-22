@@ -342,9 +342,7 @@ pub fn save_full(
             let kind = entities.store.get(p)?.kind();
             let mut c = Compound::new();
             c.insert("id", Tag::String(kind.name().to_owned()));
-            for (k, v) in save_full(data, entities, p)?.iter() {
-                c.insert(k, v.clone());
-            }
+            c.insert_all(&save_full(data, entities, p)?);
             Some(Tag::Compound(c))
         })
         .collect();
