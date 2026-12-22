@@ -8,6 +8,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -169,7 +170,12 @@ public final class MultiversionMain {
     }
     HolderLookup.Provider lookup = (HolderLookup.Provider) create.invoke(null);
     // Its own context knows that sounds and the like belong to the built-in registries.
-    RegistryOps<Tag> ops = lookup.createSerializationContext(NbtOps.INSTANCE);
+    // Called by name: this source also compiles against versions before 1.20.5, which lack it.
+    RegistryOps<Tag> ops =
+        (RegistryOps<Tag>)
+            HolderLookup.Provider.class
+                .getMethod("createSerializationContext", DynamicOps.class)
+                .invoke(lookup, NbtOps.INSTANCE);
     for (Object d : registries) {
       ResourceKey key = (ResourceKey) member(d, "key");
       Codec codec = (Codec) member(d, "elementCodec");
