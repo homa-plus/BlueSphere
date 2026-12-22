@@ -141,14 +141,20 @@ func TestWritePackagesRemovesStaleFiles(t *testing.T) {
 
 func TestApplyDiffsTargetsSameFile(t *testing.T) {
 	build := t.TempDir()
-	writeTree(t, build, map[string]string{
-		"core/source/src/main.txt":    "before",
-		"core/diff/src/main.txt.diff": "PATCH:",
-		"core/diff/new.txt.patch":     "CREATE",
-		"core/diff/readme.md":         "not a patch",
+	p := fakePackage(t, "core", map[string]string{
+		"source/src/main.txt":    "before",
+		"diff/src/main.txt.diff": "PATCH:",
+		"diff/new.txt.patch":     "CREATE",
+		"diff/readme.md":         "not a patch",
 	})
-	p := fakePackage(t, "core", map[string]string{"source/x": "x"})
-	// Вместо git diff в тесте используем функцию, которая проверяет, что получила src и patch.
+	if err := WritePackages(build, []*Package{p}, quiet); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"core/diff/src/main.txt.diff", "core/diff/new.txt.patch"} {
+		if _, err := os.Stat(filepath.Join(build, filepath.FromSlash(name))); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("патч неожиданно извлечён: %s (%v)", name, err)
+		}
+	}
 	apply := func(src, patch []byte) ([]byte, error) {
 		return append(append([]byte{}, patch...), src...), nil
 	}
@@ -170,8 +176,10 @@ func TestApplyDiffsTargetsSameFile(t *testing.T) {
 
 func TestApplyDiffsReportsFailure(t *testing.T) {
 	build := t.TempDir()
-	writeTree(t, build, map[string]string{"core/diff/a.diff": "bad"})
-	p := fakePackage(t, "core", map[string]string{"source/x": "x"})
+	p := fakePackage(t, "core", map[string]string{"diff/a.diff": "bad"})
+	if err := WritePackages(build, []*Package{p}, quiet); err != nil {
+		t.Fatal(err)
+	}
 	fail := func([]byte, []byte) ([]byte, error) { return nil, errors.New("конфликт") }
 	err := ApplyDiffs(build, []*Package{p}, fail, quiet)
 	if err == nil || !strings.Contains(err.Error(), "a.diff") {
