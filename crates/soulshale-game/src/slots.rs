@@ -1,5 +1,8 @@
 //! Slot transfers, click handling and synchronisation shared by all menu kinds.
 
+use std::hash::BuildHasher;
+use std::sync::{Mutex, PoisonError};
+
 use soulshale_protocol::packets::play::clientbound::{
     ContainerSetContent, ContainerSetData, ContainerSetSlot, SetCursorItem,
 };
@@ -29,7 +32,7 @@ impl Remote {
 
 /// `HashedStack.matches`: a client prediction against a stack. Component values compare by
 /// their hash (`HashedPatchMap.matches`).
-fn hashed_matches(h: &HashedStack, stack: &ItemStack, hashes: &mut ComponentHashes) -> bool {
+fn hashed_matches(h: &HashedStack, stack: &ItemStack, hashes: &Mutex<ComponentHashes>) -> bool {
     let Some(h) = &h.item else {
         return stack.is_empty();
     };
@@ -49,7 +52,10 @@ fn hashed_matches(h: &HashedStack, stack: &ItemStack, hashes: &mut ComponentHash
             h.added
                 .iter()
                 .find(|(ht, _)| *ht == i32::from(*t))
-                .is_some_and(|(_, expected)| hashes.get(*t, value) == Some(*expected))
+                .is_some_and(|(_, expected)| {
+                    let mut hashes = hashes.lock().unwrap_or_else(PoisonError::into_inner);
+                    hashes.get(*t, value) == Some(*expected)
+                })
         })
 }
 
@@ -58,7 +64,12 @@ impl ComponentHashes {
 
     /// The hash of a value; `None` for values without a persistent form.
     fn get(&mut self, type_id: u16, value: &[u8]) -> Option<i32> {
-        if let Some(h) = self.by_type.get(&type_id).and_then(|m| m.get(value)) {
+        let key = (
+            type_id,
+            value.len(),
+            soulshale_base::hash::FxBuildHasher.hash_one(value),
+        );
+        if let Some(h) = self.by_value.get(&key) {
             return *h;
         }
         let h = soulshale_protocol::components_nbt::hash(
@@ -67,15 +78,10 @@ impl ComponentHashes {
             &soulshale_protocol::item::InstalledRegistries,
         )
         .ok();
-        if self.len >= Self::MAX {
-            self.by_type.clear();
-            self.len = 0;
+        if self.by_value.len() >= Self::MAX {
+            self.by_value.clear();
         }
-        self.by_type
-            .entry(type_id)
-            .or_default()
-            .insert(value.into(), h);
-        self.len = self.len.saturating_add(1);
+        self.by_value.insert(key, h);
         h
     }
 }
@@ -96,7 +102,7 @@ impl MenuState {
             suppress_remote: false,
             creative: false,
             sounds: Vec::new(),
-            hashes: ComponentHashes::default(),
+            hashes: std::sync::Arc::default(),
         }
     }
 
@@ -106,7 +112,7 @@ impl MenuState {
         let Some(Remote::Hashed(h)) = self.remote.get(slot) else {
             return false;
         };
-        let matched = hashed_matches(h, stack, &mut self.hashes);
+        let matched = hashed_matches(h, stack, &self.hashes);
         if matched && let Some(r) = self.remote.get_mut(slot) {
             *r = Remote::Stack(stack.clone());
         }
@@ -1216,7 +1222,7 @@ fn sync_carried_and_data<S: MenuSlots + ?Sized>(s: &mut S, sink: &dyn PacketSink
     let st = s.state();
     let carried_matches = match &st.remote_carried {
         Remote::Hashed(h) => {
-            let matched = hashed_matches(h, &st.carried, &mut st.hashes);
+            let matched = hashed_matches(h, &st.carried, &st.hashes);
             if matched {
                 st.remote_carried = Remote::Stack(st.carried.clone());
             }
