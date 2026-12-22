@@ -539,6 +539,9 @@ impl Connection {
         if !play.actor.within_block_range(pos, 1.0) || !play.level.is_loaded(pos) {
             return;
         }
+        if play.level.level().is_some_and(|l| l.hides_block(pos)) {
+            return;
+        }
         let state = play.level.block(pos);
         let item = clone_item(state.block());
         if item == u16::MAX || item == 0 {

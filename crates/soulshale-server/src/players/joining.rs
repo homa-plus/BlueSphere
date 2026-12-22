@@ -576,6 +576,7 @@ impl WorldPlayers {
         player: &mut PlayerData,
     ) {
         player.connection.play.fast_break_check = t.rules.digging.fast_break_check;
+        player.connection.play.delayed_break_check = t.rules.digging.delayed_break_check;
         player.connection.guard.immobile_check = t.rules.interaction.immobile_check;
         player.connection.guard.throttle = t.rules.interaction.throttle;
         let Some(entity) = level.entities.store.get(id) else {

@@ -398,6 +398,10 @@ pub(super) fn snow_random_tick(level: &mut Level, state: BlockState, pos: BlockP
 pub fn redstone_ore_interact(level: &mut Level, state: BlockState, pos: BlockPos) {
     use soulshale_base::Direction;
     use soulshale_base::random::RandomSource;
+    // Lit, it would be sent to the clients.
+    if level.hides_block(pos) {
+        return;
+    }
     for d in Direction::ALL {
         if !level
             .block(pos.relative(d))

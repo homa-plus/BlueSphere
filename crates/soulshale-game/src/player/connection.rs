@@ -442,7 +442,7 @@ impl Connection {
             }
         };
         let resend_block = move |pos: soulshale_base::BlockPos, sink: &dyn PacketSink| {
-            if let Some(level) = level {
+            if let Some(level) = level.filter(|l| !l.hides_block(pos)) {
                 sink.send(
                     &soulshale_protocol::packets::play::clientbound::BlockUpdate {
                         pos,
