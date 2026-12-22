@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -17,6 +19,7 @@ func main() {
 	name := flag.String("name", "", "Archive name (defaults to source directory name)")
 	owner := flag.String("owner", "", "Archive owner")
 	priority := flag.Uint("priority", 0, "Archive priority")
+	noJSONMinify := flag.Bool("no-json-minify", false, "Do not minify JSON files")
 	flag.Parse()
 
 	if *source == "" || *output == "" {
@@ -28,13 +31,13 @@ func main() {
 		Name:     *name,
 		Owner:    *owner,
 		Priority: *priority,
-	}); err != nil {
+	}, !*noJSONMinify); err != nil {
 		fmt.Fprintln(os.Stderr, "Pack failed:", err)
 		os.Exit(1)
 	}
 }
 
-func build(source, output string, meta packq.MetaData) error {
+func build(source, output string, meta packq.MetaData, minifyJSON bool) error {
 	root, err := filepath.Abs(source)
 	if err != nil {
 		return fmt.Errorf("resolve source directory: %w", err)
@@ -128,6 +131,14 @@ func build(source, output string, meta packq.MetaData) error {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
+		}
+
+		if minifyJSON && strings.EqualFold(filepath.Ext(entry.Name()), ".json") {
+			var compact bytes.Buffer
+			if err := json.Compact(&compact, data); err != nil {
+				return fmt.Errorf("minify JSON %s: %w", relSlash, err)
+			}
+			data = compact.Bytes()
 		}
 
 		files = append(files, packq.WFileEntry{
