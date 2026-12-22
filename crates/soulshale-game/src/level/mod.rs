@@ -69,7 +69,7 @@ use std::sync::Arc;
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::random::{LegacyRandom, RandomSource};
-use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_base::{BlockPos, ChunkPos, Direction};
 use soulshale_chunk::ProtoChunk;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::fluid::FluidState;
@@ -227,6 +227,16 @@ impl std::fmt::Debug for Level {
             .field("game_time", &self.game_time)
             .finish_non_exhaustive()
     }
+}
+
+/// Whether the block at `pos` touches no transparent block. Blocks that are not loaded or outside
+/// the world count as opaque.
+pub fn covered(chunks: &Chunks, pos: BlockPos) -> bool {
+    Direction::ALL.iter().all(|&side| {
+        chunks
+            .block(pos.relative(side))
+            .is_none_or(|s| BlockState(s).has(soulshale_data::block::flags::SOLID_RENDER))
+    })
 }
 
 impl Level {
@@ -883,6 +893,14 @@ impl Level {
             None if self.in_height(pos.y) => BlockState::AIR,
             None => block::VOID_AIR,
         }
+    }
+
+    /// Whether clients may not have the real block at `pos`: Anti-Xray is on and the block is
+    /// covered. A player who asks for such a block (by clicking, digging or picking it) gets no
+    /// answer, whatever the block is, so its client keeps the block it was last sent: the hidden
+    /// one, or the real one after a change nearby.
+    pub fn hides_block(&self, pos: BlockPos) -> bool {
+        self.settings.hidden_below.is_some_and(|top| pos.y < top) && covered(&self.chunks, pos)
     }
 
     /// [`Level::block`] if the position is loaded ([`Level::is_loaded`]), with one chunk

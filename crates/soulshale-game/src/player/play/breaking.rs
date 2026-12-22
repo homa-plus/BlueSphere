@@ -59,14 +59,20 @@ impl Digging {
                 // The ticks since the dig started.
                 let ticks = self.game_ticks.wrapping_sub(self.delayed_tick_start);
                 let progress = self.increment_progress(ctx, state, pos, ticks);
-                if progress >= 1.0 {
+                let refused = if progress >= 1.0 {
+                    self.delayed_break_check
+                        && (!ctx.actor.within_block_range(pos, 1.0)
+                            || !ctx.level.within_border(pos)
+                            || (ctx.spawn_protected)(pos))
+                } else {
+                    // Too fast: the client took the block as broken, it gets it back.
+                    self.fast_break_check && self.game_ticks.wrapping_sub(self.delayed_deadline) > 0
+                };
+                if progress >= 1.0 && !refused {
                     self.has_delayed_destroy = false;
                     ctx.destroy_block(pos, Some(sink));
                     self.dig_gone(pos);
-                } else if self.fast_break_check
-                    && self.game_ticks.wrapping_sub(self.delayed_deadline) > 0
-                {
-                    // Too fast: the client took the block as broken, it gets it back.
+                } else if refused {
                     self.has_delayed_destroy = false;
                     ctx.level.destroy_progress(ctx.actor.network_id, pos, -1);
                     self.last_sent_state = -1;

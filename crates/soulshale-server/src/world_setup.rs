@@ -954,6 +954,9 @@ pub fn apply_simulation_rules(
     settings.max_chained_neighbor_updates = max_chained;
     settings.exploits = exploit_settings(rules);
     settings.item_obfuscation = (&rules.item_obfuscation).into();
+    settings.hidden_below = (rules.anti_xray.engine_mode
+        != soulshale_config::AntiXrayMode::Disabled)
+        .then_some(rules.anti_xray.max_block_height);
     let writing = &rules.writing;
     let size = |v: u32| usize::try_from(v).unwrap_or(usize::MAX);
     settings.writing = soulshale_game::level::WritingSettings {

@@ -148,6 +148,13 @@ version shows its section.
 
 ### Fixes
 
+- Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
+  client that clicks, digs or picks a block with no open side gets no answer about it. Blocks a
+  player can see, and those around a mined block, are sent as before.
+- A block whose digging was stopped too early breaks a moment later only if the player could still
+  dig it then: in reach, inside the world border and outside the spawn protection. A dig no longer
+  goes on in another world. The new rule `anticheat.digging.delayed-break-check` is on in every
+  profile but `vanilla`, which keeps Vanilla's behaviour.
 - Allays and piglins put items they pick up onto a stack they already carry, as in Vanilla. Before,
   they did so only when both stacks had the same size: an allay soon collected nothing more, and a
   piglin filled its inventory with small stacks.

@@ -39,6 +39,13 @@ Crates: `soulshale-server`, `soulshale-config`, binary `soulshale`.
   (`anticheat.anti-xray.engine-mode`) is "disabled" in every profile as well. On, the delayed
   destroy counts the real ticks since the start and is dropped (block sent again) when it does
   not complete within the dig time seen so far plus 20 ticks.
+- `anticheat.digging.delayed-break-check` (`Kind::Fix`): Vanilla checks reach, world border and
+  spawn protection only when a dig starts. On (every profile but `vanilla`), a delayed destroy
+  checks them once more before it breaks the block, and a dig does not carry into another world.
+- Anti-Xray also covers the answers to a single player: `Level::hides_block` decides from the six
+  neighbours whether a block is covered, and then no block update, support block or picked item is
+  sent, whatever the block is (an answer only for some blocks would tell which ones are hidden).
+  The client keeps what it was last sent, which after a change nearby is the real block.
 
 ## Slots (`slot.rs`)
 
