@@ -16,7 +16,7 @@ func main() {
 	output := flag.String("out", "", "Output .pq file")
 	name := flag.String("name", "", "Archive name (defaults to source directory name)")
 	owner := flag.String("owner", "", "Archive owner")
-	priority := flag.Uint("priority", 0, "Archive priority")
+	priority := flag.Uint("priority", 0, "Archive priority")\n\tnoJSONMinify := flag.Bool("no-json-minify", false, "Do not minify JSON files")
 	flag.Parse()
 
 	if *source == "" || *output == "" {
@@ -34,7 +34,7 @@ func main() {
 	}
 }
 
-func build(source, output string, meta packq.MetaData) error {
+func build(source, output string, meta packq.MetaData, minifyJSON bool) error {
 	root, err := filepath.Abs(source)
 	if err != nil {
 		return fmt.Errorf("resolve source directory: %w", err)
