@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"path/filepath"
 
@@ -17,7 +18,11 @@ import (
 
 // readEmbeddedConfig возвращает конфигурацию, вшитую в этот исполняемый файл, или nil.
 func readEmbeddedConfig() ([]byte, error) {
-	return selfdata.ReadSelfData()
+	data, err := selfdata.ReadSelfData()
+	if errors.Is(err, selfdata.ErrInvalidData) {
+		return nil, nil
+	}
+	return data, err
 }
 
 // embedDistinfo дописывает distinfo в конец файла результата.
