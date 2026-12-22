@@ -60,7 +60,7 @@ func lex(src []byte) ([]token, error) {
 		case c == '/' && i+1 < n && src[i+1] == '*':
 			end := bytes.Index(src[i+2:], []byte("*/"))
 			if end < 0 {
-				return nil, fmt.Errorf("незакрытый комментарий на смещении %d", i)
+				return nil, fmt.Errorf("unterminated comment at offset %d", i)
 			}
 			stop := i + 2 + end + 2
 			if bytes.IndexByte(src[i:stop], '\n') >= 0 {
@@ -85,13 +85,13 @@ func lex(src []byte) ([]token, error) {
 				}
 			}
 			if depth != 0 {
-				return nil, fmt.Errorf("незакрытая скобка на смещении %d", start)
+				return nil, fmt.Errorf("unterminated parenthesis at offset %d", start)
 			}
 		case c == '"':
 			j := i + 1
 			for j < n && src[j] != '"' {
 				if src[j] == '\n' {
-					return nil, fmt.Errorf("строка без закрывающей кавычки на смещении %d", i)
+					return nil, fmt.Errorf("unterminated string at offset %d", i)
 				}
 				if src[j] == '\\' {
 					j++
@@ -99,11 +99,11 @@ func lex(src []byte) ([]token, error) {
 				j++
 			}
 			if j >= n {
-				return nil, fmt.Errorf("строка без закрывающей кавычки на смещении %d", i)
+				return nil, fmt.Errorf("unterminated string at offset %d", i)
 			}
 			var s string
 			if err := json.Unmarshal(src[i:j+1], &s); err != nil {
-				return nil, fmt.Errorf("строка на смещении %d: %w", i, err)
+				return nil, fmt.Errorf("string at offset %d: %w", i, err)
 			}
 			add(tokString, s)
 			i = j + 1
@@ -118,7 +118,7 @@ func lex(src []byte) ([]token, error) {
 			add(tokWord, string(src[i:j]))
 			i = j
 		default:
-			return nil, fmt.Errorf("неожиданный символ %q на смещении %d", c, i)
+			return nil, fmt.Errorf("unexpected character %q at offset %d", c, i)
 		}
 	}
 	return toks, nil
@@ -216,7 +216,7 @@ func ParseLenient(src []byte, v any) error {
 		return err
 	}
 	if err := json.Unmarshal(js, v); err != nil {
-		return fmt.Errorf("разбор: %w", err)
+		return fmt.Errorf("parse: %w", err)
 	}
 	return nil
 }
