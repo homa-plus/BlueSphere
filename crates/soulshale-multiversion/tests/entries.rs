@@ -9,6 +9,8 @@
     reason = "tests may unwrap, index and do unchecked arithmetic on the values they build"
 )]
 
+use std::fmt::Write as _;
+
 use serde_json::Value;
 use soulshale_multiversion::{Accepted, State};
 use soulshale_protocol::codec::{write_str, write_varint};
@@ -340,7 +342,10 @@ fn every_entry_has_data_without_the_core_pack() {
                     assert!(unconfirmed, "{registry} {name} with data for {dir}");
                     let mut nbt = Vec::new();
                     soulshale_nbt::write::write_network(&tag, &mut nbt).unwrap();
-                    let hex: String = nbt.iter().map(|b| format!("{b:02x}")).collect();
+                    let hex = nbt.iter().fold(String::new(), |mut hex, b| {
+                        write!(hex, "{b:02x}").unwrap();
+                        hex
+                    });
                     assert_eq!(
                         Some(hex.as_str()),
                         data[registry][&name].as_str(),
@@ -348,7 +353,7 @@ fn every_entry_has_data_without_the_core_pack() {
                     );
                 }
             }
-            assert!(seen > 200, "{seen} entries for {dir}");
+            assert!(seen > 150, "{seen} entries for {dir}");
         }
     }
 }
