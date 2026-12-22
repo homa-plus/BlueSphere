@@ -15,24 +15,24 @@ type EmbedFunc func(path string, data []byte) error
 // и проверяет снова.
 func EnsureEnv(r *Runner, p Profile, dir string, say Printer) error {
 	if strings.TrimSpace(p.CheckEnv.Command) == "" {
-		say(4, "check_env не задан, пропускаю")
+		say(4, "check_env is not set; skipping")
 		return nil
 	}
 	if checkEnv(r, p.CheckEnv, dir) {
-		say(4, "check_env: окружение в порядке")
+		say(4, "check_env: environment is ready")
 		return nil
 	}
 	if strings.TrimSpace(p.SetupEnv.Command) == "" {
-		return errors.New("check_env не пройден, а setup_env не задан")
+		return errors.New("check_env failed and setup_env is not set")
 	}
-	say(3, "check_env не пройден, запускаю setup_env")
+	say(3, "check_env failed; running setup_env")
 	if err := r.Shell(p.SetupEnv.Command, dir); err != nil {
 		return fmt.Errorf("setup_env: %w", err)
 	}
 	if !checkEnv(r, p.CheckEnv, dir) {
-		return errors.New("check_env не пройден даже после setup_env")
+		return errors.New("check_env still failed after setup_env")
 	}
-	say(3, "check_env: окружение настроено")
+	say(3, "check_env: environment configured")
 	return nil
 }
 
@@ -54,18 +54,18 @@ func ProduceArtifact(buildDir, distDir, result string, distinfo []byte, embed Em
 	src := filepath.Join(buildDir, filepath.FromSlash(result))
 	st, err := os.Stat(src)
 	if err != nil {
-		return "", fmt.Errorf("результат сборки %s не найден: %w", result, err)
+		return "", fmt.Errorf("build result %s was not found: %w", result, err)
 	}
 	if !st.Mode().IsRegular() {
-		return "", fmt.Errorf("результат сборки %s не является файлом", result)
+		return "", fmt.Errorf("build result %s is not a file", result)
 	}
 
 	dst := filepath.Join(distDir, filepath.Base(result))
 	if err := copyFile(src, dst); err != nil {
-		return "", fmt.Errorf("копирование результата: %w", err)
+		return "", fmt.Errorf("copying build result: %w", err)
 	}
 	if err := embed(dst, distinfo); err != nil {
-		return "", fmt.Errorf("встраивание distinfo: %w", err)
+		return "", fmt.Errorf("embedding distinfo: %w", err)
 	}
 	say(3, "result: %s", dst)
 	return dst, nil
