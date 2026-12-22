@@ -70,7 +70,10 @@ fn records_of(records: &[u8], bit: usize) -> Result<Vec<(&str, &[u8])>> {
         let name = std::str::from_utf8(r.take(len)?).map_err(|_| Error::Invalid("entry name"))?;
         let len = usize::try_from(r.i32()?).map_err(|_| Error::UnexpectedEnd)?;
         let data = r.take(len)?;
-        if mask.checked_shr(u32::try_from(bit).unwrap_or(u32::MAX)).is_some_and(|m| m & 1 == 1) {
+        if mask
+            .checked_shr(u32::try_from(bit).unwrap_or(u32::MAX))
+            .is_some_and(|m| m & 1 == 1)
+        {
             known.push((name, data));
         }
     }

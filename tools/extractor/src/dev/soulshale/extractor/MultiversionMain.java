@@ -7,6 +7,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -167,16 +168,18 @@ public final class MultiversionMain {
       create = VanillaRegistries.class.getMethod("createLookup");
     }
     HolderLookup.Provider lookup = (HolderLookup.Provider) create.invoke(null);
-    RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, lookup);
+    // Its own context knows that sounds and the like belong to the built-in registries.
+    RegistryOps<Tag> ops = lookup.createSerializationContext(NbtOps.INSTANCE);
     for (Object d : registries) {
       ResourceKey key = (ResourceKey) member(d, "key");
       Codec codec = (Codec) member(d, "elementCodec");
       java.util.TreeMap<String, String> entries = new java.util.TreeMap<>();
       HolderLookup<?> elements = (HolderLookup<?>) lookup.lookupOrThrow(key);
       for (Holder.Reference<?> entry : elements.listElements().toList()) {
-        Tag tag = (Tag) codec.encodeStart(ops, entry.value()).result().orElse(null);
+        DataResult<?> encoded = codec.encodeStart(ops, entry.value());
+        Tag tag = (Tag) encoded.result().orElse(null);
         if (tag == null) {
-          throw new IllegalStateException("cannot encode " + entry.key());
+          throw new IllegalStateException("cannot encode " + entry.key() + ": " + encoded);
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream data = new DataOutputStream(bytes);
