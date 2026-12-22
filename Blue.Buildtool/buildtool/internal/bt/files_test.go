@@ -109,8 +109,12 @@ func TestWritePackagesRemovesStaleFiles(t *testing.T) {
 		t.Fatal("tools/ должны быть исполняемыми")
 	}
 
-	// Пользовательский файл верхнего уровня не должен пропасть.
-	writeTree(t, build, map[string]string{"bin/server": "binary"})
+	// Пользовательский файл верхнего уровня и старый state-файл не должны
+	// влиять на список файлов пакетов.
+	writeTree(t, build, map[string]string{
+		"bin/server":             "binary",
+		".buildtool-state.json":  "legacy state",
+	})
 
 	second := fakePackage(t, "core", map[string]string{"source/a.txt": "a2"})
 	if err := WritePackages(build, []*Package{second}, quiet); err != nil {
@@ -125,6 +129,9 @@ func TestWritePackagesRemovesStaleFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(build, "bin", "server")); err != nil {
 		t.Fatalf("посторонний файл удалён: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(build, ".buildtool-state.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("старый файл состояния не удалён: %v", err)
 	}
 }
 
