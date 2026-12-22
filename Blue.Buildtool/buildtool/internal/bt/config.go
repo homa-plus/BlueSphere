@@ -43,11 +43,11 @@ type Config struct {
 func ParseConfig(data []byte) (*Config, error) {
 	var c Config
 	if err := ParseLenient(data, &c); err != nil {
-		return nil, fmt.Errorf("конфигурация: %w", err)
+		return nil, fmt.Errorf("configuration: %w", err)
 	}
 	for name, v := range map[string]string{"core": c.Core, "plugins": c.Plugins, "build": c.Build, "dist": c.Dist} {
 		if v == "" {
-			return nil, fmt.Errorf("конфигурация: не задан %s", name)
+			return nil, fmt.Errorf("configuration: %s is not set", name)
 		}
 	}
 	if c.LogBuild == "" {
@@ -60,16 +60,16 @@ func ParseConfig(data []byte) (*Config, error) {
 func (c *Config) SelectProfile(name string) (Profile, error) {
 	p, ok := c.Command[name]
 	if !ok {
-		return Profile{}, fmt.Errorf("профиль %q не найден в command", name)
+		return Profile{}, fmt.Errorf("profile %q was not found in command", name)
 	}
 	if p.Build.Command == "" {
-		return Profile{}, fmt.Errorf("профиль %s: не задан build.command", name)
+		return Profile{}, fmt.Errorf("profile %s: build.command is not set", name)
 	}
 	if p.Build.Result == "" || !filepath.IsLocal(p.Build.Result) {
-		return Profile{}, fmt.Errorf("профиль %s: build.result должен быть путём внутри каталога build", name)
+		return Profile{}, fmt.Errorf("profile %s: build.result must be a path inside the build directory", name)
 	}
 	if p.Run.Command == "" {
-		return Profile{}, fmt.Errorf("профиль %s: не задан run.command", name)
+		return Profile{}, fmt.Errorf("profile %s: run.command is not set", name)
 	}
 	return p, nil
 }
@@ -89,16 +89,16 @@ func LoadConfig(path string, embedded func() ([]byte, error)) (*Config, string, 
 
 	data, err := embedded()
 	if err != nil {
-		return nil, "", fmt.Errorf("встроенная конфигурация: %w", err)
+		return nil, "", fmt.Errorf("embedded configuration: %w", err)
 	}
 	if data != nil {
 		c, err := ParseConfig(data)
-		return c, "встроенная конфигурация", err
+		return c, "embedded configuration", err
 	}
 
 	data, err = os.ReadFile(ConfigFileName)
 	if err != nil {
-		return nil, "", fmt.Errorf("нет встроенной конфигурации и не найден %s: %w", ConfigFileName, err)
+		return nil, "", fmt.Errorf("no embedded configuration and %s was not found: %w", ConfigFileName, err)
 	}
 	c, err := ParseConfig(data)
 	return c, ConfigFileName, err
