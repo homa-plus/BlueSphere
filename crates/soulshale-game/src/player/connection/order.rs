@@ -39,8 +39,17 @@ impl Connection {
             return Handled::Kick(reason);
         }
         let mut rest = None;
+        let mut writes_wait = false;
         let mut packets = taken.drain(..);
         while let Some(inbound) = packets.next() {
+            // A plugin closed the menu or changed the stacks in an earlier packet's events, and
+            // that applies after the packets: what would act on the old ones comes after it, in
+            // the next tick (on Paper the plugin's change was made at once).
+            if writes_wait && !disconnected && changes_inventory(&inbound.packet) {
+                self.inbound
+                    .put_back(std::iter::once(inbound).chain(packets.by_ref()));
+                break;
+            }
             if !disconnected
                 && (self.waits_for_actions(&inbound.packet)
                     || self.movement.needs_move_effects(
@@ -91,6 +100,7 @@ impl Connection {
             if let Some(level) = play.level.level_mut() {
                 level.plugin_safe_point_holding(Some(held));
             }
+            writes_wait |= play.hooks.writes_wait(held);
             #[cfg(feature = "test-support")]
             if block_use {
                 self.play.direct_block_use = false;

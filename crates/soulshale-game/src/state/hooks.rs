@@ -421,6 +421,12 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         0
     }
 
+    /// Whether writes of plugins to `player` wait for the end of its packets: a packet that
+    /// changes its stacks or menu waits for them, so it does not act on what they replace.
+    fn writes_wait(&self, _player: u128) -> bool {
+        false
+    }
+
     /// Paper's `PlayerAdvancementDoneEvent` of `player` completing `advancement`, whose chat
     /// announcement is `message` (JSON, empty for none): the announcement a handler set
     /// instead, `None` when none did.
