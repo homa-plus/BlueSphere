@@ -1,7 +1,6 @@
 package bt
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,57 +11,53 @@ import (
 	"sync"
 )
 
-// stateFileName — файл в каталоге build со списком файлов, записанных прошлым запуском.
-// По нему находятся устаревшие файлы, а сами файлы build-команды не трогаются.
-const stateFileName = ".buildtool-state.json"
-
-type buildState struct {
-	Files []string `json:"files"` // пути «пакет/файл» через «/»
-}
-
-func readState(buildDir string) (map[string]bool, error) {
-	prev := make(map[string]bool)
-	data, err := os.ReadFile(filepath.Join(buildDir, stateFileName))
-	if errors.Is(err, fs.ErrNotExist) {
-		return prev, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var st buildState
-	if err := json.Unmarshal(data, &st); err != nil {
-		return nil, fmt.Errorf("%s: %w", stateFileName, err)
-	}
-	for _, f := range st.Files {
-		prev[f] = true
-	}
-	return prev, nil
-}
-
-func writeState(buildDir string, files []string) error {
-	data, err := json.MarshalIndent(buildState{Files: files}, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(buildDir, stateFileName), data, 0o644)
-}
-
 // WritePackages копирует содержимое каждого пакета в buildDir/<id>/ (шаг 5.1).
-// Пакеты пишутся параллельно. Файлы прошлого запуска, которых больше нет в пакетах,
-// удаляются (шаг 5.0 — список текущих файлов в build).
+// Перед копированием запоминаются существующие файлы каталогов пакетов.
+// После успешного копирования удаляются файлы, которых больше нет в пакетах.
+// Пакеты пишутся параллельно; состояние между запусками не сохраняется.
 func WritePackages(buildDir string, pkgs []*Package, say Printer) error {
 	if err := os.MkdirAll(buildDir, 0o755); err != nil {
 		return err
 	}
-	prev, err := readState(buildDir)
+
+	// Снимок существующих файлов делается до копирования. Каталог пакета
+	// определяется по наличию <package-id>/manifest.json. Так обнаруживаются
+	// и пакеты, удалённые из текущей конфигурации, но оставшиеся в buildDir.
+	// Каталоги сборочных результатов (например, target/) не затрагиваются.
+	allFiles, err := listFiles(buildDir)
 	if err != nil {
-		return err
+		return fmt.Errorf("список файлов build: %w", err)
+	}
+	packageRoots := make(map[string]struct{})
+	for _, file := range allFiles {
+		rel, err := filepath.Rel(buildDir, file)
+		if err != nil {
+			return err
+		}
+		parts := strings.Split(rel, string(filepath.Separator))
+		if len(parts) == 2 && parts[1] == ManifestName {
+			packageRoots[parts[0]] = struct{}{}
+		}
+	}
+
+	previous := make(map[string]struct{})
+	for _, file := range allFiles {
+		rel, err := filepath.Rel(buildDir, file)
+		if err != nil {
+			return err
+		}
+		parts := strings.Split(rel, string(filepath.Separator))
+		if len(parts) > 1 {
+			if _, ok := packageRoots[parts[0]]; ok {
+				previous[filepath.Clean(file)] = struct{}{}
+			}
+		}
 	}
 
 	var (
 		mu      sync.Mutex
 		wg      sync.WaitGroup
-		written = make(map[string]bool)
+		written = make(map[string]struct{})
 		errs    []error
 	)
 	for _, p := range pkgs {
@@ -70,10 +65,11 @@ func WritePackages(buildDir string, pkgs []*Package, say Printer) error {
 		go func(p *Package) {
 			defer wg.Done()
 			files, err := writePackage(buildDir, p, say)
+
 			mu.Lock()
 			defer mu.Unlock()
 			for _, f := range files {
-				written[f] = true
+				written[filepath.Clean(filepath.Join(buildDir, filepath.FromSlash(f)))] = struct{}{}
 			}
 			if err != nil {
 				errs = append(errs, err)
@@ -86,25 +82,28 @@ func WritePackages(buildDir string, pkgs []*Package, say Printer) error {
 	}
 
 	var stale []string
-	for f := range prev {
-		if !written[f] {
-			stale = append(stale, f)
+	for file := range previous {
+		if _, ok := written[file]; !ok {
+			stale = append(stale, file)
 		}
 	}
 	sort.Strings(stale)
-	for _, f := range stale {
-		if err := os.Remove(filepath.Join(buildDir, filepath.FromSlash(f))); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+	for _, file := range stale {
+		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("удаление устаревшего файла %s: %w", file, err)
 		}
-		say("удалён устаревший файл %s", f)
+		rel, err := filepath.Rel(buildDir, file)
+		if err != nil {
+			rel = file
+		}
+		say("удалён устаревший файл %s", filepath.ToSlash(rel))
 	}
 
-	list := make([]string, 0, len(written))
-	for f := range written {
-		list = append(list, f)
+	// Удаляем файл состояния, оставшийся от старых версий buildtool.
+	if err := os.Remove(filepath.Join(buildDir, ".buildtool-state.json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	sort.Strings(list)
-	return writeState(buildDir, list)
+	return nil
 }
 
 func writePackage(buildDir string, p *Package, say Printer) ([]string, error) {

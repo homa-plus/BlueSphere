@@ -98,7 +98,8 @@ func TestWritePackagesRemovesStaleFiles(t *testing.T) {
 		"source/old.go": "old",
 		"tools/t.sh":    "echo",
 	})
-	if err := WritePackages(build, []*Package{first}, quiet); err != nil {
+	removedPackage := fakePackage(t, "removed-plugin", map[string]string{"source/old.txt": "old"})
+	if err := WritePackages(build, []*Package{first, removedPackage}, quiet); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(filepath.Join(build, "core", "tools", "t.sh"))
@@ -109,8 +110,12 @@ func TestWritePackagesRemovesStaleFiles(t *testing.T) {
 		t.Fatal("tools/ должны быть исполняемыми")
 	}
 
-	// Пользовательский файл верхнего уровня не должен пропасть.
-	writeTree(t, build, map[string]string{"bin/server": "binary"})
+	// Пользовательский файл верхнего уровня и старый state-файл не должны
+	// влиять на список файлов пакетов.
+	writeTree(t, build, map[string]string{
+		"bin/server":             "binary",
+		".buildtool-state.json":  "legacy state",
+	})
 
 	second := fakePackage(t, "core", map[string]string{"source/a.txt": "a2"})
 	if err := WritePackages(build, []*Package{second}, quiet); err != nil {
@@ -119,12 +124,18 @@ func TestWritePackagesRemovesStaleFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(build, "core", "source", "old.go")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("устаревший файл остался: %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(build, "removed-plugin", "source", "old.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("файл удалённого пакета остался: %v", err)
+	}
 	data, _ := os.ReadFile(filepath.Join(build, "core", "source", "a.txt"))
 	if string(data) != "a2" {
 		t.Fatalf("содержимое %q", data)
 	}
 	if _, err := os.Stat(filepath.Join(build, "bin", "server")); err != nil {
 		t.Fatalf("посторонний файл удалён: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(build, ".buildtool-state.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("старый файл состояния не удалён: %v", err)
 	}
 }
 
