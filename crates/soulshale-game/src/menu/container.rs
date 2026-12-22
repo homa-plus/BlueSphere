@@ -872,7 +872,8 @@ fn open_with(
     inv.container_counter = inv.container_counter % 100 + 1;
     let id = inv.container_counter;
     let prepared = inv.prepared.take().filter(|p| p.storage == request.storage);
-    let menu = built_menu(level, &request, id, plugin_items);
+    let mut menu = built_menu(level, &request, id, plugin_items);
+    menu.state.hashes = std::sync::Arc::clone(&inv.menu.hashes);
     let (kind, opener) = (menu.kind, menu.opener);
     let open_event = OpenEvent {
         player: menu.player,

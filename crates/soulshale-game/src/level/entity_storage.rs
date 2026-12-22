@@ -426,7 +426,7 @@ impl Level {
     /// `addFreshEntityWithPassengers`). Its data has no `UUID`: it gets a new one. Nothing is
     /// added in a chunk that is not loaded.
     pub fn place_entity(&mut self, nbt: Compound, finalize: bool) {
-        let Some(pos) = crate::entity_nbt::vec3(nbt.get("Pos")) else {
+        let Some(pos) = crate::entity_nbt::position(&nbt) else {
             return;
         };
         let block = BlockPos::containing(pos.x, pos.y, pos.z);
@@ -1148,11 +1148,7 @@ impl Base {
             0.0
         };
         Base {
-            pos: Vec3::new(
-                pos.x.clamp(-3.000_051_2e7, 3.000_051_2e7),
-                pos.y.clamp(-2.0e7, 2.0e7),
-                pos.z.clamp(-3.000_051_2e7, 3.000_051_2e7),
-            ),
+            pos: crate::entity_nbt::clamp_position(pos),
             motion: Vec3::new(clamp(motion.x), clamp(motion.y), clamp(motion.z)),
             rot: Rotation {
                 y_rot,

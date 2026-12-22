@@ -369,7 +369,7 @@ pub(super) fn merge_nbt_into(
     }
     let old = soulshale_command_exec::entity_nbt(data, entities, id).ok_or(status::NOT_FOUND)?;
     let mut merged = old.clone();
-    soulshale_command_exec::merge_compound(&mut merged, nbt);
+    merged.merge(nbt);
     if merged == old {
         return Ok(());
     }

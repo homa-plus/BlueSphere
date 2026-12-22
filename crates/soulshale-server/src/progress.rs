@@ -1189,7 +1189,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
                     if let Tag::Compound(c) = t {
                         for s in sources {
                             if let Tag::Compound(from) = s {
-                                merge_compound(c, from);
+                                c.merge(from);
                             }
                         }
                     }
@@ -1246,18 +1246,6 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
                 weather,
             },
         ))
-    }
-}
-
-/// `CompoundTag.merge`: compounds merge, other values replace.
-fn merge_compound(into: &mut soulshale_nbt::Compound, from: &soulshale_nbt::Compound) {
-    for (k, v) in from.iter() {
-        match (into.get_mut(k), v) {
-            (Some(soulshale_nbt::Tag::Compound(a)), soulshale_nbt::Tag::Compound(b)) => {
-                merge_compound(a, b);
-            }
-            _ => into.insert(k, v.clone()),
-        }
     }
 }
 

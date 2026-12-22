@@ -25,6 +25,7 @@
 
 #![forbid(unsafe_code)]
 
+mod builtin;
 mod chain;
 mod chunk;
 mod common;

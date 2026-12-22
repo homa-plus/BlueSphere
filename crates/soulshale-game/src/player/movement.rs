@@ -176,6 +176,27 @@ impl Movement {
         Ok((pos, wrap_degrees(y_rot), wrap_degrees(x_rot)))
     }
 
+    /// How far (squared) a move of the steered `vehicle` from `now` to `target` leads, the longer
+    /// of the ways from `now` and from where the tick's first move found it (Vanilla: the
+    /// latter).
+    pub(crate) fn vehicle_way(
+        &mut self,
+        vehicle: soulshale_world::entity::EntityId,
+        now: Vec3,
+        target: Vec3,
+    ) -> f64 {
+        let start = match self.vehicle_start {
+            Some((v, start)) if v == vehicle => start,
+            _ => {
+                self.vehicle_start = Some((vehicle, now));
+                now
+            }
+        };
+        target
+            .distance_to_sqr(start)
+            .max(target.distance_to_sqr(now))
+    }
+
     /// State for a player that just joined at `pos`.
     pub fn new(pos: Vec3) -> Movement {
         Movement {
@@ -199,6 +220,7 @@ impl Movement {
             passenger: false,
             known_movement: Vec3::ZERO,
             vehicle_movement: None,
+            vehicle_start: None,
             received_movement_this_tick: false,
             chunk_move: false,
             path: Vec::new(),
@@ -348,6 +370,7 @@ impl Movement {
     /// next tick are handled.
     pub fn tick(&mut self, body: &Body) {
         self.reset_position(body.pos);
+        self.vehicle_start = None;
         // The player's tick walked them (`applyEffectsFromBlocks`).
         self.path.clear();
         self.tick_count = self.tick_count.wrapping_add(1);
@@ -636,7 +659,7 @@ impl Movement {
 
     /// `movement.unsent-chunk-check`: the move from `from` to `target` leads into a chunk the
     /// client has no terrain of. Not for spectators, nor when the player does not move.
-    fn lacks_terrain(ctx: MoveContext<'_>, from: Vec3, target: Vec3) -> bool {
+    pub(super) fn lacks_terrain(ctx: MoveContext<'_>, from: Vec3, target: Vec3) -> bool {
         use soulshale_base::math::floor;
         ctx.rules.unsent_chunk_check
             && !ctx.no_physics

@@ -27,13 +27,17 @@ pub(crate) enum Remote {
 
 /// Hashes of component values for comparing client predictions, kept like Vanilla's
 /// per-player cache (`ServerPlayer` hash generator, 256 entries): a value is hashed once, not
-/// per slot or tick.
-#[derive(Clone, Debug, Default)]
+/// per slot, tick or menu. The player's inventory menu has it and shares it with the menus the
+/// player opens. The values are known by a fingerprint: large ones cost little to look up and
+/// are not kept.
+#[derive(Debug, Default)]
 pub(crate) struct ComponentHashes {
-    pub(crate) by_type:
-        std::collections::HashMap<u16, std::collections::HashMap<Box<[u8]>, Option<i32>>>,
-    pub(crate) len: usize,
+    pub(crate) by_value: soulshale_base::hash::SeededHashMap<ValueKey, Option<i32>>,
 }
+
+/// The type of a component value, its length and its Fx hash. Two values that share a key only
+/// make the player's own client keep a wrong picture of its slot.
+pub(crate) type ValueKey = (u16, usize, u64);
 
 /// The state of one menu besides its slots: the carried stack, the quick craft (drag) in
 /// progress and what the client last saw.
@@ -56,7 +60,7 @@ pub struct MenuState {
     pub creative: bool,
     /// Bundle sounds of the last clicks, for the players around.
     pub sounds: Vec<soulshale_item::bundle::Sound>,
-    pub(crate) hashes: ComponentHashes,
+    pub(crate) hashes: std::sync::Arc<std::sync::Mutex<ComponentHashes>>,
 }
 
 pub(crate) mod container;
