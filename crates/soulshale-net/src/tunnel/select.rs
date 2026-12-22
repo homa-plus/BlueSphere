@@ -76,8 +76,8 @@ const PUBLIC_RELAY: &str = "tunnel.soulshale.org";
 /// its relays) or, for one of a cluster's relays, another one of them. The probe's answer is
 /// not authenticated, and who owns the domain above the host is unknown (it may be shared by
 /// many, like the one of a dynamic DNS provider), so a name beside the host counts only for the
-/// public relay. Anything else (also a name that is no valid host name) is ignored, so a forged
-/// answer cannot point the check elsewhere or make the connection fail before it starts.
+/// public relay. Anything else (also a name that is no valid host name) is ignored:
+/// the host's own name is checked then.
 pub(super) fn tls_name(host: &str, reported: &str) -> String {
     let reported = reported.trim().trim_end_matches('.').to_ascii_lowercase();
     if !is_host_name(&reported) {

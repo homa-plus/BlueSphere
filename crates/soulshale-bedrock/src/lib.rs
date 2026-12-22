@@ -528,7 +528,7 @@ pub(crate) fn entity_types() -> rustc_hash::FxHashSet<String> {
 }
 
 /// Sessions from LAN discovery offers whose client has not sent a datagram yet, in total and
-/// per address: anyone can send an offer in the name of another address.
+/// per address (the address of an offer is not verified).
 const MAX_OFFERED: u32 = 16;
 const MAX_OFFERED_PER_IP: u32 = 4;
 
@@ -554,7 +554,7 @@ const UNCONNECTED_PER_NETWORK: u32 = 50;
 /// Pongs at once and per second in total (bounds what spoofed pings make the server send) ...
 const PONGS: (usize, usize) = (500, 2000);
 /// ... except the first ping of each network in a second, which has these as well. They come
-/// back all the time, so a flood from many networks takes a share of them, not all of a second.
+/// back all the time, so many networks share them instead of the first ones taking all of a second.
 const RESERVED_PONGS: (usize, usize) = (1500, 6000);
 
 /// A connected peer as the listener sees it: its session's datagram queue.

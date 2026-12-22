@@ -429,8 +429,8 @@ impl RakConn {
         !self.in_flight.is_empty() && now.saturating_duration_since(self.last_ack) > STALL_TIMEOUT
     }
 
-    /// Handles one datagram from the peer. A malformed one is dropped and not acknowledged:
-    /// anyone can send one in the peer's name.
+    /// Handles one datagram from the peer. A malformed one is dropped and not acknowledged;
+    /// its sender is not verified.
     pub fn receive(
         &mut self,
         data: &[u8],

@@ -1135,7 +1135,7 @@ impl NetConn {
                         self.last_receive = now;
                         connected = std::mem::take(&mut self.awaited);
                     }
-                    // Anyone can send a broken datagram in the player's name: it only counts
+                    // The sender of a broken datagram is not verified: it only counts
                     // while the connection is set up. What ends a connection shows in `drain`
                     // and in the timers.
                     Err(e) if self.before_login.is_none() => {
