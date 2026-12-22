@@ -1,0 +1,15 @@
+diff --git a/crates/pumpkin-core/src/entity/mob/sulfur_cube.rs b/crates/pumpkin-core/src/entity/mob/sulfur_cube.rs
+index db75f49..24f4fef 100644
+--- a/crates/pumpkin-core/src/entity/mob/sulfur_cube.rs
++++ b/crates/pumpkin-core/src/entity/mob/sulfur_cube.rs
+@@ -328,6 +328,10 @@ impl SulfurCubeEntity {
+             height: entity.entity_type.dimension[1] * actual_size as f32,
+             eye_height: entity.entity_type.eye_height * actual_size as f32,
+         };
++        // Big ones reach past their chunk section, which the movement batch ignores.
++        entity
++            .batchable
++            .store(scaled_dimensions.width <= 2.0, Ordering::Relaxed);
+         entity.set_default_dimensions(scaled_dimensions);
+ 
+         entity.set_synced_data(tracked_data::sulfur_cube::ID_SIZE, actual_size);
