@@ -26,7 +26,7 @@ func WritePackages(buildDir string, pkgs []*Package, say Printer) error {
 	// Каталоги сборочных результатов (например, target/) не затрагиваются.
 	allFiles, err := listFiles(buildDir)
 	if err != nil {
-		return fmt.Errorf("список файлов build: %w", err)
+		return fmt.Errorf("listing build files: %w", err)
 	}
 	packageRoots := make(map[string]struct{})
 	for _, file := range allFiles {
