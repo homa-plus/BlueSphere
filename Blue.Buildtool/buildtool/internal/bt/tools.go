@@ -33,12 +33,12 @@ func runTool(r *Runner, buildDir string, owner *Package, tool Tool, order []*Pac
 	ownerDir := filepath.Join(buildDir, owner.ID)
 	toolPath := filepath.Join(ownerDir, filepath.FromSlash(tool.Path))
 	if _, err := os.Stat(toolPath); err != nil {
-		return fmt.Errorf("инструмент %s/%s: %w", owner.ID, tool.Name, err)
+		return fmt.Errorf("tool %s/%s: %w", owner.ID, tool.Name, err)
 	}
 
 	prefix, cleanup, err := toolPrefix(r, toolPath)
 	if err != nil {
-		return fmt.Errorf("инструмент %s/%s: %w", owner.ID, tool.Name, err)
+		return fmt.Errorf("tool %s/%s: %w", owner.ID, tool.Name, err)
 	}
 	defer cleanup()
 
@@ -144,7 +144,7 @@ func toolPrefix(r *Runner, toolPath string) ([]string, func(), error) {
 		bin := filepath.Join(tmp, "tool"+exeSuffix())
 		if err := r.exec([]string{"rustc", "-o", bin, toolPath}, filepath.Dir(toolPath), r.Stdout, r.Stderr); err != nil {
 			cleanup()
-			return nil, noop, fmt.Errorf("компиляция %s: %w", toolPath, err)
+			return nil, noop, fmt.Errorf("compiling %s: %w", toolPath, err)
 		}
 		return []string{bin}, cleanup, nil
 	default:
