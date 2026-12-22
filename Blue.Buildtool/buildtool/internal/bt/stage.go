@@ -117,6 +117,11 @@ func writePackage(buildDir string, p *Package, say Printer) ([]string, error) {
 		if err != nil {
 			return files, fmt.Errorf("%s: %w", p.ID, err)
 		}
+		// Патчи применяются напрямую из Entry.Read в ApplyDiffs и не
+		// требуют промежуточного файла в build/<id>/diff.
+		if strings.HasPrefix(name, "diff/") && isDiffSuffix(filepath.Ext(name)) {
+			continue
+		}
 		data, err := e.Read()
 		if err != nil {
 			return files, fmt.Errorf("%s: чтение %s: %w", p.ID, name, err)
