@@ -20,18 +20,37 @@ func WritePackages(buildDir string, pkgs []*Package, say Printer) error {
 		return err
 	}
 
-	// Снимок существующих файлов делается до копирования. Сканируем только
-	// каталоги пакетов, чтобы не затронуть результаты build-команд и прочие
-	// пользовательские файлы непосредственно в buildDir.
-	previous := make(map[string]struct{})
-	for _, p := range pkgs {
-		root := filepath.Join(buildDir, p.ID)
-		files, err := listFiles(root)
+	// Снимок существующих файлов делается до копирования. Каталог пакета
+	// определяется по наличию <package-id>/manifest.json. Так обнаруживаются
+	// и пакеты, удалённые из текущей конфигурации, но оставшиеся в buildDir.
+	// Каталоги сборочных результатов (например, target/) не затрагиваются.
+	allFiles, err := listFiles(buildDir)
+	if err != nil {
+		return fmt.Errorf("список файлов build: %w", err)
+	}
+	packageRoots := make(map[string]struct{})
+	for _, file := range allFiles {
+		rel, err := filepath.Rel(buildDir, file)
 		if err != nil {
-			return fmt.Errorf("%s: список существующих файлов: %w", p.ID, err)
+			return err
 		}
-		for _, file := range files {
-			previous[filepath.Clean(file)] = struct{}{}
+		parts := strings.Split(rel, string(filepath.Separator))
+		if len(parts) == 2 && parts[1] == ManifestName {
+			packageRoots[parts[0]] = struct{}{}
+		}
+	}
+
+	previous := make(map[string]struct{})
+	for _, file := range allFiles {
+		rel, err := filepath.Rel(buildDir, file)
+		if err != nil {
+			return err
+		}
+		parts := strings.Split(rel, string(filepath.Separator))
+		if len(parts) > 1 {
+			if _, ok := packageRoots[parts[0]]; ok {
+				previous[filepath.Clean(file)] = struct{}{}
+			}
 		}
 	}
 
