@@ -758,10 +758,13 @@ fn load_clocks(packs: &LoadedPacks) -> Clocks {
         else {
             continue;
         };
-        let period = json
-            .get("period_ticks")
-            .and_then(Value::as_i64)
-            .and_then(|p| i32::try_from(p).ok());
+        let period = match soulshale_gamedata::environment::timeline_period(&json) {
+            Ok(period) => period,
+            Err(e) => {
+                log::error!("{} {id}: {e}", names::registry::TIMELINE);
+                continue;
+            }
+        };
         if let Some(Value::Object(markers)) = json.get("time_markers") {
             for (marker, value) in markers {
                 let (ticks, show) = match value {

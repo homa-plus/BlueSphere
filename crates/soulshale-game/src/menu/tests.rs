@@ -1367,6 +1367,10 @@ fn predicted_stacks_with_components_compare_by_hash() {
             removed: Vec::new(),
         }),
     };
+    let cached = |inv: &PlayerInventory| {
+        let hashes = inv.menu.hashes.lock().expect("not poisoned");
+        hashes.by_value.len()
+    };
     let mut inv = PlayerInventory::default();
     inv.items[9] = sword.clone();
     super::send_all(&mut inv, &NullSink);
@@ -1381,6 +1385,8 @@ fn predicted_stacks_with_components_compare_by_hash() {
     super::broadcast_changes(&mut inv, &sink);
     assert_eq!(sink.0.into_inner(), 0, "matching hashes resend nothing");
 
+    assert_eq!(cached(&inv), 2, "each value is hashed once");
+
     super::receive_predictions(
         super::MenuSlots::state(&mut inv),
         &[(9, predicted(1))],
@@ -1389,4 +1395,5 @@ fn predicted_stacks_with_components_compare_by_hash() {
     let sink = CountSink::default();
     super::broadcast_changes(&mut inv, &sink);
     assert_eq!(sink.0.into_inner(), 1, "a wrong hash resends the slot");
+    assert_eq!(cached(&inv), 2, "each value is hashed once");
 }

@@ -45,7 +45,7 @@ pub(super) fn merge_into(
 ) -> Result<()> {
     let old = level.block_entity_nbt(pos).ok_or(status::NOT_FOUND)?;
     let mut merged = old.clone();
-    soulshale_command_exec::merge_compound(&mut merged, nbt);
+    merged.merge(nbt);
     // A foreign key (Bukkit's persistent data) is the plugin's whole value: it replaces the old
     // one, so a removed persistent data key goes; an empty compound removes the key.
     for (key, value) in nbt.iter() {

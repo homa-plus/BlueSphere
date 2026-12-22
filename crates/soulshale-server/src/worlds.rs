@@ -472,6 +472,8 @@ impl WorldFactory {
         level.set_game_data(Some(global.world.game()));
         if let Some(parity) = &self.parity_seeds {
             level.seeds.share_parity(Arc::clone(parity));
+        } else {
+            level.use_unique_randoms();
         }
         let own_values = open_values(global, id, &data);
         level.values = Arc::clone(global.world.values(id));

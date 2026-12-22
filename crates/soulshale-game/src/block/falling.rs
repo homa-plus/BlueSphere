@@ -724,9 +724,7 @@ fn merge_block_data(
     let Some(mut merged) = level.block_entity_nbt(pos) else {
         return;
     };
-    for (key, tag) in extra.iter() {
-        merged.insert(key, tag.clone());
-    }
+    merged.insert_all(extra);
     level.load_block_entity_nbt(pos, &merged);
 }
 

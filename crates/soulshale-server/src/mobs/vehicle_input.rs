@@ -20,7 +20,9 @@ pub fn player_vehicle_input(
     player: EntityId,
     input: VehicleInput,
 ) {
-    if let Some((pos, y_rot, x_rot, on_ground)) = input.moved {
+    if input.held && input.moved.is_some() {
+        riding::hold_vehicle(ents, player);
+    } else if let Some((pos, y_rot, x_rot, on_ground)) = input.moved {
         let target = (pos, y_rot, x_rot, on_ground, !input.too_fast_exempt);
         riding::move_vehicle(level, ents, env, cx, player, target);
     }

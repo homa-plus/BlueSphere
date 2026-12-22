@@ -57,7 +57,7 @@ pub fn type_of(tag: &Compound) -> Option<EntityTypeId> {
 
 /// The position of an entity compound.
 pub fn pos_of(tag: &Compound) -> Option<Vec3> {
-    vec3_of(tag, "Pos")
+    entity_nbt::position(tag)
 }
 
 /// `Entity.saveWithoutId` plus the id: the common entity keys.
@@ -102,7 +102,7 @@ pub fn load_cloud(tag: &Compound) -> Option<(Vec3, u128, crate::effect::cloud::C
     if type_of(tag)? != soulshale_data::entity::ids::AREA_EFFECT_CLOUD {
         return None;
     }
-    let pos = vec3_of(tag, "Pos")?;
+    let pos = entity_nbt::position(tag)?;
     let uuid = uuid_of(tag)?;
     Some((pos, uuid, crate::effect::cloud::CloudData::load(tag)))
 }
@@ -134,7 +134,7 @@ pub fn load_special(
     let kind = type_of(tag)?;
     let mut data = super::boss::special::load(kind, tag)?;
     super::boss::special::seed(&mut data, seed);
-    let pos = vec3_of(tag, "Pos")?;
+    let pos = entity_nbt::position(tag)?;
     let velocity = entity_nbt::motion(tag.get("Motion")).unwrap_or(Vec3::ZERO);
     let rot = entity_nbt::loaded_rotation(tag);
     // Generated entities (the pillars' crystals) have no UUID yet.
@@ -391,7 +391,7 @@ pub use crate::state::mob::entity_nbt::LoadedMob;
 /// `Entity.load` of a mob of a kind with behaviour; `None` for other types or broken data.
 pub fn load_mob(tag: &Compound, seed: i64) -> Option<LoadedMob> {
     let kind = Kind::of(type_of(tag)?)?;
-    let pos = vec3_of(tag, "Pos")?;
+    let pos = entity_nbt::position(tag)?;
     let velocity = entity_nbt::motion(tag.get("Motion")).unwrap_or(Vec3::ZERO);
     let rot = entity_nbt::loaded_rotation(tag);
     let uuid = uuid_of(tag).unwrap_or_else(|| {
@@ -603,7 +603,7 @@ pub fn load_orb(
     if type_of(tag)? != ids::EXPERIENCE_ORB {
         return None;
     }
-    let pos = vec3_of(tag, "Pos")?;
+    let pos = entity_nbt::position(tag)?;
     let velocity = vec3_of(tag, "Motion").unwrap_or(Vec3::ZERO);
     let uuid = uuid_of(tag)?;
     Some((
@@ -646,7 +646,7 @@ pub fn apply_orb(o: &mut ExperienceOrbData, tag: &Compound) {
 pub use crate::state::mob::entity_nbt::LoadedEntity;
 
 fn load_entity(tag: &Compound) -> Option<LoadedEntity> {
-    let pos = vec3_of(tag, "Pos")?;
+    let pos = entity_nbt::position(tag)?;
     Some(LoadedEntity {
         pos,
         velocity: entity_nbt::motion(tag.get("Motion")).unwrap_or(Vec3::ZERO),
@@ -962,9 +962,7 @@ pub fn save_minecart(core: &EntityRef<'_>, m: &crate::state::minecart::MinecartD
         MinecartKind::CommandBlock => {
             let mut base = Compound::new();
             m.command.save(&mut base);
-            for (key, value) in base.iter() {
-                out.insert(key, value.clone());
-            }
+            out.insert_all(&base);
         }
         MinecartKind::Spawner => {
             if let Some(spawner) = &m.spawner {
@@ -973,11 +971,8 @@ pub fn save_minecart(core: &EntityRef<'_>, m: &crate::state::minecart::MinecartD
         }
         MinecartKind::Plain => {}
     }
-    for (key, value) in m.extra.iter() {
-        if out.get(key).is_none() {
-            out.insert(key, value.clone());
-        }
-    }
+    let extra = m.extra.filtered(|key, _| out.get(key).is_none());
+    out.insert_all(&extra);
     out
 }
 

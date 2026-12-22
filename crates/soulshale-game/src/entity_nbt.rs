@@ -84,6 +84,20 @@ pub fn vec3(tag: Option<&Tag>) -> Option<Vec3> {
     numbers::<3>(tag).map(|[x, y, z]| Vec3::new(x, y, z))
 }
 
+/// `Pos` of an entity, kept within the limits of `Entity.load`.
+pub fn position(tag: &Compound) -> Option<Vec3> {
+    vec3(tag.get("Pos")).map(clamp_position)
+}
+
+/// The limits `Entity.load` keeps a position within.
+pub(crate) fn clamp_position(pos: Vec3) -> Vec3 {
+    Vec3::new(
+        pos.x.clamp(-3.000_051_2e7, 3.000_051_2e7),
+        pos.y.clamp(-2.0e7, 2.0e7),
+        pos.z.clamp(-3.000_051_2e7, 3.000_051_2e7),
+    )
+}
+
 /// `Rotation` as yaw and pitch (`Vec2.CODEC`).
 pub fn rotation(tag: Option<&Tag>) -> Option<(f32, f32)> {
     numbers::<2>(tag).map(|[y, x]| (y as f32, x as f32))
@@ -328,9 +342,7 @@ pub fn save_full(
             let kind = entities.store.get(p)?.kind();
             let mut c = Compound::new();
             c.insert("id", Tag::String(kind.name().to_owned()));
-            for (k, v) in save_full(data, entities, p)?.iter() {
-                c.insert(k, v.clone());
-            }
+            c.insert_all(&save_full(data, entities, p)?);
             Some(Tag::Compound(c))
         })
         .collect();
@@ -602,4 +614,18 @@ pub fn tag_component(tag: &Tag) -> Option<Box<[u8]>> {
     let mut out = Vec::new();
     soulshale_nbt::write::write_network(tag, &mut out).ok()?;
     Some(out.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_position_stays_within_the_limits_of_a_loaded_entity() {
+        let tag = Compound::new().with("Pos", vec3_list(Vec3::new(1.0e300, -1.0e9, -4.0e7)));
+        let limit = 3.000_051_2e7;
+        assert_eq!(position(&tag), Some(Vec3::new(limit, -2.0e7, -limit)));
+        let tag = Compound::new().with("Pos", vec3_list(Vec3::new(1.5, 64.0, -2.5)));
+        assert_eq!(position(&tag), Some(Vec3::new(1.5, 64.0, -2.5)));
+    }
 }

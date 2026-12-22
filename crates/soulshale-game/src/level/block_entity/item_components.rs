@@ -143,16 +143,6 @@ fn container_value(items: &[ItemStack]) -> Box<[u8]> {
     soulshale_protocol::item::encode_container_contents(items).unwrap_or_else(|| Box::new([0]))
 }
 
-/// `CompoundTag.merge`: compounds merge key by key, everything else is replaced.
-fn merge_compound(target: &mut Compound, other: &Compound) {
-    for (key, value) in other.iter() {
-        match (target.get_mut(key), value) {
-            (Some(Tag::Compound(old)), Tag::Compound(new)) => merge_compound(old, new),
-            _ => target.insert(key, value.clone()),
-        }
-    }
-}
-
 /// Whether the stack's `block_entity_data` holds `key` (`TypedEntityData.contains`).
 pub fn block_entity_data_contains(stack: &ItemStack, key: &str) -> bool {
     let Some(wire) = stack.component(components::BLOCK_ENTITY_DATA) else {
@@ -214,7 +204,7 @@ pub fn apply_block_entity_data(
         tag.remove(key);
     }
     let old = tag.clone();
-    merge_compound(&mut tag, &data);
+    tag.merge(&data);
     tag != old && level.load_block_entity_nbt(pos, &tag)
 }
 
