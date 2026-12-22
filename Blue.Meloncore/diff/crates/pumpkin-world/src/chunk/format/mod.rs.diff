@@ -65,7 +65,7 @@
 +            *self = Self::Empty(value);
 +        }
 +    }
-@@ -1455,5 +1468,22 @@
+@@ -1455,5 +1468,23 @@
  impl Default for LightContainer {
      fn default() -> Self {
          Self::new_empty(15)
@@ -89,7 +89,7 @@
 +        _ => None,
 +    }
 +}
-@@ -1466,1 +1496,23 @@
+@@ -1466,1 +1497,23 @@
      use pumpkin_nbt::tag::NbtTag;
 +
 +    #[test]
