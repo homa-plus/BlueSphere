@@ -1110,6 +1110,12 @@ impl GameHooks for Hooks<'_> {
         self.host.same_tick_world_tasks()
     }
 
+    fn writes_wait(&self, player: u128) -> bool {
+        self.slot
+            .get()
+            .is_some_and(|slot| slot.writes.waits_for(player))
+    }
+
     fn entity_damage(
         &self,
         world: soulshale_game::hooks::DamageWorld<'_>,

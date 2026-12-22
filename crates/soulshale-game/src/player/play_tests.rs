@@ -1191,3 +1191,93 @@ fn denied_placements_keep_the_stack() {
     assert!(digging.take_plugin_denied());
     assert!(!digging.take_plugin_denied());
 }
+
+/// A plugin's write to the player waits for the end of its packets: the packets after it that
+/// change its stacks wait for the next tick, so they do not act on what the write replaces.
+#[test]
+fn packets_that_change_stacks_wait_for_a_queued_write_to_the_player() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+    use soulshale_protocol::packets::play::serverbound::{DigAction, PlayerActionPacket};
+    use soulshale_protocol::sets::ServerboundPlay;
+    use soulshale_protocol::{Inbound, inbound_queue};
+
+    use soulshale_data::item::ids::DIAMOND;
+
+    use crate::player::Body;
+    use crate::player::chat::ChatSettings;
+    use crate::player::connection::{ChatContext, Connection, PlayerState};
+    use crate::player::movement::MoveContext;
+
+    #[derive(Default)]
+    struct Queued(AtomicBool);
+    impl crate::hooks::GameHooks for Queued {
+        fn writes_wait(&self, _: u128) -> bool {
+            self.0.load(Relaxed)
+        }
+    }
+
+    let hooks = Queued::default();
+    let settings = ChatSettings::default();
+    let dropped = |waits: bool| {
+        hooks.0.store(waits, Relaxed);
+        let (tx, inbound) = inbound_queue(8);
+        let mut conn = Connection::new(
+            Arc::new(crate::player::NoSink),
+            inbound,
+            Vec3::ZERO,
+            true,
+            true,
+            &settings,
+            Arc::default(),
+        );
+        conn.movement.mark_client_loaded();
+        for seq in 0..3 {
+            let drop = PlayerActionPacket {
+                action: DigAction::DropItem,
+                pos: soulshale_protocol::types::BlockPos { x: 0, y: 0, z: 0 },
+                direction: 0,
+                sequence: 0,
+            };
+            assert!(tx.try_send(Inbound {
+                seq,
+                packet: ServerboundPlay::PlayerAction(drop),
+            }));
+        }
+        let mut state = PlayerState {
+            body: Body {
+                pos: Vec3::ZERO,
+                velocity: Vec3::ZERO,
+                y_rot: 0.0,
+                x_rot: 0.0,
+                on_ground: true,
+                horizontal_collision: false,
+                fall_flying: false,
+            },
+            shift_key_down: false,
+            sprinting: false,
+            client: None,
+            respawn: false,
+            flying: false,
+        };
+        let rules = <soulshale_config::WorldRules as soulshale_config::RuleSet>::for_profile(
+            soulshale_config::Profile::Vanilla,
+        )
+        .movement;
+        let mut level = TestLevel::default();
+        let held = ItemStack::new(DIAMOND.0, 5);
+        let left = with_hooks(None, &mut level, GameMode::Survival, held, &hooks, |play| {
+            let chat = ChatContext {
+                uuid: 1,
+                name: "Dropper",
+                settings: &settings,
+            };
+            let ctx = MoveContext::new(&rules);
+            conn.handle_packets(&mut state, ctx, chat, play, 8);
+        });
+        5 - left.items[0].count
+    };
+    assert_eq!(dropped(false), 3);
+    assert_eq!(dropped(true), 1, "the other two come in the next ticks");
+}
