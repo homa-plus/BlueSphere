@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -15,30 +16,32 @@ type PatchFunc func(src, patch []byte) ([]byte, error)
 // DiffSuffixes — расширения файлов патчей в каталоге diff.
 var diffSuffixes = []string{".diff", ".patch"}
 
-// ApplyDiffs применяет патчи (шаг 5.3). Пакеты идут в порядке применения.
+// ApplyDiffs применяет патчи непосредственно из архивов пакетов (шаг 5.3).
 // Файл diff/<путь>.diff патчит source/<путь> того же пакета. Если исходника нет,
-// патч получает пустой вход — так создаются новые файлы.
+// патч получает пустой вход — так создаются новые файлы. Патчи не извлекаются
+// в buildDir: Entry.Read распаковывает каждый патч только в момент применения.
 func ApplyDiffs(buildDir string, order []*Package, apply PatchFunc, say Printer) error {
 	for _, p := range order {
-		diffRoot := filepath.Join(buildDir, p.ID, "diff")
-		files, err := listFiles(diffRoot)
-		if err != nil {
-			return err
-		}
-		for _, f := range files {
-			ext := filepath.Ext(f)
-			if !isDiffSuffix(ext) {
+		entries := append([]Entry(nil), p.Entries...)
+		sort.Slice(entries, func(i, j int) bool {
+			return entries[i].Name < entries[j].Name
+		})
+
+		for _, e := range entries {
+			name, err := cleanEntryName(e.Name)
+			if err != nil {
+				return fmt.Errorf("%s: %w", p.ID, err)
+			}
+			if !strings.HasPrefix(name, "diff/") || !isDiffSuffix(filepath.Ext(name)) {
 				continue
 			}
-			rel, err := filepath.Rel(diffRoot, f)
-			if err != nil {
-				return err
-			}
-			target := filepath.Join(buildDir, p.ID, "source", strings.TrimSuffix(rel, ext))
+			ext := filepath.Ext(name)
+			rel := strings.TrimPrefix(name, "diff/")
+			target := filepath.Join(buildDir, p.ID, "source", filepath.FromSlash(strings.TrimSuffix(rel, ext)))
 
-			patch, err := os.ReadFile(f)
+			patch, err := e.Read()
 			if err != nil {
-				return err
+				return fmt.Errorf("%s: чтение патча %s: %w", p.ID, rel, err)
 			}
 			src, err := os.ReadFile(target)
 			if errors.Is(err, fs.ErrNotExist) {
