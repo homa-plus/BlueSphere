@@ -26,10 +26,10 @@ pub fn player_entity_action(
     soulshale_game::mob::run_projectile_spawned(level, ents, env, cx);
 }
 
-/// Runs `f` with the hands of `held` (its hotbar slot selected, a later swap with the
+/// Runs `f` with the hands of `held` (its hotbar slot selected, later swaps with the
 /// offhand undone): a use queued for the world acts on the stacks the client used, even after
-/// a later hotbar change or hand swap of the tick. The undone swap is redone after `f`, on
-/// whatever `f` left in the two slots.
+/// later hotbar changes and hand swaps of the tick. The undone swaps are redone after `f`, on
+/// whatever `f` left in the slots.
 fn with_held<R>(
     ents: &mut Entities,
     player: EntityId,
@@ -39,25 +39,21 @@ fn with_held<R>(
     let Some(held) = held else {
         return f(ents);
     };
-    let swap = |ents: &mut Entities| {
-        if let (Some(slot), Some(p)) = (held.swapped, ents.player_mut(player)) {
-            let inv = &mut p.inventory;
-            if let Some(main) = inv.items.get_mut(slot) {
-                std::mem::swap(main, &mut inv.offhand);
-            }
-        }
-    };
     let selected = |ents: &mut Entities, to: usize| {
         ents.player_mut(player)
             .map(|p| std::mem::replace(&mut p.inventory.selected, to))
     };
-    swap(ents);
+    if let Some(p) = ents.player_mut(player) {
+        held.undo_swaps(&mut p.inventory);
+    }
     let before = selected(ents, held.slot);
     let r = f(ents);
     if let Some(b) = before {
         selected(ents, b);
     }
-    swap(ents);
+    if let Some(p) = ents.player_mut(player) {
+        held.redo_swaps(&mut p.inventory);
+    }
     r
 }
 

@@ -44,6 +44,9 @@ pub struct Movement {
     /// `ServerPlayer.getKnownMovement` of a passenger that does not steer its vehicle: the
     /// vehicle's, taken before the player's `aiStep` ([`crate::survival::note_vehicle_movement`]).
     pub vehicle_movement: Option<Vec3>,
+    /// `vehicleFirstGood`: the vehicle the player steered this tick and where its first move
+    /// found it.
+    pub(crate) vehicle_start: Option<(soulshale_world::entity::EntityId, Vec3)>,
     pub(crate) received_movement_this_tick: bool,
     /// `ServerChunkCache.move(player)` is due: the server took a move of the client (or a
     /// vehicle move, or a spectator's camera moved it). The player's chunk tickets follow it

@@ -27,7 +27,7 @@ mod teleport;
 use crate::state::entities::LeftBehind;
 use dismount::{EnvBlocks, dismount_to, dismount_vehicle, removed_vehicle_spot};
 
-pub use steer::{move_vehicle, paddle_boat};
+pub use steer::{hold_vehicle, move_vehicle, paddle_boat};
 pub use teleport::{send_teleport_transition, teleport_reaches_trackers, wire_vec};
 
 /// `getVehicleAttachmentPoint` height of a passenger (`Avatar.DEFAULT_VEHICLE_ATTACHMENT`,
