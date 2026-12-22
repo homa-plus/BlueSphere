@@ -146,9 +146,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(distDir, "distinfo"), info, 0o644); err != nil {
-		return err
-	}
+	// if err := os.WriteFile(filepath.Join(distDir, "distinfo"), info, 0o644); err != nil {
+	// 	return err
+	// }
 	say(4, "procedure for application: %s", strings.Join(packageIDs(order), " -> "))
 
 	// Шаги 3–4: сравнение с вшитым distinfo результата.
