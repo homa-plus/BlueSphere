@@ -66,7 +66,7 @@ func (r *Runner) Interactive(cmdline, dir string) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("запуск %q: %w", cmdline, err)
+		return fmt.Errorf("run %q: %w", cmdline, err)
 	}
 	return nil
 }

@@ -259,6 +259,9 @@ func TestBuildDistinfoIsDeterministic(t *testing.T) {
 	if !bytes.Equal(first, second) {
 		t.Fatal("distinfo недетерминирован")
 	}
+	if len(first) < 4 || !bytes.Equal(first[:4], []byte{0x28, 0xb5, 0x2f, 0xfd}) {
+		t.Fatal("distinfo is not a Zstandard frame")
+	}
 	other, _ := BuildDistinfo("server-1.0.0.pq", "1.0.0", Step{Command: "make -j8", Result: "bin/server"}, []*Package{core})
 	if bytes.Equal(first, other) {
 		t.Fatal("смена build-команды должна менять distinfo")

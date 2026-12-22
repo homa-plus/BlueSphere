@@ -55,7 +55,7 @@ func ParseManifest(data []byte) (*Manifest, error) {
 		return nil, fmt.Errorf("manifest.json: %w", err)
 	}
 	if !idPattern.MatchString(m.ID) {
-		return nil, fmt.Errorf("manifest.json: недопустимый id %q (латиница, цифры, точка, _ и -)", m.ID)
+		return nil, fmt.Errorf("manifest.json: invalid ID %q (use Latin letters, digits, dot, _ or -)", m.ID)
 	}
 	if _, err := ParseVersion(m.Version); err != nil {
 		return nil, fmt.Errorf("%s: version: %w", m.ID, err)
@@ -63,13 +63,13 @@ func ParseManifest(data []byte) (*Manifest, error) {
 
 	for _, d := range m.Dependencies {
 		if d.ID == m.ID {
-			return nil, fmt.Errorf("%s: пакет зависит сам от себя", m.ID)
+			return nil, fmt.Errorf("%s: package cannot depend on itself", m.ID)
 		}
 		if !idPattern.MatchString(d.ID) {
-			return nil, fmt.Errorf("%s: недопустимый id зависимости %q", m.ID, d.ID)
+			return nil, fmt.Errorf("%s: invalid dependency ID %q", m.ID, d.ID)
 		}
 		if _, err := ParseConstraint(d.Version); err != nil {
-			return nil, fmt.Errorf("%s: зависимость %s: %w", m.ID, d.ID, err)
+			return nil, fmt.Errorf("%s: dependency %s: %w", m.ID, d.ID, err)
 		}
 	}
 
@@ -77,19 +77,19 @@ func ParseManifest(data []byte) (*Manifest, error) {
 	for i := range m.Tools {
 		t := &m.Tools[i]
 		if t.Name == "" {
-			return nil, fmt.Errorf("%s: у инструмента не задан name", m.ID)
+			return nil, fmt.Errorf("%s: tool name is not set", m.ID)
 		}
 		if names[t.Name] {
-			return nil, fmt.Errorf("%s: инструмент %s описан дважды", m.ID, t.Name)
+			return nil, fmt.Errorf("%s: tool %s is defined more than once", m.ID, t.Name)
 		}
 		names[t.Name] = true
 		if _, err := cleanEntryName(t.Path); err != nil {
-			return nil, fmt.Errorf("%s: инструмент %s: %w", m.ID, t.Name, err)
+			return nil, fmt.Errorf("%s: tool %s: %w", m.ID, t.Name, err)
 		}
 		switch t.Phase {
 		case PhasePrepare, PhaseGenerate:
 		default:
-			return nil, fmt.Errorf("%s: инструмент %s: phase должна быть %q или %q, а не %q",
+			return nil, fmt.Errorf("%s: tool %s: phase must be %q or %q, got %q",
 				m.ID, t.Name, PhasePrepare, PhaseGenerate, t.Phase)
 		}
 		if t.Apply == "" {
@@ -98,7 +98,7 @@ func ParseManifest(data []byte) (*Manifest, error) {
 		switch t.Apply {
 		case ApplySelf, ApplyCore, ApplyPlugins, ApplyAll:
 		default:
-			return nil, fmt.Errorf("%s: инструмент %s: apply должна быть self, core, plugins или all, а не %q",
+			return nil, fmt.Errorf("%s: tool %s: apply must be self, core, plugins, or all, got %q",
 				m.ID, t.Name, t.Apply)
 		}
 	}

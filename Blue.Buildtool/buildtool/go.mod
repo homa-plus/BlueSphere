@@ -10,8 +10,8 @@ require (
 
 require (
 	github.com/bluekeyes/go-gitdiff v0.9.0 // indirect
-	github.com/klauspost/compress v1.21.0 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
+	github.com/klauspost/compress v1.21.0
+	google.golang.org/protobuf v1.36.12
 )
 
 replace (
