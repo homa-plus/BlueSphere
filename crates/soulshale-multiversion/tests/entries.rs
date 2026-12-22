@@ -256,3 +256,99 @@ fn check_dimension(protocol: i32, dir: &str, attrs: &Value, data: &soulshale_nbt
         assert!(d.get("timelines").is_none(), "{dir}");
     }
 }
+
+/// A `select_known_packs` body (without packet id).
+fn packs(list: &[(&str, &str)]) -> Vec<u8> {
+    let mut b = Vec::new();
+    write_varint(&mut b, i32::try_from(list.len()).unwrap());
+    for (id, version) in list {
+        for s in ["minecraft", id, version] {
+            write_str(&mut b, s);
+        }
+    }
+    b
+}
+
+/// Like Vanilla, a client that does not confirm its core pack (a bot) gets every entry of every
+/// synchronised registry with the data of its own version; a client that confirms it gets them
+/// by name.
+#[test]
+fn every_entry_has_data_without_the_core_pack() {
+    let packet_id = |packets: &Value, dir: &str, name: &str| {
+        packets["configuration"][dir]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|p| p.as_str() == Some(name))
+            .map(|p| i32::try_from(p).unwrap())
+            .unwrap()
+    };
+    let new = json("data/vanilla/packets.json");
+    let server = json("data/multiversion/26.4/synchronized.json");
+    let current = soulshale_multiversion::generated::v26_4::NEXT_ID;
+    // The server also offers a feature pack: older clients cannot confirm it.
+    let offered = packs(&[("core", current), ("trade_rebalance", current)]);
+    for version in soulshale_multiversion::SUPPORTED {
+        let (protocol, dir) = (version.protocol, version.id);
+        if protocol < 766 {
+            continue; // Gets its built-in data in any case.
+        }
+        let old = json(&format!("data/multiversion/{dir}/packets.json"));
+        let data = json(&format!("data/multiversion/{dir}/network_data.json"));
+        let answers = [
+            (packs(&[]), true),
+            (packs(&[("core", "1.0")]), true),
+            (packs(&[("core", version.names[0])]), false),
+        ];
+        for (answer, unconfirmed) in answers {
+            let (mut sb, mut cb) = Accepted::all()
+                .adapter(protocol, State::Configuration)
+                .expect("supported")
+                .split();
+            let id = packet_id(&new, "clientbound", "minecraft:select_known_packs");
+            cb.translate(&body(id, &offered)).unwrap().unwrap();
+            let id = packet_id(&old, "serverbound", "minecraft:select_known_packs");
+            let got = sb.translate(&body(id, &answer)).unwrap().unwrap().to_vec();
+            let id = packet_id(&new, "serverbound", "minecraft:select_known_packs");
+            let expected = if unconfirmed {
+                body(id, &offered)
+            } else {
+                body(id, &packs(&[("core", current)]))
+            };
+            assert_eq!(got, expected, "answer of {dir}");
+
+            let id = packet_id(&new, "clientbound", "minecraft:registry_data");
+            let mut seen = 0;
+            for (registry, names) in server.as_object().unwrap() {
+                let names: Vec<(&str, Option<&soulshale_nbt::Tag>)> = names
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|n| (n.as_str().unwrap(), None))
+                    .collect();
+                let packet = body(id, &registry_packet(registry, &names));
+                let Some(got) = cb.translate(&packet).unwrap() else {
+                    assert!(data.get(registry).is_none(), "{registry} for {dir}");
+                    continue;
+                };
+                for (name, tag) in registry_entries(got) {
+                    seen += 1;
+                    let Some(tag) = tag else {
+                        assert!(!unconfirmed, "{registry} {name} without data for {dir}");
+                        continue;
+                    };
+                    assert!(unconfirmed, "{registry} {name} with data for {dir}");
+                    let mut nbt = Vec::new();
+                    soulshale_nbt::write::write_network(&tag, &mut nbt).unwrap();
+                    let hex: String = nbt.iter().map(|b| format!("{b:02x}")).collect();
+                    assert_eq!(
+                        Some(hex.as_str()),
+                        data[registry][&name].as_str(),
+                        "{registry} {name} for {dir}"
+                    );
+                }
+            }
+            assert!(seen > 200, "{seen} entries for {dir}");
+        }
+    }
+}
