@@ -34,7 +34,7 @@ type Package struct {
 func cleanEntryName(name string) (string, error) {
 	clean := path.Clean(strings.ReplaceAll(name, "\\", "/"))
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || path.IsAbs(clean) {
-		return "", fmt.Errorf("недопустимый путь в архиве: %q", name)
+		return "", fmt.Errorf("invalid archive path: %q", name)
 	}
 	return clean, nil
 }
@@ -49,7 +49,7 @@ func LoadPackage(role, file string, entries []Entry) (*Package, error) {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
 		if names[name] {
-			return nil, fmt.Errorf("%s: файл %s встречается дважды", file, name)
+			return nil, fmt.Errorf("%s: file %s appears more than once", file, name)
 		}
 		names[name] = true
 		if name == ManifestName {
@@ -57,12 +57,12 @@ func LoadPackage(role, file string, entries []Entry) (*Package, error) {
 		}
 	}
 	if manifestEntry == nil {
-		return nil, fmt.Errorf("%s: в архиве нет %s", file, ManifestName)
+		return nil, fmt.Errorf("%s: archive does not contain %s", file, ManifestName)
 	}
 
 	data, err := manifestEntry.Read()
 	if err != nil {
-		return nil, fmt.Errorf("%s: чтение %s: %w", file, ManifestName, err)
+		return nil, fmt.Errorf("%s: reading %s: %w", file, ManifestName, err)
 	}
 	man, err := ParseManifest(data)
 	if err != nil {
@@ -71,7 +71,7 @@ func LoadPackage(role, file string, entries []Entry) (*Package, error) {
 	for _, t := range man.Tools {
 		clean, _ := cleanEntryName(t.Path)
 		if !names[clean] {
-			return nil, fmt.Errorf("%s: инструмент %s: файл %s не найден в архиве", man.ID, t.Name, t.Path)
+			return nil, fmt.Errorf("%s: tool %s: file %s was not found in the archive", man.ID, t.Name, t.Path)
 		}
 	}
 	ver, err := ParseVersion(man.Version)
