@@ -20,7 +20,7 @@ use soulshale_storage::upgrade::Upgrades;
 use soulshale_world::entity::EntityId;
 
 use super::checkpoint::{CheckpointPart, Parts};
-use super::copy::{copy_dir, copy_packs, copy_tree_all, is_own_format, to_anvil};
+use super::copy::{copy_dir, copy_packs, copy_tree_all, dir_size, is_own_format, to_anvil};
 use super::{
     Activity, MAX_MARK_NOTE, MAX_MARKS, Mark, RESUME_GAP, RecordingState, SessionStart, Untracked,
     dig_json, dimension_folder, mark_complete, player_fields, utc_name,
@@ -28,6 +28,12 @@ use super::{
 use crate::world::WorldId;
 
 pub(crate) mod players;
+
+/// Ticks between the starts of two sessions when players leave and come back (10 minutes): each
+/// start copies every dimension while the tick waits.
+const SESSION_GAP: u64 = 12_000;
+/// Bytes a copy of a dimension leaves free on the disk.
+const KEEP_FREE: u64 = 1 << 30;
 
 /// The session recording of the server (`debug.session-recording`).
 pub(crate) struct Recorder {
@@ -64,6 +70,8 @@ struct State {
     max_ticks: u64,
     /// The server's settings that change the simulation ([`super::server_settings`]), JSON.
     server: String,
+    /// The server tick before which no session starts ([`SESSION_GAP`]).
+    pause_until: u64,
     /// The players that keep a session running, per world, at the end of its last tick.
     present: Vec<(WorldId, usize)>,
     /// The threads finishing ended sessions (joined at the stop).
@@ -172,6 +180,7 @@ impl Recorder {
                 max_ticks: u64::from(max_minutes) * 1200,
                 server: super::server_settings(config),
                 session: None,
+                pause_until: 0,
                 present: Vec::new(),
                 finishing: Vec::new(),
             }),
@@ -219,6 +228,7 @@ impl Recorder {
             state.end("the data packs changed");
         }
         if state.session.is_none()
+            && tick >= state.pause_until
             && state.present.iter().any(|(_, n)| *n > 0)
             && let Some(root) = state.dir.clone()
         {
@@ -262,6 +272,7 @@ impl Recorder {
         let running =
             state.present.iter().any(|(_, n)| *n > 0) || session.players.iter().any(|p| p.counts);
         if !running {
+            state.pause_until = session.start + SESSION_GAP;
             state.end("no players");
         } else if state.max_ticks != 0 && ticks >= state.max_ticks {
             // The next tick starts a new session with the players still online.
@@ -507,6 +518,24 @@ fn snapshot_dimension(
         }
         copy_tree_all(&world_dir.join("data"), &copy.join("data"))
     };
+    // A copy in the own format is converted next to itself.
+    let copies = if is_own_format(world_dir) { 2 } else { 1 };
+    let size: u64 = ["region", "entities", "poi"]
+        .iter()
+        .map(|folder| dir_size(&world_dir.join(folder)))
+        .sum();
+    let free = target
+        .parent()
+        .and_then(soulshale_platform::fs::free_space)
+        .unwrap_or(u64::MAX);
+    if free < size.saturating_mul(copies).saturating_add(KEEP_FREE) {
+        return Err(format!(
+            "too little disk space for a copy of {}: {} MiB free, {} MiB to copy",
+            world_dir.display(),
+            free >> 20,
+            size >> 20
+        ));
+    }
     match journal {
         Some(j) => j.snapshot_dimension(world_dir, &copy, files),
         None => files(),
