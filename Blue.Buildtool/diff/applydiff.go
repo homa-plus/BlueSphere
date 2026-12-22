@@ -26,6 +26,7 @@ import (
 // If the patch does not match src, the returned error wraps *gitdiff.Conflict.
 // Options are passed through to gitdiff.Apply.
 func Apply(src, patch []byte, opts ...gitdiff.ApplyOption) ([]byte, error) {
+	patch = patchToLF(patch)
 	files, _, err := gitdiff.Parse(bytes.NewReader(patch))
 	if err != nil {
 		return nil, fmt.Errorf("parse patch: %w", err)
@@ -48,6 +49,16 @@ func Apply(src, patch []byte, opts ...gitdiff.ApplyOption) ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// patchToLF returns patch with CRLF line breaks changed to LF. A patch saved
+// with CRLF (for example by a Windows checkout with autocrlf) would otherwise
+// never match an LF source. patch is returned as is when it has no CRLF.
+func patchToLF(patch []byte) []byte {
+	if !bytes.Contains(patch, []byte("\r\n")) {
+		return patch
+	}
+	return bytes.ReplaceAll(patch, []byte("\r\n"), []byte("\n"))
 }
 
 // isCRLF reports whether src has at least one line break and every '\n' in

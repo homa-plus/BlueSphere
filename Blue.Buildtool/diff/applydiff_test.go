@@ -198,6 +198,20 @@ func TestApplyCRLFPatchToCRLFSource(t *testing.T) {
 	}
 }
 
+func TestApplyCRLFPatchToLFSource(t *testing.T) {
+	src := []byte("one\ntwo\nthree\n")
+	patch := []byte("--- a\r\n+++ b\r\n@@ -1,3 +1,3 @@\r\n one\r\n-two\r\n+TWO\r\n three\r\n")
+	want := "one\nTWO\nthree\n"
+
+	got, err := Apply(src, patch)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if string(got) != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestApplyLFSourceUnchanged(t *testing.T) {
 	src := []byte("one\ntwo\n")
 	patch := []byte(`--- a
