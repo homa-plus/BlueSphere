@@ -34,37 +34,58 @@ impl Slot for Option<LentWorld> {
     }
 }
 
-struct Others<'a, S> {
-    before: &'a mut [S],
-    after: &'a mut [S],
-    global: &'a Global,
+pub(in crate::server) struct Others<'a, S> {
+    pub(in crate::server) before: &'a mut [S],
+    pub(in crate::server) after: &'a mut [S],
+    pub(in crate::server) global: &'a Global,
 }
 
 impl<S: Slot> PlayerWorlds for Others<'_, S> {
     fn visit(
         &mut self,
         subject: &Subject,
-        visitor: &mut dyn FnMut(&mut dyn soulshale_plugin_host::api::World),
+        write: bool,
+        visitor: &mut dyn FnMut(&mut dyn soulshale_plugin_host::api::World, bool),
     ) {
-        for slot in self.before.iter_mut().chain(&mut *self.after) {
+        let mut found = None;
+        for (i, slot) in self.before.iter_mut().chain(&mut *self.after).enumerate() {
             let Some(world) = slot.world() else { continue };
-            let player = matches!(*subject, Subject::Entity(id)
-                if world.entities().player_by_uuid(id.to_u128()).is_some());
-            if player {
-                let hooks = crate::plugins::hooks_of_world(self.global, world.id());
-                visitor(&mut hooks.player_view(world.level_mut()));
-                return;
+            if let Subject::Entity(id) = *subject
+                && world.entities().player_by_uuid(id.to_u128()).is_some()
+            {
+                found = Some((i, true));
+                break;
             }
-            // Any other subject of a world this thread has whole now (the world, its other
-            // entities, its blocks): the whole world answers, as a global callback's lent world
-            // does.
             let frame = Arc::clone(world.frame());
-            let mut whole = crate::plugins::PluginWorld(world, &*frame);
+            let whole = crate::plugins::PluginWorld(world, &*frame);
             if soulshale_plugin_host::api::Owned::owns(&whole, subject) {
-                visitor(&mut whole);
-                return;
+                found = Some((i, false));
+                break;
             }
         }
+        let Some((at, player)) = found else { return };
+        let fires = write || !player;
+        let (mut target, mut others) = (None, Vec::new());
+        for (i, slot) in self.before.iter_mut().chain(&mut *self.after).enumerate() {
+            if i == at {
+                target = slot.world();
+            } else if fires {
+                others.extend(slot.world());
+            }
+        }
+        let Some(world) = target else { return };
+        crate::plugins::hold_worlds(self.global, &mut others, &mut || {
+            if player {
+                let hooks = crate::plugins::hooks_of_world(self.global, world.id());
+                visitor(&mut hooks.player_view(world.level_mut()), fires);
+            } else {
+                // Any other subject of a world this thread has whole now (the world, its other
+                // entities, its blocks): the whole world answers, as a global callback's lent
+                // world does.
+                let frame = Arc::clone(world.frame());
+                visitor(&mut crate::plugins::PluginWorld(world, &*frame), fires);
+            }
+        });
     }
 
     fn has(&self, index: u32) -> bool {

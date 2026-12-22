@@ -401,10 +401,15 @@ fn contexts_without_a_world_are_served_by_the_handover() {
 struct Peers;
 
 impl crate::PlayerWorlds for Peers {
-    fn visit(&mut self, subject: &Subject, visitor: &mut dyn FnMut(&mut dyn World)) {
+    fn visit(
+        &mut self,
+        subject: &Subject,
+        _write: bool,
+        visitor: &mut dyn FnMut(&mut dyn World, bool),
+    ) {
         let mut whole = Lent { whole: true };
         if whole.owns(subject) {
-            visitor(&mut whole);
+            visitor(&mut whole, true);
         }
     }
 }
@@ -419,6 +424,37 @@ fn contexts_without_a_world_reach_the_worlds_their_use_lends() {
         let mut ctx = CallCtx::new(None, &plugin);
         assert!(on_owner(&mut ctx, &block, |_| Ok(())).is_ok());
         assert!(read_on_owner(&mut ctx, &Subject::World(WORLD), |_| Ok(())).is_ok());
+    });
+    assert!(server.asked.lock().expect("asked").is_empty());
+}
+
+/// A call on a world the use lends fires events there: their plugin calls reach the context's
+/// own world, which this thread holds meanwhile.
+#[test]
+fn a_call_on_a_lent_world_holds_the_own_one() {
+    let mut server = Server::default();
+    server.slots.push((OTHER.index, Slot::new("own")));
+    let (_host, plugin, server) = host_with(server);
+    let behind = WriteBehind::new(Arc::new(AtomicBool::new(false)));
+    let mut step = Step {
+        handle: OTHER,
+        behind: &behind,
+    };
+    let slot = server.slot(OTHER);
+    let _owned = slot.own();
+    let block = Subject::Block(WORLD, BlockPos { x: 1, y: 2, z: 3 });
+    crate::with_player_worlds(&mut Peers, || {
+        let mut ctx = CallCtx::new(Some(&mut step), &plugin);
+        let event = |_: &mut dyn World| Ok(slot.call(false, |w, _| w.handle().index));
+        let written = on_owner(&mut ctx, &block, event).expect("the write");
+        assert_eq!(written, Ok(OTHER.index));
+        let mut read = None;
+        let run = read_on_owner(&mut ctx, &block, |w| {
+            read = Some(event(w)?);
+            Ok(())
+        });
+        assert!(run.is_ok());
+        assert_eq!(read, Some(Ok(OTHER.index)));
     });
     assert!(server.asked.lock().expect("asked").is_empty());
 }
@@ -512,7 +548,12 @@ impl crate::GlobalWorlds for SlowWorlds {
 struct CountedPeers(u32);
 
 impl crate::PlayerWorlds for CountedPeers {
-    fn visit(&mut self, _subject: &Subject, _visitor: &mut dyn FnMut(&mut dyn World)) {
+    fn visit(
+        &mut self,
+        _subject: &Subject,
+        _write: bool,
+        _visitor: &mut dyn FnMut(&mut dyn World, bool),
+    ) {
         self.0 += 1;
     }
 }

@@ -44,6 +44,18 @@ impl Drop for Closing {
 }
 
 impl LentWorlds<'_> {
+    /// Unloads the entities of the hidden chunks of `ids` before the first of these worlds is
+    /// captured ([`soulshale_game::level::Level::unload_hidden`]): every world answers the
+    /// listeners' calls meanwhile.
+    fn unload_hidden(&mut self, ids: impl IntoIterator<Item = WorldId>) {
+        if !self.lent_all || self.server.crashed.is_some() {
+            return;
+        }
+        for id in ids {
+            self.visit_world(id.index(), |w| w.level_mut().unload_hidden());
+        }
+    }
+
     /// The loaded worlds if a joint cut is possible now.
     fn group_worlds(&mut self) -> Option<Vec<WorldId>> {
         if !self.lent_all
@@ -78,6 +90,8 @@ impl LentWorlds<'_> {
     }
 
     fn capture_group_of(&mut self, include: impl Fn(WorldId) -> bool) -> bool {
+        let loaded = self.server.loaded_worlds();
+        self.unload_hidden(loaded.into_iter().filter(|id| include(*id)));
         let Some(ids) = self.group_worlds() else {
             return false;
         };
@@ -95,6 +109,8 @@ impl LentWorlds<'_> {
     /// whose rounds [`LentWorlds::finish_group`] must commit and whether the cut is complete
     /// so far.
     pub(crate) fn begin_group(&mut self) -> (Vec<WorldId>, bool) {
+        let loaded = self.server.loaded_worlds();
+        self.unload_hidden(loaded);
         let Some(ids) = self.group_worlds() else {
             return (Vec::new(), false);
         };
@@ -231,6 +247,7 @@ impl LentWorlds<'_> {
             if global.world.dimensions.generation(id) != Some(generation) {
                 continue;
             }
+            self.unload_hidden([id]);
             if self.check_independent(id).is_err()
                 || !self.world(id.index()).is_some_and(|world| {
                     world.capture_group(&global)
@@ -257,6 +274,7 @@ impl LentWorlds<'_> {
         // The other worlds answer the listeners' reads meanwhile.
         self.visit_world(id.index(), |w| w.fire_save())
             .ok_or(status::NOT_FOUND)?;
+        self.unload_hidden([id]);
         if unloading {
             self.removable(handle)?;
         } else {

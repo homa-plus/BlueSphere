@@ -459,7 +459,8 @@ decl! {
         }
         /// `ENTITY_SHOOT_BOW`. Since 1.3.
         pub struct ShootBowEvent {
-            /// Header; cancellable: no projectile, the ammunition stays.
+            /// Header; cancellable: no projectile and no wear of the weapon, the ammunition is used
+            /// up (a crossbow with all it had loaded). Before 1.49 it stayed.
             pub header: EventHeader,
             /// The shooter.
             pub shooter: Uuid,

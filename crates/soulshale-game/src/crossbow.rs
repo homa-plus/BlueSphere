@@ -384,7 +384,8 @@ pub struct Target {
 /// `ProjectileWeaponItem.shoot` with `CrossbowItem.createProjectile` and `shootProjectile`:
 /// every loaded projectile flies off (Multishot spreads them by its angle), each with its
 /// shot sound, and costs the weapon durability through `hurt_weapon` (1, 3 for a rocket),
-/// which stops the volley on breakage or replacement. Returns whether any projectile fired.
+/// which stops the volley on breakage or replacement. A cancelled shot (Bukkit's
+/// `EntityShootBowEvent`) ends it too, as on Paper: heard, without wear, the projectiles gone.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn shoot(
     seeds: &crate::seeds::Seeds,
@@ -401,8 +402,7 @@ pub fn shoot(
     uncertainty: f32,
     target: Option<Target>,
     mut hurt_weapon: impl FnMut(&mut Entities, i32) -> bool,
-) -> bool {
-    let mut fired = false;
+) {
     let max_angle = data.map_or(0.0, |d| {
         d.enchants.projectile_spread(data, weapon, random, 0.0)
     });
@@ -481,11 +481,6 @@ pub fn shoot(
                 Some(u8::try_from(pierce.clamp(0, 127)).unwrap_or(0)),
             )
         };
-        if shot == Shot::Cancelled {
-            // No more shots.
-            break;
-        }
-        fired = true;
         let pitch = shot_pitch(random, i);
         let seed = crate::output::sound_seed(seeds);
         crate::output::play_sound(
@@ -498,11 +493,12 @@ pub fn shoot(
             pitch,
             seed,
         );
-        if shot == Shot::Removed || hurt_weapon(ents, if rocket { 3 } else { 1 }) {
+        if matches!(shot, Shot::Removed | Shot::Cancelled)
+            || hurt_weapon(ents, if rocket { 3 } else { 1 })
+        {
             break;
         }
     }
-    fired
 }
 
 /// `getShootingPower`: rockets fly slower.
@@ -623,8 +619,7 @@ pub fn mob_shoot(t: &mut crate::mob::Tick<'_, '_>, target: Option<EntityId>, pow
     }
     let projectiles = charged(&weapon);
     set_charged(&mut weapon, &[]);
-    let set_weapon = |t: &mut crate::mob::Tick<'_, '_>, stack| t.mob().equipment.set(slot, stack);
-    set_weapon(t, weapon.clone());
+    t.mob().equipment.set(slot, weapon.clone());
     if projectiles.is_empty() {
         return;
     }
@@ -654,7 +649,7 @@ pub fn mob_shoot(t: &mut crate::mob::Tick<'_, '_>, target: Option<EntityId>, pow
         .cloned();
     let level_random = &mut *t.env.random;
     let mut expected = weapon.clone();
-    let fired = shoot(
+    shoot(
         &t.level.seeds,
         t.level.game_data(),
         t.ents,
@@ -704,10 +699,6 @@ pub fn mob_shoot(t: &mut crate::mob::Tick<'_, '_>, target: Option<EntityId>, pow
             broke
         },
     );
-    if !fired && t.mob_ref().equipment.get(slot) == &weapon {
-        set_charged(&mut weapon, &projectiles);
-        set_weapon(t, weapon);
-    }
     t.mob().random = random;
     if broke {
         crate::mob::living::entity_event(t, id, crate::durability::break_event(slot));

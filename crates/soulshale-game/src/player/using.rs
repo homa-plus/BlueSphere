@@ -15,7 +15,6 @@ use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::EntityId;
 
 use crate::hook_events::Shot;
-use crate::inventory::PlayerInventory;
 use crate::item::{self, ItemStack};
 use crate::output::play_sound;
 use crate::state::Entities;
@@ -1083,10 +1082,9 @@ fn crossbow_shoot(
     network_ids: &soulshale_world::entity::NetworkIds,
     player: EntityId,
     hand: Hand,
-    loaded: ItemStack,
+    mut weapon: ItemStack,
 ) {
     let i = hand_index(ents, player, hand);
-    let mut weapon = loaded.clone();
     let projectiles = crate::crossbow::charged(&weapon);
     crate::crossbow::set_charged(&mut weapon, &[]);
     if let Some(p) = ents.player_mut(player) {
@@ -1121,7 +1119,7 @@ fn crossbow_shoot(
     let random = &mut *env.random;
     let mut broke = false;
     let mut expected = weapon.clone();
-    let fired = crate::crossbow::shoot(
+    crate::crossbow::shoot(
         env.seeds,
         env.data,
         ents,
@@ -1157,14 +1155,6 @@ fn crossbow_shoot(
     }
     if let Some(p) = ents.player_mut(player) {
         p.survival.random = own;
-        if !fired {
-            // Multishot pays once for the whole volley. Never restore over a plugin edit.
-            if p.inventory.get(i) == &weapon {
-                p.inventory.set(i, loaded);
-            }
-            p.inventory.broadcast_full_state(p.connection.sink.as_ref());
-            return;
-        }
         p.advancements.trigger_item(
             crate::state::advancements::trigger::TriggerKind::SHOT_CROSSBOW,
             &expected,
@@ -1306,27 +1296,6 @@ fn food_event(
     })
 }
 
-/// The ammunition of a cancelled shot goes back to its slot, or where there is room if a plugin
-/// put something else there meanwhile.
-fn give_back(
-    ents: &mut Entities,
-    env: &mut Env<'_>,
-    player: EntityId,
-    slot: Option<usize>,
-    mut stack: ItemStack,
-) {
-    let Some(p) = ents.player_mut(player) else {
-        return;
-    };
-    let slot = slot.filter(|&i| {
-        let now = p.inventory.get(i);
-        now.is_empty() || PlayerInventory::has_remaining_space(now, &stack)
-    });
-    if !p.inventory.add(slot, &mut stack, false) {
-        super::items::drop_from_player(ents, env, player, stack, false);
-    }
-}
-
 /// `BowItem.releaseUsing`.
 fn shoot_bow(
     ents: &mut Entities,
@@ -1432,21 +1401,10 @@ fn shoot_bow(
         pickup,
         None,
     );
-    if shot == Shot::Cancelled {
-        // Bukkit's `EntityShootBowEvent` cancelled: nothing is used up; the client sees its
-        // inventory again.
-        if !free {
-            give_back(ents, env, player, arrow_slot, drawn);
-        }
-        if let Some(p) = ents.player_mut(player) {
-            let sink = std::sync::Arc::clone(&p.connection.sink);
-            p.inventory.broadcast_full_state(sink.as_ref());
-        }
-        return;
-    }
     // `ProjectileWeaponItem.shoot`: the bow's `hurtAndBreak(1, player, hand)` comes before
-    // the sound.
-    if !creative && shot != Shot::Removed {
+    // the sound. Cancelled (Bukkit's `EntityShootBowEvent`), as on Paper: the ammunition is
+    // used up and the shot heard and counted, only the bow does not wear.
+    if !creative && !matches!(shot, Shot::Removed | Shot::Cancelled) {
         let i = hand_index(ents, player, u.hand);
         let hooks = (env.hooks, env.hook_world);
         if hurt_held(env.data, ents, env.random, hooks, player, i, 1) {

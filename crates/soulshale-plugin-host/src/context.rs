@@ -388,11 +388,15 @@ pub(crate) fn reborrow<'s>(
 
 /// Access to the other, idle worlds during the server's input phase.
 pub trait PlayerWorlds {
-    /// Visits the idle world holding a player or serving a world read.
+    /// Visits the idle world holding a player or serving a world read. `write`: the visitor
+    /// changes that world. The visitor gets whether its call may fire events there (a write, or
+    /// a read of the whole world, which loads chunks): this thread then holds the other idle
+    /// worlds, so the plugin calls of those events reach them.
     fn visit(
         &mut self,
         subject: &crate::api::Subject,
-        visitor: &mut dyn FnMut(&mut dyn crate::api::World),
+        write: bool,
+        visitor: &mut dyn FnMut(&mut dyn crate::api::World, bool),
     );
 
     /// Whether world `index` is one of these: [`Self::visit`] asked it already.
@@ -426,9 +430,10 @@ pub(crate) fn peer_has(index: u32) -> bool {
 
 pub(crate) fn visit_peer(
     subject: &crate::api::Subject,
-    visitor: &mut dyn FnMut(&mut dyn crate::api::World),
+    write: bool,
+    visitor: &mut dyn FnMut(&mut dyn crate::api::World, bool),
 ) {
-    with_peers(|peers| peers.visit(subject, visitor));
+    with_peers(|peers| peers.visit(subject, write, visitor));
 }
 
 /// Runs `f` with the other worlds lent to this thread ([`with_player_worlds`]); None without

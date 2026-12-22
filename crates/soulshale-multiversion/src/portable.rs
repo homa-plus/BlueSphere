@@ -87,6 +87,9 @@ const MAX_NESTING: u8 = 4;
 /// The same for stacks of 26.2 and 26.3 clients, which see every level.
 const MAX_NESTING_FULL: u8 = 16;
 
+/// Most bytes of a stack from an older client, with room for forms longer than the server's.
+const MAX_CLIENT_STACK: usize = 2 * soulshale_protocol::item::MAX_PATCH_BYTES;
+
 /// Whether older clients get a component.
 pub(crate) fn portable(name: &str) -> bool {
     PORTABLE.binary_search(&name).is_ok()
@@ -446,6 +449,10 @@ impl Items<'_> {
     /// A stack a client sends for its creative inventory: trusted codec before 1.21.5,
     /// length-prefixed values from then on.
     pub(crate) fn client_stack(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<()> {
+        // The server takes no larger stack: not worth translating.
+        if r.remaining() > MAX_CLIENT_STACK {
+            return Err(Error::Invalid("item stack size"));
+        }
         if self.from() < V1_20_5 {
             return crate::legacy::client_stack(self, r, out, true);
         }

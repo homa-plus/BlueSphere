@@ -612,12 +612,12 @@ fn dimension_change_restarts_only_the_plugins_wait_for_the_client() {
     let (mut movement, _) = start();
     assert_eq!(movement.take_loaded_event(), Some(false));
     // Paper hears of the client loading the new world again; Vanilla's wait stays done.
-    movement.start_changing_dimension();
+    movement.start_changing_dimension(false);
     assert!(movement.has_client_loaded());
     movement.mark_client_loaded();
     assert_eq!(movement.take_loaded_event(), Some(false));
     // Without `player_loaded`, the wait ends after the timeout.
-    movement.start_changing_dimension();
+    movement.start_changing_dimension(false);
     for _ in 1..CLIENT_LOADED_TIMEOUT {
         movement.tick_client_load_timeout();
     }
@@ -625,6 +625,32 @@ fn dimension_change_restarts_only_the_plugins_wait_for_the_client() {
     movement.tick_client_load_timeout();
     assert_eq!(movement.take_loaded_event(), Some(true));
     movement.mark_client_loaded();
+    assert_eq!(movement.take_loaded_event(), None);
+}
+
+/// With Paper plugins a change of dimension protects the player until its client has loaded the
+/// new world, at most [`CLIENT_LOADED_TIMEOUT`] ticks, however often the client reports it.
+#[test]
+fn dimension_change_waits_for_the_client_with_paper_plugins() {
+    let (mut movement, _) = start();
+    movement.take_loaded_event();
+    movement.start_changing_dimension(true);
+    assert!(!movement.has_client_loaded());
+    movement.mark_client_loaded();
+    assert!(movement.has_client_loaded());
+    assert_eq!(movement.take_loaded_event(), Some(false));
+    // A client that never reports it: the wait ends with the timeout and does not start again.
+    movement.start_changing_dimension(true);
+    for _ in 1..CLIENT_LOADED_TIMEOUT {
+        movement.tick_client_load_timeout();
+        assert!(!movement.has_client_loaded());
+    }
+    movement.tick_client_load_timeout();
+    assert!(movement.has_client_loaded());
+    assert_eq!(movement.take_loaded_event(), Some(true));
+    movement.mark_client_loaded();
+    movement.tick_client_load_timeout();
+    assert!(movement.has_client_loaded());
     assert_eq!(movement.take_loaded_event(), None);
 }
 
@@ -638,7 +664,7 @@ fn dimension_change_ends_the_wait_for_a_respawn() {
     assert!(!movement.has_client_loaded());
     movement.tick_client_load_timeout();
     assert!(!movement.has_client_loaded());
-    movement.start_changing_dimension();
+    movement.start_changing_dimension(false);
     assert!(movement.has_client_loaded());
 }
 

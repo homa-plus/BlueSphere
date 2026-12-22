@@ -669,7 +669,9 @@ impl ServerWorld {
             // forgets the Nether entry outside the Nether.
             if traveller.from != self.id {
                 // `isChangingDimension` until the client accepts the teleport below.
-                data.connection.movement.start_changing_dimension();
+                data.connection
+                    .movement
+                    .start_changing_dimension(global.world.level.java_plugins());
                 let portal = &mut data.survival.portal;
                 let main_to = main_dimension(global, self.id);
                 let to_nether = main_to == Some(names::dimension::THE_NETHER);

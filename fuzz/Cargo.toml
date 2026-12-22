@@ -84,3 +84,10 @@ path = "fuzz_targets/packet_play.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "item_components"
+path = "fuzz_targets/item_components.rs"
+test = false
+doc = false
+bench = false

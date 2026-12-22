@@ -1051,6 +1051,43 @@ fn entity_moved_into_a_hidden_chunk_is_saved_with_it() {
     assert_eq!(level.chunks.stored_entities(far).len(), 1);
 }
 
+/// The server unloads the hidden chunks' entities of every world before it captures the first
+/// one of a joint cut: their removal events all come then, none while a world is captured.
+#[test]
+fn hidden_entities_leave_before_a_cut_captures_the_level() {
+    use crate::hooks::{Event, EventKind, GameHooks, HookWorld};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Default)]
+    struct Removals(AtomicUsize);
+    impl GameHooks for Removals {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::EntityWorldChange
+        }
+
+        fn event(&self, _: HookWorld<'_>, event: &mut Event) {
+            if event.kind == EventKind::EntityWorldChange {
+                self.0.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    let mut level = flat_level();
+    let removals = std::sync::Arc::new(Removals::default());
+    level.set_hooks(removals.clone());
+    let far = ChunkPos::new(40, 0);
+    let pig = "{id:\"minecraft:pig\",Pos:[640.5d,-60.0d,4.5d],UUID:[I;1,2,3,4]}";
+    assert!(level.load_entity(soulshale_nbt::snbt::parse_compound(pig).expect("snbt")));
+    level.unload_hidden();
+    let fired = removals.0.load(Ordering::Relaxed);
+    assert!(fired > 0);
+    assert_eq!(level.entities.all_mobs().count(), 0);
+    assert_eq!(level.chunks.stored_entities(far).len(), 1);
+    level.save_cut(&super::tiles::inline_fork);
+    assert_eq!(removals.0.load(Ordering::Relaxed), fired);
+    assert_eq!(level.chunks.stored_entities(far).len(), 1);
+}
+
 /// A session checkpoint of a chunk whose entities are not loaded yet keeps its stored
 /// entities instead of writing only those that moved in (#540).
 #[test]

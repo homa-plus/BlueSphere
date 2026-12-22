@@ -91,10 +91,11 @@ impl UidPlace {
         }
     }
 
-    /// Removes the world folder of the Spigot layout when only the `uid.dat` that Paper's file
-    /// replaced is left of it: a world that moved out leaves no folder behind.
-    fn remove_left_folder(&self) -> io::Result<()> {
-        if !self.paper {
+    /// Removes the world folder of the Spigot layout when only a `uid.dat` with the UUID `uid`,
+    /// which is in Paper's file too, is left of it: a world that moved out leaves no folder
+    /// behind.
+    fn remove_left_folder(&self, uid: u128) -> io::Result<()> {
+        if !self.paper || !matches!(read_uid_dat(&self.world), Ok(Some(old)) if old == uid) {
             return Ok(());
         }
         for entry in fs::read_dir(&self.world)? {
@@ -361,15 +362,14 @@ pub(crate) fn of_extra_world(
 fn resolve(key: &str, place: &UidPlace, kept: &KeptWorlds, ran: bool) -> u128 {
     let (uid, write) = match place.read() {
         Ok(Some((paper, first))) => {
-            if !first {
-                match place.write(paper) {
-                    Ok(()) => {
-                        if let Err(e) = place.remove_left_folder() {
-                            log::warn!("World {key}: {}: {e}", place.world.display());
-                        }
+            let written = if first { Ok(()) } else { place.write(paper) };
+            match written {
+                Ok(()) => {
+                    if let Err(e) = place.remove_left_folder(paper) {
+                        log::warn!("World {key}: {}: {e}", place.world.display());
                     }
-                    Err(e) => log::warn!("World {key}: cannot save its UUID for Paper: {e}"),
                 }
+                Err(e) => log::warn!("World {key}: cannot save its UUID for Paper: {e}"),
             }
             return kept
                 .get(key)

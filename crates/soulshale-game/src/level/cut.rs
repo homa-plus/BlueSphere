@@ -71,9 +71,10 @@ impl Level {
         }
     }
 
-    /// The entity chunks whose records changed in an item-relevant way, after the hidden
-    /// chunks unloaded their entities as in a full cut.
-    fn write_cut_entities(&mut self, fork: &Fork<'_>) {
+    /// Unloads the entities of the hidden chunks, as every save does: their removal and a chunk
+    /// they load fire plugin events. The server runs it before it captures any world of a joint
+    /// cut, so what a listener moves between the worlds is in none or all of their records.
+    pub fn unload_hidden(&mut self) {
         let mut hidden: Vec<ChunkPos> = self
             .entities
             .store
@@ -86,6 +87,12 @@ impl Level {
         for chunk in hidden {
             self.unload_hidden_entities(chunk);
         }
+    }
+
+    /// The entity chunks whose records changed in an item-relevant way, after the hidden
+    /// chunks unloaded their entities as in a full cut.
+    fn write_cut_entities(&mut self, fork: &Fork<'_>) {
+        self.unload_hidden();
         let mut chunks: Vec<ChunkPos> = self
             .entities
             .cut_chunks()

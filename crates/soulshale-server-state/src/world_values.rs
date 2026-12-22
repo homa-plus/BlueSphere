@@ -7,7 +7,8 @@
 //! difficulty and the game time, `data/paper/level_overrides.dat`. `data/soulshale/
 //! world_values.dat` of the main world remembers that the worlds were separated: until then the
 //! files of the other worlds may be old ones nobody played with, so the change copies the
-//! values in force into every world first ([`carry_over`]).
+//! values in force into every world first ([`carry_over`]). A new main world has none in force,
+//! and a world that was the main one of separated worlds has its own already.
 //!
 //! [`LevelState`]: crate::level::LevelState
 
@@ -282,6 +283,15 @@ pub(crate) fn world_folders(level_dir: &Path, setup: &ValuesSetup) -> Vec<PathBu
     found.sort();
     found.dedup();
     found
+}
+
+/// Whether `folder` belongs to another world of the server folder that was the main world of
+/// separated worlds itself: it has the values players know there.
+pub(crate) fn of_separated_server(folder: &Path, level_dir: &Path, setup: &ValuesSetup) -> bool {
+    folder
+        .ancestors()
+        .take_while(|&dir| dir != level_dir && Some(dir) != setup.server_dir.as_deref())
+        .any(|dir| remembered(dir) == Some(true))
 }
 
 /// Most folders between `dimensions/` and a dimension (`<namespace>/<path>`, a path may have

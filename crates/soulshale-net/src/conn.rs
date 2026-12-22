@@ -4,7 +4,7 @@
 use crate::Shared;
 use crate::auth::{AuthResult, is_valid_player_name};
 use crate::connections::{Holds, LoginProfile};
-use crate::limits::{ByteBudget, ConnectionGuard, RateLimiter, admit_bytes, operator_exempt};
+use crate::limits::{ByteBudget, ConnectionGuard, RateLimiter, admit, admit_bytes, within_rate};
 use crate::outbound::{Out, Outbound};
 use crate::player::{Injected, Latency};
 use crate::velocity;
@@ -221,8 +221,18 @@ macro_rules! deliver {
         match $conn.out.inbound(tap, || {
             tap_in(tap, $conn.peer, $conn.state, body, &config.multiversion)
         }) {
-            Verdict::Pass => return Ok(Some($decode(body)?)),
-            Verdict::Replace(replaced) => return Ok(Some($decode(&replaced)?)),
+            Verdict::Pass => {
+                if let Err(bucket) = admit(&mut $conn.rate, &$conn.details, $play, body) {
+                    return Err($conn.over_rate(bucket));
+                }
+                return Ok(Some($decode(body)?));
+            }
+            Verdict::Replace(replaced) => {
+                if let Err(bucket) = admit(&mut $conn.rate, &$conn.details, $play, &replaced) {
+                    return Err($conn.over_rate(bucket));
+                }
+                return Ok(Some($decode(&replaced)?));
+            }
             Verdict::Drop => playing::note_drop($play, body),
         }
     }};
@@ -664,6 +674,8 @@ impl Conn {
             // Packets a plugin fed in: validated and counted like the client's own.
             if let Some((body, skip_listeners)) = self.injected.as_ref().and_then(|i| i.take()) {
                 if skip_listeners {
+                    admit(&mut self.rate, &self.details, play, &body)
+                        .map_err(|bucket| self.over_rate(bucket))?;
                     return Ok(Some(decode(&body)?));
                 }
                 deliver!(self, decode, play, &body);
@@ -826,18 +838,17 @@ impl Conn {
         }
     }
 
-    fn rate(&mut self, cost: (soulshale_protocol::Bucket, u16)) -> Result<()> {
-        if (operator_exempt(cost.0) && self.details.rate_exempt()) || self.rate.take(cost.0, cost.1)
-        {
-            Ok(())
-        } else {
-            log::warn!(
-                "{} exceeded the packet rate limit of {:?} packets",
-                self.who(),
-                cost.0
-            );
-            Err(exceeded_rate())
-        }
+    fn rate(&mut self, cost: (Bucket, u16)) -> Result<()> {
+        within_rate(&mut self.rate, &self.details, cost).map_err(|bucket| self.over_rate(bucket))
+    }
+
+    /// The end of a connection beyond the limit of `bucket`.
+    fn over_rate(&self, bucket: Bucket) -> End {
+        log::warn!(
+            "{} exceeded the packet rate limit of {bucket:?} packets",
+            self.who()
+        );
+        exceeded_rate()
     }
 
     async fn drive(&mut self) -> Result<()> {

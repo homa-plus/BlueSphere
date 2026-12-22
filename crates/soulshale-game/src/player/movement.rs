@@ -246,8 +246,11 @@ impl Movement {
     }
 
     /// `teleport(TeleportTransition)` into another dimension: the player is changing
-    /// dimension until the client accepts a teleport.
-    pub fn start_changing_dimension(&mut self) {
+    /// dimension until the client accepts a teleport. With `wait_for_client` (servers with
+    /// Paper plugins) the client also has to load the new world again, as on Paper: until then,
+    /// at most [`CLIENT_LOADED_TIMEOUT`] ticks, the player takes no damage and its moves and
+    /// actions are ignored. Vanilla waits only after joining and respawning.
+    pub fn start_changing_dimension(&mut self, wait_for_client: bool) {
         self.dropped_position_ticks = 0;
         self.changing_dimension = true;
         // Paper's `restartClientLoadTimerAfterRespawn` here: plugins hear of the client
@@ -256,6 +259,9 @@ impl Movement {
         // back; without plugins only a dead player waits, and it sends none before respawning.
         self.load_event_timeout = CLIENT_LOADED_TIMEOUT;
         self.waiting_for_respawn = false;
+        if wait_for_client {
+            self.client_loaded_timeout = CLIENT_LOADED_TIMEOUT;
+        }
     }
 
     /// The player is a new one (`PlayerList.respawn`): not changing dimension.

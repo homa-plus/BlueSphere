@@ -664,7 +664,8 @@ pub fn kill_any(
 }
 
 /// Runs `f` on the level of `world`: at once when `world` is at hand in `env`, otherwise on
-/// its thread without waiting.
+/// its thread without waiting. The plugin calls of the events `f` fires on another world reach
+/// this one ([`Env::at`]).
 pub fn on_level(
     env: &mut Env<'_>,
     world: crate::WorldId,
@@ -673,9 +674,9 @@ pub fn on_level(
     + 'static,
 ) {
     let (global, frame) = (env.global, env.frame);
-    if let Some(mut level) = env.level_of(world) {
+    if env.level_ref(world).is_some() {
         let dimension = global.world.dimensions.name_or_overworld(world);
-        f(&mut level, global, frame, dimension);
+        env.at(world, |env| f(env.level, global, frame, dimension));
         return;
     }
     frame.run_in_world(world, move |w| {

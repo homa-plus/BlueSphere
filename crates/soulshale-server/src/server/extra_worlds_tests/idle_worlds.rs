@@ -285,6 +285,51 @@ fn a_plugin_call_into_a_level_a_command_uses_is_refused() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A plugin call of a player's event into another world fires events there: their plugin calls
+/// reach the worlds beside it, too.
+#[test]
+fn a_world_lent_to_the_input_phase_leaves_the_others_in_reach() {
+    use crate::server::lent::input::Others;
+    use soulshale_handover::Refused;
+    use soulshale_plugin_host::api::Subject;
+    use soulshale_plugin_host::{Handover, PlayerWorlds};
+
+    let (dir, mut server) = start("input-worlds", "");
+    server.step_once();
+    let global = server.global.clone();
+    let _hooks: Vec<_> = (0..3)
+        .map(|i| crate::plugins::world_hooks(&global, WorldId(i)))
+        .collect();
+    let services = server.services();
+    let generation = global.world.dimensions.generation(WorldId(1));
+    let nether = soulshale_abi::WorldHandle {
+        index: 1,
+        generation: generation.expect("the Nether is loaded"),
+    };
+    let Worlds::Sequential(worlds) = &mut server.worlds else {
+        unreachable!("sequential test server")
+    };
+    let owned = crate::plugins::own_worlds(&global, worlds.iter().flatten());
+    let mut calls = Vec::new();
+    let mut others = Others {
+        before: &mut [],
+        after: worlds.get_mut(1..).expect("the other worlds"),
+        global: &global,
+    };
+    others.visit(&Subject::World(nether), false, &mut |world, fires| {
+        assert_eq!((world.handle().index, fires), (1, true));
+        calls.push(services.with_world(1, false, &mut |_, _| {}));
+        calls.push(services.with_world(2, true, &mut |w, _| {
+            assert_eq!(w.handle().index, 2, "the End answers");
+        }));
+    });
+    assert_eq!(calls, [Err(Refused::Reentrant), Ok(())]);
+    drop(owned);
+    server.step_once();
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// The level a command execution left for another world (`execute in`) answers the plugin
 /// calls of the events its commands fire there, as Paper's listeners reach every world, unless
 /// a command uses it at that moment.

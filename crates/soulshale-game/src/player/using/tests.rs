@@ -67,7 +67,7 @@ fn living_flags_of_hands() {
 }
 
 #[test]
-fn cancelled_crossbow_keeps_only_an_unfired_charge() {
+fn cancelled_crossbow_shot_costs_the_charge() {
     use crate::hooks::{Event, GameHooks, HookWorld};
     use crate::stats::{Stat, StatType};
     use soulshale_data::item::ids;
@@ -110,13 +110,10 @@ fn cancelled_crossbow_keeps_only_an_unfired_charge() {
         assert_eq!(level.entities.store.len(), cancel_at);
         let p = level.entities.player(id).expect("player");
         let used = Stat::of(StatType::Used, bow.item);
-        assert_eq!(p.stats.get(used), i32::from(cancel_at == 2));
-        if cancel_at == 1 {
-            assert_eq!(p.inventory.get(0), &bow);
-        } else {
-            assert!(!crate::crossbow::is_charged(p.inventory.get(0)));
-            assert_eq!(item::damage(p.inventory.get(0)), damage);
-        }
+        assert_eq!(p.stats.get(used), 1);
+        assert!(!crate::crossbow::is_charged(p.inventory.get(0)));
+        let shots = i32::try_from(cancel_at - 1).expect("shots");
+        assert_eq!(item::damage(p.inventory.get(0)), damage * shots);
     }
 }
 
@@ -197,8 +194,8 @@ fn bow_event_has_the_draw_and_not_the_speed() {
 }
 
 /// The projectile of a bow's shot is there for the handlers of its event, but not added yet: what
-/// they write flies. Replaced or removed it is gone and its ammunition spent; cancelled nothing is
-/// used up. The weapon wears unless the shot was cancelled or the projectile removed.
+/// they write flies. Replaced, removed or cancelled it is gone and its ammunition spent. The weapon
+/// wears unless the shot was cancelled or the projectile removed.
 #[test]
 fn bow_event_lends_the_projectile_that_flies() {
     use crate::hook_events::Shot;
@@ -233,7 +230,7 @@ fn bow_event_lends_the_projectile_that_flies() {
         (None, 7, 1),
         (Some(Shot::Replaced), 7, 1),
         (Some(Shot::Removed), 7, 0),
-        (Some(Shot::Cancelled), 8, 0),
+        (Some(Shot::Cancelled), 7, 0),
     ] {
         let mut level = crate::level::tests::flat_level();
         let player =

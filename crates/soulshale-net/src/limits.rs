@@ -721,8 +721,39 @@ pub(crate) async fn admit_bytes(
 
 /// The buckets an operator is exempt from (chat, commands, tab completion, plugin messages):
 /// Vanilla throttles chat and commands only for players who are no operator.
-pub(crate) const fn operator_exempt(bucket: Bucket) -> bool {
+const fn operator_exempt(bucket: Bucket) -> bool {
     matches!(bucket, Bucket::Chat | Bucket::Command | Bucket::Payload)
+}
+
+/// Counts a play packet against the rate limits before it is decoded, so one beyond them costs
+/// nothing more; the exceeded bucket as the error. Packets of other states count once decoded.
+pub(crate) fn admit(
+    rate: &mut RateLimiter,
+    details: &crate::ClientDetails,
+    play: Option<&soulshale_protocol::InboundSender>,
+    body: &[u8],
+) -> std::result::Result<(), Bucket> {
+    match play {
+        Some(_) => within_rate(
+            rate,
+            details,
+            soulshale_protocol::sets::ServerboundPlay::cost_of(body),
+        ),
+        None => Ok(()),
+    }
+}
+
+/// Takes the cost of a packet; the exceeded bucket as the error.
+pub(crate) fn within_rate(
+    rate: &mut RateLimiter,
+    details: &crate::ClientDetails,
+    (bucket, cost): (Bucket, u16),
+) -> std::result::Result<(), Bucket> {
+    if (operator_exempt(bucket) && details.rate_exempt()) || rate.take(bucket, cost) {
+        Ok(())
+    } else {
+        Err(bucket)
+    }
 }
 
 /// Token buckets of one connection.

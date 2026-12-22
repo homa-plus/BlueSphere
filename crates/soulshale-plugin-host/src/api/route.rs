@@ -67,7 +67,7 @@ fn reach(
         if world.owns(subject) {
             return f(world);
         }
-        return match peer(subject, f) {
+        return match peer(ctx.plugin, Some(world), subject, f) {
             Ok(result) => result,
             Err(f) => handover(ctx, subject, true, |w, step| {
                 try_on(w, step, subject, plugin, f, queue.as_deref_mut())
@@ -78,7 +78,7 @@ fn reach(
         return lent(ctx, subject, f);
     }
     // An event without a world, inside a use that has the other worlds (a global phase).
-    let f = match peer(subject, f) {
+    let f = match peer(ctx.plugin, None, subject, f) {
         Ok(result) => return result,
         Err(f) => f,
     };
@@ -274,9 +274,10 @@ fn read_elsewhere(ctx: &mut CallCtx<'_, '_>, subject: &Subject, f: &mut Call<'_>
     let handed = ctx.handed_worlds();
     if let Some(world) = ctx.world.as_deref_mut() {
         let mut result = None;
-        crate::context::visit_peer(subject, &mut |other| {
+        crate::context::visit_peer(subject, false, &mut |other, fires| {
             if result.is_none() && other.owns(subject) {
-                result = Some(f(other));
+                let own = fires.then_some(&mut *world);
+                result = Some(holding_own(ctx.plugin, own, || f(other)));
             }
         });
         if result.is_none() {
@@ -295,7 +296,7 @@ fn read_elsewhere(ctx: &mut CallCtx<'_, '_>, subject: &Subject, f: &mut Call<'_>
     } else {
         // An event without a world, inside a use that has the other worlds (a global phase).
         let mut result = None;
-        crate::context::visit_peer(subject, &mut |other| {
+        crate::context::visit_peer(subject, false, &mut |other, _| {
             if result.is_none() && other.owns(subject) {
                 result = Some(f(other));
             }
@@ -433,23 +434,52 @@ fn waited(ctx: &CallCtx<'_, '_>, subject: &Subject, since: Instant) {
     }
 }
 
-/// Runs `f` on a world lent to the input phase that owns `subject`; `f` back when none does.
+/// Runs the write `f` on a world lent to the input phase that owns `subject`, while this thread
+/// holds the context's `own` world ([`holding_own`]); `f` back when none does.
 fn peer<R, F: FnOnce(&mut dyn World) -> Result<R>>(
+    plugin: &Plugin,
+    mut own: Option<&mut (dyn World + '_)>,
     subject: &Subject,
     f: F,
 ) -> std::result::Result<Result<R>, F> {
     let mut call = Some(f);
     let mut result = None;
-    crate::context::visit_peer(subject, &mut |other| {
+    crate::context::visit_peer(subject, true, &mut |other, _| {
         if other.owns(subject)
             && let Some(call) = call.take()
         {
-            result = Some(call(other));
+            let own = own.as_deref_mut();
+            result = Some(holding_own(plugin, own, || call(other)));
         }
     });
     match call {
         Some(f) => Err(f),
         None => Ok(result.unwrap_or_else(|| Err(Error::wrong_owner()))),
+    }
+}
+
+/// Runs `call`, a call on another world that may fire events there, while this thread holds the
+/// context's `own` world: the plugin calls of those events reach it, as Paper's listeners reach
+/// every world.
+fn holding_own<R>(
+    plugin: &Plugin,
+    own: Option<&mut (dyn World + '_)>,
+    call: impl FnOnce() -> R,
+) -> R {
+    let Some(own) = own else {
+        return call();
+    };
+    let inner = crate::Inner::resolve(plugin.abi_id).map(|(inner, _)| inner);
+    let Some(handover) = inner.as_ref().and_then(|i| i.server()?.handover()) else {
+        return call();
+    };
+    let mut call = Some(call);
+    let mut result = None;
+    handover.hold(own, &mut || result = call.take().map(|call| call()));
+    match (result, call) {
+        (Some(result), _) => result,
+        (None, Some(call)) => call(),
+        (None, None) => unreachable!("hold ran the call without a result"),
     }
 }
 

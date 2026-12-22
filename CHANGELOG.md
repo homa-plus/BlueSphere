@@ -72,6 +72,9 @@ version shows its section.
   there during `ShootBowEvent`, what they write flies, and another entity's UUID in
   `ShootBowEvent.projectile` takes its place (`soulshale.events` 1.49). A projectile removed there,
   or whose launch is cancelled, ends a crossbow's volley and costs the weapon no durability.
+- **Changed for plugins:** a cancelled `ShootBowEvent` (`EntityShootBowEvent`) uses up the arrow, or
+  what the crossbow had loaded, as on Paper. Before, it stayed, so a plugin that cancels the shot
+  and gives the arrow back made one too many. The weapon still does not wear.
 - `VehicleDamageEvent.direct` names the entity that hit a boat or minecart: the arrow of a shot,
   while `attacker` stays the shooter (`soulshale.events` 1.49).
 - Plugins can read and write the biome of every block of a section, replace the data of block
@@ -88,11 +91,18 @@ version shows its section.
   maximum air and the maximum of the ticks without damage.
 - The items of a block drop event are entities a plugin can change and remove before they join the
   world (`BlockDropEvent::entities`, plugin ABI events 1.48).
+- A listener reaches every world also when a plugin's own call into another world caused its event,
+  such as an entity removed there or a chunk loaded. Its calls into the remaining worlds failed
+  until now, also after a `/kill` that hit entities of another world and during a save.
 - World generators can name the settings their density functions depend on: the server then keeps
   the stronghold positions it searched with them for the next start (plugin ABI 1.14).
 
 ### Fixes
 
+- On servers with Java plugins a player takes no damage after a change of world until its client has
+  loaded the new world, at most 60 ticks, like on Paper. Before, the protection ended with the
+  teleport, so a player a plugin sent into another world could be hurt while still loading. Without
+  Java plugins it stays as in Vanilla.
 - Plugins that read players of several worlds from their own threads, such as TAB, no longer get
   such a read refused now and then. The server took a world that a plugin thread was done with for
   one that thread still held up, and logged "a call … was refused (reason=cycle…)".
@@ -115,6 +125,10 @@ version shows its section.
 - `/damage` on a player with `by` names the attacker in the death message and tilts the player's
   view away from it.
 - Unloading or deleting a world no longer stops every world for a second (since 0.1.0-beta.36).
+- Item names and lore whose hover texts show further items are read once, with one limit for the
+  whole item, and packets count against the rate limits before they are read.
+- An item's `max_stack_size` is always 1 to 99 as in Vanilla, also inside containers and bundles.
+  Items saved with another value get the nearest one when they are loaded.
 - Unloading a world without saving works on the first try: `/mv delete` right after `/mv create`
   was often refused with "Bukkit failed to unload world" while chunks of the world were still
   being written.

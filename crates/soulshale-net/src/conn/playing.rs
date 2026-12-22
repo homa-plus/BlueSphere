@@ -120,7 +120,6 @@ impl Conn {
             if self.out.is_closed() {
                 return Err(End::Closed(None));
             }
-            self.rate(packet.cost())?;
             if session.has_ended() {
                 // `shouldHandleMessage` after `switchToConfig`: only the acknowledgement; the
                 // world took the player out already.

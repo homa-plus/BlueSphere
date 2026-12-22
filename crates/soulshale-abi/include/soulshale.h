@@ -3931,7 +3931,8 @@ struct SoulCombustEvent {
  */
 struct SoulShootBowEvent {
     /**
-     * Header; cancellable: no projectile, the ammunition stays.
+     * Header; cancellable: no projectile and no wear of the weapon, the ammunition is used
+     * up (a crossbow with all it had loaded). Before 1.49 it stayed.
      */
     SoulEventHeader header;
     /**

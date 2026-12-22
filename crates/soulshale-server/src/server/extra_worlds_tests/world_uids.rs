@@ -160,7 +160,9 @@ fn a_changed_layout_keeps_uuids_and_leaves_no_folder() {
     server.shutdown();
     assert!(dir.join("world_nether/uid.dat").is_file());
     fs::write(dir.join("world_the_end/notes.txt"), "mine").unwrap();
-    for toml in ["storage.layout = \"vanilla\"\n", spigot] {
+    let vanilla = "storage.layout = \"vanilla\"\n";
+    // The second time Paper's file has the UUID already.
+    for toml in [vanilla, spigot, vanilla] {
         let server = start_in(&dir, toml);
         assert_eq!(keys.map(|key| uid(&server, key)), uids, "{toml}");
         server.shutdown();

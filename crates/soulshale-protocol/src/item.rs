@@ -21,6 +21,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::codec::{Encode, Error, Reader, Result, write_len, write_varint};
 use crate::components::Registries;
+use crate::work::Work;
 
 /// Most components one stack may carry (Vanilla has about 100 component types).
 pub const MAX_COMPONENTS: usize = 128;
@@ -259,7 +260,8 @@ impl ItemStack {
     }
 
     /// Decodes the untrusted codec (`set_creative_mode_slot`). `max_count` bounds the count;
-    /// every component value must pass [`crate::components::validate`] with `registries`.
+    /// every component value must pass [`crate::components::validate`] with `registries`, all of
+    /// them within the work of one stack ([`Work::client`]).
     pub fn decode_untrusted(r: &mut Reader<'_>, registries: &dyn Registries) -> Result<ItemStack> {
         let count = r.varint()?;
         if count <= 0 {
@@ -283,6 +285,8 @@ impl ItemStack {
             });
         }
         let mut patch = ComponentPatch::default();
+        // One limit for all values of the stack.
+        let work = Work::client();
         let mut total = 0usize;
         for _ in 0..added {
             let t = component_type(r)?;
@@ -296,7 +300,7 @@ impl ItemStack {
                 });
             }
             let value = r.take(len)?;
-            crate::components::validate(t, value, registries)?;
+            crate::components::validate_within(t, value, registries, &work)?;
             if patch.get(t).is_some() {
                 return Err(Error::Invalid("duplicate component"));
             }

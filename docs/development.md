@@ -356,7 +356,8 @@ while it is stale, so a new or changed rule only needs its doc comment in the ca
 
 `fuzz/` holds the cargo-fuzz targets of the input decoders (crate `soulshale-fuzz`, its own
 workspace, built with nightly): binary NBT, SNBT, inbound framing and decompression, the framing
-round trip, and one target per connection state for the serverbound packet decoders. Committed
+round trip, one target per connection state for the serverbound packet decoders, and item stacks
+with the registries of a running server. An input that takes longer than 10 s fails too. Committed
 seeds are in `fuzz/seeds/<target>`; the growing corpus (`fuzz/corpus`) and crashes
 (`fuzz/artifacts`) are not committed.
 

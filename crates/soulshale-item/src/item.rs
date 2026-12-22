@@ -7,7 +7,7 @@ pub use soulshale_protocol::item::{ComponentPatch, ItemStack};
 use soulshale_data::block::{BLOCK_COUNT, BlockState};
 use soulshale_data::item::{BlockSet, ItemId, TOOLS, ToolInfo};
 use soulshale_protocol::codec::Reader;
-use soulshale_protocol::components::ids;
+use soulshale_protocol::components::{STACK_SIZES, ids};
 
 use crate::tags::TagSource;
 
@@ -98,11 +98,12 @@ pub fn item_id(stack: &ItemStack) -> ItemId {
     ItemId(stack.item)
 }
 
-/// `getMaxStackSize`: the `max_stack_size` component, patched or default.
+/// `getMaxStackSize`: the `max_stack_size` component, patched or default. Always in Vanilla's
+/// range (1 to 99): code that moves items relies on at least one fitting a slot.
 pub fn max_stack_size(stack: &ItemStack) -> i32 {
     if let Some(p) = stack.patch() {
         if let Some(v) = p.get(ids::MAX_STACK_SIZE).and_then(varint_value) {
-            return v;
+            return v.clamp(*STACK_SIZES.start(), *STACK_SIZES.end());
         }
         if p.is_removed(ids::MAX_STACK_SIZE) {
             return 1;
@@ -807,6 +808,17 @@ pub fn slot_group_matches(group: u8, slot: EquipmentSlot) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stack_sizes_stay_in_range() {
+        for (value, size) in [(0, 1), (-1, 1), (5, 5), (1000, 99)] {
+            let mut stack = ItemStack::new(soulshale_data::item::ids::STONE.0, 1);
+            let mut wire = Vec::new();
+            soulshale_protocol::codec::write_varint(&mut wire, value);
+            stack.set_component(ids::MAX_STACK_SIZE, wire.into_boxed_slice());
+            assert_eq!(max_stack_size(&stack), size);
+        }
+    }
 
     #[test]
     fn equippable_defaults_and_patches() {
