@@ -9,10 +9,11 @@
 # `--help` lists all options.
 #
 # What it does: downloads a Soulshale release from GitHub, checks its SHA-256 (and the Sigstore
-# signature when cosign is installed), installs it into /opt/soulshale (program in bin/, server
-# folder in server/), creates the system user `soulshale` and a systemd service that starts with
-# the machine. Only on small machines (up to 1.5 GiB RAM) the service gets memory and CPU limits
-# that keep the system reachable; bigger machines run without limits.
+# signature when cosign is installed; --require-signature insists on it), installs it into
+# /opt/soulshale (program in bin/, server folder in server/), creates the system user `soulshale`
+# and a systemd service that starts with the machine. Only on small machines (up to 1.5 GiB RAM)
+# the service gets memory and CPU limits that keep the system reachable; bigger machines run
+# without limits.
 
 set -eu
 
@@ -40,6 +41,7 @@ Usage: install.sh [options]      (piped: curl -fsSL $RAW_URL | sudo sh -s -- [op
   --accept-eula      accept the Minecraft EULA ($EULA_URL) without asking
   --service NAME     name of the systemd service and system user (default soulshale)
   --no-start         install, but do not start the server now
+  --require-signature  install only a release whose Sigstore signature was checked (needs cosign)
   --force            download the release even if it is installed already
   -y, --yes          ask nothing (for scripts); without --accept-eula the server is not started
   --uninstall        remove the service and the program; worlds and settings stay
@@ -76,6 +78,7 @@ parse_args() {
     [ -n "${SOULSHALE_INSTALL_NO_START:-}" ] && START=no
     FORCE=${SOULSHALE_INSTALL_FORCE:-}
     YES=${SOULSHALE_INSTALL_YES:-}
+    SIGNED=${SOULSHALE_INSTALL_REQUIRE_SIGNATURE:-}
     UNINSTALL=${SOULSHALE_INSTALL_UNINSTALL:-}
     PURGE=${SOULSHALE_INSTALL_PURGE:-}
     while [ $# -gt 0 ]; do
@@ -103,6 +106,7 @@ parse_args() {
             --no-zram) ZRAM=no ;;
             --accept-eula) EULA=yes ;;
             --no-start) START=no ;;
+            --require-signature) SIGNED=yes ;;
             --force) FORCE=yes ;;
             -y | --yes | --non-interactive) YES=yes ;;
             --uninstall) UNINSTALL=yes ;;
@@ -130,7 +134,7 @@ parse_args() {
             *[!0-9]*) die "--sleep needs seconds or off" ;;
         esac
     fi
-    for v in EULA FORCE YES UNINSTALL PURGE; do
+    for v in EULA FORCE YES SIGNED UNINSTALL PURGE; do
         eval "case \${$v} in 1 | true | yes) $v=yes ;; *) $v= ;; esac"
     done
     case $ZRAM in 1 | true | yes) ZRAM=yes ;; 0 | false | no) ZRAM=no ;; *) ZRAM= ;; esac
@@ -247,13 +251,19 @@ find_release() {
 download_release() {
     step "Downloading $ASSET"
     fetch "$SUMS_URL" "$TMP/SHA256SUMS" || die "cannot download SHA256SUMS"
-    if [ -n "$BUNDLE_URL" ] && have cosign; then
+    if have cosign; then
+        [ -n "$BUNDLE_URL" ] || die "release $TAG has no signature"
         fetch "$BUNDLE_URL" "$TMP/SHA256SUMS.sigstore.json" || die "cannot download the signature"
+        # Signed by the release workflow for exactly this tag.
         cosign verify-blob --bundle "$TMP/SHA256SUMS.sigstore.json" \
-            --certificate-identity-regexp "^https://github.com/$REPO/.github/workflows/release.yml@refs/tags/v" \
+            --certificate-identity "https://github.com/$REPO/.github/workflows/release.yml@refs/tags/$TAG" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "$TMP/SHA256SUMS" >/dev/null 2>&1 || die "the Sigstore signature of SHA256SUMS is not valid"
         say "Signature of SHA256SUMS: valid (Sigstore)"
+    elif [ -n "$SIGNED" ]; then
+        die "--require-signature needs cosign (https://docs.sigstore.dev)"
+    else
+        say "Signature of SHA256SUMS: not checked (cosign is not installed)"
     fi
     fetch "$ASSET_URL" "$TMP/$ASSET" || die "cannot download $ASSET"
     expected=$(awk -v f="$ASSET" '{ n = $2; sub(/^\*/, "", n) } n == f { print $1; exit }' "$TMP/SHA256SUMS")
@@ -278,13 +288,30 @@ download_release() {
             ;;
     esac
     printf '%s\n' "$TAG" >"$TMP/new/VERSION"
-    "$TMP/new/soulshale" --version >/dev/null 2>&1 || die "the downloaded program does not start on this machine"
+    chown -R root:root "$TMP/new"
+    chmod -R u+rwX,go+rX,go-w "$TMP/new"
+}
+
+# Runs the shell script $1 as the service user. What touches the server folder goes through it:
+# the server owns the folder, and root would follow a link in it to anywhere.
+as_service() {
+    if have runuser; then
+        runuser -u "$SERVICE" -- /bin/sh -c "$1"
+    else
+        su -s /bin/sh "$SERVICE" -c "$1"
+    fi
+}
+
+check_program() {
+    chmod 755 "$DIR" "$TMP"
+    PROGRAM=$TMP/new/soulshale
+    export PROGRAM
+    as_service 'cd / && exec "$PROGRAM" --version' </dev/null >/dev/null 2>&1 ||
+        die "the downloaded program does not start on this machine"
 }
 
 # Swaps bin/ for the new one; a running server keeps its old files until it restarts.
 install_program() {
-    chown -R root:root "$TMP/new"
-    chmod 755 "$TMP/new"
     rm -rf "$DIR/bin.old"
     if [ -d "$BIN" ]; then mv "$BIN" "$DIR/bin.old"; fi
     mv "$TMP/new" "$BIN"
@@ -368,19 +395,17 @@ create_user() {
 prepare_server_folder() {
     FRESH=
     [ -d "$SERVER/world" ] || FRESH=yes
-    OWNER=$SERVICE:$(id -gn "$SERVICE")
     mkdir -p "$SERVER"
     chmod 755 "$DIR"
-    chown "$OWNER" "$SERVER"
-    if [ -n "$PORT" ]; then
-        props=$SERVER/server.properties
-        if [ -f "$props" ] && grep -q '^server-port=' "$props"; then
-            sed -i "s/^server-port=.*/server-port=$PORT/" "$props"
+    chown "$SERVICE:$(id -gn "$SERVICE")" "$SERVER"
+    export SERVER PORT EULA_URL
+    [ -z "$PORT" ] || as_service '
+        cd "$SERVER" || exit 1
+        if grep -q "^server-port=" server.properties 2>/dev/null; then
+            sed -i "s/^server-port=.*/server-port=$PORT/" server.properties
         else
-            printf 'server-port=%s\n' "$PORT" >>"$props"
-            chown "$OWNER" "$props"
-        fi
-    fi
+            printf "server-port=%s\n" "$PORT" >>server.properties
+        fi' || die "the user $SERVICE cannot write $SERVER/server.properties"
 }
 
 eula_accepted() {
@@ -395,9 +420,10 @@ accept_eula() {
         ask "Do you accept the Minecraft EULA?" n && EULA=yes
     fi
     [ -n "$EULA" ] || return 1
-    printf '#By changing the setting below to TRUE you are indicating your agreement to our EULA (%s).\neula=true\n' \
-        "$EULA_URL" >"$SERVER/eula.txt"
-    chown "$OWNER" "$SERVER/eula.txt"
+    as_service '
+        cd "$SERVER" && rm -f eula.txt &&
+        printf "#By changing the setting below to TRUE you are indicating your agreement to our EULA (%s).\neula=true\n" \
+            "$EULA_URL" >eula.txt' || die "the user $SERVICE cannot write $SERVER/eula.txt"
 }
 
 write_units() {
@@ -651,7 +677,10 @@ main() {
 
     choose
     create_user
-    [ -z "$UPDATED" ] || install_program
+    if [ -n "$UPDATED" ]; then
+        check_program
+        install_program
+    fi
     prepare_server_folder
     save_choices
     write_units
