@@ -83,9 +83,9 @@ func invoke(r *Runner, prefix []string, tool Tool, repl *strings.Replacer, dir, 
 	for _, a := range tool.Args {
 		argv = append(argv, repl.Replace(a))
 	}
-	say("инструмент %s/%s: цель %s", owner, tool.Name, target)
+	say(3, "tool %s/%s: target %s", owner, tool.Name, target)
 	if err := r.exec(argv, dir, r.Stdout, r.Stderr); err != nil {
-		return fmt.Errorf("инструмент %s/%s: %w", owner, tool.Name, err)
+		return fmt.Errorf("tool %s/%s: %w", owner, tool.Name, err)
 	}
 	return nil
 }

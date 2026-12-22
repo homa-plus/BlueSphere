@@ -90,19 +90,15 @@ func WritePackages(buildDir string, pkgs []*Package, say Printer) error {
 	sort.Strings(stale)
 	for _, file := range stale {
 		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("удаление устаревшего файла %s: %w", file, err)
+			return fmt.Errorf("deleting an outdated file %s: %w", file, err)
 		}
 		rel, err := filepath.Rel(buildDir, file)
 		if err != nil {
 			rel = file
 		}
-		say("удалён устаревший файл %s", filepath.ToSlash(rel))
+		say(3, "outdated file deleted %s", filepath.ToSlash(rel))
 	}
 
-	// Удаляем файл состояния, оставшийся от старых версий buildtool.
-	if err := os.Remove(filepath.Join(buildDir, ".buildtool-state.json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
 	return nil
 }
 
@@ -124,7 +120,7 @@ func writePackage(buildDir string, p *Package, say Printer) ([]string, error) {
 		}
 		data, err := e.Read()
 		if err != nil {
-			return files, fmt.Errorf("%s: чтение %s: %w", p.ID, name, err)
+			return files, fmt.Errorf("%s: read %s: %w", p.ID, name, err)
 		}
 
 		mode := fs.FileMode(0o644)
@@ -136,12 +132,12 @@ func writePackage(buildDir string, p *Package, say Printer) ([]string, error) {
 			return files, err
 		}
 		if err := os.WriteFile(dst, data, mode); err != nil {
-			return files, fmt.Errorf("%s: запись %s: %w", p.ID, name, err)
+			return files, fmt.Errorf("%s: write %s: %w", p.ID, name, err)
 		}
 		if err := os.Chmod(dst, mode); err != nil {
 			return files, err
 		}
-		say("копирую %s: %s", p.ID, name)
+		say(4, "copying %s: %s", p.ID, name)
 		files = append(files, p.ID+"/"+name)
 	}
 	return files, nil

@@ -15,24 +15,24 @@ type EmbedFunc func(path string, data []byte) error
 // и проверяет снова.
 func EnsureEnv(r *Runner, p Profile, dir string, say Printer) error {
 	if strings.TrimSpace(p.CheckEnv.Command) == "" {
-		say("check_env не задан, пропускаю")
+		say(4, "check_env не задан, пропускаю")
 		return nil
 	}
 	if checkEnv(r, p.CheckEnv, dir) {
-		say("check_env: окружение в порядке")
+		say(4, "check_env: окружение в порядке")
 		return nil
 	}
 	if strings.TrimSpace(p.SetupEnv.Command) == "" {
 		return errors.New("check_env не пройден, а setup_env не задан")
 	}
-	say("check_env не пройден, запускаю setup_env")
+	say(3, "check_env не пройден, запускаю setup_env")
 	if err := r.Shell(p.SetupEnv.Command, dir); err != nil {
 		return fmt.Errorf("setup_env: %w", err)
 	}
 	if !checkEnv(r, p.CheckEnv, dir) {
 		return errors.New("check_env не пройден даже после setup_env")
 	}
-	say("check_env: окружение настроено")
+	say(3, "check_env: окружение настроено")
 	return nil
 }
 
@@ -67,6 +67,6 @@ func ProduceArtifact(buildDir, distDir, result string, distinfo []byte, embed Em
 	if err := embed(dst, distinfo); err != nil {
 		return "", fmt.Errorf("встраивание distinfo: %w", err)
 	}
-	say("результат: %s", dst)
+	say(3, "result: %s", dst)
 	return dst, nil
 }

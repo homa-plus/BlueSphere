@@ -14,7 +14,7 @@ import (
 )
 
 // Printer печатает сообщение о ходе сборки.
-type Printer func(format string, args ...any)
+type Printer func(lvl int, format string, args ...any)
 
 // Runner запускает внешние команды. Stdout и Stderr получают вывод
 // (обычно консоль вместе с логом сборки), Env — окружение процессов.
@@ -43,7 +43,7 @@ func (r *Runner) exec(argv []string, dir string, stdout, stderr io.Writer) error
 // Shell выполняет команду через оболочку и пишет её вывод в Stdout и Stderr.
 func (r *Runner) Shell(cmdline, dir string) error {
 	if err := r.exec(shellArgs(cmdline), dir, r.Stdout, r.Stderr); err != nil {
-		return fmt.Errorf("команда %q: %w", cmdline, err)
+		return fmt.Errorf("Command %q: %w", cmdline, err)
 	}
 	return nil
 }

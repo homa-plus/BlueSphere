@@ -48,6 +48,12 @@ func run() error {
 	profileName := flag.String("profile", bt.DefaultProfile, "профиль из command")
 	force := flag.Bool("force", false, "пересобрать, даже если distinfo совпадает")
 	noRun := flag.Bool("no-run", false, "только собрать, без запуска run")
+	logLvl := flag.Int("log-lvl", 0, "Logging lvl")
+
+	//0 - только системные
+	//3 - базовая отладочная информация
+	//4 - дополнительная отладочная информация
+
 	flag.Parse()
 
 	cfg, source, err := bt.LoadConfig(*cfgPath, readEmbeddedConfig)
@@ -89,10 +95,15 @@ func run() error {
 	var mu sync.Mutex
 	out := lockedWriter{&mu, io.MultiWriter(os.Stdout, logFile)}
 	errOut := lockedWriter{&mu, io.MultiWriter(os.Stderr, logFile)}
-	say := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
 
-	say("buildtool, запуск %s", time.Now().Format(time.RFC3339))
-	say("конфигурация: %s, профиль: %s", source, *profileName)
+	say := func(lvl int, format string, args ...any) {
+		if lvl <= *logLvl {
+			fmt.Fprintf(out, format+"\n", args...)
+		}
+	}
+
+	say(-1, "buildtool, launch %s", time.Now().Format(time.RFC3339))
+	say(-1, "configuration: %s, profile: %s", source, *profileName)
 
 	env := append(os.Environ(), "BT_BUILD="+buildDir, "BT_DIST="+distDir, "BT_PROFILE="+*profileName)
 	r := &bt.Runner{Stdout: out, Stderr: errOut, Env: env}
@@ -115,7 +126,7 @@ func run() error {
 		return err
 	}
 	if coreVersion != "" && core.Manifest.Version != coreVersion {
-		say("предупреждение: версия в имени %s (%s) не совпадает с manifest (%s)",
+		say(-1, "Warning: version in name %s (%s) does not match manifest (%s)",
 			filepath.Base(corePath), coreVersion, core.Manifest.Version)
 	}
 	pkgs := []*bt.Package{core}
@@ -138,24 +149,24 @@ func run() error {
 	if err := os.WriteFile(filepath.Join(distDir, "distinfo"), info, 0o644); err != nil {
 		return err
 	}
-	say("порядок применения: %s", strings.Join(packageIDs(order), " -> "))
+	say(4, "procedure for application: %s", strings.Join(packageIDs(order), " -> "))
 
 	// Шаги 3–4: сравнение с вшитым distinfo результата.
 	artifact := filepath.Join(distDir, filepath.Base(prof.Build.Result))
 	if *force || !embeddedEquals(artifact, info) {
-		say("distinfo не совпадает с результатом или результата нет, собираю")
+		say(0, "distinfo does not match the result, or the result is missing; building...")
 		if err := build(r, prof, buildDir, distDir, pkgs, order, info, say); err != nil {
 			return err
 		}
 	} else {
-		say("distinfo совпадает с %s, сборка не нужна", artifact)
+		say(3, "distinfo matches %s, no build needed", artifact)
 	}
 
 	if *noRun {
 		return nil
 	}
 	r.Env = append(r.Env, "BT_ARTIFACT="+artifact)
-	say("запуск: %s", prof.Run.Command)
+	say(3, "launch: %s", prof.Run.Command)
 	return r.Interactive(prof.Run.Command, distDir)
 }
 
@@ -173,7 +184,7 @@ func build(r *bt.Runner, prof bt.Profile, buildDir, distDir string, pkgs, order 
 	if err := bt.RunTools(r, buildDir, order, bt.PhaseGenerate, say); err != nil {
 		return err
 	}
-	say("сборка: %s", prof.Build.Command)
+	say(3, "build: %s", prof.Build.Command)
 	if err := r.Shell(prof.Build.Command, buildDir); err != nil {
 		return err
 	}
@@ -181,7 +192,7 @@ func build(r *bt.Runner, prof bt.Profile, buildDir, distDir string, pkgs, order 
 	if err != nil {
 		return err
 	}
-	say("готово: %s, distinfo вшит", dst)
+	say(3, "completed: %s, distinfo injected", dst)
 	return nil
 }
 

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-var quiet Printer = func(string, ...any) {}
+var quiet Printer = func(int, string, ...any) {}
 
 func writeTree(t *testing.T, root string, files map[string]string) {
 	t.Helper()
@@ -113,8 +113,8 @@ func TestWritePackagesRemovesStaleFiles(t *testing.T) {
 	// Пользовательский файл верхнего уровня и старый state-файл не должны
 	// влиять на список файлов пакетов.
 	writeTree(t, build, map[string]string{
-		"bin/server":             "binary",
-		".buildtool-state.json":  "legacy state",
+		"bin/server":            "binary",
+		".buildtool-state.json": "legacy state",
 	})
 
 	second := fakePackage(t, "core", map[string]string{"source/a.txt": "a2"})

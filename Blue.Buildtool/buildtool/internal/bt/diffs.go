@@ -41,7 +41,7 @@ func ApplyDiffs(buildDir string, order []*Package, apply PatchFunc, say Printer)
 
 			patch, err := e.Read()
 			if err != nil {
-				return fmt.Errorf("%s: чтение патча %s: %w", p.ID, rel, err)
+				return fmt.Errorf("%s: reading diff %s: %w", p.ID, rel, err)
 			}
 			src, err := os.ReadFile(target)
 			if errors.Is(err, fs.ErrNotExist) {
@@ -52,7 +52,7 @@ func ApplyDiffs(buildDir string, order []*Package, apply PatchFunc, say Printer)
 
 			out, err := apply(src, patch)
 			if err != nil {
-				return fmt.Errorf("%s: патч %s: %w", p.ID, rel, err)
+				return fmt.Errorf("%s: diff %s: %w", p.ID, rel, err)
 			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
@@ -60,7 +60,7 @@ func ApplyDiffs(buildDir string, order []*Package, apply PatchFunc, say Printer)
 			if err := os.WriteFile(target, out, 0o644); err != nil {
 				return err
 			}
-			say("применён diff %s: %s", p.ID, filepath.ToSlash(rel))
+			say(3, "applied diff %s: %s", p.ID, filepath.ToSlash(rel))
 		}
 	}
 	return nil
