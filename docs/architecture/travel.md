@@ -118,7 +118,8 @@ what rides a passenger comes along too and rides it again.
   before any world saves. A falling block that also landed here
   (`TravelRequest::Portal::removed_here`) does not come back, its block is placed already.
 - Repeated portal requests while waiting: the portal cooldown Vanilla sets stops them; a
-  second request replaces the first, never runs twice.
+  second request replaces the first, never runs twice. The cooldown runs on meanwhile; the step
+  sets it again, so the player does not go straight back through the portal it arrives in.
 
 ## Worlds and lending rules
 

@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::keep::ENTITY_FACTS;
 
+mod network_data;
 mod stand_in;
 mod tags;
 use crate::{Result, read, read_json};
@@ -97,6 +98,8 @@ struct Facts {
     packet_fields: Option<Value>,
     /// `registry_data.json` (before 1.20.5): the built-in data of the synchronised entries.
     registry_data: Option<Value>,
+    /// `network_data.json` (from 1.20.5): the network data of the synchronised entries.
+    network_data: Option<Value>,
     /// `tags.json`: the built-in tags.
     tags: tags::Tags,
 }
@@ -193,6 +196,7 @@ impl Facts {
         let entity_data = optional("entity_data.json")?;
         let packet_fields = optional("packet_fields.json")?;
         let registry_data = optional("registry_data.json")?;
+        let network_data = optional("network_data.json")?;
         let synchronized = dir
             .join("synchronized.json")
             .exists()
@@ -216,6 +220,7 @@ impl Facts {
             entity_data,
             packet_fields,
             registry_data,
+            network_data,
             tags: tags::parse(&read_json(&dir.join("tags.json"))?)?,
         })
     }
@@ -294,6 +299,8 @@ pub fn generate(current: &Path, kept_dirs: &[PathBuf]) -> Result<Vec<(String, St
         }
         module.push_str("}\n");
     }
+    module.push_str("pub mod network_data;\n");
+    files.push(("network_data.rs".to_owned(), network_data::table(&kept)?));
     files.push(("mod.rs".to_owned(), module));
     Ok(files)
 }

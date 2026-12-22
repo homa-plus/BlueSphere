@@ -212,6 +212,12 @@ impl ServerWorld {
         self.departure(id, target, route)
     }
 
+    /// An End portal's departure of the player `id` into the End `target`.
+    #[cfg(test)]
+    pub(crate) fn end_departure(&self, id: EntityId, target: WorldId) -> Departure {
+        self.departure(id, target, Route::EndPlatform)
+    }
+
     /// Keeps `departure` until the server's travel step moves it; a newer departure of the
     /// same player replaces an older one.
     pub(crate) fn add_departure(&mut self, departure: Departure) {
@@ -511,10 +517,20 @@ pub(crate) fn step(
         asked,
         ..
     } = departure;
+    let through_portal = matches!(
+        route,
+        Route::NetherPortal { .. } | Route::EndPlatform | Route::Spawn
+    );
     pair.link(global);
     let mut traveller = pair.in_source(global, |s| s.take_player(id, route))?;
     traveller.asked = asked;
-    traveller.data.survival.portal.departing = false;
+    let portal = &mut traveller.data.survival.portal;
+    portal.departing = false;
+    if through_portal {
+        // `handlePortal` sets it right before the teleport: it ran on while the player waited
+        // for the target's chunks, and the portal there would send the player back.
+        portal.cooldown = soulshale_game::portal::PLAYER_PORTAL_COOLDOWN;
+    }
     // A plugin's teleport may keep the motion (`landing.relatives`).
     if moved || still && landing.relatives & super::KEEP_MOTION == 0 {
         traveller.velocity = Vec3::new(0.0, 0.0, 0.0);

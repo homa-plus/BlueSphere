@@ -143,6 +143,36 @@ fn a_portal_traveller_stays_in_its_world_until_it_is_placed() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// The portal cooldown runs out while the traveller waits for the target's chunks: it arrives
+/// with a full one all the same, else a portal it stands in there takes it back at once.
+#[test]
+fn a_portal_traveller_that_waited_arrives_on_cooldown() {
+    let (dir, mut server) = start("travel-cooldown", "");
+    let (_inbound, end, _) = ready(&mut server, &Arc::new(Teleports::default()));
+    on(&mut server, WorldId(0), |w| {
+        let id = w.entities().player_by_uuid(UUID).unwrap();
+        let portal = &mut w.entities_mut().player_mut(id).unwrap().survival.portal;
+        assert_eq!(portal.cooldown, 0);
+        let departure = w.end_departure(id, end);
+        w.add_departure(departure);
+    });
+    let deadline = Instant::now() + WAIT;
+    while logs(&mut server, end).is_none() && Instant::now() < deadline {
+        server.step_once();
+    }
+    let cooldown = on(&mut server, end, |w| {
+        let entities = w.entities();
+        let id = entities.player_by_uuid(UUID)?;
+        Some(entities.player(id)?.survival.portal.cooldown)
+    });
+    assert_eq!(
+        cooldown,
+        Some(soulshale_game::portal::PLAYER_PORTAL_COOLDOWN)
+    );
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A cancelled portal teleport leaves the player in its world, unchanged, and frees the
 /// departure.
 #[test]

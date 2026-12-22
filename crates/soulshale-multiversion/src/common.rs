@@ -415,18 +415,28 @@ pub(crate) fn is_fallback(remap: Option<&Remap>, dynamic: Option<&Dynamic>, id: 
     }
 }
 
+/// The packs of a `select_known_packs`: namespace, id, version.
+pub(crate) fn packs<'a>(r: &mut Reader<'a>) -> Result<Vec<(&'a str, &'a str, &'a str)>> {
+    let n = io::len(r, 64, 3)?;
+    (0..n)
+        .map(|_| {
+            Ok((
+                r.string(io::MAX_STRING)?,
+                r.string(io::MAX_STRING)?,
+                r.string(io::MAX_STRING)?,
+            ))
+        })
+        .collect()
+}
+
 /// `select_known_packs`: `minecraft:core` of a release of protocol `from` becomes the core
 /// pack of every release of protocol `to` (a client answers with the one it is; releases of one
 /// protocol share their data).
 pub(crate) fn known_packs(r: &mut Reader<'_>, out: &mut Vec<u8>, from: i32, to: i32) -> Result<()> {
-    let n = io::len(r, 64, 3)?;
     let mut body = Vec::new();
     let mut count = 0usize;
     let mut core_done = false;
-    for _ in 0..n {
-        let namespace = r.string(io::MAX_STRING)?;
-        let id = r.string(io::MAX_STRING)?;
-        let version = r.string(io::MAX_STRING)?;
+    for (namespace, id, version) in packs(r)? {
         let core =
             namespace == "minecraft" && id == "core" && crate::names(from).contains(&version);
         if !core {

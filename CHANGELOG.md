@@ -29,6 +29,7 @@ version shows its section.
 
 ### Plugins
 
+- Bundles the WebAssembly plugin layer 0.1.2.
 - Plugins read the plain address a player connected to again: Minecraft 26.4 clients append what
   the player typed when it leads to another address (`localhost?_o=127.0.0.1%3A25565`), and that
   no longer shows in `virtual_host` and the `hostname` of the login and server list ping events.
@@ -36,6 +37,8 @@ version shows its section.
   1.46, `soulshale.players` 1.23).
 - What piglins, allays and horses with a chest carry is part of their death's drops: plugins see
   it in the drops event and can change or clear it, and it no longer drops beside the event.
+- Bukkit plugins read and change the inventory of pillagers and piglins, as on Paper. Prism logs
+  their deaths again instead of showing an error.
 - `mob.inventory.<n>` reaches a piglin's inventory, in `/item` and for plugins, as in Vanilla. A
   piglin drops its inventory only while the `mob_drops` game rule is on.
 - When a player leaves with a menu open, plugins get the close event of that menu, before the quit
@@ -222,6 +225,9 @@ version shows its section.
 - The search for strongholds no longer holds up the server: chunks wait only for a stronghold
   right next to them, `/locate` and eyes of ender never wait for a slow world generator plugin,
   and stopping the server ends the search and keeps what it found so far.
+- Bots and tools that join with an older Minecraft version (1.20.5 to 26.3) and do not have its
+  built-in data get every registry entry complete, as from a server of their version. Before,
+  enchantments, and up to 1.21.4 also armour trims, came by name only and some bots crashed.
 - Players on 1.20 and 1.20.1 get the server's resource pack, right after they join. They were
   counted as having loaded it without ever getting it.
 - Picking up an item into an empty main hand resets the attack strength in the same tick, as in
@@ -241,6 +247,8 @@ version shows its section.
 - A server folder that goes back to Paper keeps its game time, and one that comes from Paper keeps
   the difficulty it had there. Vanilla finds the world's seed and generator again when a folder that
   was used on Paper goes to Vanilla.
+- A player who had to wait at a Nether portal until the other side was generated is no longer sent
+  back a few seconds after arriving when they stay in the portal.
 
 ## 0.1.0-beta.36
 
