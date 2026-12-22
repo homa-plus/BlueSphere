@@ -13,7 +13,8 @@
 //! as a pending Java connection. The head goes to the handlers in turn; the first that takes it
 //! owns the connection: it leaves the Java connections' limits and counts in a pool of its own
 //! until it is closed ([`MAX_TAKEN`] in total, [`MAX_TAKEN_PER_IP`] per address), so HTTP
-//! clients never take the place of players. A connection no handler takes goes to `NetherNet` with what was read, or is closed.
+//! clients never take the place of players. A connection no handler takes goes to `NetherNet`
+//! with what was read, or is closed.
 
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
