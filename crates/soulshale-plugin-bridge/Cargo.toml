@@ -31,6 +31,7 @@ soulshale-net.workspace = true
 soulshale-platform.workspace = true
 soulshale-plugin-host.workspace = true
 soulshale-protocol.workspace = true
+soulshale-release.workspace = true
 soulshale-server-state.workspace = true
 soulshale-storage.workspace = true
 soulshale-world.workspace = true

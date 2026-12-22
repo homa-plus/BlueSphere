@@ -1,6 +1,6 @@
 //! `updates.auto-update` and `/soulshale update`: downloads a release (or development build)
-//! for this platform, verifies it against the release's `SHA256SUMS` and puts it next to the
-//! server program as `<name>.new`, where the next start or restart picks it up (`soulshale`
+//! for this platform, verifies it against the release's signed `SHA256SUMS`
+//! ([`soulshale_release`]) before anything of it runs, and puts it next to the server program as `<name>.new`, where the next start or restart picks it up (`soulshale`
 //! swaps it in, keeping `<name>.old`). A single program gets the release's bare binary (on
 //! Linux with the bare `soulshale-gnu` when one lies next to it; a development build has only
 //! archives, from which the same programs are taken); a Linux archive install (`soulshale`,
@@ -16,14 +16,13 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use soulshale_net::handover;
+use soulshale_release::{SIGNATURE, SUMS, Sums};
 
 use super::Source;
 use super::version::Release;
 
 /// Largest file downloaded.
 const MAX_FILE: u64 = 1 << 30;
-/// Largest `SHA256SUMS` read.
-const MAX_SUMS: u64 = 1 << 20;
 /// The program's name in the release archives.
 const BASE: &str = "soulshale";
 /// The glibc build that loads plugins next to a static Linux build.
@@ -88,9 +87,20 @@ pub(crate) fn prepare(
         ));
     }
     fetch(release, program, host.launcher.as_deref(), source)?;
-    let checked = handover::check(&new).inspect_err(|_| {
-        let _ = fs::remove_file(&new);
-    })?;
+    let checked = handover::check(&new)
+        .and_then(|checked| {
+            if is(&checked, release) {
+                Ok(checked)
+            } else {
+                Err(format!(
+                    "the release holds another version ({:?})",
+                    checked.version
+                ))
+            }
+        })
+        .inspect_err(|_| {
+            let _ = fs::remove_file(&new);
+        })?;
     Ok((new, checked))
 }
 
@@ -145,7 +155,7 @@ pub fn plugin_build() -> PluginBuild {
 
 impl PluginBuild {
     /// Downloads it from this program's own release (no other version) to `to`, checked against
-    /// the release's `SHA256SUMS`; `to` is removed when that fails.
+    /// the release's signed `SHA256SUMS`; `to` is removed when that fails.
     pub fn fetch(&self, to: &Path) -> Result<(), String> {
         let (version, minecraft) = (
             env!("CARGO_PKG_VERSION"),
@@ -153,7 +163,8 @@ impl PluginBuild {
         );
         let source = Source::new();
         let release = super::own_release(version, minecraft, &source)?;
-        let result = download_checked(&release, &self.asset, to, &source);
+        let result = signed_sums(&release, &source)
+            .and_then(|sums| download_checked(&release, &sums, &self.asset, to, &source));
         if result.is_err() {
             let _ = fs::remove_file(to);
         }
@@ -161,20 +172,25 @@ impl PluginBuild {
     }
 }
 
-/// What `new` says when it exists and is `release` (a development build names its tag in its
-/// version line, a release none).
+/// What `new` says when it exists and is `release`.
 fn waiting(new: &Path, release: &Release) -> Option<handover::Checked> {
     if !new.is_file() {
         return None;
     }
-    handover::check(new).ok().filter(|checked| {
-        let line = &checked.version;
-        line.split_whitespace().nth(1) == Some(release.version_text.as_str())
-            && match &release.dev {
-                Some(tag) => line.contains(tag.as_str()),
-                None => !line.contains("dev-"),
-            }
-    })
+    handover::check(new)
+        .ok()
+        .filter(|checked| is(checked, release))
+}
+
+/// Whether a checked program is `release` (a development build names its tag in its version
+/// line, a release none).
+fn is(checked: &handover::Checked, release: &Release) -> bool {
+    let line = &checked.version;
+    line.split_whitespace().nth(1) == Some(release.version_text.as_str())
+        && match &release.dev {
+            Some(tag) => line.contains(tag.as_str()),
+            None => !line.contains("dev-"),
+        }
 }
 
 /// The archive of a development build for this platform: `soulshale-<os>-<arch>.<tar.xz|zip>`.
@@ -266,12 +282,13 @@ fn fetch_files(
     files: &[(String, PathBuf)],
     source: &Source,
 ) -> Result<(), String> {
+    let sums = signed_sums(release, source)?;
     let mut written = Vec::new();
     let result = files.iter().try_for_each(|(asset, program)| {
         log::info!("Downloading Soulshale {} ({asset})", release.name());
         let new = handover::new_program(program);
         let part = PathBuf::from(format!("{}.part", new.display()));
-        download_checked(release, asset, &part, source)
+        download_checked(release, &sums, asset, &part, source)
             .and_then(|()| {
                 handover::keep_access(program, &part);
                 fs::rename(&part, &new).map_err(|e| format!("{}: {e}", new.display()))
@@ -290,9 +307,37 @@ fn fetch_files(
     result
 }
 
-/// Downloads the file `asset` of `release` to `to`, checked against the release's `SHA256SUMS`.
+/// The hashes of `release`'s files, once their signature is checked: by the release workflow for
+/// exactly this tag, or by the workflow of the development builds.
+fn signed_sums(release: &Release, source: &Source) -> Result<Sums, String> {
+    let read = |name: &str| {
+        let url = release
+            .asset(name)
+            .ok_or_else(|| format!("the release has no {name}"))?;
+        super::agent(Duration::from_secs(15), source)
+            .get(url)
+            .call()
+            .and_then(|r| r.read_to_string(soulshale_release::MAX_SIZE))
+            .map_err(|e| format!("{name}: {e}"))
+    };
+    let sums = read(SUMS)?;
+    let Some(authority) = &source.authority else {
+        return Ok(Sums::unchecked(sums));
+    };
+    let signer = match release.dev {
+        Some(_) => soulshale_release::dev_build_signer(),
+        None => soulshale_release::release_signer(&format!(
+            "v{}+mc{}",
+            release.version_text, release.minecraft_text
+        )),
+    };
+    soulshale_release::verify(sums, read(SIGNATURE)?.as_bytes(), &signer, authority)
+}
+
+/// Downloads the file `asset` of `release` to `to`, checked against `sums`.
 fn download_checked(
     release: &Release,
+    sums: &Sums,
     asset: &str,
     to: &Path,
     source: &Source,
@@ -300,10 +345,7 @@ fn download_checked(
     let url = release
         .asset(asset)
         .ok_or_else(|| format!("the release has no {asset}"))?;
-    let sums = release
-        .asset("SHA256SUMS")
-        .ok_or("the release has no SHA256SUMS")?;
-    let expected = checksum(sums, asset, source)?;
+    let expected = sums.sha256(asset)?;
     let got = download(url, to, source)?;
     if got != expected {
         return Err(format!(
@@ -324,8 +366,9 @@ fn fetch_archive(
 ) -> Result<(), String> {
     log::info!("Downloading Soulshale {} ({asset})", release.name());
     let part = dir.join(format!("{asset}.part"));
-    let result =
-        download_checked(release, asset, &part, source).and_then(|()| unpack(&part, files));
+    let result = signed_sums(release, source)
+        .and_then(|sums| download_checked(release, &sums, asset, &part, source))
+        .and_then(|()| unpack(&part, files));
     let _ = fs::remove_file(&part);
     result?;
     for (_, program) in files {
@@ -348,21 +391,6 @@ fn release_build() -> bool {
             all(target_arch = "x86", target_env = "gnu"),
             all(not(target_arch = "x86"), target_env = "musl")
         )) && !cfg!(target_feature = "avx2"))
-}
-
-/// The checksum (hex) `SHA256SUMS` at `url` gives for `name`.
-fn checksum(url: &str, name: &str, source: &Source) -> Result<String, String> {
-    let sums = super::agent(Duration::from_secs(15), source)
-        .get(url)
-        .call()
-        .and_then(|r| r.read_to_string(MAX_SUMS))
-        .map_err(|e| format!("SHA256SUMS: {e}"))?;
-    sums.lines()
-        .filter_map(|line| line.split_once(char::is_whitespace))
-        .find(|(_, file)| file.trim_start().trim_start_matches('*') == name)
-        .map(|(hash, _)| hash.to_ascii_lowercase())
-        .filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
-        .ok_or_else(|| format!("SHA256SUMS names no checksum of {name}"))
 }
 
 /// Downloads `url` to `to`; returns its SHA-256 (hex).

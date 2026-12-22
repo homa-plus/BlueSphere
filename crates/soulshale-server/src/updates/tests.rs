@@ -1,7 +1,7 @@
-//! `/soulshale update`'s decisions against a test release list served over plain HTTP, as
-//! `SOULSHALE_TEST_RELEASES_URL` would: the newest, a newer release, a development build,
-//! a program built from source, a checksum that does not match and a development build the
-//! beta channel passes over.
+//! `/soulshale update`'s decisions against a test release list served over plain HTTP and
+//! signed by a test authority: the newest, a newer release, a development build, a program
+//! built from source, a checksum that does not match, a missing or foreign signature and a
+//! development build the beta channel passes over.
 
 #![allow(
     clippy::panic,
@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 use soulshale_config::UpdateChannel;
+use soulshale_release::test_support::Signer;
 
 use super::{Manual, Outcome, Source, update_now};
 
@@ -70,9 +71,30 @@ fn program(version: &str, extra: &str) -> Vec<u8> {
     .into_bytes()
 }
 
+/// What is wrong with a test release.
+#[derive(Clone, Copy, PartialEq)]
+enum Flaw {
+    None,
+    /// `SHA256SUMS` has other checksums (and is signed).
+    Sums,
+    /// It has no signature.
+    Unsigned,
+    /// It carries the signature of another tag.
+    OtherTag,
+}
+
+/// Who signs the test release `tag`.
+fn signer(tag: &str) -> String {
+    if tag.starts_with("dev-") {
+        soulshale_release::dev_build_signer()
+    } else {
+        soulshale_release::release_signer(tag)
+    }
+}
+
 /// A release list with one entry, served locally: `tag`, its `notes` and `assets` (name →
-/// body), with a `SHA256SUMS` over them (`bad_sums`: a wrong checksum).
-fn release_list(tag: &str, notes: &str, assets: &[(&str, Vec<u8>)], bad_sums: bool) -> Source {
+/// body), with a signed `SHA256SUMS` over them.
+fn release_list(tag: &str, notes: &str, assets: &[(&str, Vec<u8>)], flaw: Flaw) -> Source {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("bind: {e}"));
     let url = format!(
         "http://{}",
@@ -82,7 +104,7 @@ fn release_list(tag: &str, notes: &str, assets: &[(&str, Vec<u8>)], bad_sums: bo
     let mut sums = String::new();
     let mut listed = Vec::new();
     for (name, body) in assets {
-        let hash = if bad_sums {
+        let hash = if flaw == Flaw::Sums {
             "0".repeat(64)
         } else {
             sha256(body)
@@ -93,10 +115,25 @@ fn release_list(tag: &str, notes: &str, assets: &[(&str, Vec<u8>)], bad_sums: bo
             "name": name, "browser_download_url": format!("{url}/{name}"),
         }));
     }
-    files.insert("/SHA256SUMS".to_owned(), sums.into_bytes());
-    listed.push(serde_json::json!({
-        "name": "SHA256SUMS", "browser_download_url": format!("{url}/SHA256SUMS"),
-    }));
+    let authority = Signer::new().unwrap_or_else(|e| panic!("{e}"));
+    let by = signer(if flaw == Flaw::OtherTag {
+        "v98.0.0+mc26.4"
+    } else {
+        tag
+    });
+    let signature = authority
+        .sign(sums.as_bytes(), &by)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut own = vec![("SHA256SUMS", sums.into_bytes())];
+    if flaw != Flaw::Unsigned {
+        own.push(("SHA256SUMS.sigstore.json", signature));
+    }
+    for (name, body) in own {
+        files.insert(format!("/{name}"), body);
+        listed.push(serde_json::json!({
+            "name": name, "browser_download_url": format!("{url}/{name}"),
+        }));
+    }
     let list = serde_json::json!([{
         "tag_name": tag,
         "html_url": format!("{url}/page"),
@@ -109,6 +146,7 @@ fn release_list(tag: &str, notes: &str, assets: &[(&str, Vec<u8>)], bad_sums: bo
     Source {
         list: format!("{url}/list"),
         https_only: false,
+        authority: Some(authority.authority()),
     }
 }
 
@@ -152,7 +190,7 @@ fn release_tag(version: &str) -> String {
 #[test]
 fn newest_when_nothing_is_newer() {
     let old = "0.0.1";
-    let source = release_list(&release_tag(old), "", &[], false);
+    let source = release_list(&release_tag(old), "", &[], Flaw::None);
     let (manual, _) = host(&scratch("newest"), true);
     let (outcome, other) = update_now(&manual, UpdateChannel::Beta, &source);
     assert!(matches!(outcome, Outcome::Newest), "{outcome:?}");
@@ -163,7 +201,7 @@ fn newest_when_nothing_is_newer() {
 fn a_newer_release_is_downloaded_verified_and_checked() {
     let name = bare(NEWER);
     let assets = [(name.as_str(), program(NEWER, ""))];
-    let source = release_list(&release_tag(NEWER), "", &assets, false);
+    let source = release_list(&release_tag(NEWER), "", &assets, Flaw::None);
     let dir = scratch("newer");
     let (manual, path) = host(&dir, true);
     let (outcome, _) = update_now(&manual, UpdateChannel::Beta, &source);
@@ -193,7 +231,7 @@ fn a_newer_release_is_downloaded_verified_and_checked() {
 fn a_program_built_from_source_is_not_replaced() {
     let name = bare(NEWER);
     let assets = [(name.as_str(), program(NEWER, ""))];
-    let source = release_list(&release_tag(NEWER), "", &assets, false);
+    let source = release_list(&release_tag(NEWER), "", &assets, Flaw::None);
     let dir = scratch("self-built");
     let (manual, _) = host(&dir, false);
     let (outcome, _) = update_now(&manual, UpdateChannel::Beta, &source);
@@ -208,21 +246,34 @@ fn a_program_built_from_source_is_not_replaced() {
 }
 
 #[test]
-fn a_wrong_checksum_leaves_nothing_behind() {
+fn a_release_that_is_not_the_published_one_leaves_nothing_behind() {
+    // Would leave a trace if it ran before the checks.
+    let dir = scratch("refused");
+    let trace = dir.join("ran");
+    let mut body = program(NEWER, "");
+    body.extend_from_slice(format!("touch '{}'\n", trace.display()).as_bytes());
     let name = bare(NEWER);
-    let assets = [(name.as_str(), program(NEWER, ""))];
-    let source = release_list(&release_tag(NEWER), "", &assets, true);
-    let dir = scratch("checksum");
-    let (manual, _) = host(&dir, true);
-    let (outcome, _) = update_now(&manual, UpdateChannel::Beta, &source);
-    let Outcome::Failed { why, .. } = outcome else {
-        panic!("{outcome:?}");
-    };
-    assert!(why.contains("does not match its checksum"), "{why}");
-    let left: Vec<_> = std::fs::read_dir(&dir)
-        .map(|d| d.flatten().map(|e| e.file_name()).collect())
-        .unwrap_or_default();
-    assert_eq!(left, ["server-program"]);
+    let assets = [(name.as_str(), body)];
+    for (flaw, says) in [
+        (Flaw::Sums, "does not match its checksum"),
+        (
+            Flaw::Unsigned,
+            "the release has no SHA256SUMS.sigstore.json",
+        ),
+        (Flaw::OtherTag, "signed by"),
+    ] {
+        let source = release_list(&release_tag(NEWER), "", &assets, flaw);
+        let (manual, _) = host(&dir, true);
+        let (outcome, _) = update_now(&manual, UpdateChannel::Beta, &source);
+        let Outcome::Failed { why, .. } = outcome else {
+            panic!("{outcome:?}");
+        };
+        assert!(why.contains(says), "{why}");
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .map(|d| d.flatten().map(|e| e.file_name()).collect())
+            .unwrap_or_default();
+        assert_eq!(left, ["server-program"]);
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -257,7 +308,7 @@ fn development_builds_only_on_the_dev_channel() {
         archive.as_str(),
         dev_archive(&program(NEWER, ", dev-29991231-2359")),
     )];
-    let source = release_list(tag, &notes, &assets, false);
+    let source = release_list(tag, &notes, &assets, Flaw::None);
     let dir = scratch("dev");
     let (manual, _) = host(&dir, true);
     // The beta channel (and the release channel) pass the dev tag over.

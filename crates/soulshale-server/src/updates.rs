@@ -19,13 +19,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use soulshale_config::{UpdateChannel, UpdateRules};
 use soulshale_net::handover;
+use soulshale_release::Authority;
 
 use version::{Minecraft, Release, Version};
 
 /// The release list (newest first; pre-releases, among them the development builds, included).
 const RELEASES: &str = "https://api.github.com/repos/hthoene/soulshale/releases?per_page=50";
 /// For testing only (docs/development.md, "Releases"): another release list, which may then
-/// also be served (with its files) over plain HTTP.
+/// also be served (with its files) over plain HTTP and needs no signature. Only debug builds
+/// read it.
+#[cfg(debug_assertions)]
 const TEST_RELEASES: &str = "SOULSHALE_TEST_RELEASES_URL";
 /// One release by its tag (`v0.1.0-beta.14%2Bmc26.4` appended).
 const RELEASE_BY_TAG: &str = "https://api.github.com/repos/hthoene/soulshale/releases/tags/";
@@ -41,26 +44,32 @@ const INTERVAL: Duration = Duration::from_hours(24);
 /// Largest release list read.
 const MAX_LIST: u64 = 8 << 20;
 
-/// Where the release list and its files come from: GitHub over HTTPS, or the test list of
-/// [`TEST_RELEASES`] (plain HTTP allowed).
+/// Where the release list and its files come from: GitHub over HTTPS, or a debug build's test
+/// list (`SOULSHALE_TEST_RELEASES_URL`; plain HTTP allowed).
 #[derive(Debug, Clone)]
 pub(crate) struct Source {
     list: String,
     https_only: bool,
+    /// Who vouches for the signatures of the releases; `None`: they need none (a test list).
+    authority: Option<Authority>,
 }
 
 impl Source {
-    /// GitHub, or the list of [`TEST_RELEASES`] when it is set.
+    /// GitHub, or the test list of a debug build when it is set.
     pub(crate) fn new() -> Self {
-        match test_releases() {
-            Some(list) => Self {
+        #[cfg(debug_assertions)]
+        if let Some(list) = test_releases() {
+            log::warn!("{TEST_RELEASES} is set: updates come from {list}, unsigned");
+            return Self {
                 list,
                 https_only: false,
-            },
-            None => Self {
-                list: RELEASES.to_owned(),
-                https_only: true,
-            },
+                authority: None,
+            };
+        }
+        Self {
+            list: RELEASES.to_owned(),
+            https_only: true,
+            authority: Some(Authority::SIGSTORE),
         }
     }
 }
@@ -404,6 +413,7 @@ fn agent(read: Duration, source: &Source) -> soulshale_platform::http::Client {
     })
 }
 
+#[cfg(debug_assertions)]
 fn test_releases() -> Option<String> {
     soulshale_platform::env::var(TEST_RELEASES)
         .ok()

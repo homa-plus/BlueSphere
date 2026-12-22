@@ -54,6 +54,7 @@ soulshale-plugin-host = { path = "crates/soulshale-plugin-host", version = "0.1.
 soulshale-plugin-bridge = { path = "crates/soulshale-plugin-bridge", version = "0.1.0-beta.36" }
 soulshale-protocol = { path = "crates/soulshale-protocol", version = "0.1.0-beta.36" }
 soulshale-proxy = { path = "crates/soulshale-proxy", version = "0.1.0-beta.36" }
+soulshale-release = { path = "crates/soulshale-release", version = "0.1.0-beta.36" }
 soulshale-server = { path = "crates/soulshale-server", version = "0.1.0-beta.36" }
 soulshale-server-state = { path = "crates/soulshale-server-state", version = "0.1.0-beta.36" }
 soulshale-storage = { path = "crates/soulshale-storage", version = "0.1.0-beta.36" }
