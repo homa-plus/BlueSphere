@@ -11,19 +11,20 @@
 //! A connection that starts with `GET `, `HEAD` or `POST` has its head read (at most
 //! [`MAX_HEAD`] bytes within the handshake timeout, else 431 or closed) while it still counts
 //! as a pending Java connection. The head goes to the handlers in turn; the first that takes it
-//! owns the connection: it no longer counts as pending, but against the total and a small
-//! per-address limit of taken connections ([`MAX_TAKEN_PER_IP`]), until it is closed. A
-//! connection no handler takes goes to `NetherNet` with what was read, or is closed.
+//! owns the connection: it leaves the Java connections' limits and counts in a pool of its own
+//! until it is closed ([`MAX_TAKEN`] in total, [`MAX_TAKEN_PER_IP`] per address), so HTTP
+//! clients never take the place of players. A connection no handler takes goes to `NetherNet` with what was read, or is closed.
 
 use std::collections::{HashMap, VecDeque};
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use crate::{ConnectionGuard, Shared};
+use crate::limits::{ConnectionLimits, IpNet, Via};
+use crate::{ConnectionGuard, ConnectionLimiter, Shared};
 
 /// Bytes of a request head at most.
 pub const MAX_HEAD: usize = 8192;
@@ -31,8 +32,14 @@ pub const MAX_HEAD: usize = 8192;
 pub const MAX_BUFFERED: usize = 4 << 20;
 /// How long a taken connection may go without reading or writing.
 pub const IDLE: Duration = Duration::from_secs(30);
-/// Taken connections per address group ([`crate::ip_key`]) at once; loopback is not limited.
+/// Taken connections per address group ([`crate::ip_key`]) at once, fewer once more than half
+/// of [`MAX_TAKEN`] are open; loopback is not limited.
 pub const MAX_TAKEN_PER_IP: u32 = 8;
+/// Taken connections at once. When they are all open, a newcomer takes the place of the oldest
+/// connection of the address group that holds the most.
+pub const MAX_TAKEN: usize = 512;
+/// Bytes a client has to take within [`IDLE`] while an answer waits for it.
+const MIN_WINDOW_BYTES: usize = 16 * 1024;
 
 /// The answer to a head over [`MAX_HEAD`].
 const TOO_LONG: &[u8] =
@@ -162,13 +169,19 @@ impl HttpConn {
 }
 
 /// The plugins' HTTP connections of the game port.
-#[derive(Default)]
 pub struct HttpPlugins {
     wanted: AtomicBool,
     handlers: OnceLock<Arc<dyn HttpHandlers>>,
     conns: RwLock<HashMap<u64, Arc<HttpConn>>>,
-    /// Taken connections per address group.
-    taken: Mutex<HashMap<IpAddr, u32>>,
+    /// The places of taken connections (a taken one stays "pending" there, so it can be
+    /// evicted).
+    taken: Arc<ConnectionLimiter>,
+}
+
+impl Default for HttpPlugins {
+    fn default() -> Self {
+        Self::with_room(MAX_TAKEN)
+    }
 }
 
 impl std::fmt::Debug for HttpPlugins {
@@ -180,6 +193,26 @@ impl std::fmt::Debug for HttpPlugins {
 }
 
 impl HttpPlugins {
+    /// Room for `max` taken connections.
+    fn with_room(max: usize) -> Self {
+        let taken = ConnectionLimiter::with_limits(ConnectionLimits {
+            max_pending: max,
+            ..ConnectionLimits::new(usize::MAX, MAX_TAKEN_PER_IP)
+        });
+        taken.set_trusted_networks(
+            ["127.0.0.0/8", "::1"]
+                .into_iter()
+                .filter_map(IpNet::parse)
+                .collect(),
+        );
+        Self {
+            wanted: AtomicBool::default(),
+            handlers: OnceLock::new(),
+            conns: RwLock::default(),
+            taken,
+        }
+    }
+
     /// Sets where requests go; once.
     pub fn install(&self, handlers: Arc<dyn HttpHandlers>) {
         let _ = self.handlers.set(handlers);
@@ -266,46 +299,6 @@ impl HttpPlugins {
             .unwrap_or_else(PoisonError::into_inner)
             .len()
     }
-
-    /// Counts a taken connection of `ip`; `None` over [`MAX_TAKEN_PER_IP`].
-    fn take_slot(self: &Arc<Self>, ip: IpAddr) -> Option<TakenSlot> {
-        let key = (!ip.to_canonical().is_loopback()).then(|| crate::ip_key(ip));
-        if let Some(key) = key {
-            let mut taken = self.taken.lock().unwrap_or_else(PoisonError::into_inner);
-            let count = taken.entry(key).or_insert(0);
-            if *count >= MAX_TAKEN_PER_IP {
-                return None;
-            }
-            *count = count.saturating_add(1);
-        }
-        Some(TakenSlot {
-            plugins: Arc::clone(self),
-            key,
-        })
-    }
-}
-
-/// A connection's place in [`HttpPlugins::taken`].
-struct TakenSlot {
-    plugins: Arc<HttpPlugins>,
-    key: Option<IpAddr>,
-}
-
-impl Drop for TakenSlot {
-    fn drop(&mut self) {
-        let Some(key) = self.key else { return };
-        let mut taken = self
-            .plugins
-            .taken
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some(count) = taken.get_mut(&key) {
-            *count = count.saturating_sub(1);
-            if *count == 0 {
-                taken.remove(&key);
-            }
-        }
-    }
 }
 
 /// Runs a plugin call off the I/O worker's core: the runtime moves the worker's other tasks
@@ -375,16 +368,17 @@ pub(crate) fn decline(
 pub(crate) async fn serve(
     shared: Arc<Shared>,
     mut socket: soulshale_platform::net::TcpStream,
-    addr: SocketAddr,
-    mut guard: ConnectionGuard,
+    (addr, via): (SocketAddr, Via),
+    guard: ConnectionGuard,
     plugins: Arc<HttpPlugins>,
+    timeout: Duration,
 ) {
     let Some(handlers) = plugins.handlers.get().cloned() else {
         decline(&shared, socket, addr, Vec::new(), guard);
         return;
     };
     let head = tokio::select! {
-        head = tokio::time::timeout(shared.config.status_timeout, read_head(&mut socket)) => head,
+        head = tokio::time::timeout(timeout, read_head(&mut socket)) => head,
         () = guard.evicted() => return,
     };
     let (read, end) = match head {
@@ -395,7 +389,7 @@ pub(crate) async fn serve(
         }
         _ => return,
     };
-    let Some(slot) = plugins.take_slot(addr.ip()) else {
+    let Some(slot) = plugins.taken.admit_via(addr.ip(), via) else {
         decline(&shared, socket, addr, read, guard);
         return;
     };
@@ -417,17 +411,21 @@ pub(crate) async fn serve(
     };
     conn.owner.store(taker.plugin, Ordering::Release);
     conn.asked.store(NOBODY, Ordering::Release);
-    // Taken: it counts against the total and the taken connections, no longer as pending.
-    guard.joined();
+    // Taken: it counts against the taken connections, the Java slot is free again.
+    drop(guard);
     let deliver = |event: HttpEvent, data: &[u8]| {
         off_worker(|| handlers.event(taker, event, connection, addr, data));
     };
-    let dropped = run(&conn, socket, read.get(end..).unwrap_or_default(), &deliver).await;
+    let rest = read.get(end..).unwrap_or_default();
+    let dropped = tokio::select! {
+        dropped = run(&conn, socket, rest, IDLE, &deliver) => dropped,
+        () = slot.evicted() => false,
+    };
     plugins.remove(connection);
     if !dropped {
         deliver(HttpEvent::Closed, &[]);
     }
-    drop((slot, guard));
+    drop(slot);
 }
 
 impl HttpPlugins {
@@ -444,17 +442,19 @@ impl HttpPlugins {
 }
 
 /// When a taken connection that reads and writes nothing from now on is closed.
-fn idle_deadline() -> tokio::time::Instant {
+fn idle_deadline(idle: Duration) -> tokio::time::Instant {
     let now = tokio::time::Instant::now();
-    now.checked_add(IDLE).unwrap_or(now)
+    now.checked_add(idle).unwrap_or(now)
 }
 
 /// Moves a taken connection's bytes until it closes; whether its plugin was dropped (then no
-/// event follows). `rest` came after the head and is the first [`HttpEvent::Data`].
+/// event follows). `rest` came after the head and is the first [`HttpEvent::Data`]; `idle` is
+/// [`IDLE`].
 async fn run(
     conn: &HttpConn,
     socket: soulshale_platform::net::TcpStream,
     rest: &[u8],
+    idle: Duration,
     deliver: &(dyn Fn(HttpEvent, &[u8]) + Sync),
 ) -> bool {
     if !rest.is_empty() {
@@ -464,7 +464,9 @@ async fn run(
     let mut input = vec![0u8; 16 * 1024];
     let mut chunk: Vec<u8> = Vec::new();
     let mut sent = 0;
-    let mut deadline = idle_deadline();
+    let mut deadline = idle_deadline(idle);
+    // The client has to take `MIN_WINDOW_BYTES` until then while bytes wait for it.
+    let mut pace: Option<(tokio::time::Instant, usize)> = None;
     loop {
         let close = {
             let mut out = conn.out();
@@ -482,13 +484,28 @@ async fn run(
             return false;
         }
         let writing = sent < chunk.len();
+        let slow = match (writing, &mut pace) {
+            (false, _) => {
+                pace = None;
+                idle_deadline(idle)
+            }
+            (true, Some((until, taken))) if *taken < MIN_WINDOW_BYTES => *until,
+            (true, _) => {
+                let until = idle_deadline(idle);
+                pace = Some((until, 0));
+                until
+            }
+        };
         tokio::select! {
             () = conn.wake.notified() => {}
             written = write.write(chunk.get(sent..).unwrap_or_default()), if writing => {
                 match written {
                     Ok(n) if n > 0 => {
                         sent = sent.saturating_add(n);
-                        deadline = idle_deadline();
+                        if let Some((_, taken)) = &mut pace {
+                            *taken = taken.saturating_add(n);
+                        }
+                        deadline = idle_deadline(idle);
                         if conn.wrote(n) {
                             deliver(HttpEvent::Writable, &[]);
                         }
@@ -499,14 +516,14 @@ async fn run(
             got = read.read(&mut input) => {
                 match got {
                     Ok(n) if n > 0 => {
-                        deadline = idle_deadline();
+                        deadline = idle_deadline(idle);
                         deliver(HttpEvent::Data, input.get(..n).unwrap_or_default());
                     }
                     // The client closed (Netty's channel goes inactive) or failed.
                     _ => return false,
                 }
             }
-            () = tokio::time::sleep_until(deadline) => return false,
+            () = tokio::time::sleep_until(deadline.min(slow)) => return false,
         }
     }
 }

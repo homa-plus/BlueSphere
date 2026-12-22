@@ -2774,6 +2774,16 @@
       "field_type": "text"
     },
     {
+      "name": "Proxy: Online Mode",
+      "description": "Whether the proxy checks its players' accounts (its own `online-mode`), like Paper's `proxies.velocity.online-mode`. With forwarding on, names in commands such as `/ban` and `/whitelist add` then stand for Minecraft accounts, also with `online-mode=false` on this server. Off, for a proxy in offline mode: for the offline-mode UUID of the name. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: proxy.online-mode.",
+      "env_variable": "SOULSHALE_PROXY__ONLINE_MODE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Proxy: Allow Direct Connections",
       "description": "With forwarding on, also accept players who connect directly instead of through the proxy. They are authenticated with the session server only in `online-mode`; with `online-mode=false` a direct player can join under any name (a warning is logged at startup). Off: they are refused. default: soulshale.toml decides, else the profile (balanced profile: false). soulshale.toml: proxy.allow-direct-connections.",
       "env_variable": "SOULSHALE_PROXY__ALLOW_DIRECT_CONNECTIONS",

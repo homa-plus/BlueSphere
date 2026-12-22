@@ -1,6 +1,7 @@
 //! What the server receives from a connection: the login to decide on, then the player that
 //! finished configuration and enters play.
 
+use crate::limits::Via;
 use crate::outbound::Outbound;
 use std::collections::VecDeque;
 use std::net::SocketAddr;
@@ -210,6 +211,11 @@ impl ClientDetails {
     /// tunnel): a move to another relay transfers the players of the old one.
     pub fn tunnel(&self) -> u32 {
         self.tunnel.load(Ordering::Relaxed)
+    }
+
+    /// How the client's address is known.
+    pub(crate) fn via(&self) -> Via {
+        crate::via(self.tunnel())
     }
 
     /// The game marks an operator (Vanilla's spam throttle exempts them too): chat, command

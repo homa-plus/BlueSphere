@@ -278,12 +278,14 @@ const LAST_PACKETS_ON_CLOSE: usize = 24;
 const SUMMARY_KINDS: usize = 4;
 
 impl Conn {
+    /// A connection from a socket; its handshake has to arrive until `deadline`.
     pub(crate) fn tcp(
         shared: Arc<Shared>,
         addr: SocketAddr,
         read: soulshale_platform::net::tcp::OwnedReadHalf,
         out: Outbound,
         guard: ConnectionGuard,
+        deadline: Option<Instant>,
     ) -> Self {
         let mut decoder = Box::new(FrameDecoder::new());
         // Legacy forwarding and plugins that read the handshake (Floodgate) carry data in its
@@ -296,7 +298,9 @@ impl Conn {
             decoder,
             buf: vec![0; 8192].into_boxed_slice(),
         };
-        Self::new(shared, addr, source, out, None, Some(guard))
+        let mut conn = Self::new(shared, addr, source, out, None, Some(guard));
+        conn.deadline = deadline;
+        conn
     }
 
     pub(crate) fn virtual_(
@@ -907,14 +911,15 @@ impl Conn {
                 }
                 let config = &self.shared.config;
                 let legacy =
-                    crate::bungee::accept(config, &hs.host, self.addr.ip()).map_err(|text| {
-                        log::warn!("{}: {text} (BungeeCord forwarding)", self.shown());
-                        kick(Component::text(text))
-                    })?;
+                    crate::bungee::accept(config, &hs.host, self.addr.ip(), self.details.via())
+                        .map_err(|text| {
+                            log::warn!("{}: {text} (BungeeCord forwarding)", self.shown());
+                            kick(Component::text(text))
+                        })?;
                 if let Some(f) = &legacy {
                     // A valid token proves a proxy, like a valid Velocity forward.
                     if config.bungeeguard_tokens.is_some() {
-                        self.shared.limiter.trust(self.addr.ip());
+                        self.trust_proxy();
                     }
                     self.addr = SocketAddr::new(f.address, self.addr.port());
                 }

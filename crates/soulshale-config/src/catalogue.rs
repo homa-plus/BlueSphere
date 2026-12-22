@@ -665,6 +665,12 @@ rules! {
             /// only taken from them (with `velocity-secret` also set: from them or with a token).
             trusted_proxies: Vec<String> = "trusted-proxies", Setting, restart = true,
                 vanilla = Vec::new();
+            /// Whether the proxy checks its players' accounts (its own `online-mode`), like
+            /// Paper's `proxies.velocity.online-mode`. With forwarding on, names in commands
+            /// such as `/ban` and `/whitelist add` then stand for Minecraft accounts, also with
+            /// `online-mode=false` on this server. Off, for a proxy in offline mode: for the
+            /// offline-mode UUID of the name.
+            online_mode: bool = "online-mode", Setting, restart = true, vanilla = true;
             /// With forwarding on, also accept players who connect directly instead of through
             /// the proxy. They are authenticated with the session server only in `online-mode`;
             /// with `online-mode=false` a direct player can join under any name (a warning is
