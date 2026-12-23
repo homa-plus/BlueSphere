@@ -382,3 +382,56 @@ fn a_scheduled_task_does_not_change_console_only_settings() {
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// What a console command changes of a player is what callbacks of the other worlds read of it
+/// from then on, not only once its world ended the next tick: one that reads a value and sets
+/// it again must not undo the command.
+#[test]
+fn what_commands_change_of_a_player_is_read_from_other_worlds_at_once() {
+    use soulshale_game::presence::PlayerValues;
+
+    let (dir, mut server) = start("command-values", "");
+    let uuid = 0x1234;
+    let _inbound = server.join_unread("Traveller", uuid, None, 2);
+    server.step_until_held(WorldId(0), uuid);
+    server.step_once();
+    // What its world would publish now, and what the other worlds read.
+    let values = |server: &mut Server, publish: bool| -> (PlayerValues, Option<PlayerValues>) {
+        let Worlds::Sequential(worlds) = &mut server.worlds else {
+            unreachable!("sequential test server")
+        };
+        let entities = &mut worlds[0].as_mut().unwrap().level_mut().entities;
+        let id = entities.player_by_uuid(uuid).unwrap();
+        let player = entities.player_mut(id).unwrap();
+        player.connection.movement.mark_client_loaded();
+        let now = soulshale_plugin_bridge::player_values(entities, id, 0, 0).unwrap();
+        let presence = &entities.player(id).unwrap().connection.presence;
+        if publish {
+            presence.publish_joined_values(now);
+        }
+        (now, presence.read_values(u64::MAX))
+    };
+    for line in [
+        "experience set Traveller 7 levels",
+        "experience add Traveller 3 points",
+        "gamemode adventure Traveller",
+        "attribute Traveller max_health base set 30",
+        "effect give Traveller absorption 30 1",
+        "damage Traveller 2",
+        "tp Traveller 1.5 150 1.5",
+        "execute as @a run experience add @s 1 levels",
+        "kill @a",
+    ] {
+        let (before, _) = values(&mut server, true);
+        server.run_console_command(line);
+        let (now, read) = values(&mut server, false);
+        assert_ne!((now.pos, now.props), (before.pos, before.props), "{line}");
+        assert_eq!(
+            read.map(|r| (r.pos, r.props)),
+            Some((now.pos, now.props)),
+            "{line}"
+        );
+    }
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -13,6 +13,7 @@ use soulshale_game::presence::{PLAYER_PROPS, PlayerValues};
 use soulshale_plugin_host::api::{self, EntitiesRead, Error, Owned, Result, Subject, keys};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
+use super::ReadWorld;
 use super::entities::tagged;
 use crate::world_slots::PublishedTerrain;
 
@@ -103,6 +104,35 @@ pub fn player_values(
             bool(s.sleeping_ignored),
         ],
     })
+}
+
+/// Publishes the player `entity` of `w` as a plugin's write left it ([`Presence::rewrite_values`]).
+/// A player its own event borrows from the world (`w` has a placeholder or an older place) is
+/// published when its world's tick ends.
+///
+/// [`Presence::rewrite_values`]: soulshale_game::presence::Presence::rewrite_values
+pub(crate) fn rewrite(w: &(impl ReadWorld + Owned), entity: Uuid) {
+    let uuid = entity.to_u128();
+    let Ok(entities) = w.entities() else {
+        return;
+    };
+    let Some(id) = entities.player_by_uuid(uuid) else {
+        return;
+    };
+    if w.lent_attributes(uuid).is_some() || w.held(uuid).is_some() {
+        return;
+    }
+    let Some(player) = entities.player(id) else {
+        return;
+    };
+    let world = w.handle();
+    let Ok(index) = u16::try_from(world.index) else {
+        return;
+    };
+    player
+        .connection
+        .presence
+        .rewrite_values(|| player_values(entities, id, index, world.generation));
 }
 
 /// Runs `visitor` with the player `subject` of another world, or travelling between worlds, as

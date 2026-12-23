@@ -228,8 +228,12 @@ fn run_as(
         signed: None,
         prepared: None,
     };
+    let changing = soulshale_command_exec::Changing::of(&line, &source, &env);
     engine.queue_command(line, source, Callback::Empty);
     engine.run(&mut env);
+    if let Some(changing) = changing {
+        changing.publish(&env);
+    }
     outcome.successes = successes.load(Ordering::Relaxed);
     outcome.result = sum.sum();
     outcome

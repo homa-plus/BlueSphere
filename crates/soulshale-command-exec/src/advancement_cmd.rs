@@ -295,7 +295,7 @@ pub fn advancement(
             count
         } else {
             let (uuid, targets) = (player.uuid, list.clone());
-            env.frame.run_in_world(player.world, move |w| {
+            env.frame.change_in_world(player.world, uuid, move |w| {
                 let world = w.id();
                 let (level, frame) = w.level_and_frame();
                 let global = frame.parts();
