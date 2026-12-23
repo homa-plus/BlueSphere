@@ -419,18 +419,14 @@ pub fn apply_entity_nbt(
     {
         // `getShortOr`: `NumericTag.shortValue()`, the low 16 bits.
         let short = |key: &str| soulshale_game::mob::nbt_get_int(data, key).map(|v| v as i16);
-        if let Some(age) = short("Age") {
-            item.age = age;
-        }
-        if let Some(delay) = short("PickupDelay") {
-            item.pickup_delay = delay;
-        }
-        if let Some(health) = short("Health") {
-            item.health = health;
-        }
-        if let Some(Tag::Compound(c)) = data.get("Item") {
-            *item.stack = soulshale_game::inventory::stack_from_nbt(c);
-        }
+        item.age = short("Age").unwrap_or(0);
+        item.pickup_delay = short("PickupDelay").unwrap_or(0);
+        item.health = short("Health").unwrap_or(5);
+        // Without an item it goes with its next tick.
+        *item.stack = match data.get("Item") {
+            Some(Tag::Compound(c)) => soulshale_game::inventory::stack_from_nbt(c),
+            _ => soulshale_game::item::ItemStack::EMPTY,
+        };
         // `ItemEntity.readAdditionalSaveData`: who may pick it up and who threw it.
         item.target = data.get_uuid("Owner");
         item.thrower = data.get_uuid("Thrower");

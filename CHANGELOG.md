@@ -338,6 +338,13 @@ version shows its section.
 
 ### Fixes
 
+- Dropped items from Paper worlds that nobody could pick up can be picked up again: a `PickupDelay`
+  below 0, which earlier versions of Paper saved for items that found no room, counts as none.
+- `/data remove entity` resets the `PickupDelay`, `Age` and `Health` of a dropped item, and clears
+  the block a minecart shows (`DisplayState`), as in Vanilla.
+- `/particle` takes a block state as `{id:"...",properties:{...}}`, as in Vanilla 26.4.
+- Plugins see that a fireball, wind charge, llama spit, shulker bullet or potion left the world
+  because it hit something (`HIT`), as on Paper.
 - Items a plugin drops right after it removed an entity in an event (a projectile that hit, a potion,
   TNT, falling sand, a destroyed minecart) are no longer lost.
 - An item is no longer duplicated when a plugin removes it while a hopper, a hopper minecart or a
