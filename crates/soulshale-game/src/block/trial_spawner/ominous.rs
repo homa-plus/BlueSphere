@@ -200,6 +200,7 @@ fn position_to_spawn_item_spawner(level: &mut Level, pos: BlockPos) -> Option<Ve
 /// `entity_place` game event of the new entity, and the spawner dies (`entity_die`).
 pub fn tick_item_spawner(level: &mut Level, id: EntityId) {
     use crate::state::mob::boss::special::SpecialData;
+    crate::entity_fire::tick_base_only(&mut level.entities, id);
     let Some(SpecialData::OminousItemSpawner(s)) = level.entities.special_mut(id) else {
         return;
     };

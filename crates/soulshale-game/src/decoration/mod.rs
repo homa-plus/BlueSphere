@@ -261,7 +261,7 @@ fn hanging_kind(ents: &Entities, id: EntityId) -> bool {
 
 /// `HANGING_BREAK` of a painting or item frame that no longer survives where it hangs: a
 /// block in its place obstructs it, else it lost its support. Whether it may break.
-fn physics_break(level: &Level, ents: &Entities, env: &Env<'_>, id: EntityId) -> bool {
+fn physics_break(level: &Level, ents: &mut Entities, env: &Env<'_>, id: EntityId) -> bool {
     if !hanging_kind(ents, id) {
         return true;
     }

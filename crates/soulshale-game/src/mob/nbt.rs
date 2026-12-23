@@ -667,14 +667,7 @@ pub fn save_arrow(
     let mut out = Compound::new();
     save_entity(core, &mut out);
     out.insert("fall_distance", 0.0_f64);
-    out.insert(
-        "Fire",
-        if a.fire > 0 {
-            a.fire.min(i32::from(i16::MAX)) as i16
-        } else {
-            -1_i16
-        },
-    );
+    out.insert("Fire", a.fire.clamp(-32768, 32767) as i16);
     out.insert("Air", 300_i16);
     {
         out.insert("life", a.life.clamp(-32768, 32767) as i16);
@@ -740,7 +733,7 @@ pub fn load_arrow(
             pickup: u8::try_from(int(tag, "pickup").unwrap_or(0).clamp(0, 2)).unwrap_or(0),
             random_state: LegacyRandom::new(seed.unwrap_or_else(|| seeds.entity_seed())).state(),
             knockback: 0.0,
-            fire: int(tag, "Fire").unwrap_or(0).max(0),
+            fire: int(tag, "Fire").unwrap_or(0),
             fluids: crate::state::motion::FluidTracking::default(),
             item: crate::state::cut::Tracked::new(item),
             in_ground_time: 0,
@@ -796,7 +789,7 @@ pub fn apply_arrow(a: &mut super::projectile::ArrowData, kind: EntityTypeId, tag
     a.crit = tag.get_bool_or("crit", false);
     a.left_owner = tag.get_bool_or("LeftOwner", false);
     a.pickup = u8::try_from(int(tag, "pickup").unwrap_or(0).clamp(0, 2)).unwrap_or(0);
-    a.fire = int(tag, "Fire").unwrap_or(0).max(0);
+    a.fire = int(tag, "Fire").unwrap_or(0);
     *a.item = arrow_item(kind, tag);
     a.spectral_duration = int(tag, "Duration").unwrap_or(200);
     a.has_been_shot = tag.get_bool_or("HasBeenShot", false);

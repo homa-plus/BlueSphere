@@ -109,6 +109,7 @@ pub use fire::{Infiniburn, ignite_odds};
 pub use furnace::COOK_SPEED_KEY;
 pub use hook_events::fire as hook_events_fire;
 pub use jukebox::{JukeboxSong, eject as jukebox_eject, start_playing, stop_playing};
+pub use lectern::{book as lectern_book, set_slot as set_lectern_book};
 pub use lock::can_open as unlocks;
 pub use piston::collision_boxes_at;
 pub use plate::{PlatesAhead, check_inside_blocks, count_entities, is_living, plates_ahead};

@@ -220,8 +220,9 @@ impl ContainerView<'_> {
 
     /// Paper's `PlayerTradeEvent` (`PLAYER_TRADE`): the player is about to take the result of
     /// the active offer `active` of the merchant `id`. Whether the merchant gets the trade
-    /// experience and the offer counts a use, `None` when cancelled.
-    fn player_trade(&self, id: EntityId, active: usize) -> Option<(bool, bool)> {
+    /// experience and the offer counts a use, `None` when cancelled or when the handlers, which
+    /// may change the menu, the inventory and the world, left no such trade.
+    fn player_trade(&mut self, id: EntityId, active: usize) -> Option<(bool, bool)> {
         if self.menu.plugin {
             return Some((true, true));
         }
@@ -240,10 +241,13 @@ impl ContainerView<'_> {
         let offer = soulshale_gamedata::trading::nbt::offer_snbt(offer);
         let merchant = ents.store.get(id).map_or(0, |e| e.uuid());
         let index = i32::try_from(active).unwrap_or(i32::MAX);
-        let world = crate::hooks::HookWorld::of(self.level);
         let player = self.menu.player;
         let flags = inventory_events::player_trade(
-            &*hooks, world, player, merchant, index, &offer, true, true,
+            |ev| hooks.event_lent(crate::hooks::HookWorld::NONE, ev, player, self),
+            player,
+            merchant,
+            index,
+            &offer,
         )?;
         let current = offers_ref(self.menu, self.level)?.0.get(active)?;
         (current == &before
@@ -350,6 +354,26 @@ impl ContainerView<'_> {
         }
     }
 
+    /// Whether the whole `result` fits into the inventory.
+    fn merchant_result_fits(&self, result: &ItemStack) -> bool {
+        let max = item::max_stack_size(result).min(super::CONTAINER_MAX);
+        let room = self
+            .inv
+            .items
+            .iter()
+            .map(|s| {
+                if s.is_empty() {
+                    max
+                } else if s.same_item_same_components(result) {
+                    (max - s.count).max(0)
+                } else {
+                    0
+                }
+            })
+            .sum::<i32>();
+        room >= result.count
+    }
+
     /// `MerchantMenu.quickMoveStack`.
     pub(super) fn merchant_quick_move(
         &mut self,
@@ -364,22 +388,7 @@ impl ContainerView<'_> {
         }
         let mut stack = original.clone();
         let moved = if index == RESULT {
-            let max = item::max_stack_size(&original).min(super::CONTAINER_MAX);
-            let room = self
-                .inv
-                .items
-                .iter()
-                .map(|s| {
-                    if s.is_empty() {
-                        max
-                    } else if s.same_item_same_components(&original) {
-                        (max - s.count).max(0)
-                    } else {
-                        0
-                    }
-                })
-                .sum::<i32>();
-            if room < original.count || !self.merchant_may_pickup_result() {
+            if !self.merchant_result_fits(&original) || !self.merchant_may_pickup_result() {
                 return ItemStack::EMPTY;
             }
             // `PLAYER_TRADE` before the result moves: cancelled, it stays.
@@ -388,6 +397,13 @@ impl ContainerView<'_> {
                 let Some(flags) = self.player_trade(id, active) else {
                     return ItemStack::EMPTY;
                 };
+                // The handlers may have changed the slots.
+                if *self.item(index) != original
+                    || !self.merchant_result_fits(&original)
+                    || !self.merchant_may_pickup_result()
+                {
+                    return ItemStack::EMPTY;
+                }
                 self.menu.merchant.trade = Some(flags);
             }
             let moved = super::move_to(game_data, self, &mut stack, 3, 39, true);

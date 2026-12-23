@@ -96,6 +96,7 @@ mod contact_blocks;
 mod contact_inside;
 mod edge;
 mod entity_data;
+pub mod entity_fire;
 mod entity_nbt;
 pub mod entity_view;
 mod integration;

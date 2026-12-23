@@ -111,6 +111,9 @@ impl KindData {
         if !self.portals.is_empty() {
             self.portals.remove(&id);
         }
+        if !self.fires.is_empty() {
+            self.fires.remove(&id);
+        }
         if !self.max_damage_cooldown.is_empty() {
             self.max_damage_cooldown.remove(&id);
         }
