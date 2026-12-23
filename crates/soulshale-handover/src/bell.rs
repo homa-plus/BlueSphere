@@ -454,7 +454,8 @@ fn wait_loop<R>(
                 Some(way) if way.last == Hop::Thread && way.helpers.is_empty() => {
                     match &cycle {
                         Some(cycle)
-                            if cycle.is_sure(&way.threads) && bell.is_refused_of(&way.refusable) =>
+                            if cycle.is_sure(&way.threads)
+                                && bell.is_refused_of(&way.refusable) =>
                         {
                             return None;
                         }

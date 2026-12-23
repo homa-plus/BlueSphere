@@ -782,15 +782,13 @@ pub(crate) fn end_lends() -> Served {
         let word = request.lease.load(Ordering::Acquire);
         let revoke = match lease_state(word) {
             IN_CALL => continue,
-            IDLE if word >> 2 == 0 => match withdraws(&me, &request) {
-                Some(withdraws) => withdraws,
-                None => {
-                    if ended == Served::Nothing {
-                        ended = Served::Unsure;
-                    }
-                    continue;
+            IDLE if word >> 2 == 0 => {
+                let withdraws = withdraws(&me, &request);
+                if withdraws.is_none() && ended == Served::Nothing {
+                    ended = Served::Unsure;
                 }
-            },
+                withdraws == Some(true)
+            }
             IDLE => frame.core.pending.load(Ordering::Relaxed),
             _ => false,
         };
