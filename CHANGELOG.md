@@ -240,6 +240,8 @@ version shows its section.
 - With `online-mode=false`, nobody can join under the name of a player who is online, whatever the
   case: `steve` is refused while `Steve` plays. `security.unique-offline-names = false` turns this
   off; the `vanilla` and `spigot` profiles let both play, like Vanilla and Paper.
+- The console shows the chat message of a completed advancement ("Steve has made the advancement
+  [Diamonds!]"), as on Paper.
 
 ### Fixes
 
