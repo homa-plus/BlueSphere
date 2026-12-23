@@ -51,6 +51,17 @@ version shows its section.
 
 ### Plugins
 
+- Plugins written in Rust add and remove commands while the server runs (`Ctx::command`,
+  `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
+  once, and a removed command leaves nothing in memory. More in
+  [Commands and permissions](docs/plugins-commands.md#commands-while-the-plugin-runs).
+- Command suggestions of a Rust plugin can begin at any place of the typed text
+  (`SuggestRequest::set_start`), so `/place max n` offers `north` and not `max north`. Slow ones are
+  found off the tick (`Command::suggests_async`, `Command::async_suggestions`). WebAssembly plugins
+  get this and the commands above with the next version of their layer, without a permission. More in
+  [Suggestions](docs/plugins-commands.md#suggestions).
+- When the last command with slow suggestions is removed, the server answers suggestions on the tick
+  again. A development reload also takes over new, changed and removed commands.
 - A world with a plugin's generator keeps the terrain that generator chose when another plugin
   registers a chunk populator (`slots::populator`). Before, such a world also got the server's
   surface, caves, decorations or structures its generator had turned off, and a plugin that replaces

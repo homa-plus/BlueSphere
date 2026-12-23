@@ -12,7 +12,7 @@ use soulshale_plugin_host::{CommandNode, CommandTree};
 pub fn register<C: Copy>(
     dispatcher: &mut Dispatcher<C>,
     trees: &[CommandTree],
-    key: impl Fn(u32) -> C,
+    key: impl Fn(u64) -> C,
 ) {
     // Names of built-in commands hosted plugins wanted: still free for the plugins after them.
     let mut left: Vec<&str> = Vec::new();
@@ -118,7 +118,7 @@ fn leak(s: &str) -> &'static str {
     Box::leak(s.to_owned().into_boxed_str())
 }
 
-fn build<C: Copy>(node: &CommandNode, key: &impl Fn(u32) -> C) -> Builder<C> {
+fn build<C: Copy>(node: &CommandNode, key: &impl Fn(u64) -> C) -> Builder<C> {
     let mut b = match node.argument {
         None => literal(&node.name),
         Some(kind) => argument(&node.name, argument_type(node, kind)),
@@ -239,7 +239,7 @@ mod tests {
         }
     }
 
-    fn tree(name: &str, number: u32, first_of_name: bool) -> CommandTree {
+    fn tree(name: &str, number: u64, first_of_name: bool) -> CommandTree {
         let node = |name: &str, argument, executes| CommandNode {
             name: name.into(),
             argument,
@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn late_trees_keep_the_nodes_of_the_old_tree() {
-        let mut dispatcher = Dispatcher::<u32>::new();
+        let mut dispatcher = Dispatcher::<u64>::new();
         register(&mut dispatcher, &[tree("early", 0, true)], |n| n);
         let early = dispatcher.find(&["early"]);
         assert!(early.is_some());
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn a_later_tree_of_a_taken_name_is_skipped() {
-        let mut dispatcher = Dispatcher::<u32>::new();
+        let mut dispatcher = Dispatcher::<u64>::new();
         register(&mut dispatcher, &[tree("dup", 0, true)], |n| n);
         let mut next = dispatcher.clone();
         register(&mut next, &[tree("dup", 1, false)], |n| n);
@@ -313,7 +313,7 @@ mod tests {
 
     #[test]
     fn a_plugin_command_takes_the_label_of_a_vanilla_one() {
-        let mut dispatcher = Dispatcher::<u32>::new();
+        let mut dispatcher = Dispatcher::<u64>::new();
         dispatcher.register(
             literal("tp")
                 .then(argument("word", ArgumentType::String(StringKind::SingleWord)).executes(99)),
@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn a_hosted_plugin_takes_no_name_of_a_built_in_command() {
-        let mut dispatcher = Dispatcher::<u32>::new();
+        let mut dispatcher = Dispatcher::<u64>::new();
         dispatcher.register(
             literal("tp")
                 .then(argument("word", ArgumentType::String(StringKind::SingleWord)).executes(99)),
@@ -353,7 +353,7 @@ mod tests {
             hosted("shop", 2),
         ];
         register(&mut dispatcher, &trees, |n| n);
-        let command = |d: &Dispatcher<u32>, line: &str| {
+        let command = |d: &Dispatcher<u64>, line: &str| {
             d.parse_command(line, &Op).map(|parsed| parsed.command).ok()
         };
         assert_eq!(command(&dispatcher, "tp x"), Some(99));
@@ -361,7 +361,7 @@ mod tests {
         assert_eq!(command(&dispatcher, "minecraft:tp x"), None);
         assert_eq!(command(&dispatcher, "shop x"), Some(2 << 16 | 1));
         // Another plugin still takes the label, though the hosted one asked first.
-        let mut dispatcher = Dispatcher::<u32>::new();
+        let mut dispatcher = Dispatcher::<u64>::new();
         dispatcher.register(literal("tp").executes(99));
         register(
             &mut dispatcher,
