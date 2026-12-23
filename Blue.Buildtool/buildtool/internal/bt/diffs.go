@@ -47,7 +47,7 @@ func ApplyDiffs(buildDir string, order []*Package, apply PatchFunc, say Printer)
 			// CreationTime исходника нужно прочитать до перезаписи.
 			var sourceCreated time.Time
 			if info, statErr := os.Stat(target); statErr == nil {
-				sourceCreated = fileCreationTime(info)
+				sourceCreated = FileCreationTime(info)
 			} else if !errors.Is(statErr, fs.ErrNotExist) {
 				return fmt.Errorf("%s: diff %s: stat source: %w", p.ID, rel, statErr)
 			}
