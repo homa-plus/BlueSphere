@@ -280,6 +280,7 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::VOICE_SPEAK, "VoiceEvent"),
     record(event::ENTITY_DAMAGE, "EntityDamageEvent"),
     record(event::ENTITY_DEATH, "EntityDeathEvent"),
+    record(event::ENTITY_DYING, "EntityDyingEvent"),
     record(event::ENTITY_SPAWN, "EntitySpawnEvent"),
     record(event::ENTITY_DROPS, "EntityDropsEvent"),
     record(event::ENTITY_TARGET, "EntityTargetEvent"),

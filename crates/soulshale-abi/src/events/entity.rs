@@ -198,6 +198,44 @@ decl! {
             /// The entity responsible ([`Uuid::NIL`] for none).
             pub killer: Uuid,
         }
+        /// Since 1.50. `ENTITY_DYING`: before anything of the death happens. The handlers run with
+        /// the entity still in the world and what it carries still on it; it loses that after the
+        /// event, whatever they put there.
+        pub struct EntityDyingEvent {
+            /// Header; cancellable: it lives on with `revive_health`.
+            pub header: EventHeader,
+            /// The world.
+            pub world: WorldHandle,
+            /// The entity.
+            pub entity: Uuid,
+            /// Its type.
+            pub kind: Key,
+            /// The entity responsible ([`Uuid::NIL`] for none).
+            pub killer: Uuid,
+            /// The damage type that kills it.
+            pub damage_type: Key,
+            /// What it drops.
+            pub drops: Items<ItemStack>,
+            /// Replaces the drops (none for no drops).
+            pub drops_out: *const ItemsOut,
+            /// The experience it drops; changeable.
+            pub experience: i32,
+            /// The sound of the death; changeable, [`key::NONE`](crate::key::NONE)
+            /// for none.
+            pub sound: Key,
+            /// Its category, one of
+            /// [`sound_source`](crate::players::sound_source); changeable.
+            pub sound_source: u32,
+            /// Its volume; changeable.
+            pub sound_volume: f32,
+            /// Its pitch; changeable.
+            pub sound_pitch: f32,
+            /// Whether it plays; changeable.
+            pub play_sound: Bool,
+            /// The health it lives on with when a handler cancels the event (its maximum health);
+            /// changeable.
+            pub revive_health: f64,
+        }
         /// `ENTITY_SPAWN`.
         pub struct EntitySpawnEvent {
             /// Header; cancellable: it is not added.

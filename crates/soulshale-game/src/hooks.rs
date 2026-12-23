@@ -16,9 +16,10 @@ pub(crate) mod stat_events;
 pub use stat_events::{StatEventsExt, listened};
 
 pub use crate::event::{
-    Death, Event, EventKind, FishCatch, GoalAction, GoalMob, MAX_DROPS, MAX_EXPERIENCE,
-    MAX_EXPLOSION_RADIUS, NewText, PhysicsEntry, Place, drops_out, experience_value, ids_text,
-    item_snbt, items_snbt, parse_ids, parse_item, parse_items, parse_positions, positions_text,
+    Death, DeathSound, Dying, Event, EventKind, FishCatch, GoalAction, GoalMob, LevelFate,
+    MAX_DROPS, MAX_EXPERIENCE, MAX_EXPLOSION_RADIUS, NewText, PhysicsEntry, Place, drops_out,
+    experience_value, ids_text, item_snbt, items_snbt, parse_ids, parse_item, parse_items,
+    parse_positions, positions_text,
 };
 
 use crate::state::Entities;

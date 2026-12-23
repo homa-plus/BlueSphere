@@ -275,6 +275,15 @@ impl GameHooks for WorldHooks {
             .player_death(world, player, damage_type, killer, death);
     }
 
+    fn entity_dying(
+        &self,
+        level: Option<&Level>,
+        entities: &mut Entities,
+        dying: &mut soulshale_game::hooks::Dying,
+    ) {
+        self.hooks().entity_dying(level, entities, dying);
+    }
+
     fn entity_death(
         &self,
         world: HookWorld<'_>,
