@@ -281,6 +281,44 @@ impl ContainerRef {
         }
     }
 
+    /// The block entities that hold `slots`.
+    fn holding(self, level: &Level, slots: &std::ops::Range<usize>) -> [Option<BlockPos>; 2] {
+        match self {
+            _ if slots.is_empty() => [None, None],
+            ContainerRef::Block(p) => [Some(p), None],
+            ContainerRef::Double(a, b) => {
+                let first = items(level, a).map_or(0, <[ItemStack]>::len);
+                [
+                    (slots.start < first).then_some(a),
+                    (slots.end > first).then_some(b),
+                ]
+            }
+            ContainerRef::Entity(_) | ContainerRef::Composter(..) => [None, None],
+        }
+    }
+
+    /// Whether `getItem` of one of `slots` rolls a loot table first.
+    pub fn read_rolls(self, level: &Level, slots: &std::ops::Range<usize>) -> bool {
+        use super::super::chest_loot::{entity_has_loot, has_loot, reads_unrolled};
+        if let ContainerRef::Entity(id) = self {
+            return !slots.is_empty() && entity_has_loot(level, id);
+        }
+        let mut blocks = self.holding(level, slots).into_iter().flatten();
+        blocks.any(|p| has_loot(level, p) && !reads_unrolled(level, p))
+    }
+
+    /// Rolls the loot tables `getItem` of `slots` rolls ([`Self::read_rolls`]).
+    pub fn roll_read(self, level: &mut Level, slots: &std::ops::Range<usize>) {
+        if let ContainerRef::Entity(id) = self {
+            super::super::chest_loot::unpack_entity(level, id, None);
+        }
+        for p in self.holding(level, slots).into_iter().flatten() {
+            if !super::super::chest_loot::reads_unrolled(level, p) {
+                super::super::chest_loot::unpack(level, p, None);
+            }
+        }
+    }
+
     /// `getItem(slot)` of a `RandomizableContainer` first rolls the loot table of the block
     /// entity holding the slot.
     pub fn unpack(self, level: &mut Level, slot: usize) {

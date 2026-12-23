@@ -15420,7 +15420,7 @@ struct SoulItems {
 /* Tier: common. */
 #define SOUL_INVENTORIES_NAME "soulshale.inventories"
 #define SOUL_INVENTORIES_MAJOR 1
-#define SOUL_INVENTORIES_MINOR 9
+#define SOUL_INVENTORIES_MINOR 10
 struct SoulInventories {
     uint32_t size;
     uint16_t major;
@@ -15634,6 +15634,20 @@ struct SoulInventories {
      * longer `out`.
      */
     SoulStatus (*player_stamps)(SoulContext *ctx, SoulUuid player, SoulItemsMut_u64 out);
+    /**
+     * Since 1.10. `slot_contents` for a plugin that wants the loot
+     * too: `status::WRONG_PHASE` while a container of the slots still has a loot table
+     * that Vanilla's `Container.getItem` rolls first (a crafter's does not).
+     * `roll_loot` rolls it. Costs nothing more than `slot_contents`.
+     */
+    SoulStatus (*rolled_slot_contents)(SoulContext *ctx, const SoulHolder *holder, uint32_t first, SoulItemsMut_SlotContent out);
+    /**
+     * Since 1.10. Rolls the loot tables of the container of the slots `first` to
+     * `first + count - 1` as Vanilla's `Container.getItem` does, with `LOOT_GENERATE` and
+     * without a player; whether there was one. `status::WRONG_OWNER` in an event that
+     * lends its world read-only: the table stays.
+     */
+    SoulStatus (*roll_loot)(SoulContext *ctx, const SoulHolder *holder, uint32_t first, uint32_t count, SoulBool *out);
 };
 
 /**

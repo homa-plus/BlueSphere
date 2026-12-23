@@ -197,6 +197,13 @@ Since 1.9 `player_stamps` gives one number per slot of a player's inventory, cur
 and ender chest. A number stays the same while the slot does not change, so a plugin that keeps a
 copy reads only the slots with another number; 0 means that a write is still waiting.
 
+`slots` and `slot_contents` show a container as it is: one whose loot table nobody rolled yet looks
+empty. Since 1.10 `rolled_slot_contents` answers `WRONG_PHASE` for such a container, and `roll_loot`
+rolls its table as Vanilla does when something reads a slot, with the `LOOT_GENERATE` event. Without
+a loot table the call costs the same as `slot_contents`. In an event that lends its world read-only
+`roll_loot` answers `WRONG_OWNER` and the table stays. Handlers of `LOOT_GENERATE` can write the slots
+of that container at once, and the inventory of the player who opens it.
+
 `offers` and `set_offers` read and replace a merchant's trades as `MerchantOffer` records (price
 stacks, result, uses, demand, ...): a villager's or wandering trader's (`ENTITY`), or those of a
 player's open merchant menu (`MENU`, a plugin merchant to change them). Players trading with it

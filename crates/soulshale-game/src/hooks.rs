@@ -24,6 +24,7 @@ pub use crate::event::{
 
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::block::container::access::ContainerRef;
 
 pub use crate::state::hooks::{
     BlockPlaced, DamageReductions, DamageWorld, GameHooks, HeldEntity, HookWorld, InteractBlock,
@@ -158,6 +159,15 @@ impl<'a> LentLevel<'a> {
     pub fn plugin_data(level: &'a mut Level) -> Self {
         LentLevel {
             writes: LentWrites::PluginData,
+            ..Self::of(level)
+        }
+    }
+
+    /// A level of which the handlers change the slots of `container` and, with `player`, the
+    /// acting player's inventory ([`LentWrites::Slots`]).
+    pub fn slots(level: &'a mut Level, container: ContainerRef, player: bool) -> Self {
+        LentLevel {
+            writes: LentWrites::Slots { container, player },
             ..Self::of(level)
         }
     }

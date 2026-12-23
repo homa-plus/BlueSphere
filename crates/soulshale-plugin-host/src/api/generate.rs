@@ -579,6 +579,12 @@ macro_rules! shim {
         })
         .and_then(|()| $crate::api::write_behind::overlay::patch_contents($first, $holder, $first_slot, $slots))
     };
+    (@owner [$g:ident InventoriesRead $w:ident $h:ident] [read ($s:ident)] $first:ident $out:ident rolled_slot_contents ($holder:ident,$first_slot:ident,$slots:ident) [] $types:tt) => {
+        $crate::api::read_inventory($first, $crate::api::Subject::from($holder), |world| {
+            <dyn $crate::api::WorldRead as InventoriesRead>::rolled_slot_contents(world, $holder, $first_slot, &mut *$slots)
+        })
+        .and_then(|()| $crate::api::write_behind::overlay::patch_contents($first, $holder, $first_slot, $slots))
+    };
     (@owner [$g:ident InventoriesRead $w:ident $h:ident] [read ($s:ident)] $first:ident $out:ident player_stamps ($player:ident,$stamps:ident) [] $types:tt) => {
         $crate::api::read_inventory($first, $crate::api::Subject::Entity($player), |world| {
             <dyn $crate::api::WorldRead as InventoriesRead>::player_stamps(world, $player, &mut *$stamps)

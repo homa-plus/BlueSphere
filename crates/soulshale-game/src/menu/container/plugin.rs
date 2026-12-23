@@ -679,9 +679,9 @@ pub fn open_entity(
 /// Rolls the loot table of a container entity ahead of [`open_entity`], so that the plugin's
 /// open event shows the loot. Whether it may open; `None` when the player is gone.
 pub fn prepare_entity(level: &mut Level, player: EntityId, owner: EntityId) -> Option<bool> {
-    with_player(level, player, |_, level, who, _, _, sink| {
+    with_player(level, player, |inv, level, who, _, _, sink| {
         let storage = Storage::Entity(owner);
-        super::unpack_loot(level, storage, Some(player), who.spectator, sink)
+        super::unpack_loot(inv, level, storage, Some(player), who.spectator, sink)
     })
 }
 

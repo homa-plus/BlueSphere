@@ -1081,7 +1081,10 @@ impl EventKind for GenericGameEvent {
 }
 
 ///  Since 1.7. A loot table is about to fill a container
-///  (`LootEvent`); cancellable: it stays empty.
+///  (`LootEvent`); cancellable: it stays empty. The loot
+///  is as the table gave it, before it is split over the empty slots. The slots of
+///  that container are written at once: the loot goes next to what a handler puts
+///  there. So is the inventory of the player who opens it.
 #[derive(Debug)]
 pub enum LootGenerate {}
 

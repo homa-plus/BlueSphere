@@ -28,7 +28,7 @@ use super::items::Stacks;
 use super::{LevelView, PluginWorld, ReadWorld, holders, menu_extras};
 use soulshale_command_exec::items;
 use soulshale_command_exec::items::EntitySlot;
-use soulshale_game::hooks::LentMenu;
+use soulshale_game::hooks::{LentMenu, LentWrites};
 use soulshale_game::inventory::PlayerInventory;
 
 /// The longest menu title in bytes.
@@ -433,6 +433,16 @@ impl InventoriesRead for PluginWorld<'_> {
         holders::deliver_contents(stacks, items, out)
     }
 
+    fn rolled_slot_contents(
+        &self,
+        holder: &Holder,
+        first: u32,
+        out: &mut [SlotContent],
+    ) -> Result<()> {
+        holders::rolled(self.0.level(), holders::checked(holder)?, first, out.len())?;
+        self.slot_contents(holder, first, out)
+    }
+
     fn player_stamps(&self, player: Uuid, out: &mut [u64]) -> Result<()> {
         let entities = self.0.entities();
         let id = entity(entities, player.to_u128())?;
@@ -623,6 +633,10 @@ impl InventoriesWrite for PluginWorld<'_> {
         holders::write(self, holders::checked(holder)?, first, new)
     }
 
+    fn roll_loot(&mut self, holder: &Holder, first: u32, count: u32) -> Result<bool> {
+        holders::roll_loot(self, holders::checked(holder)?, first, count)
+    }
+
     fn set_offers(&mut self, holder: &Holder, offers: &[MerchantOffer]) -> Result<()> {
         holders::set_offers(self, holders::checked(holder)?, offers)
     }
@@ -807,6 +821,18 @@ impl InventoriesRead for LevelView<'_> {
         holders::deliver_contents(self.stacks, items, out)
     }
 
+    fn rolled_slot_contents(
+        &self,
+        holder: &Holder,
+        first: u32,
+        out: &mut [SlotContent],
+    ) -> Result<()> {
+        if self.lent_holder(holders::checked(holder)?).is_none() {
+            holders::rolled(self.level()?, holder, first, out.len())?;
+        }
+        self.slot_contents(holder, first, out)
+    }
+
     fn player_stamps(&self, player: Uuid, out: &mut [u64]) -> Result<()> {
         let uuid = player.to_u128();
         let entities = self.entities();
@@ -982,6 +1008,12 @@ impl LevelView<'_> {
         if self.lent_play(player).is_some() {
             return Ok(self.acting_player(player)?.inventory_mut());
         }
+        if matches!(self.writes, LentWrites::Slots { player: true, .. }) {
+            let level = self.level_mut.as_deref_mut();
+            return level
+                .and_then(|level| level.entities.acting_inventory_mut(player))
+                .ok_or_else(Error::wrong_owner);
+        }
         let entities = self.event_entities()?;
         let id = entities
             .player_by_uuid(player)
@@ -1069,6 +1101,10 @@ impl InventoriesWrite for LevelView<'_> {
     ) -> Result<()> {
         let new = holders::content_stacks(self.stacks, contents)?;
         self.write_holder_stacks(holder, first, new)
+    }
+
+    fn roll_loot(&mut self, holder: &Holder, first: u32, count: u32) -> Result<bool> {
+        holders::roll_loot(self, holders::checked(holder)?, first, count)
     }
 
     fn set_holder_max_stack(&mut self, holder: &Holder, max: u32) -> Result<()> {

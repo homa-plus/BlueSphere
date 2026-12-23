@@ -136,10 +136,14 @@ pub(super) fn prepare_with(
     let (title, storage) = (request.title.clone(), request.storage);
     // No window id: it never shows.
     let menu = built_menu(level, request, 0, None);
-    let open = inv.container.replace(Box::new(menu));
-    let unlocked = unlock(inv, level, &title, who.spectator, sink)
-        // Without a session [`open_with`] follows at once and rolls it.
-        && (session == 0 || unpack_loot(level, storage, request.player, who.spectator, sink));
+    let mut open = inv.container.replace(Box::new(menu));
+    let mut unlocked = unlock(inv, level, &title, who.spectator, sink);
+    // Without a session [`open_with`] follows at once and turns a spectator away.
+    if unlocked && (session != 0 || !who.spectator) {
+        let menu = std::mem::replace(&mut inv.container, open);
+        unlocked = unpack_loot(inv, level, storage, request.player, who.spectator, sink);
+        open = std::mem::replace(&mut inv.container, menu);
+    }
     if unlocked {
         crafter_built(inv, level);
     }

@@ -708,6 +708,30 @@ impl Level {
         self.block_entities.remove(pos)
     }
 
+    /// Rolls the loot table of the container `old` at `pos` whose stacks drop.
+    fn roll_dropped(&mut self, old: BlockState, pos: BlockPos) {
+        if crate::block::container::kind_of(old.block())
+            != Some(crate::block::container::Kind::ShulkerBox)
+            && !crate::block::chest_loot::reads_unrolled(self, pos)
+        {
+            crate::block::chest_loot::unpack(self, pos, None);
+        }
+    }
+
+    /// [`Self::block_entity_removed`]'s loot while the block at `pos` still stands: the handlers of
+    /// its event find the container.
+    pub(super) fn roll_before_removal(&mut self, pos: BlockPos, new: BlockState, flags: u32) {
+        if flags & super::update::SKIP_BLOCK_ENTITY_SIDEEFFECTS != 0
+            || !crate::block::chest_loot::has_loot(self, pos)
+        {
+            return;
+        }
+        let old = self.block(pos);
+        if old.block() != new.block() && !keeps_block_entity(old, new) {
+            self.roll_dropped(old, pos);
+        }
+    }
+
     /// The block entity part of `LevelChunk.setBlockState` before `affectNeighborsAfterRemoval`:
     /// the old block's block entity goes when the block changes.
     pub(super) fn block_entity_removed(
@@ -727,12 +751,7 @@ impl Level {
                 // `preRemoveSideEffects`, while the block entity is still there:
                 // `Containers.dropContents` reads the stacks, which rolls a loot table first
                 // (shulker boxes drop nothing here, a crafter reads its slots without the loot).
-                if crate::block::container::kind_of(old.block())
-                    != Some(crate::block::container::Kind::ShulkerBox)
-                    && !crate::block::chest_loot::reads_unrolled(self, pos)
-                {
-                    crate::block::chest_loot::unpack(self, pos, None);
-                }
+                self.roll_dropped(old, pos);
                 if let Some(entity) = self.block_entities.get(pos).cloned() {
                     let mut immediate = crate::block::drops::BreakDrops::default();
                     let drops = drops.unwrap_or(&mut immediate);
