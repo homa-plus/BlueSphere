@@ -29,11 +29,11 @@ use soulshale_chunk::slots::{CompletionTarget, Token, WorldInfo};
 use soulshale_chunk::{BlockStateId, ChunkStatus, ProtoChunk};
 
 use super::levels::required_status;
-use super::order::urgency;
+use super::order::{SOON, WANTED, urgency};
 use super::waste::{ChunkWaste, RecentUnloads};
 use super::{
     ChunkSettings, ChunkSlots, Dead, DoneSender, LightChange, LoadedChunk, MAX_LEVEL, Relights,
-    Snapshot, job_priority,
+    Snapshot,
 };
 
 pub(super) use completion::{PendingLoad, SystemDone};
@@ -136,6 +136,8 @@ pub(super) struct ProtoHolder {
     /// Set while a queued generation step of this chunk is not needed any more (its level left
     /// [`MAX_LEVEL`]); the step is then skipped when it starts.
     pub(super) unneeded: Option<Arc<AtomicBool>>,
+    /// The job that keeps the chunk busy, while it runs or waits for a thread.
+    pub(super) job: Option<Arc<step::StepJob>>,
     /// The order within its level it was last queued with ([`ChunkSystem::set_focus`]).
     pub(super) rank: u8,
     /// Whether it was last queued within an urgent area ([`ChunkSystem::set_urgent`]).
@@ -176,6 +178,12 @@ impl ProtoHolder {
     /// job slot and frees the chunks waiting for this one.
     fn inline_next(&self) -> bool {
         matches!(self.status(), Some(ChunkStatus::Light | ChunkStatus::Spawn))
+    }
+
+    /// The job that wrote the chunk is done.
+    pub(super) fn job_done(&mut self) {
+        self.busy = false;
+        self.job = None;
     }
 
     /// The [`ChunkStatus::reach`] of the next step (a load: the first one).
@@ -253,17 +261,18 @@ struct Queued {
     rank: u8,
     /// Queued within an urgent area ([`ChunkSystem::set_urgent`]).
     urgent: bool,
+    /// A waiting tick needs the step ([`ChunkSystem::want`]).
+    wanted: bool,
 }
 
 impl Queued {
     fn key(self, pos: ChunkPos) -> CheckKey {
-        (
-            !self.inline,
-            urgency(self.level, self.reach, self.urgent),
-            self.level,
-            self.rank,
-            pos,
-        )
+        let urgency = if self.wanted {
+            WANTED
+        } else {
+            urgency(self.level, self.reach, self.urgent)
+        };
+        (!self.inline, urgency, self.level, self.rank, pos)
     }
 }
 
@@ -288,6 +297,9 @@ pub(super) struct ChunkSystem {
     focus: Vec<ChunkPos>,
     /// Centres and reaches of the areas whose work goes first ([`ChunkSystem::set_urgent`]).
     urgent: Vec<(ChunkPos, u8)>,
+    /// The chunks a waiting tick needs, with their distance from the chunk it waits for: a
+    /// step is needed if it reaches that far ([`ChunkSystem::want`]).
+    wanted: FxHashMap<ChunkPos, u8>,
     /// Chunks parked on a neighbour.
     waiters: FxHashMap<ChunkPos, Vec<ChunkPos>>,
     /// The job budget in use ([`ChunkSettings::max_jobs`]): one per job, a group of steps
@@ -359,6 +371,7 @@ impl ChunkSystem {
             queued: FxHashMap::default(),
             focus: Vec::new(),
             urgent: Vec::new(),
+            wanted: FxHashMap::default(),
             waiters: FxHashMap::default(),
             in_flight: 0,
             step_jobs: 0,
@@ -452,7 +465,7 @@ impl ChunkSystem {
         let dead = std::mem::take(&mut self.dead);
         self.slots
             .executor
-            .spawn(job_priority(0, 0, 0), Box::new(move || drop(dead)));
+            .spawn(SOON, Box::new(move || drop(dead)));
     }
 
     // --- The fixed points of the world's tick ------------------------------------------
@@ -610,8 +623,13 @@ impl ChunkSystem {
 
     /// Queues a chunk (of the system, or a full chunk of the world) for a check.
     pub(super) fn enqueue(&mut self, pos: ChunkPos, port: &impl LivePort) {
-        if self.queued.contains_key(&pos) {
-            return;
+        if let Some(queued) = self.queued.get(&pos) {
+            // Queued before a waiting tick needed it (maybe for an earlier step): it moves up.
+            let reach = self.protos.get(&pos).map_or(0, ProtoHolder::next_reach);
+            if queued.wanted || !self.is_wanted(pos, reach) {
+                return;
+            }
+            self.dequeue(pos);
         }
         let (rank, urgent) = (self.rank(pos), self.is_urgent(pos));
         let (level, inline, reach) = if let Some(holder) = self.protos.get_mut(&pos) {
@@ -635,6 +653,7 @@ impl ChunkSystem {
             level,
             rank,
             urgent,
+            wanted: self.is_wanted(pos, reach),
         };
         self.queued.insert(pos, queued);
         self.check.insert(queued.key(pos));

@@ -167,7 +167,7 @@ impl ChunkSystem {
         let light = Arc::clone(&self.slots.light);
         let tx = self.done_tx.clone();
         self.slots.executor.spawn(
-            0,
+            crate::chunks::order::SOON,
             Box::new(move || {
                 let start = soulshale_platform::time::now();
                 let mut read = read;

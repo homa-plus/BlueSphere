@@ -372,7 +372,7 @@ impl Chunks {
 
     /// Applies results until `done` holds, blocking the caller.
     pub(super) fn wait_until(&mut self, mut done: impl FnMut(&Self, &system::ChunkSystem) -> bool) {
-        self.slots.executor.blocked(true);
+        self.slots.executor.blocked(true, Jobs::Any);
         self.with_system(|system, world| {
             let mut waiting = None;
             loop {
@@ -384,7 +384,7 @@ impl Chunks {
                 }
                 // Like a synchronous load: a queued job runs here rather than waiting for a
                 // worker of lower priority that may not get a core.
-                if world.slots.executor.help() {
+                if world.slots.executor.help(Jobs::Any) {
                     continue;
                 }
                 // An owner's wait: it declines the generators it waits for (H).
@@ -408,7 +408,7 @@ impl Chunks {
                 }
             }
         });
-        self.slots.executor.blocked(false);
+        self.slots.executor.blocked(false, Jobs::Any);
     }
 
     // --- Chunk and block access ----------------------------------------------------------

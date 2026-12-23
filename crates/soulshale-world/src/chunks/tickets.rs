@@ -64,7 +64,7 @@ impl Chunks {
         };
         let id = self.insert_from(pos, level, shape, source);
         if blocking {
-            self.run_blocking(false, |c, _| full.iter().all(|&p| c.is_full_at(p)));
+            self.run_blocking(false, &[], |c, _| full.iter().all(|&p| c.is_full_at(p)));
         }
         id
     }
@@ -103,7 +103,7 @@ impl Chunks {
             .iter()
             .map(|&pos| self.insert_ticket(pos, level, TicketShape::Square))
             .collect();
-        let reached = self.run_blocking(true, |c, system| {
+        let reached = self.run_blocking(true, positions, |c, system| {
             positions.iter().all(|pos| {
                 c.holders.contains_key(pos) || system.status(*pos).is_some_and(|s| s >= status)
             })

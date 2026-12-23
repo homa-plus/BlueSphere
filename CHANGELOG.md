@@ -261,6 +261,9 @@ version shows its section.
 
 ### Fixes
 
+- The server no longer stands still for up to many seconds when a tick needs a chunk while many
+  players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
+  loaded area. That chunk is generated first now, before the players' views.
 - A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone
   when the connection of one player cannot be taken over. Only that player has to join again, and
   the console says who it was and why.

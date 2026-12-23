@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::slots::{
-    ChunkGenerator, ChunkStatus, LightEngine, MemoryStore, Neighbours, NullCodec, NullStore,
-    ProtoChunk, WorldInfo,
+    ChunkGenerator, ChunkStatus, ChunkStore, LightEngine, MemoryStore, Neighbours, NullCodec,
+    NullStore, ProtoChunk, WorldInfo,
 };
 
 use crate::chunks::{ChunkSettings, ChunkSlots, Chunks, Executor};
@@ -699,6 +699,17 @@ impl Executor for Ranked {
     fn spawn(&self, priority: u32, job: Box<dyn FnOnce() + Send>) {
         self.0.lock().unwrap().push((priority, job));
     }
+
+    fn help(&self, jobs: super::Jobs) -> bool {
+        let job = {
+            let mut queue = self.0.lock().unwrap();
+            let next = (0..queue.len())
+                .filter(|&i| jobs.cover(queue[i].0))
+                .min_by_key(|&i| queue[i].0);
+            next.map(|i| queue.remove(i).1)
+        };
+        job.map(|job| job()).is_some()
+    }
 }
 
 impl Ranked {
@@ -722,6 +733,13 @@ impl Ranked {
 
 /// An empty world (view distance 6) on a [`Ranked`] pool, with its store.
 fn ranked_world() -> (Chunks, Arc<Ranked>, Arc<MemoryStore>) {
+    let store = Arc::new(MemoryStore::default());
+    let (chunks, pool) = ranked_world_on(store.clone(), 6);
+    (chunks, pool, store)
+}
+
+/// [`ranked_world`] on another store with another view distance.
+fn ranked_world_on(store: Arc<dyn ChunkStore>, view_distance: i32) -> (Chunks, Arc<Ranked>) {
     soulshale_chunk::facts::install_vanilla(&[], &[], 1);
     let info = WorldInfo {
         dimension: "minecraft:overworld".to_owned(),
@@ -735,21 +753,82 @@ fn ranked_world() -> (Chunks, Arc<Ranked>, Arc<MemoryStore>) {
         air: 0,
     };
     let pool = Arc::new(Ranked::default());
-    let store = Arc::new(MemoryStore::default());
     let slots = ChunkSlots {
-        store: store.clone(),
+        store,
         codec: Arc::new(NullCodec),
         generator: Arc::new(Blank(info.clone())),
         light: Arc::new(NoLight),
         executor: pool.clone(),
     };
     let settings = ChunkSettings {
-        view_distance: 6,
-        simulation_distance: 6,
+        view_distance,
+        simulation_distance: view_distance,
         max_jobs: 4,
         ..ChunkSettings::default()
     };
-    (Chunks::new(info, settings, slots), pool, store)
+    (Chunks::new(info, settings, slots), pool)
+}
+
+/// A synchronous load generates its chunk before the views of the players, also where jobs of a
+/// view already hold chunks it needs: the tick waited for everything the players' views still
+/// missed (seconds on a small server).
+#[test]
+fn a_synchronous_load_goes_before_the_views() {
+    let (mut chunks, pool, _) = ranked_world();
+    let _view = chunks.add_player_ticket(ChunkPos::new(0, 0));
+    for x in [40, 9] {
+        for _ in 0..3 {
+            chunks.tick();
+        }
+        assert!(!pool.0.lock().unwrap().is_empty(), "the view generates");
+        assert!(chunks.load_now(ChunkPos::new(x, 0)));
+        assert!(chunks.is_full(ChunkPos::new(x, 0)), "chunk {x}, 0");
+        assert!(!chunks.is_full(ChunkPos::new(0, 0)), "the view came first");
+    }
+    for _ in 0..20_000 {
+        pool.run_below(u32::MAX);
+        chunks.tick();
+        if chunks.is_full(ChunkPos::new(0, 0)) {
+            return;
+        }
+    }
+    panic!("the view stopped generating");
+}
+
+/// A synchronous load needs no job but the wanted ones, whatever the views left queued,
+/// running or half done before it: one missed would leave the tick waiting.
+#[test]
+fn a_synchronous_load_gets_every_step_it_needs() {
+    for seed in 1..=3_u64 {
+        let mut random = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mut next = |range: i32| {
+            random ^= random << 13;
+            random ^= random >> 7;
+            random ^= random << 17;
+            i32::try_from(random % u64::try_from(range).unwrap()).unwrap()
+        };
+        // Nothing is read back: `NullCodec` cannot, and a refused chunk blocks its neighbours.
+        let (mut chunks, pool) = ranked_world_on(Arc::new(NullStore), 2);
+        chunks.stall_limit = std::time::Duration::from_millis(100);
+        chunks.set_vanilla_feature_order(seed % 2 == 0);
+        let mut views = Vec::new();
+        for round in 0..60 {
+            if views.len() > 3 {
+                chunks.remove_ticket(views.swap_remove(0));
+            }
+            let at = ChunkPos::new(next(24) - 12, next(24) - 12);
+            views.push(chunks.add_player_ticket(at));
+            for _ in 0..next(6) {
+                for _ in 0..next(12) {
+                    super::Executor::help(&*pool, super::Jobs::Any);
+                }
+                chunks.tick();
+            }
+            let pos = ChunkPos::new(next(40) - 20, next(40) - 20);
+            chunks.load_now(pos);
+            assert!(chunks.is_full(pos), "seed {seed}, round {round}: {pos:?}");
+        }
+    }
 }
 
 /// A save round's snapshot of a new chunk (its blocks) waits behind the urgent unload
@@ -780,7 +859,7 @@ fn a_reload_between_two_saves_of_a_chunk_takes_the_newest_snapshot() {
     chunks.set_pregen_hold(Some(0));
     chunks.remove_ticket(ticket);
     for _ in 0..20 {
-        pool.run_below(1);
+        pool.run_below(super::order::SOON + 1);
         chunks.tick();
     }
     assert!(!chunks.is_loaded_full(pos), "unloaded");
