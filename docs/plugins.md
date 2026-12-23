@@ -52,7 +52,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The SDK of the server version you build for (a release tag, or a path to a checkout).
-soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.36+mc26.4.1" }
+soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.37+mc26.4.1" }
 ```
 
 `src/lib.rs`:
