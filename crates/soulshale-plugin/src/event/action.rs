@@ -754,8 +754,8 @@ impl EventKind for EffectTick {
 }
 
 /// Since 1.16. Paper's `EntityJumpEvent` (`ENTITY_JUMP`): the mob `entity` is about
-/// to jump from the ground. Cancellable: it does not jump. Since 1.53 also for a player
-/// a plugin lets jump (`JUMPING` of `soulshale.entities` 1.26), not for its own jumps.
+/// to jump from the ground. Cancellable: it does not jump. Since 1.55 also for a player
+/// a plugin lets jump (`JUMPING` of `soulshale.entities` 1.27), not for its own jumps.
 ///
 /// Kind: `ENTITY_JUMP`.
 #[derive(Debug)]

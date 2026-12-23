@@ -152,9 +152,9 @@ version shows its section.
   `EntityLoadCrossbowEvent` with the next Open Bukkit Layer.
 - Plugins make camels, pandas, foxes, cats, dogs and parrots sit down and stand up like on Paper, with
   the event and a camel's sound (`SITTING`), and let a player jump on the server until they stop it
-  (`JUMPING`, plugin ABI `soulshale.entities` 1.26).
+  (`JUMPING`, plugin ABI `soulshale.entities` 1.27).
 - Plugins can change the message of `/say`, `/me`, `/msg` and `/teammsg` also when another command
-  such as `/execute` runs them (`COMMAND_MESSAGE`, plugin ABI `soulshale.events` 1.53).
+  such as `/execute` runs them (`COMMAND_MESSAGE`, plugin ABI `soulshale.events` 1.55).
 - Plugins hear that a dying player's menu closes before its death counts in the statistics, as on
   Paper.
 - `/item` no longer reaches the inventory of an allay, as in Vanilla.

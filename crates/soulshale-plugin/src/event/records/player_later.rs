@@ -310,7 +310,7 @@ impl<'a> RespawnLocationEvent<'a> {
     }
 }
 
-///  `COMMAND_MESSAGE`. Since 1.53.
+///  `COMMAND_MESSAGE`. Since 1.55.
 ///
 /// The record of [`CommandMessage`](super::super::CommandMessage).
 #[derive(Debug)]

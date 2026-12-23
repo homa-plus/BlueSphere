@@ -179,7 +179,7 @@ decl! {
             /// The command block minecart; nil for a command block.
             pub entity: Uuid,
         }
-        /// `COMMAND_MESSAGE`. Since 1.53.
+        /// `COMMAND_MESSAGE`. Since 1.55.
         pub struct CommandMessageEvent {
             /// Header (not cancellable).
             pub header: EventHeader,

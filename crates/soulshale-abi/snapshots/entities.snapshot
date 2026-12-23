@@ -1,4 +1,4 @@
-abi 1.26
+abi 1.27
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3

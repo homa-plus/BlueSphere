@@ -404,7 +404,7 @@ impl EventKind for PlayerRespawnLocation {
     type Event<'a> = RespawnLocationEvent<'a>;
 }
 
-///  Since 1.53. A command that sends a chat message (`say`, `me`, `msg`, `teammsg`) is
+///  Since 1.55. A command that sends a chat message (`say`, `me`, `msg`, `teammsg`) is
 ///  about to send it, also when another command or a function runs it
 ///  (`CommandMessageEvent`).
 #[derive(Debug)]

@@ -362,7 +362,7 @@ crate::props::prop_methods! {
     /// the `gravity` attribute), a `value_tag::FLOAT`; read only.
     get default_gravity: f64 = prop::DEFAULT_GRAVITY;
     /// Since 1.8. A living entity jumps (`LivingEntity.jumping`; its next tick may
-    /// change it, as in Vanilla). Since 1.26 also a player, which then jumps on the server
+    /// change it, as in Vanilla). Since 1.27 also a player, which then jumps on the server
     /// about every ten ticks until this is false.
     get jumping: bool = prop::JUMPING;
     /// Sets [`jumping`](Self::jumping).
@@ -856,7 +856,7 @@ crate::props::prop_methods! {
     set set_clear_potion_color: bool = prop::CLEAR_POTION_COLOR;
     /// Since 1.18. Write true to remove only the arrow or cloud's base potion.
     set set_clear_base_potion: bool = prop::CLEAR_BASE_POTION;
-    /// Since 1.26. A tameable animal, fox, camel or panda sits (`isInSittingPose`,
+    /// Since 1.27. A tameable animal, fox, camel or panda sits (`isInSittingPose`,
     /// `isSitting`). Setting it runs the game's setter: `ENTITY_TOGGLE` may keep it from
     /// that, a camel sits down or stands up with its sound.
     get sitting: bool = prop::SITTING;

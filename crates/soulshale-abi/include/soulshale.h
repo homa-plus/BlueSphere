@@ -7590,7 +7590,7 @@ struct SoulBlockCommandEvent {
 };
 
 /**
- * `COMMAND_MESSAGE`. Since 1.53.
+ * `COMMAND_MESSAGE`. Since 1.55.
  */
 struct SoulCommandMessageEvent {
     /**
@@ -13177,7 +13177,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 53
+#define SOUL_EVENTS_MINOR 55
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -14143,7 +14143,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 26
+#define SOUL_ENTITIES_MINOR 27
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
