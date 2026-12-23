@@ -17,10 +17,11 @@
 //!   `owner_waits` of `cargo xtask lints`). While it waits it lends the worlds this thread holds
 //!   in a [`Slot::hold`] scope: what it can share at that moment. So every waiting owner keeps
 //!   answering, and A waiting for B while B waits for A, a chain A → B → C → A, a plugin lock
-//!   held by a thread that waits for a world, all resolve. A synchronous chunk load that cannot
-//!   lend its world declines the requests of the generator threads that run its chunk jobs
-//!   ([`as_generator`], [`as_job`], [`Refused::Generator`]) instead of waiting for them
-//!   forever. A request
+//!   held by a thread that waits for a world, all resolve. A synchronous chunk load lends a
+//!   view of its world to generator threads and to nobody else ([`as_generator`],
+//!   [`Slot::hold_for_generators`]); what it cannot lend those that run its chunk jobs
+//!   ([`as_job`]) it declines ([`Refused::Generator`]) instead of waiting for them forever. A
+//!   request
 //!   for more than a waiting owner can lend (the whole world while it holds the view of a
 //!   step) from a thread that owner waits for, directly or through others' waits (a ring of
 //!   worlds), is declined the same way ([`Refused::Cycle`]). A world lent to a thread that is
@@ -62,7 +63,7 @@ pub use bell::{
     owner_wait_or_help, thread_token, waker,
 };
 pub use lend::{
-    Back, Owned, Slot, as_generator, as_job, as_part, away, back, end_leases, withdraw,
+    Back, Owned, Slot, as_generator, as_job, as_part, away, back, end_leases, generating, withdraw,
 };
 
 use sync::Duration;

@@ -117,6 +117,9 @@ struct State {
     queue: VecDeque<Arc<Request>>,
     /// The doorbells of the threads holding the world in a hold, innermost last.
     holders: Vec<Arc<Doorbell>>,
+    /// The doorbells of the threads that lend the world to generator threads only
+    /// ([`Slot::hold_for_generators`]): for everyone else nobody holds it.
+    loading: Vec<Arc<Doorbell>>,
     /// The doorbells of the threads owning the world outside of holds ([`Slot::own`]).
     owners: Vec<Arc<Doorbell>>,
     /// Wakes the owner when no hold has the world (a world thread between ticks).
@@ -166,7 +169,11 @@ impl Core {
         let owner = state.owners.last().cloned();
         // One wake-up serves the whole queue.
         let waker = state.waker.clone().filter(|_| first);
+        let loading = state.loading.clone();
         drop(state);
+        for thread in loading {
+            thread.ring();
+        }
         if let Some(holder) = holder {
             holder.ring();
             return Ok(());
@@ -329,12 +336,41 @@ struct Frame {
     world: *mut (),
     /// Whether it is the whole world, not a view of a step ([`Slot::hold`]).
     whole: bool,
+    /// Whether it is lent to generator code only ([`Slot::hold_for_generators`]).
+    generators: bool,
     busy: Cell<bool>,
     /// The request the world is lent to now ([`lend_to`]).
     lent: RefCell<Option<Arc<Request>>>,
 }
 
 impl Frame {
+    /// Whether the frame may be lent to `request` when it is free.
+    fn serves(&self, request: &Request) -> bool {
+        (self.whole || !request.whole) && (!self.generators || request.generator)
+    }
+
+    /// Adds the thread of `bell` to those the slot's requests ring for this frame.
+    fn enter(&self, bell: &Arc<Doorbell>) {
+        self.holders(&mut lock(&self.core.state))
+            .push(Arc::clone(bell));
+    }
+
+    /// Takes the thread of `bell` off again.
+    fn leave(&self, state: &mut State, bell: &Arc<Doorbell>) {
+        let holders = self.holders(state);
+        if let Some(at) = holders.iter().rposition(|b| Arc::ptr_eq(b, bell)) {
+            holders.remove(at);
+        }
+    }
+
+    fn holders<'s>(&self, state: &'s mut State) -> &'s mut Vec<Arc<Doorbell>> {
+        if self.generators {
+            &mut state.loading
+        } else {
+            &mut state.holders
+        }
+    }
+
     /// Whether this thread can lend the world soon without waiting for anyone: the frame is
     /// free, or lent to a caller between its calls, whose lease the lender takes back when
     /// another request waits ([`lend_to`]).
@@ -451,7 +487,7 @@ fn held(core: &Arc<Core>) -> Option<*const Frame> {
 /// that needs the whole world), from the thread it waits for (`waiting_for`, the holder of a
 /// lock), from a thread it waits for through a chain of waits ([`bell::waited_for`]) or, in a
 /// synchronous chunk load, from the generator threads that run one of its chunk jobs (`jobs`,
-/// 0: any). A lock wait that hands its call to the lock's holder (`helps`) and a cycle a help
+/// 0: any), also for a world it holds for them alone ([`Slot::hold_for_generators`]). A lock wait that hands its call to the lock's holder (`helps`) and a cycle a help
 /// ends decline nothing: they wait for the help (module docs, help). Returns whether it
 /// answered any request.
 pub(crate) fn serve_holds(wait: Wait, waiting_for: Option<u64>, jobs: u64, helps: bool) -> bool {
@@ -467,12 +503,25 @@ pub(crate) fn serve_holds(wait: Wait, waiting_for: Option<u64>, jobs: u64, helps
         }
     }
     let owned: Vec<Arc<Core>> = local(|l| {
-        let owned = l.owned.borrow();
-        owned
+        let mut cores: Vec<Arc<Core>> = l
+            .owned
+            .borrow()
             .iter()
             .filter(|core| core.pending.load(Ordering::Relaxed))
             .cloned()
-            .collect()
+            .collect();
+        // A world this thread borrowed is not its own, but only it can answer the chunk jobs
+        // it waits for.
+        for &frame in l.holds.borrow().iter() {
+            let frame = registered(frame);
+            if frame.generators
+                && frame.core.pending.load(Ordering::Relaxed)
+                && !cores.iter().any(|core| Arc::ptr_eq(core, &frame.core))
+            {
+                cores.push(Arc::clone(&frame.core));
+            }
+        }
+        cores
     })
     .unwrap_or_default();
     let chunks = wait == Wait::ChunkLoad;
@@ -481,17 +530,16 @@ pub(crate) fn serve_holds(wait: Wait, waiting_for: Option<u64>, jobs: u64, helps
     let mut chain: Option<bell::Chain> = None;
     let helped = Cell::new(false);
     for core in owned {
-        // What a free frame of this thread lends of the world (whole or not), if any.
-        let lends = held(&core).and_then(|frame| {
-            let frame = registered(frame);
-            frame.lends_soon().then_some(frame.whole)
-        });
-        if lends == Some(true) {
+        // The free frame of this thread that lends the world, if any.
+        let lends = held(&core)
+            .map(registered)
+            .filter(|frame| frame.lends_soon());
+        if lends.is_some_and(|frame| frame.whole && !frame.generators) {
             continue;
         }
         let chain = chain.get_or_insert_with(|| bell::waited_for(&bell::bell()));
         let declines = |r: &Request| {
-            if !(lends.is_none() || r.whole) {
+            if lends.is_some_and(|frame| frame.serves(r)) {
                 return None;
             }
             if chunks && r.generator && (jobs == 0 || r.job == jobs) {
@@ -533,7 +581,7 @@ fn answer(request: &Request, phase: u8) {
 }
 
 /// Lends the frame's world to every request queued for it that it can serve, one after
-/// another (a view of a step serves no call that needs the whole world). Returns whether it
+/// another ([`Frame::serves`]: a view of a step serves no call that needs the whole world). Returns whether it
 /// lent it.
 fn serve_frame(frame: &Frame) -> bool {
     let mut served = false;
@@ -542,7 +590,7 @@ fn serve_frame(frame: &Frame) -> bool {
     let me = bell::bell();
     while let Some(request) = frame
         .core
-        .next(|r| (frame.whole || !r.whole) && !Arc::ptr_eq(&r.caller, &me))
+        .next(|r| frame.serves(r) && !Arc::ptr_eq(&r.caller, &me))
     {
         lend_to(frame, &request);
         served = true;
@@ -639,7 +687,7 @@ impl<'a> Registered<'a> {
     fn new(frame: &'a Frame) -> Registered<'a> {
         local(|l| l.holds.borrow_mut().push(std::ptr::from_ref(frame)));
         let bell = bell::bell();
-        lock(&frame.core.state).holders.push(Arc::clone(&bell));
+        frame.enter(&bell);
         Registered(frame, bell)
     }
 }
@@ -648,12 +696,11 @@ impl Drop for Registered<'_> {
     fn drop(&mut self) {
         let waker = {
             let mut state = lock(&self.0.core.state);
-            if let Some(at) = state.holders.iter().rposition(|b| Arc::ptr_eq(b, &self.1)) {
-                state.holders.remove(at);
-            }
+            self.0.leave(&mut state, &self.1);
             // Requests the hold was rung for but did not serve (its wait ended first) go to
             // the owner's next wake-up, as if nobody had held the world.
-            let left = state.holders.is_empty() && !state.queue.is_empty();
+            // (A hold for generator threads kept no request from it.)
+            let left = !self.0.generators && state.holders.is_empty() && !state.queue.is_empty();
             state.waker.clone().filter(|_| left)
         };
         if let Some(waker) = waker {
@@ -763,11 +810,36 @@ impl<L: Lend> Slot<L> {
     /// ([`owner_wait`](crate::owner_wait)) lend it to the threads that wait for it, and calls
     /// of this thread on the slot use it at once. `whole` as for [`Slot::serve`].
     pub fn hold<R>(&self, world: &mut L::World<'_>, whole: bool, f: impl FnOnce() -> R) -> R {
+        self.hold_frame(world, whole, false, f)
+    }
+
+    /// [`Slot::hold`] during a synchronous chunk load: `world` is lent only to generator code
+    /// ([`as_generator`]), on other threads or on this one, also to that of other worlds' chunk
+    /// jobs (two worlds may each load a chunk whose generator asks the other one). The load is
+    /// in the middle of a step, so every other request waits for the owner's safe points as if
+    /// this thread did not hold the world.
+    pub fn hold_for_generators<R>(
+        &self,
+        world: &mut L::World<'_>,
+        whole: bool,
+        f: impl FnOnce() -> R,
+    ) -> R {
+        self.hold_frame(world, whole, true, f)
+    }
+
+    fn hold_frame<R>(
+        &self,
+        world: &mut L::World<'_>,
+        whole: bool,
+        generators: bool,
+        f: impl FnOnce() -> R,
+    ) -> R {
         let mut world = world;
         let frame = Frame {
             core: Arc::clone(&self.core),
             world: (&raw mut world).cast(),
             whole,
+            generators,
             busy: Cell::new(false),
             lent: RefCell::new(None),
         };
@@ -1000,6 +1072,11 @@ pub fn end_leases() {
 /// requests for that world instead of waiting for it ([`Refused::Generator`]).
 pub fn as_generator<R>(f: impl FnOnce() -> R) -> R {
     with_flag(|l| &l.generator, f)
+}
+
+/// Whether this thread runs generator code ([`as_generator`]).
+pub fn generating() -> bool {
+    local(|l| l.generator.get()) == Some(true)
 }
 
 /// Runs `f` as a part of a parallel tick phase: its calls on slots are refused (see
@@ -1238,8 +1315,7 @@ impl<'a> Taken<'a> {
     fn new(help: &'a Help, me: &'a Arc<Doorbell>) -> Taken<'a> {
         me.helping.fetch_add(1, Ordering::Relaxed);
         for &frame in &help.frames {
-            let core = &registered(frame).core;
-            lock(&core.state).holders.push(Arc::clone(me));
+            registered(frame).enter(me);
             local(|l| l.holds.borrow_mut().push(frame));
         }
         for core in &help.owned {
@@ -1266,12 +1342,8 @@ impl Drop for Taken<'_> {
             });
         }
         for &frame in self.help.frames.iter().rev() {
-            let core = &registered(frame).core;
-            let mut state = lock(&core.state);
-            if let Some(at) = state.holders.iter().rposition(|b| Arc::ptr_eq(b, self.me)) {
-                state.holders.remove(at);
-            }
-            drop(state);
+            let held = registered(frame);
+            held.leave(&mut lock(&held.core.state), self.me);
             local(|l| {
                 let mut holds = l.holds.borrow_mut();
                 if let Some(at) = holds.iter().rposition(|&f| std::ptr::eq(f, frame)) {

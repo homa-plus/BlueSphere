@@ -195,13 +195,13 @@ impl PluginFrame for Frame {
         .is_some()
     }
 
-    fn hold_idle_worlds(&self, f: &mut dyn FnMut()) {
+    fn hold_idle_worlds(&self, generators: bool, f: &mut dyn FnMut()) {
         let time = self.global.world.level.game_time();
         let held = crate::world::idle::with_idle_worlds(|mut worlds| {
             for w in &mut worlds {
                 w.level_mut().set_game_time(time);
             }
-            crate::plugins::hold_worlds(&self.global, &mut worlds, f);
+            crate::plugins::hold_worlds(&self.global, &mut worlds, generators, f);
         });
         if held.is_none() {
             f();

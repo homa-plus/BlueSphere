@@ -77,7 +77,7 @@ pub(crate) fn level_with(
 }
 
 /// [`level_with`] whose chunk jobs run on `executor`.
-fn level_on(
+pub(super) fn level_on(
     behaviours: Behaviours,
     generator: impl FnOnce(&WorldInfo) -> Arc<dyn ChunkGenerator>,
     executor: Arc<dyn Executor>,

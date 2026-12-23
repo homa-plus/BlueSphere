@@ -377,6 +377,98 @@ fn a_level_an_execution_left_answers_the_plugin_calls_of_its_events() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A world that loads a chunk inside its tick answers generator code (a structure event) from
+/// another thread and on its own: blocks and entities of itself, and the worlds that wait for
+/// their turn. On its own thread a call for the whole loading world is refused.
+#[test]
+fn a_loading_world_answers_generator_code() {
+    use soulshale_abi::BlockPos;
+    use soulshale_base::ChunkPos;
+    use soulshale_handover::{Refused, as_generator, end_leases};
+    use soulshale_plugin_host::Handover;
+    use soulshale_plugin_host::api::{BlocksRead, EntitiesRead};
+    use std::sync::Arc;
+
+    /// The step of the loading world and a world that waits for its turn, whole.
+    const CALLS: [(u32, bool); 2] = [(0, false), (1, true)];
+
+    let (dir, mut server) = start("generator-reads", "");
+    let uuid = 0x2124;
+    let _inbound = server.join_unread("Reader", uuid, None, 2);
+    server.step_until_held(WorldId(0), uuid);
+    let global = server.global.clone();
+    global
+        .plugin
+        .plugins
+        .set_server(Arc::new(server.services()));
+    // The worlds' plugin slots, which only exist with plugins: their hooks own them.
+    let hooks: Vec<_> = (0..3)
+        .map(|i| Arc::new(crate::plugins::world_hooks(&global, WorldId(i))))
+        .collect();
+    let services = server.services();
+    let reads = |index: u32, whole: bool| {
+        as_generator(|| {
+            let mut player = None;
+            let asked = services.with_world(index, whole, &mut |w, _| {
+                assert_eq!(w.handle().index, index);
+                let at = BlockPos { x: 0, y: 0, z: 0 };
+                BlocksRead::get(w, w.handle(), at).expect("a block");
+                player = Some(EntitiesRead::location(w, Uuid::from_u128(uuid)).is_ok());
+            });
+            end_leases();
+            asked.map(|()| player)
+        })
+    };
+    let answers = CALLS.map(|_| std::sync::OnceLock::new());
+    let Worlds::Sequential(worlds) = &mut server.worlds else {
+        unreachable!("sequential test server")
+    };
+    let owned = crate::plugins::own_worlds(&global, worlds.iter().flatten());
+    let (current, after) = worlds.split_first_mut().expect("the overworld");
+    let current = current.as_mut().expect("the overworld is loaded");
+    let others = crate::world::idle::IdleWorlds::new(&mut [], after);
+    crate::world::idle::with_registered(&others, || {
+        std::thread::scope(|scope| {
+            for (answer, (index, whole)) in answers.iter().zip(CALLS) {
+                let reads = &reads;
+                scope.spawn(move || answer.set(reads(index, whole)));
+            }
+            let level = current.level_mut();
+            level.set_hooks(hooks[0].clone());
+            // Each load takes a few turns; the calls may come at any of them.
+            let mut far = 100;
+            while far < 1000 && answers.iter().any(|answer| answer.get().is_none()) {
+                level.load_chunk(ChunkPos::new(far, 0));
+                far += 10;
+            }
+            if far >= 1000 {
+                // Failed: the calls that still wait end, so the test does.
+                for i in 0..2 {
+                    if let Some(slot) = crate::plugins::world_slot(&global, WorldId(i)) {
+                        slot.handover.close();
+                    }
+                }
+            }
+            let answers = answers.each_ref().map(std::sync::OnceLock::get);
+            assert_eq!(answers, [Some(&Ok(Some(true))), Some(&Ok(Some(false)))]);
+            // A chunk job the loading thread runs itself.
+            let mut answers = Vec::new();
+            soulshale_game::hooks::GameHooks::while_loading(&*hooks[0], level, &mut || {
+                answers.extend(CALLS.map(|(index, whole)| reads(index, whole)));
+                answers.push(reads(0, true));
+            });
+            assert_eq!(
+                answers,
+                [Ok(Some(true)), Ok(Some(false)), Err(Refused::Reentrant)]
+            );
+        });
+    });
+    drop(owned);
+    server.step_once();
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_thread_waiting_for_a_world_that_goes_gets_no_world() {
     use soulshale_handover::Refused;

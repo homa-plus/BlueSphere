@@ -151,12 +151,24 @@ impl Handover for Services {
     }
 
     fn hold(&self, world: &mut dyn World, f: &mut dyn FnMut()) {
+        self.hold_worlds(world, false, f);
+    }
+
+    fn hold_for_generators(&self, world: &mut dyn World, f: &mut dyn FnMut()) {
+        self.hold_worlds(world, true, f);
+    }
+}
+
+impl Services {
+    /// Runs `f` while this thread holds `world` and the worlds that wait with it for the
+    /// threads that wait for them, with `generators` only for generator code.
+    fn hold_worlds(&self, world: &mut dyn World, generators: bool, f: &mut dyn FnMut()) {
         let frame = self.frame.upgrade();
         let index = world.handle().index;
         let mut f = || match &frame {
             // The worlds that wait for their turn while this thread ticks another one wait
             // with it (sequential dimensions), also those its callback opened.
-            Some(frame) => frame.hold_idle_worlds(&mut || {
+            Some(frame) => frame.hold_idle_worlds(generators, &mut || {
                 let mut opened = Vec::new();
                 self.worlds(&mut |i| {
                     if i != index
@@ -166,30 +178,47 @@ impl Handover for Services {
                         opened.push(slot);
                     }
                 });
-                hold_opened(&opened, f);
+                hold_opened(&opened, generators, f);
             }),
             None => f(),
         };
         match self.slot(index) {
             // A callback's view, lent as the view of a step: calls that need the whole world
             // wait for the owner's next point that has it.
-            Some(slot) => slot.handover.hold(world, false, f),
+            Some(slot) => hold_slot(&slot, world, false, generators, &mut f),
             None => f(),
         }
+    }
+}
+
+/// Runs `f` while this thread holds `world` for `slot`.
+fn hold_slot(
+    slot: &WorldSlot,
+    world: &mut dyn World,
+    whole: bool,
+    generators: bool,
+    f: &mut dyn FnMut(),
+) {
+    if generators {
+        slot.handover.hold_for_generators(world, whole, f);
+    } else {
+        slot.handover.hold(world, whole, f);
     }
 }
 
 /// Runs `f` while this thread holds the worlds of `slots`, which it opened and reaches only
 /// through their slots now ([`soulshale_handover::Slot::opened_here`]): the waits inside `f`
 /// lend them to the threads that wait for them (H).
-fn hold_opened(slots: &[std::sync::Arc<WorldSlot>], f: &mut dyn FnMut()) {
+fn hold_opened(slots: &[std::sync::Arc<WorldSlot>], generators: bool, f: &mut dyn FnMut()) {
     let Some((first, rest)) = slots.split_first() else {
         return f();
     };
     let held = first.handover.call(true, |world, whole| {
-        first.handover.hold(world, whole, || hold_opened(rest, f));
+        hold_slot(first, world, whole, generators, &mut || {
+            hold_opened(rest, generators, f);
+        });
     });
     if held.is_err() {
-        hold_opened(rest, f);
+        hold_opened(rest, generators, f);
     }
 }
