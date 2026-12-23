@@ -332,7 +332,10 @@ flowchart TD
   request from a thread that waits for the owner through a chain of waits of worlds alone
   (`cycle`), and a request of plugin code in a chunk job of the world to that world while it
   waits for a synchronous chunk load (`generator`); generator code of another world's job waits
-  for the owner's next safe point, as the load does not wait for it. The gate counts
+  for the owner's next safe point, as the load does not wait for it. A `cycle` is one only while
+  every thread of it sleeps in its wait and nothing woke it: a chain that passes a call about to
+  end, or a world about to be lent, declines nothing. In a cycle with a call for a whole world
+  that one is declined, not a write a step's view would queue. The gate counts
   declined calls by reason per plugin and warns at every power of two, with the reason, the
   plugin and the subject. A declined read is answered from what the world publishes for every
   thread when that answers it (its spawn, as Paper reads it from any thread); a callback that
