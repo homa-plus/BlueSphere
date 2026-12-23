@@ -488,6 +488,7 @@ impl PluginHost {
                         resistance: reductions.resistance,
                         absorption: reductions.absorption,
                         helmet: u32::from(reductions.helmet),
+                        last_hurt: reductions.last_hurt,
                     }
                 );
                 amount.set(r.amount);
@@ -587,6 +588,8 @@ pub struct DamageReductions {
     pub absorption: f32,
     /// It wears something on its head.
     pub helmet: bool,
+    /// The last hit's damage while within its cool-down, else 0.
+    pub last_hurt: f32,
 }
 
 /// How a player places a block (`BLOCK_PLACE`).

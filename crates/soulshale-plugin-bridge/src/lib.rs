@@ -1146,6 +1146,7 @@ impl GameHooks for Hooks<'_> {
             resistance: r.resistance,
             absorption: r.absorption,
             helmet: r.helmet,
+            last_hurt: r.last_hurt,
         };
         self.host.entity_damage(
             Some(&mut view),

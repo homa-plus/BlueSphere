@@ -3450,6 +3450,13 @@ struct SoulEntityDamageEvent {
      * to three quarters (Bukkit's `HARD_HAT` modifier).
      */
     SoulBool helmet;
+    /**
+     * Since 1.57. The damage of the last hit while its cool-down keeps this one from
+     * dealing it again (`invulnerableTime`; Bukkit's `INVULNERABILITY_REDUCTION`
+     * modifier): only what is above it counts. 0 outside the cool-down and for
+     * damage that bypasses it.
+     */
+    float last_hurt;
 };
 
 /**
@@ -13183,7 +13190,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 56
+#define SOUL_EVENTS_MINOR 57
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
