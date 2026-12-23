@@ -878,42 +878,39 @@ fn move_now(
 ) -> bool {
     // The destination must take the entity once it left its world: a level in use now (the
     // command runs inside a plugin call on it) moves it on the destination's thread instead.
-    if target.is_player() || target.world == world || env.level_of(world).is_none() {
+    if target.is_player() || target.world == world || env.in_level(world, |_| ()).is_none() {
         return false;
     }
     let frame = env.frame;
-    let Some(mut level) = env.level_of(target.world) else {
+    let taken = env.in_level(target.world, |level| {
+        let id = super::select::find_uuid(&level.entities, target.uuid)?;
+        let rot = level.entities.store.get(id).map(|e| e.rot())?;
+        let (y_rot, x_rot) = rotation.unwrap_or((rot.y_rot, rot.x_rot));
+        frame.take_entity(
+            level,
+            id,
+            pos,
+            soulshale_base::math::wrap_degrees_f(y_rot),
+            soulshale_base::math::wrap_degrees_f(x_rot),
+        )
+    });
+    let Some(taken) = taken else {
         return false;
     };
-    let Some(id) = super::select::find_uuid(&level.entities, target.uuid) else {
-        return true;
-    };
-    let Some(rot) = level.entities.store.get(id).map(|e| e.rot()) else {
-        return true;
-    };
-    let (y_rot, x_rot) = rotation.unwrap_or((rot.y_rot, rot.x_rot));
-    let nbt = frame.take_entity(
-        &mut level,
-        id,
-        pos,
-        soulshale_base::math::wrap_degrees_f(y_rot),
-        soulshale_base::math::wrap_degrees_f(x_rot),
-    );
-    // The level the entity left is lent again before the one it arrives in fires its events.
-    drop(level);
-    let Some(nbt) = nbt else {
-        return true;
-    };
-    match env.level_of(world) {
-        Some(mut level) => frame.load_moved(&mut level, nbt),
-        // Never lost: should the destination be in use after all, it takes the entity on its
-        // thread.
-        None => {
-            frame.run_in_world(world, move |w| {
-                let frame = w.frame().arc();
-                frame.load_moved(w.level_mut(), nbt);
-            });
-        }
+    let mut nbt = taken;
+    if nbt.is_some() {
+        env.in_level(world, |level| {
+            if let Some(nbt) = nbt.take() {
+                frame.load_moved(level, nbt);
+            }
+        });
+    }
+    // Never lost: should the destination be in use after all, it takes the entity on its thread.
+    if let Some(nbt) = nbt {
+        frame.run_in_world(world, move |w| {
+            let frame = w.frame().arc();
+            frame.load_moved(w.level_mut(), nbt);
+        });
     }
     true
 }

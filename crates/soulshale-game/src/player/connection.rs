@@ -39,6 +39,7 @@ mod chat_state;
 mod guard;
 mod handlers;
 mod order;
+mod throws;
 
 pub use chat_state::{AdminRequest, ChatContext, ChatRequest, PlayerChatState, SignedCommand};
 pub use guard::InteractionGuard;

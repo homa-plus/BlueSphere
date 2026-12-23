@@ -306,6 +306,110 @@ pub fn on_transaction(
     user.settle(raw::network::subscribe_transactions(&spec))
 }
 
+/// A connection to the game port a handler took ([`on_http`]), usable from any thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct HttpConnection(pub u64);
+
+impl HttpConnection {
+    /// Sends bytes, in the order of the calls. Fails with
+    /// [`ErrorCode::Limit`](crate::ErrorCode::Limit) while too much is buffered
+    /// ([`abi::network::http_limits::MAX_BUFFERED`]; `WRITABLE` follows) and with
+    /// [`ErrorCode::NotFound`](crate::ErrorCode::NotFound) once it is closed.
+    pub fn write(self, data: &[u8]) -> Result<()> {
+        raw::network::http_write(self.0, data)
+    }
+
+    /// Closes it once everything written is sent.
+    pub fn close(self) -> Result<()> {
+        raw::network::http_close(self.0)
+    }
+}
+
+/// What an HTTP handler sees ([`on_http`]).
+#[derive(Clone, Copy, Debug)]
+pub struct HttpEvent<'a> {
+    raw: &'a abi::network::HttpEvent,
+}
+
+impl HttpEvent<'_> {
+    /// What happened ([`abi::network::http_event`]).
+    pub fn kind(&self) -> u32 {
+        self.raw.kind
+    }
+
+    /// The connection.
+    pub fn connection(&self) -> HttpConnection {
+        HttpConnection(self.raw.connection)
+    }
+
+    /// The remote address.
+    pub fn address(&self) -> &str {
+        // SAFETY: the host's string is valid during the handler.
+        unsafe { crate::text::str(self.raw.address) }
+    }
+
+    /// `REQUEST`: the head (request line and headers with the empty line); `DATA`: the bytes;
+    /// else empty.
+    pub fn data(&self) -> &[u8] {
+        // SAFETY: the host's bytes are valid during the handler.
+        unsafe { self.raw.data.as_slice() }
+    }
+}
+
+type HttpHandler = dyn Fn(&HttpEvent<'_>) -> Result<bool> + Send + Sync;
+
+unsafe extern "C" fn run_http(
+    user: *mut c_void,
+    _ctx: abi::Ctx,
+    event: *const abi::network::HttpEvent,
+) -> Status {
+    guard(|| {
+        // SAFETY: `user` is the handler; the event is valid for the call.
+        let (f, event) = unsafe { (&*user.cast::<Box<HttpHandler>>(), event.as_ref()) };
+        let Some(raw) = event else {
+            return status::INVALID_ARGUMENT;
+        };
+        match f(&HttpEvent { raw }) {
+            Ok(true) => status::OK,
+            Ok(false) => status::DENIED,
+            Err(e) => {
+                report("an HTTP handler", Some(Err(e)));
+                status::ERROR
+            }
+        }
+    })
+}
+
+/// Answers HTTP requests on the game port (a plugin that serves its resource pack there); the
+/// handler's number, for [`raw::network::unsubscribe_http`]. For a `REQUEST`, `Ok(true)` takes
+/// the connection; `Ok(false)` or an error leaves it to the next handler. The answer to the other
+/// events is not used. It runs on network threads, for several connections at once and without the
+/// plugin's state, and may block.
+///
+/// ```no_run
+/// # use soulshale_plugin::{abi::network::http_event, network, prelude::*};
+/// # fn f() -> Result<()> {
+/// network::on_http(|e| {
+///     if e.kind() != http_event::REQUEST || !e.data().starts_with(b"GET /hello ") {
+///         return Ok(false);
+///     }
+///     e.connection().write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nHi")?;
+///     e.connection().close()?;
+///     Ok(true)
+/// })?;
+/// # Ok(()) }
+/// ```
+pub fn on_http(f: impl Fn(&HttpEvent<'_>) -> Result<bool> + Send + Sync + 'static) -> Result<u64> {
+    let user: Handover<Box<HttpHandler>> = Handover::new(Box::new(f));
+    let spec = abi::network::HttpSpec {
+        size: soulshale_abi::size_of::<abi::network::HttpSpec>(),
+        run: run_http,
+        drop: Some(drop_box::<Box<HttpHandler>>),
+        user: user.user(),
+    };
+    user.settle(raw::network::subscribe_http(&spec))
+}
+
 /// Sends a player a transaction now; its id.
 pub fn send_transaction(player: Uuid) -> Result<i32> {
     raw::network::send_transaction(player)

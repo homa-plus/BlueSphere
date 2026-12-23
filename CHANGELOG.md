@@ -52,6 +52,20 @@ version shows its section.
 
 ### Plugins
 
+- A menu a plugin opens over another player's inventory or ender chest stays open when that player
+  dies and respawns, also in another world, as on Paper. Items put into the inventory on the death
+  screen are kept.
+- `InventoryClickEvent.getAction()` names clicks as precisely as Paper: for example `PLACE_SOME`,
+  the bundle actions, and `NOTHING` where a click does nothing. Native plugins read it as `action`.
+- `/item modify entity` and `/loot replace entity` also change players and entities in another world.
+- A console command that gives, replaces, enchants or clears something on a player in another world
+  lets the plugins that listen to its events reach the overworld.
+- Plugins written in Rust get safe calls for what needed hand-built records before: NPCs, players
+  without a client, sounds and particles for a whole world, recipes, toasts, chat types, resource
+  packs, pause menu links, map drawings, trees, the search for biomes, blocks with their data, HTTP
+  on the game port and changes to registries. Existing plugins keep compiling. More in
+  [Worlds, blocks and entities](docs/plugins-worlds.md) and
+  [Recipes](docs/plugins-items.md#recipes).
 - Plugins written in Rust add and remove commands while the server runs (`Ctx::command`,
   `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
   once, and a removed command leaves nothing in memory. More in
@@ -63,6 +77,11 @@ version shows its section.
   [Suggestions](docs/plugins-commands.md#suggestions).
 - When the last command with slow suggestions is removed, the server answers suggestions on the tick
   again. A development reload also takes over new, changed and removed commands.
+- The server no longer hangs when two plugins, or two worlds that tick at the same time, wait for
+  each other: a Java or native plugin whose event handler waits for another world while a third
+  thread uses its own world, two plugins whose handlers call each other in two worlds (one of the
+  calls was dropped before), and WebAssembly plugins in the same places. For WebAssembly plugins this
+  also needs the next version of the WebAssembly layer; the current one keeps working as before.
 - A world with a plugin's generator keeps the terrain that generator chose when another plugin
   registers a chunk populator (`slots::populator`). Before, such a world also got the server's
   surface, caves, decorations or structures its generator had turned off, and a plugin that replaces
@@ -99,6 +118,11 @@ version shows its section.
   Linux, Windows and macOS. More in
   [Tick times, memory and CPU use](docs/plugins-items.md#tick-times-memory-and-cpu-use). Plugin ABI
   `soulshale.server` 1.12.
+- Plugins can tell whether a permission was allowed or denied to a player on purpose or is just not
+  set (`Player::permission_state`, plugin ABI `soulshale.commands` 1.10). More in
+  [Permissions](docs/plugins-commands.md#permissions).
+- Plugins can rotate and mirror single block states or whole palettes the way structures are placed
+  (`BlockState::transformed`, `transform_states`, plugin ABI `soulshale.blocks` 1.17).
 - What a plugin changes in `InventoryPickupItemEvent` (the hopper's or hopper minecart's slots, the
   lying item) applies at once, like on Paper. Before, a slot it wrote could stay unwritten, with
   "an event changed ..." in the console.
@@ -130,6 +154,15 @@ version shows its section.
   the order of the statistics (`ITEM_CRAFTED`, plugin ABI `soulshale.events` 1.63). In the player's own
   2x2 grid the result is prepared again after each craft, so one that a plugin refuses is not taken.
   Bukkit plugins get every `ItemCraftedEvent` with the next Open Bukkit Layer.
+- Ctrl+Q on a crafting result drops each stack before the next one is crafted, as plugins see it on
+  Paper. A plugin that cancels the drop stops it, and one that changes the grid in it changes what is
+  crafted next. A craft unlocks its recipe before the rest of the click runs.
+- Plugins hear of the experience of a furnace that is broken or emptied with a number key, and of a
+  grindstone, and can change it (`BLOCK_EXP`, plugin ABI `soulshale.events` 1.65). Bukkit plugins get
+  `BlockExpEvent` with the next Open Bukkit Layer.
+- While a crafter is open, plugins can read and change the player and all others when its result is
+  prepared. Before, `Player.getFoodLevel()` and `getHealth()` failed there.
+- Items a plugin drops in the event of an explosion are in the world at once instead of after the event.
 - What a plugin puts on the cursor, into the hotbar or into the grid during a craft stays: the click no
   longer brings the old stack back or adds to the new one.
 - The statistic of crafted items counts like Vanilla when a result is thrown with Q or taken with a

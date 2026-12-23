@@ -1009,6 +1009,7 @@ impl ServerWorld {
             pose,
             route,
             asked: false,
+            died: None,
             tags,
             persistent,
             mount: None,

@@ -82,7 +82,7 @@ pub use entities_cmd::{dismount, hurt_any, kill_any, mount, mount_refusal};
 pub use exec::permission_event;
 pub use execute::{SPAWN_CANCELLED, spawn_prepared, summon_for};
 pub use locate::{plugin_locate, plugin_locate_biome_in};
-pub use others::{LevelGuard, LevelRead, LevelSlots, OtherLevels};
+pub use others::{LevelRead, LevelSlots, OtherLevels};
 pub use particle::particle;
 pub use player_data::add_experience;
 pub use select::{find_uuid, local as local_target};
@@ -168,26 +168,33 @@ impl Env<'_> {
         world == self.world || self.others.has(world.index())
     }
 
-    /// The level of `world`, when it is this one or at hand and not in use.
-    pub fn level_of(&mut self, world: WorldId) -> Option<LevelGuard<'_>> {
-        if world == self.world {
-            return Some(LevelGuard::Own(&mut *self.level));
+    /// Runs `f` on the level of `world`, when it is this one or at hand and not in use. The
+    /// plugin calls of the events `f` fires reach this world's level too ([`Self::at`]).
+    pub fn in_level<R>(
+        &mut self,
+        world: WorldId,
+        f: impl FnOnce(&mut soulshale_game::level::Level) -> R,
+    ) -> Option<R> {
+        if world != self.world {
+            self.others.level(world.index())?;
         }
-        self.others.level(world.index()).map(LevelGuard::Other)
+        Some(self.at(world, |env| f(env.level)))
     }
 
-    /// A target's level and entity, when its world is this one or at hand (`clear`, `give` and
-    /// the other player commands reach every dimension at once, like Vanilla).
-    pub fn target_level(
+    /// [`Self::in_level`] with a target's level and entity (`clear`, `give` and the other player
+    /// commands reach every dimension at once, like Vanilla).
+    pub fn in_target<R>(
         &mut self,
         target: &select::Target,
-    ) -> Option<(LevelGuard<'_>, soulshale_world::entity::EntityId)> {
+        f: impl FnOnce(&mut soulshale_game::level::Level, EntityId) -> R,
+    ) -> Option<R> {
         if let Some(id) = target.entity {
-            return Some((LevelGuard::Own(&mut *self.level), id));
+            return Some(f(self.level, id));
         }
         let level = self.others.level(target.world.index())?;
         let id = select::find_uuid(&level.entities, target.uuid)?;
-        Some((LevelGuard::Other(level), id))
+        drop(level);
+        self.in_level(target.world, |level| f(level, id))
     }
 
     /// Runs `f` on `target` as seen from its own world: there with its `entity` set when that

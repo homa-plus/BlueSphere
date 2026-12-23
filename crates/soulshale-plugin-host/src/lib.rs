@@ -37,6 +37,7 @@ mod generator;
 mod global_worlds;
 mod goals;
 pub mod hang_report;
+mod hosted_lock;
 pub mod http;
 pub mod loader;
 pub mod lockcheck;
@@ -207,6 +208,9 @@ pub struct PluginEntry {
 
 const LOADING: u8 = 0;
 const RUNNING: u8 = 1;
+
+/// How many plugins [`Inner::with_plugin`] finds without the lock.
+const CALLED: usize = 64;
 
 /// A plugin's value that may cross threads: its user data, or a spec holding its functions and
 /// user data. The plugin declares how they may be used (its threading mode; providers are
@@ -438,12 +442,10 @@ impl Plugin {
                      dropped (logged once)",
                     self.id()
                 ),
-                crash::Refused::Deadlock => log::error!(
-                    "Plugin {} was called ({what}) while it runs on another thread that waits \
-                     for a plugin this thread is in (this thread: {}); the call is dropped, \
-                     waiting would deadlock (logged once)",
-                    self.id(),
-                    crash::current_chain().join(" -> ")
+                crash::Refused::InUse => log::warn!(
+                    "Plugin {} could not be asked ({what}): its own call that runs waits for \
+                     this one; an event is cancelled if it can be (logged once)",
+                    self.id()
                 ),
             }
         }
@@ -495,6 +497,9 @@ pub(crate) struct Inner {
     /// while their plugins are still there.
     pub(crate) registry_modifiers: registry::Modifiers,
     pub(crate) plugins: CheckedRwLock<Vec<Arc<Plugin>>>,
+    /// The first plugins of `plugins`, each since its first call ([`Self::with_plugin`]). After
+    /// `plugins`, so both are dropped before the handlers' data.
+    called: [OnceLock<Arc<Plugin>>; CALLED],
     phase: AtomicU8,
     /// Local index + 1 of the plugin being reloaded (its registrations replace the old ones).
     reloading: AtomicU32,
@@ -598,6 +603,21 @@ impl Inner {
             .cloned()
     }
 
+    /// Runs `f` with a plugin, `None` for an unknown one. For calls as frequent as events: a
+    /// plugin keeps its local index for good, so the first [`CALLED`] are found without the lock
+    /// and without counting a reference. Not where [`PluginHost::reload`] may put a new build in
+    /// a plugin's place.
+    pub(crate) fn with_plugin<R>(&self, local: u32, f: impl FnOnce(&Plugin) -> R) -> Option<R> {
+        let slot = self.called.get(usize::try_from(local).ok()?);
+        let Some(slot) = slot.filter(|_| !self.settings.development) else {
+            return self.plugin(local).map(|p| f(&p));
+        };
+        if slot.get().is_none() {
+            let _ = slot.set(self.plugin(local)?);
+        }
+        slot.get().map(|p| f(p))
+    }
+
     /// Whether `plugin` may register now: during `load`, or its own development reload.
     pub(crate) fn fires(&self, kind: u32) -> bool {
         // A batch record reaches `BLOCK_PHYSICS` handlers; it is no kind of its own.
@@ -681,6 +701,7 @@ impl PluginHost {
             settings,
             registry_modifiers: registry::Modifiers::default(),
             plugins: CheckedRwLock::new("host.plugins", Vec::new()),
+            called: [const { OnceLock::new() }; CALLED],
             phase: AtomicU8::new(LOADING),
             reloading: AtomicU32::new(0),
             restarting: AtomicU32::new(0),
@@ -1470,5 +1491,7 @@ fn canonical(path: &Path) -> PathBuf {
     soulshale_platform::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
+#[cfg(test)]
+mod permissions_tests;
 #[cfg(test)]
 mod tests;

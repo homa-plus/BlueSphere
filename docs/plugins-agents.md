@@ -494,4 +494,7 @@ services for addons; `AGENTS.md` from the [template](plugin-agents-template.md);
 
 Then publish it: a public GitHub repository with the topic `soulshale-plugin` and a short
 description lists it on [soulshale.org/plugins](https://soulshale.org/plugins)
-([Publishing your plugin](plugins.md#publishing-your-plugin)).
+([Publishing your plugin](plugins.md#publishing-your-plugin)). An optional `soulshale-plugin.toml` in the main folder of the
+repository sets the name, description, authors, links and image shown there. Write it when the developer wants more than
+the GitHub description, and use only an image they have the rights to; fields and limits:
+[soulshale.org/plugin-info](https://soulshale.org/plugin-info).

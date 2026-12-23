@@ -22,6 +22,57 @@ decl! {
             /// Double click: collects the stack.
             PICKUP_ALL = 6,
         }
+        /// Since 1.65. What a click does ([`ClickEvent::action`]). Later versions may add numbers.
+        pub mod click_action: u32 {
+            /// None of these; readers treat a number they do not know as this one.
+            UNKNOWN = 0,
+            /// Nothing.
+            NOTHING = 1,
+            /// The slot's stack goes on the cursor.
+            PICKUP_ALL = 2,
+            /// The slot holds more than it may, by more than one item.
+            PICKUP_SOME = 3,
+            /// Half of the slot's stack goes on the cursor.
+            PICKUP_HALF = 4,
+            /// The slot holds one item more than it may.
+            PICKUP_ONE = 5,
+            /// The cursor's stack goes into the slot.
+            PLACE_ALL = 6,
+            /// Some of the cursor's stack goes into the slot.
+            PLACE_SOME = 7,
+            /// One item of the cursor goes into the slot.
+            PLACE_ONE = 8,
+            /// The slot's stack and the cursor's change places.
+            SWAP_WITH_CURSOR = 9,
+            /// The cursor's stack drops.
+            DROP_ALL_CURSOR = 10,
+            /// One item of the cursor drops.
+            DROP_ONE_CURSOR = 11,
+            /// The slot's stack drops.
+            DROP_ALL_SLOT = 12,
+            /// One item of the slot drops.
+            DROP_ONE_SLOT = 13,
+            /// The stack goes to the other part of the menu.
+            MOVE_TO_OTHER_INVENTORY = 14,
+            /// The slot's stack and the key's change places.
+            HOTBAR_SWAP = 15,
+            /// A copy of the stack goes on the cursor (creative).
+            CLONE_STACK = 16,
+            /// The cursor collects items of its kind.
+            COLLECT_TO_CURSOR = 17,
+            /// A stack of the slot's bundle goes on the cursor.
+            PICKUP_FROM_BUNDLE = 18,
+            /// The slot's stack goes into the cursor's bundle.
+            PICKUP_ALL_INTO_BUNDLE = 19,
+            /// Some of the slot's stack goes into the cursor's bundle.
+            PICKUP_SOME_INTO_BUNDLE = 20,
+            /// A stack of the cursor's bundle goes into the slot.
+            PLACE_FROM_BUNDLE = 21,
+            /// The cursor's stack goes into the slot's bundle.
+            PLACE_ALL_INTO_BUNDLE = 22,
+            /// Some of the cursor's stack goes into the slot's bundle.
+            PLACE_SOME_INTO_BUNDLE = 23,
+        }
         /// Drag types ([`DragEvent::drag`]).
         pub mod drag_type: u32 {
             /// The stack is split evenly.
@@ -137,6 +188,9 @@ decl! {
             pub cursor: ItemStack,
             /// Bits of [`menu_flag`].
             pub flags: u32,
+            /// Since 1.65. One of [`click_action`]: what the click does to the slot and the cursor
+            /// as they are before the handlers run; it stays when a handler changes them.
+            pub action: u32,
         }
         /// `INVENTORY_DRAG`: the end of a drag over two slots or more. Since 1.53 a drag over one
         /// slot is the click it is run as (`INVENTORY_CLICK`).
@@ -189,6 +243,8 @@ decl! {
             pub click: u32,
             /// The click's button.
             pub button: i32,
+            /// Since 1.65. One of [`click_action`], see [`ClickEvent::action`].
+            pub action: u32,
         }
         /// `ANVIL_PREPARE`.
         pub struct AnvilPrepareEvent {
@@ -245,6 +301,19 @@ decl! {
             pub pos: BlockPos,
             /// The stack taken.
             pub item: ItemStack,
+            /// The experience; changeable.
+            pub experience: i32,
+        }
+        /// `BLOCK_EXP`. Since 1.65.
+        pub struct BlockExpEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The world.
+            pub world: WorldHandle,
+            /// The block.
+            pub pos: BlockPos,
+            /// The player who takes the result ([`Uuid::NIL`] when the block goes).
+            pub player: Uuid,
             /// The experience; changeable.
             pub experience: i32,
         }

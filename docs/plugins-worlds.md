@@ -116,9 +116,16 @@ Since `soulshale.entities` 1.17 `get_many` reads several properties in one call,
 `load_nbt_bytes` replaces the data as Vanilla's `Entity.load` does: what the NBT leaves out gets
 its default, only the UUID and the passengers stay.
 
-Since `soulshale.worlds` 1.17 `particles` and `play_sound` show particles or play a sound to the
-players of a world in range (Vanilla's range, or a `Broadcast::range` of the plugin's) in one
-call from any thread, as Bukkit's `World.spawnParticle` and `playSound` do.
+`World::play_sound` and `World::show_particles` (`soulshale.worlds` 1.17) play a `Sound` or show
+`Particles` to the players of a world in range (Vanilla's range, or the plugin's with `range`) in
+one call from any thread, as Bukkit's `World.playSound` and `spawnParticle` do. The same values go
+to one player with `Player::play_sound` and `Player::show_particles`:
+
+```rust
+let ding = Sound::new("minecraft:block.note_block.pling").pitch(2.0);
+World::find("world")?.play_sound(&ding, pos)?;
+player.show_particles(&Particles::new("minecraft:flame").count(20).speed(0.1), pos)?;
+```
 
 Players are entities too: `ctx.player(uuid)` adds their movement state, statistics,
 advancements, inventories and menus; `Player::new(uuid)` works from any thread for messages,
@@ -128,7 +135,7 @@ criterion in one call, as JSON.
 
 ### Players without a client
 
-`raw::fakeplayers::place` (`soulshale.fakeplayers` 1.0) joins a player that has no client, as
+`FakePlayer::new(uuid, "Bot").place(ctx, &at)` (`soulshale.fakeplayers` 1.0) joins a player that has no client, as
 bot plugins do with `PlayerList.placeNewPlayer` on Paper: a real player in every respect (saved
 data, join and quit events, tab list, player count, chunk loading and ticking, mobs and
 redstone see them) without the login checks. It works from every context: global events and
@@ -196,13 +203,21 @@ where that matters. `place_release` before the end leaves out the
 rest; what was placed stays. A placement that
 is not complete when the server stops is not continued.
 
+To turn block states without a template (clipboards, palettes), use
+`raw::blocks::transform_states(states, rotation, mirror, &mut out)` (`soulshale.blocks` 1.17) for
+a list or `BlockState::transformed(rotation, mirror)` for one state, with the constants of
+`abi::structures::rotation` and `mirror`. It is the logic templates are placed with: mirrored
+first, then rotated clockwise as seen from above. It works on any thread and needs no world.
+`BlockState::NONE` stays as it is; an unknown state is an error and nothing is written. Only the
+states turn: move the positions, block entity data (such as a jigsaw's) and entities yourself.
+
 ## Maps
 
 `raw::maps` reads and changes a map by its id (scale, centre, dimension, tracking, lock),
 creates maps, reads their colours and the players their updates go to. A plugin that draws a
 map itself (Bukkit's `MapRenderer`s) sets `set_plugin_drawn`: the server then sends no
 colours of its own for that map, and the plugin sends its pixels and cursors with
-`raw::client::map_update` ([Client views](plugins-packets.md#client-views)).
+`player.view().map(id, &MapCanvas::new().pixels(x, z, width, &colors))` ([Client views](plugins-packets.md#client-views)).
 
 ## Trimming chunks
 
@@ -225,4 +240,9 @@ Worlds of plugin generators are refused.
 Mobs follow goals: `ctx.entity(mob).add_goal(Goal::new(priority, flags, can_use, tick))` adds
 one that reads the mob's state each tick and answers with actions (move, look, jump, target).
 `set_target`, `navigate`, `move_to`, `attack` and `clear_goals` steer a mob directly;
-`raw::ai::spawn_npc` spawns a player-like NPC. See the example `npc`.
+A goal that has to ask the API implements `MobGoal`: its functions get a context that reads the
+world and steers the mob (`add_context_goal(ContextGoal::new(key, priority, flags, goal))`).
+
+`ctx.world(world).spawn_npc(&Npc::player("Guard").ai(true), pos, yaw, pitch)` spawns an NPC that
+clients see as a player (with a `skin`), `Npc::mob(kind)` one of another type. See the example
+`npc`.

@@ -32,7 +32,7 @@ pub(super) fn item(name: &str) -> u16 {
     ITEM.id(&format!("minecraft:{name}")).expect("item")
 }
 
-pub(super) fn stack(name: &str, count: i32) -> ItemStack {
+pub(crate) fn stack(name: &str, count: i32) -> ItemStack {
     ItemStack::new(item(name), count)
 }
 

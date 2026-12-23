@@ -728,7 +728,11 @@ fn plugin_menu_click_keeps_its_handlers_slot_writes() {
 fn plugin_crafter_prepares_its_result_and_keeps_it() {
     use crate::hooks::codes::craft_prepare::{CRAFTER, OPENING};
     use std::sync::{Arc, Mutex};
-    struct OnPrepare(Arc<super::SharedContainer>, Mutex<Vec<(u32, i32)>>);
+    struct OnPrepare(
+        Arc<super::SharedContainer>,
+        Mutex<Vec<(u32, i32)>>,
+        Mutex<bool>,
+    );
     impl OnPrepare {
         fn take(&self) -> Vec<(u32, i32)> {
             std::mem::take(&mut *self.1.lock().expect("events"))
@@ -741,6 +745,8 @@ fn plugin_crafter_prepares_its_result_and_keeps_it() {
         fn event_lent(&self, _: HookWorld<'_>, ev: &mut Event, _: u128, lent: &mut dyn LentMenu) {
             let logs = self.0.get(0).expect("slot").count;
             self.1.lock().expect("events").push((ev.flags, logs));
+            let living = lent.play().is_some_and(|p| p.world().attributes.is_some());
+            *self.2.lock().expect("living") = living;
             if logs == 2 && self.0.get(8).is_some_and(|s| s.is_empty()) {
                 // One write through the container, one through the menu.
                 assert!(self.0.set(8, stack("dirt", 1)));
@@ -759,7 +765,7 @@ fn plugin_crafter_prepares_its_result_and_keeps_it() {
     let player = level.entities.player_mut(viewer).expect("viewer");
     player.inventory.items[0] = stack("oak_log", 3);
     let store = super::SharedContainer::new(9);
-    let hooks = Arc::new(OnPrepare(store.clone(), Mutex::default()));
+    let hooks = Arc::new(OnPrepare(store.clone(), Mutex::default(), Mutex::default()));
     level.set_hooks(hooks.clone());
     let title = soulshale_protocol::text::Component::text("crafter");
     super::open_shared(&mut level, viewer, MenuKind::Crafter, title, &store).expect("open");
@@ -820,6 +826,15 @@ fn plugin_crafter_prepares_its_result_and_keeps_it() {
     store.set(8, crate::item::ItemStack::EMPTY);
     super::set_cursor(&mut level, viewer, stack("oak_log", 1)).expect("open");
     assert_ne!(hooks.take(), []);
+    // The tick's broadcast has the player out of the level, its handlers read it all the same.
+    store.set(6, stack("dirt", 1));
+    super::broadcast_container_slots(&mut level, viewer);
+    // The slot, and the one the handlers wrote in the last round; each once.
+    assert_eq!(hooks.take(), [(CRAFTER, 2); 2]);
+    super::broadcast_container_slots(&mut level, viewer);
+    assert_eq!(hooks.take(), []);
+    assert!(*hooks.2.lock().expect("living"));
+    store.set(6, crate::item::ItemStack::EMPTY);
     assert!(super::close_for(&mut level, viewer));
     assert_eq!(store.get(0), Some(stack("oak_log", 2)));
     let inventory = &level.entities.player(viewer).expect("viewer").inventory;

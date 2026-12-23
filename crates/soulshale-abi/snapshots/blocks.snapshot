@@ -1,4 +1,4 @@
-abi 1.16
+abi 1.17
 const set_mode::UPDATE: u32 = 0
 const set_mode::NO_PHYSICS: u32 = 1
 const set_mode::SKIP_BLOCK_ENTITY_DROPS: u32 = 256
@@ -75,7 +75,7 @@ struct BellState size=16 align=4
   shaking_ticks: i32 @4
   resonating: u32 @8
   resonating_ticks: i32 @12
-struct Blocks size=336 align=8
+struct Blocks size=344 align=8
   parse_state(plugin:PluginId,text:Str)->BlockState [global] @8
   state_text(plugin:PluginId,state:BlockState)->Str [global] @16
   state_type(plugin:PluginId,state:BlockState)->Key [global] @24
@@ -117,3 +117,4 @@ struct Blocks size=336 align=8
   merge_entity_nbt_bytes(ctx:Ctx,world:WorldHandle,pos:BlockPos,nbt:Bytes) [write(world,pos)] @312
   update_state(ctx:Ctx,world:WorldHandle,pos:BlockPos,spec:In<BlockUpdate>)->Bool [write(world,pos)] @320
   state_outline(plugin:PluginId,state:BlockState,pos:BlockPos)->Each<Aabb> [global] @328
+  transform_states(plugin:PluginId,states:Items<BlockState>,rotation:u32,mirror:u32,out:ItemsMut<BlockState>) [global] @336

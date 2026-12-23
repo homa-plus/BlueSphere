@@ -1,8 +1,11 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Security vulnerability
+  - name: Security problem
     url: https://github.com/hthoene/soulshale/security/advisories/new
-    about: Report security problems privately, not in a public issue.
+    about: Report it privately, not in a public issue.
+  - name: Question
+    url: https://discord.soulshale.org
+    about: Ask on Discord.
   - name: Documentation
     url: https://docs.soulshale.org
-    about: Installation, administration, commands and features.
+    about: Installation, settings, commands and plugins.

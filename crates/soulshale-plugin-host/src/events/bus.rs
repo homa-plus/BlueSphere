@@ -518,9 +518,10 @@ impl Inner {
                 if Some(subscriber.plugin) == except || !runs_here(subscriber.flags, may_take) {
                     continue;
                 }
-                if self.call_handler(kind, subscriber, &mut scope, header, may_take)
-                    || subscriber.flags & ev::subscribe_flag::SOLE != 0
-                {
+                let took = self.with_plugin(subscriber.plugin, |plugin| {
+                    call_handler(plugin, kind, subscriber, &mut scope, header, may_take)
+                });
+                if took == Some(true) || subscriber.flags & ev::subscribe_flag::SOLE != 0 {
                     break;
                 }
             }
@@ -534,77 +535,74 @@ impl Inner {
         }
         cancelled
     }
+}
 
-    /// Runs one handler; whether it took the rest of the dispatch (`events.take_stages`,
-    /// allowed when `last_plugin`: no other plugin's handler comes after it).
-    fn call_handler(
-        &self,
-        kind: u32,
-        subscriber: &Subscriber,
-        scope: &mut Scope<'_>,
-        header: *mut abi::EventHeader,
-        last_plugin: bool,
-    ) -> bool {
-        let Some(plugin) = self.plugin(subscriber.plugin) else {
-            return false;
-        };
-        // SAFETY: `header` points to the live record of this dispatch.
-        let cancelled = unsafe { (*header).cancelled };
-        if cancelled != 0 && subscriber.flags & ev::subscribe_flag::IGNORE_CANCELLED != 0 {
-            return false;
-        }
-        let mut ctx = match scope {
-            Scope::Local(world) => CallCtx::new(crate::context::reborrow(world), &plugin),
-            Scope::Global(worlds) => {
-                let mut ctx = CallCtx::event(*worlds, &plugin);
-                // Every world is lent and no player is borrowed: handlers may move players
-                // between worlds at once.
-                ctx.allow_transfer = matches!(
-                    kind,
-                    ev::event::PLAYER_GAME_MODE_CHANGE
-                        | ev::event::PLAYER_CHAT
-                        | ev::event::PLAYER_COMMAND
-                        | ev::event::PLAYER_PLUGIN_MESSAGE
-                        | ev::event::PLAYER_JOIN
-                        | ev::event::PLAYER_LEAVE
-                );
-                ctx
-            }
-        };
-        TAKE.set(if last_plugin {
-            Take::Open(std::ptr::from_mut(&mut ctx).addr())
-        } else {
-            Take::Closed
-        });
-        let nested = subscriber.flags & ev::subscribe_flag::NESTED != 0;
-        // Events on no owner may run without a serialized plugin's lock when it asks for it.
-        let ownerless = matches!(
-            kind,
-            event::PLAYER_PRE_LOGIN
-                | event::PLAYER_CONFIGURE
-                | event::STRUCTURE_GENERATE
-                | event::VOICE_CONNECTED
-                | event::VOICE_DISCONNECTED
-                | event::VOICE_SPEAK
-        );
-        let locked = !ownerless || subscriber.flags & ev::subscribe_flag::CONCURRENT == 0;
-        let result = plugin.call_event(kind, nested, locked, &mut ctx, |ctx| {
-            // SAFETY: the plugin's handler and user data live as long as its library (the data
-            // as long as this snapshot); the record and context are valid for the call.
-            unsafe { (subscriber.callback)(subscriber.user.ptr(), ctx.as_raw(), header) }
-        });
-        let outcome = if subscriber.priority >= abi::priority::MONITOR {
-            // Monitors observe the outcome; they cannot change it.
-            Some(cancelled)
-        } else {
-            plugin.fails_closed(result, kind).then_some(1)
-        };
-        if let Some(cancelled) = outcome {
-            // SAFETY: as above.
-            unsafe { (*header).cancelled = cancelled };
-        }
-        TAKE.replace(Take::Closed) == Take::Taken
+/// Runs one handler; whether it took the rest of the dispatch (`events.take_stages`,
+/// allowed when `last_plugin`: no other plugin's handler comes after it).
+fn call_handler(
+    plugin: &Plugin,
+    kind: u32,
+    subscriber: &Subscriber,
+    scope: &mut Scope<'_>,
+    header: *mut abi::EventHeader,
+    last_plugin: bool,
+) -> bool {
+    // SAFETY: `header` points to the live record of this dispatch.
+    let cancelled = unsafe { (*header).cancelled };
+    if cancelled != 0 && subscriber.flags & ev::subscribe_flag::IGNORE_CANCELLED != 0 {
+        return false;
     }
+    let mut ctx = match scope {
+        Scope::Local(world) => CallCtx::new(crate::context::reborrow(world), plugin),
+        Scope::Global(worlds) => {
+            let mut ctx = CallCtx::event(*worlds, plugin);
+            // Every world is lent and no player is borrowed: handlers may move players
+            // between worlds at once.
+            ctx.allow_transfer = matches!(
+                kind,
+                ev::event::PLAYER_GAME_MODE_CHANGE
+                    | ev::event::PLAYER_CHAT
+                    | ev::event::PLAYER_COMMAND
+                    | ev::event::PLAYER_PLUGIN_MESSAGE
+                    | ev::event::PLAYER_JOIN
+                    | ev::event::PLAYER_LEAVE
+            );
+            ctx
+        }
+    };
+    TAKE.set(if last_plugin {
+        Take::Open(std::ptr::from_mut(&mut ctx).addr())
+    } else {
+        Take::Closed
+    });
+    let nested = subscriber.flags & ev::subscribe_flag::NESTED != 0;
+    // Events on no owner may run without a serialized plugin's lock when it asks for it.
+    let ownerless = matches!(
+        kind,
+        event::PLAYER_PRE_LOGIN
+            | event::PLAYER_CONFIGURE
+            | event::STRUCTURE_GENERATE
+            | event::VOICE_CONNECTED
+            | event::VOICE_DISCONNECTED
+            | event::VOICE_SPEAK
+    );
+    let locked = !ownerless || subscriber.flags & ev::subscribe_flag::CONCURRENT == 0;
+    let result = plugin.call_event(kind, nested, locked, &mut ctx, |ctx| {
+        // SAFETY: the plugin's handler and user data live as long as its library (the data
+        // as long as this snapshot); the record and context are valid for the call.
+        unsafe { (subscriber.callback)(subscriber.user.ptr(), ctx.as_raw(), header) }
+    });
+    let outcome = if subscriber.priority >= abi::priority::MONITOR {
+        // Monitors observe the outcome; they cannot change it.
+        Some(cancelled)
+    } else {
+        plugin.fails_closed(result, kind).then_some(1)
+    };
+    if let Some(cancelled) = outcome {
+        // SAFETY: as above.
+        unsafe { (*header).cancelled = cancelled };
+    }
+    TAKE.replace(Take::Closed) == Take::Taken
 }
 
 /// Whether the handler running on this thread may take the rest of its dispatch.
