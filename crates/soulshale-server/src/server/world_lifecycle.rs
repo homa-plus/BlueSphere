@@ -106,7 +106,7 @@ impl Server {
         }
         crate::worlds::adopt_old_plugin_world(&self.dir, &self.dir.join(level_name), &key)
             .map_err(StartError::Io)?;
-        let place = crate::worlds::world_folder(&self.dir, level_name, name, &key)?;
+        let mut place = crate::worlds::world_folder(&self.dir, level_name, name, &key)?;
         let folder = place.path.clone();
         let packs = self.factory.packs.clone();
         let saved = crate::worlds::saved_world(&folder, &key, spec.environment)?;
@@ -116,7 +116,10 @@ impl Server {
             None if !create => {
                 return Err(StartError::Io(format!("there is no world in {name}/")));
             }
-            None => self.create_world_files(spec, &place, &key)?,
+            None => {
+                place.begin(self.global.world.level.writer())?;
+                self.create_world_files(spec, &place, &key)?
+            }
         };
         let id = dims
             .register(&key, &kind, Some(name), packs.as_deref(), world_gen.seed)
@@ -223,14 +226,17 @@ impl Server {
         } else {
             key
         };
-        let world_gen = crate::world_setup::WorldGen::create_single(
-            folder,
-            (stem, kind),
-            generator.as_ref(),
-            seed,
-            spec.generate_structures,
-        )?
-        .renamed(stem, key);
+        let world_gen = place
+            .write(|| {
+                crate::world_setup::WorldGen::create_single(
+                    folder,
+                    (stem, kind),
+                    generator.as_ref(),
+                    seed,
+                    spec.generate_structures,
+                )
+            })?
+            .renamed(stem, key);
         log::info!(
             "New world {name}: {}, generator {}, seed {seed}",
             spec.type_name(),
@@ -355,12 +361,14 @@ impl Server {
         let relative = place.relative(&self.dir);
         let packs = self.factory.packs.clone();
         let dir = place.dimension_dir(files);
-        let plan = crate::world_format::plan_in(
-            &self.config,
-            &self.dir,
-            &relative,
-            std::slice::from_ref(&dir),
-        )?;
+        let plan = place.write(|| {
+            crate::world_format::plan_in(
+                &self.config,
+                &self.dir,
+                &relative,
+                std::slice::from_ref(&dir),
+            )
+        })?;
         let format = if plan.convert_to.is_some() {
             let info = crate::world_setup::world_info(
                 packs.as_deref(),
@@ -386,8 +394,8 @@ impl Server {
             // still a world (Multiverse checks the folder).
             let mut level = soulshale_storage::level_dat::LevelData::new(&name);
             level.initialized = false;
-            level
-                .write(folder)
+            place
+                .write(|| level.write(folder))
                 .map_err(|e| StartError::io(folder, &e))?;
         }
         let upgrades = match format {
@@ -469,6 +477,8 @@ impl Server {
             players,
         )?;
         world.level().own_spawn.set(level_spawn);
+        // Ahead of its first chunk record.
+        place.settle(&world.data.writes, self.global.world.level.writer(), false);
         // Commit the choice only after the generator loaded. A new world saves it with spawn.
         if store {
             let data = level_data

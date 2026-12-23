@@ -354,7 +354,7 @@ pub(crate) fn of_extra_world(
         }
         (place, kept)
     };
-    Ok(resolve(key, &place, &kept, !new && ran_here(path)))
+    Ok(folder.write(|| resolve(key, &place, &kept, !new && ran_here(path))))
 }
 
 /// The UUID of the world `key` in `place`, written there when it has none: the one derived from
