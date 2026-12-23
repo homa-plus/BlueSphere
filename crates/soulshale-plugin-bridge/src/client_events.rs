@@ -180,11 +180,12 @@ fn fire_server_command<'a: 'b, 'b>(
 pub use soulshale_command_exec::UnknownCommand as UnknownCommandMessage;
 
 /// Bukkit's `UnknownCommandEvent` (`UNKNOWN_COMMAND`) for a command no command of the tree
-/// matched, with Vanilla's error `message`; `world` is the command's world for the handlers.
+/// matched, with Vanilla's error `message`; `world` is the command's world for the handlers,
+/// `answer` the id of the RCON answer its output goes to (0: none).
 pub fn unknown_command(
     global: &dyn PluginFrame,
     world: Option<&mut dyn soulshale_plugin_host::api::World>,
-    player: Option<u128>,
+    (player, answer): (Option<u128>, u64),
     command: &str,
     message: &Component,
 ) -> UnknownCommandMessage {
@@ -199,6 +200,7 @@ pub fn unknown_command(
         entity_type: names::entity_type::PLAYER,
         key: command,
         text: &json,
+        value: answer.cast_signed(),
         ..GameEvent::default()
     };
     host.game_event(world, &mut ev);

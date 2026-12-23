@@ -195,7 +195,8 @@ pub(crate) fn fire(
                     player,
                     command: Str::new(e.key),
                     message: Str::new(e.text),
-                    message_out: text.out()
+                    message_out: text.out(),
+                    answer: e.value.cast_unsigned()
                 }
             );
         }

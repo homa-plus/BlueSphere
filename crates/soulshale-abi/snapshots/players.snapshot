@@ -1,4 +1,4 @@
-abi 1.25
+abi 1.26
 type ClickCallbackFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,player:Uuid,payload:Str,)->Status
 const sound_source::MASTER: u32 = 0
 const sound_source::MUSIC: u32 = 1
@@ -159,7 +159,7 @@ struct KnownPlayer size=48 align=8
   player: Uuid @8
   name: Str @24
   last_seen: i64 @40
-struct Players size=504 align=8
+struct Players size=512 align=8
   online(plugin:PluginId)->Each<Uuid> [global] @8
   find(plugin:PluginId,name:Str)->Uuid [global] @16
   name(plugin:PluginId,player:Uuid)->Str [global] @24
@@ -222,3 +222,4 @@ struct Players size=504 align=8
   click_callback(plugin:PluginId,spec:In<ClickCallbackSpec>)->u64 [host] @480
   display_name(plugin:PluginId,player:Uuid)->Str [global] @488
   list_name(plugin:PluginId,player:Uuid)->Str [global] @496
+  records(ctx:Ctx,player:Uuid)->Str [read(player)] @504

@@ -910,7 +910,7 @@ impl<'a> UnknownCommandEvent<'a> {
         self.raw
     }
 
-    ///  The player who ran it; nil for the console.
+    ///  The player who ran it; nil for the console and RCON.
     pub fn player(&self) -> abi::Uuid {
         self.raw.player
     }
@@ -928,6 +928,13 @@ impl<'a> UnknownCommandEvent<'a> {
     ///  Replaces the error message; an empty text sends none.
     pub fn set_message(&mut self, text: &crate::Text) {
         self.lent.set_text(self.raw.message_out, text);
+    }
+
+    ///  Since 1.53. Where the command's output goes, as
+    ///  `Sender::answer` (0 for a player and the
+    ///  console); read it only when the header's size covers it.
+    pub fn answer(&self) -> u64 {
+        self.raw.answer
     }
 }
 

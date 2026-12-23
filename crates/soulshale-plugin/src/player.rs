@@ -306,6 +306,13 @@ impl<'c> PlayerMut<'c> {
         raw::players::set_statistic(self.ctx, self.uuid, name, value)
     }
 
+    /// Every statistic and obtained advancement criterion in one call, as a JSON object:
+    /// `{"stats": {"minecraft.custom:minecraft.jump": 12}, "advancements":
+    /// {"minecraft:story/root": {"crafting_table": 1766456000000}}}` (epoch milliseconds).
+    pub fn records(&self) -> Result<String> {
+        raw::players::records(self.ctx, self.uuid)
+    }
+
     /// Whether it has an advancement.
     pub fn advancement_done(&self, advancement: &str) -> Result<bool> {
         raw::players::advancement_done(self.ctx, self.uuid, advancement)

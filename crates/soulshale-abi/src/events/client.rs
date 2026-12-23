@@ -183,7 +183,7 @@ decl! {
         pub struct UnknownCommandEvent {
             /// Header (not cancellable).
             pub header: EventHeader,
-            /// The player who ran it; nil for the console.
+            /// The player who ran it; nil for the console and RCON.
             pub player: Uuid,
             /// The command line without `/`.
             pub command: Str,
@@ -191,6 +191,10 @@ decl! {
             pub message: Str,
             /// Replaces the error message; an empty text sends none.
             pub message_out: *const TextOut,
+            /// Since 1.53. Where the command's output goes, as
+            /// [`Sender::answer`](crate::commands::Sender::answer) (0 for a player and the
+            /// console); read it only when the header's size covers it.
+            pub answer: u64,
         }
     }
 }
