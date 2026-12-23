@@ -49,7 +49,7 @@ of Paper's API:
 | `Bukkit.getMinecraftVersion`, `getName`, `getVersion`, `motd` | `server::version`, `server::motd` |
 | `PaperServerListPingEvent` | `event::ServerListPing` |
 | `AsyncPlayerConnectionConfigureEvent` with `sendResourcePacks` | `event::PlayerConfigure`, `add_resource_pack` |
-| `AsyncTabCompleteEvent`, `TabCompleteEvent` | `event::TabComplete`; `command_flag::ASYNC_SUGGEST` |
+| `AsyncTabCompleteEvent`, `TabCompleteEvent` | `event::TabComplete`; for own commands `Command::suggests_async` |
 | `ServerTickStartEvent`, `ServerTickEndEvent` | `event::TickStart`, `event::TickEnd` |
 | `PluginEnableEvent`, `PluginDisableEvent` | `event::PluginEnable`, `event::PluginDisable` |
 | `ServerResourcesReloadedEvent` | `event::ResourcesReloaded` |

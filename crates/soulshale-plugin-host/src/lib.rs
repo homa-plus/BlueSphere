@@ -1124,8 +1124,8 @@ impl PluginHost {
     /// Development reload (`plugins.development`): loads the current build of a plugin under a
     /// fresh file name next to the old one, moves its state with `save_state`/`restore_state`
     /// and replaces its event handlers, command callbacks and tasks. The old library stays
-    /// mapped (a deliberate leak). Command trees and providers are fixed at startup: a changed
-    /// tree or a new provider needs a restart.
+    /// mapped (a deliberate leak). Commands the new build does not register go away. Providers
+    /// are fixed at startup: a new one needs a restart.
     pub fn reload(&self, id: &str) -> Result<(), String> {
         if !self.inner.settings.development {
             return Err(
@@ -1223,6 +1223,7 @@ impl PluginHost {
         // SAFETY: the host table is static; `load` is the validated entry of the new build.
         let loaded = new.call("load", || unsafe { new.info.load(new.abi_id) });
         self.inner.reloading.store(0, Ordering::Release);
+        self.inner.commands.end_reload();
         if loaded != status::OK {
             new.stop(format!("its load failed (status {loaded})"));
             self.inner.forget(new.local);

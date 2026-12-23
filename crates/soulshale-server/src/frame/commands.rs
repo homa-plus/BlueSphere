@@ -233,7 +233,7 @@ impl CommandFrame for Frame {
         &self,
         level: &Level,
         world: WorldId,
-        command: u32,
+        command: u64,
         sender: &soulshale_plugin_host::Sender,
         input: &str,
         args: &[soulshale_plugin_host::Arg],
