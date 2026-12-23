@@ -512,7 +512,7 @@ pub fn add_item_entity(
         if let Some(data) = level.entities.item_mut(id) {
             *data.stack = ItemStack::EMPTY;
         }
-        level.despawn(id);
+        level.despawn_for(id, crate::gameplay_actions::remove_cause::PICKUP);
         return true;
     }
     if rest.count < count
