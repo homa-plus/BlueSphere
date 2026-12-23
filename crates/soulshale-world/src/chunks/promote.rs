@@ -94,6 +94,12 @@ impl Chunks {
         out.append(&mut self.promoted);
     }
 
+    /// Whether the chunk became live since the last [`Chunks::take_promoted`]: the game has not
+    /// loaded its block entities yet.
+    pub fn awaits_block_entities(&self, pos: ChunkPos) -> bool {
+        self.promoted.contains(&pos)
+    }
+
     /// The chunks that may have become ready to be sent ([`Chunks::is_ready_to_send`], or
     /// full with `fast-view-fill`) since the last call: every chunk that was not ready at the
     /// last call and is now is among them (or `all` is set). The players' chunk sending

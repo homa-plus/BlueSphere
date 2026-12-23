@@ -216,6 +216,10 @@ version shows its section.
   for a world that is not loaded. Reading light, setting biomes, reading and setting block properties
   and spawning an item or armor stand in an event do the same. Chunk coordinates outside the world
   are always refused: the world's chunks are -1,875,000 to 1,874,999.
+- A chunk a plugin captures (`capture_chunk`, `capture_chunks`) holds the current contents of chests
+  and other block entities, also of those placed a moment ago. Before, they were as of the last save.
+  A chunk that has just unloaded is captured with its last changes too. This also applies to Java
+  plugins that read chunks through `ChunkMap.read`, for example map plugins.
 
 ### Tunnel
 
