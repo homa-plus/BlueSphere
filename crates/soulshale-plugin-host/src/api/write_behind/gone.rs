@@ -173,16 +173,12 @@ impl TooLate {
             }
             // What is not known bars only the writes after it ([`TooLate::add`]).
             let carried = taken.carried.clone();
-            match taken.elsewhere(world) {
-                Some(copies) => {
-                    self.copies(write.callback, entity, copies);
-                    false
-                }
-                None => {
-                    taken.carried = carried;
-                    true
-                }
+            if let Some(copies) = taken.elsewhere(world) {
+                self.copies(write.callback, entity, copies);
+                return false;
             }
+            taken.carried = carried;
+            true
         });
     }
 
