@@ -1006,6 +1006,8 @@ impl FamilyHooks for Hooks {
     fn pick_up_items(t: &mut Tick<'_, '_>) {
         if t.mob_ref().kind == Kind::Dolphin {
             dolphin::pick_up_items(t);
+        } else {
+            crate::mob::equipment::pick_up_any(t);
         }
     }
 

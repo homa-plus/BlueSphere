@@ -351,10 +351,13 @@ fn bucket(ix: &mut Interact<'_, '_>, pos: Vec3) -> Interaction {
     Interaction::Success
 }
 
-/// Sulfur cubes swallow blocks lying around (`pickUpItem`); the others pick nothing up.
+/// Sulfur cubes swallow blocks lying around (`pickUpItem`).
 pub fn pick_up_items(t: &mut Tick<'_, '_>) {
     let m = t.mob_ref();
-    if m.kind != Kind::SulfurCube || has_body_item(m) || m.baby || !m.is_alive() {
+    if m.kind != Kind::SulfurCube {
+        return equipment::pick_up_any(t);
+    }
+    if has_body_item(m) || m.baby || !m.is_alive() {
         return;
     }
     if cs(m).is_some_and(|c| c.pickup_timer > 0) {

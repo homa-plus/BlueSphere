@@ -855,8 +855,7 @@ impl FamilyHooks for Hooks {
                 };
                 crate::mob::equipment::pick_up_items(t, &rules, None, (1.0, 0.0, 1.0));
             }
-            // The other brain mobs do not pick up loot.
-            _ => {}
+            _ => crate::mob::equipment::pick_up_any(t),
         }
     }
 

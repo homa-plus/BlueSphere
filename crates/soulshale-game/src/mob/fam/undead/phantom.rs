@@ -272,8 +272,7 @@ pub fn interact(_ix: &mut Interact<'_, '_>) -> Interaction {
 }
 
 pub fn pick_up_items(t: &mut Tick<'_, '_>) {
-    let rules = crate::mob::equipment::PickupRules::default();
-    crate::mob::equipment::pick_up_items(t, &rules, None, (1.0, 0.0, 1.0));
+    crate::mob::equipment::pick_up_any(t);
 }
 
 // --- Client data and storage ------------------------------------------------------------
