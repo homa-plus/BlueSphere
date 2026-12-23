@@ -936,11 +936,7 @@ fn new_global(
         soulshale_game::random_sequences::RandomSequences::new(parts.seed),
     ));
     let server_icon = crate::admin::server_icon_png(dir, &config.properties.level_name);
-    let extra_worlds: Vec<&str> = config
-        .extra_worlds
-        .iter()
-        .map(|w| w.name.as_str())
-        .collect();
+    let extra_worlds: Vec<_> = config.extra_worlds.iter().map(|w| &*w.name).collect();
     let operator = crate::operator::OperatorState::load(dir, &extra_worlds);
     let journal = level.writer().journal().cloned();
     let game_systems = crate::systems::GameSystems::new(
@@ -961,7 +957,8 @@ fn new_global(
             network_ids: Arc::new(NetworkIds::new()),
             chat: parts.chat,
             chat_types: parts.chat_types,
-            online_mode: config.properties.online_mode,
+            online_mode: config.players_have_accounts(),
+            lookups: soulshale_net::profiles::PlayerLookup::default(),
             force_game_mode: config.properties.force_gamemode,
         },
         world: crate::global::WorldState {
@@ -1465,6 +1462,7 @@ impl Server {
             .plugin
             .plugins
             .enable_all(&mut lent::LentWorlds::new(self));
+        self.review_required_at_start();
         phases.lap("extra worlds, plugins");
         let bots = self.config.server.debug.test_bots;
         if bots > 0

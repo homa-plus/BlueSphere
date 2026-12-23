@@ -31,6 +31,7 @@ mod chunk;
 mod common;
 mod entity_data;
 mod entry;
+mod hover;
 /// Tables of the adapter steps, one module per kept version: ids of that version and of its
 /// successor (generated into `OUT_DIR` by the build script).
 #[rustfmt::skip]

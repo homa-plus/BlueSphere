@@ -359,7 +359,7 @@ fn decode_content_boxed<I: Input>(v: &I, at: At<'_>) -> Result<Box<Content>> {
 /// The style with its hover event (which nests components).
 #[inline(never)]
 fn decode_full_style<I: Input>(v: &I, at: At<'_>) -> Result<Box<Style>> {
-    let mut style = Box::new(decode_style(v)?);
+    let mut style = Box::new(decode_style(v, at)?);
     if let Some(e) = v.field("hover_event") {
         style.hover_event = Some(decode_hover(&e, at)?);
     }
@@ -442,7 +442,9 @@ fn decode_other_content<I: Input>(
             }
         }
         "selector" => Content::Selector {
-            pattern: req_str(v, "selector")?,
+            pattern: Some(req_str(v, "selector")?)
+                .filter(|p| crate::item::selector_parses(p))
+                .ok_or(TextError::new("invalid selector"))?,
             separator: opt_component(v, "separator", at).inspect_err(|_| {
                 *separator_failed = true;
             })?,
@@ -468,7 +470,7 @@ fn decode_other_content<I: Input>(
             }
         }
         "object" => Content::Object {
-            info: decode_object(v)?,
+            info: decode_object(v, at)?,
             fallback: opt_component(v, "fallback", at)?,
         },
         _ => return Err(TextError::new("unknown content type")),
@@ -496,7 +498,7 @@ fn decode_nbt_source<I: Input>(v: &I) -> Result<NbtSource> {
 }
 
 #[inline(never)]
-fn decode_object<I: Input>(v: &I) -> Result<ObjectInfo> {
+fn decode_object<I: Input>(v: &I, at: At<'_>) -> Result<ObjectInfo> {
     let of = |kind: &str| -> Result<ObjectInfo> {
         Ok(match kind {
             "atlas" => ObjectInfo::Atlas {
@@ -507,11 +509,7 @@ fn decode_object<I: Input>(v: &I) -> Result<ObjectInfo> {
                 sprite: identifier(&req_str(v, "sprite")?)?,
             },
             "player" => ObjectInfo::Player {
-                player: OpaqueNbt(
-                    v.field("player")
-                        .and_then(|p| p.to_tag())
-                        .ok_or(TextError::new("missing player"))?,
-                ),
+                player: decode_profile(v, at)?,
                 hat: opt(v, "hat", Input::as_bool)?.unwrap_or(true),
             },
             _ => return Err(TextError::new("unknown object type")),
@@ -524,6 +522,54 @@ fn decode_object<I: Input>(v: &I) -> Result<ObjectInfo> {
             .find_map(|k| of(k).ok())
             .ok_or(TextError::new("no object")),
     }
+}
+
+/// The profile of a player's head (`ResolvableProfile.CODEC`, as in the `profile` component).
+#[inline(never)]
+fn decode_profile<I: Input>(v: &I, at: At<'_>) -> Result<OpaqueNbt> {
+    let player = v
+        .field("player")
+        .and_then(|p| p.to_tag())
+        .ok_or(TextError::new("missing player"))?;
+    let component = Tag::Compound(
+        soulshale_nbt::Compound::new().with(names::data_component_type::PROFILE, player.clone()),
+    );
+    crate::components_nbt::check_patch_at(&component, &crate::item::InstalledRegistries, at)
+        .map_err(|_| TextError::new("invalid player"))?;
+    Ok(OpaqueNbt(player))
+}
+
+/// The dialog of a click event (`Dialog.CODEC`): the name of one, which has to exist once the
+/// server is loaded, or a dialog of a known type with a title.
+#[inline(never)]
+fn decode_dialog<I: Input>(v: &I, at: At<'_>) -> Result<OpaqueNbt> {
+    let dialog = v.field("dialog").ok_or(TextError::new("missing dialog"))?;
+    if let Some(name) = dialog.as_str() {
+        let name = identifier(name)?;
+        if crate::item::registries_installed()
+            && !crate::components::Registries::has_entry(
+                &crate::item::InstalledRegistries,
+                names::registry::DIALOG,
+                &name,
+            )
+        {
+            return Err(TextError::new("unknown dialog"));
+        }
+    } else {
+        let kind = identifier(&req_str(&dialog, "type")?)?;
+        let types = soulshale_data::registry::Registry::by_name(names::registry::DIALOG_TYPE);
+        if types.is_none_or(|types| types.id(&kind).is_none()) {
+            return Err(TextError::new("unknown dialog type"));
+        }
+        let title = dialog
+            .field("title")
+            .ok_or(TextError::new("dialog without a title"))?;
+        decode_into(&title, at, &mut Vec::with_capacity(1))?;
+    }
+    dialog
+        .to_tag()
+        .map(OpaqueNbt)
+        .ok_or(TextError::new("missing dialog"))
 }
 
 /// The `with` list. Each argument is `TranslatableContents.ARG_CODEC`: a primitive, or a
@@ -616,7 +662,7 @@ pub(crate) fn argb_from_floats(tag: &Tag) -> Option<i32> {
 }
 
 #[inline(never)]
-pub(super) fn decode_style<I: Input>(v: &I) -> Result<Style> {
+pub(super) fn decode_style<I: Input>(v: &I, at: At<'_>) -> Result<Style> {
     let color = match opt(v, "color", |c| c.as_str().map(str::to_owned))? {
         Some(c) => Some(Color::parse(&c).ok_or_else(|| invalid_color(&c))?),
         None => None,
@@ -633,7 +679,7 @@ pub(super) fn decode_style<I: Input>(v: &I) -> Result<Style> {
         strikethrough: opt(v, "strikethrough", Input::as_bool)?,
         obfuscated: opt(v, "obfuscated", Input::as_bool)?,
         click_event: match v.field("click_event") {
-            Some(e) => Some(decode_click(&e)?),
+            Some(e) => Some(decode_click(&e, at)?),
             None => None,
         },
         // Decoded by the caller, outside this large frame.
@@ -647,7 +693,7 @@ pub(super) fn decode_style<I: Input>(v: &I) -> Result<Style> {
 }
 
 #[inline(never)]
-fn decode_click<I: Input>(v: &I) -> Result<ClickEvent> {
+fn decode_click<I: Input>(v: &I, at: At<'_>) -> Result<ClickEvent> {
     let action = req_str(v, "action")?;
     Ok(match action.as_str() {
         "open_url" => {
@@ -664,11 +710,7 @@ fn decode_click<I: Input>(v: &I) -> Result<ClickEvent> {
         // `open_file` is not allowed from servers (`filterForSerialization`).
         "run_command" => ClickEvent::RunCommand(chat_string(&req_str(v, "command")?)?),
         "suggest_command" => ClickEvent::SuggestCommand(chat_string(&req_str(v, "command")?)?),
-        "show_dialog" => ClickEvent::ShowDialog(OpaqueNbt(
-            v.field("dialog")
-                .and_then(|d| d.to_tag())
-                .ok_or(TextError::new("missing dialog"))?,
-        )),
+        "show_dialog" => ClickEvent::ShowDialog(decode_dialog(v, at)?),
         "change_page" => ClickEvent::ChangePage(
             v.field("page")
                 .and_then(|p| p.as_i64())

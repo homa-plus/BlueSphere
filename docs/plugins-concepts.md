@@ -104,7 +104,9 @@ through `Arc` and atomics.
 Every call returns `Result<_, Error>`. An error has a code (`ErrorCode::NotFound`,
 `WrongOwner`, `InvalidArgument`, `NotLoaded`, `Limit`, ...) and the server's message
 (`unknown block state minecraft:stne`). Handlers return `Result` too: an error a handler returns
-is logged under the plugin's name; a panic disables the plugin and the server keeps running.
+is logged under the plugin's name. A panic in an event handler
+[cancels the event](plugins-events.md#when-a-handler-panics) and the plugin stays enabled; a panic
+anywhere else disables the plugin. The server keeps running.
 Build plugins with `panic = "unwind"` (the default); the server refuses other builds.
 
 ## Raw functions

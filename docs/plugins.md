@@ -174,8 +174,50 @@ them all. The C ABI is `soulshale.translations` 1.0. See the `hello` example.
 - **Failed plugins:** a plugin that does not load (a load or enable error, a missing
   dependency, a library built for another plugin API or game version, a pin mismatch) is
   skipped, the server keeps running, and `/plugins` shows it red with the reason on hover.
+- **Errors in events:** a native plugin whose event handler panics stays enabled, and the action
+  the event is about is cancelled ([which events](plugins-events.md#when-a-handler-panics)).
 - **Pinning:** `plugins.pins = "id=sha256,..."` refuses libraries with another hash.
 - Plugins are trusted code with the server's rights; install only plugins you trust.
+
+### Required plugins
+
+By default the server keeps running without a plugin that failed, and everyone can join. Name the
+plugins your server must not run without, for example your land protection or your login plugin, in
+`soulshale.toml`:
+
+```toml
+[plugins]
+required = ["WorldGuard", "my-wasm-plugin"]
+```
+
+Native, WebAssembly and Java plugins work alike. Use the name `/plugins` shows, or the id; upper and
+lower case do not matter. The setting is read at the start.
+
+While one of them is not running, **only operators can join**. That is the case when it
+
+- is not there, or no plugin has that name (a typo counts as missing),
+- did not load or start,
+- was disabled,
+- crashed, also a WebAssembly plugin until it has started again,
+- is a Java plugin and the Open Bukkit Layer failed, or a WebAssembly plugin and its layer failed.
+
+| Who | What they see |
+|---|---|
+| Players who join | "Only operators can join right now, because a plugin this server needs is not running. Please try again later." The same on Java, Bedrock and older versions, and through a proxy. |
+| Players who are online | Nothing: they stay. Who leaves cannot come back until the plugin runs. To empty the server use `/kick @a`. |
+| Console | One message when a plugin fails, with its name, the reason and what to do, and one when it runs again. |
+| Operators | `/soulshale status` names the plugins that are missing, with the reason on hover. |
+
+As soon as all of them run, everyone can join again, without a restart.
+
+- **Reloads** (`/soulshale plugins reload`, `/wasm reload`) lock nobody out: who joins in that moment
+  waits up to 20 seconds for the plugin. Only if it is not back by then, or fails, the rule above
+  applies.
+- **Restarts** with `restart.keep-players`: the players who were kept count as joining.
+- Other plugins cannot let players past this, also not those that decide about logins.
+- If several plugins have the name, all of them must run.
+- With `online-mode = false` and no proxy in front, anyone can join under an operator's name. The
+  server warns about it at the start.
 
 ## Publishing your plugin
 

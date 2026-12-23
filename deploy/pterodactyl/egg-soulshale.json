@@ -2784,6 +2784,16 @@
       "field_type": "text"
     },
     {
+      "name": "Proxy: Online Mode",
+      "description": "Whether the proxy checks its players' accounts (its own `online-mode`), like Paper's `proxies.velocity.online-mode`. With forwarding on, names in commands such as `/ban` and `/whitelist add` then stand for Minecraft accounts, also with `online-mode=false` on this server. Off, for a proxy in offline mode: for the offline-mode UUID of the name. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: proxy.online-mode.",
+      "env_variable": "SOULSHALE_PROXY__ONLINE_MODE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Proxy: Allow Direct Connections",
       "description": "With forwarding on, also accept players who connect directly instead of through the proxy. They are authenticated with the session server only in `online-mode`; with `online-mode=false` a direct player can join under any name (a warning is logged at startup). Off: they are refused. default: soulshale.toml decides, else the profile (balanced profile: false). soulshale.toml: proxy.allow-direct-connections.",
       "env_variable": "SOULSHALE_PROXY__ALLOW_DIRECT_CONNECTIONS",
@@ -2957,6 +2967,16 @@
       "name": "Plugins: Pins",
       "description": "Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. Empty: every plugin package loads. Set: only listed plugins load, each only with its pinned hash (also at a development reload); others are refused and named in the log. Empty: soulshale.toml decides, else the profile (balanced profile: ). soulshale.toml: plugins.pins.",
       "env_variable": "SOULSHALE_PLUGINS__PINS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Plugins: Required",
+      "description": "Plugins the server must not run without, for example your land protection: `required = [\"WorldGuard\", \"my-wasm-plugin\"]`. Native, WebAssembly and Java plugins alike, by the name `/plugins` shows (or the id), whatever the case. While one of them is not running (it did not load, crashed or was disabled, or no plugin has the name), only operators can join, and the console says which one and why. Players who are online stay. Empty: the server runs without a plugin that failed, and everyone can join. Empty: soulshale.toml decides, else the profile (balanced profile: []). soulshale.toml: plugins.required.",
+      "env_variable": "SOULSHALE_PLUGINS__REQUIRED",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,

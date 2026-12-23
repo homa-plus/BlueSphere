@@ -227,7 +227,7 @@ impl Session {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::super::{Entity, Event, JavaState, Link, Phase, Shared};
     use super::*;
     use base64::Engine;
@@ -236,18 +236,10 @@ pub(super) mod tests {
     const OWN: u128 = 1;
     const OTHER: u128 = 2;
 
-    /// A session that joined the Java server.
-    pub(in crate::session) fn session() -> Session {
+    /// The state of a frontend without a Java server.
+    pub(crate) fn shared() -> Arc<Shared> {
         let config = crate::BedrockConfig::default();
-        let now = soulshale_platform::time::now();
-        let peer = config.bind;
-        let link = Link::Rak(Box::new(crate::raknet::RakConn::new(
-            peer,
-            1400,
-            config.raknet,
-            now,
-        )));
-        let shared = Arc::new(Shared {
+        Arc::new(Shared {
             cache: crate::chunk::ChunkCache::new(1),
             config,
             connector: Arc::new(|_, _| unreachable!("no Java connection")),
@@ -261,10 +253,25 @@ pub(super) mod tests {
             forms: Arc::default(),
             tags: std::sync::Mutex::default(),
             names: crate::names::Names::default(),
-            pending: Arc::default(),
+            pending: crate::places(64, 8),
+            offered: crate::places(16, 4),
             joins: std::sync::Mutex::default(),
+            skin_bytes: std::sync::Mutex::new(crate::session::skin_budget()),
             restarting: std::sync::atomic::AtomicBool::new(false),
-        });
+        })
+    }
+
+    /// A session that joined the Java server.
+    pub(crate) fn session() -> Session {
+        let shared = shared();
+        let now = soulshale_platform::time::now();
+        let peer = shared.config.bind;
+        let link = Link::Rak(Box::new(crate::raknet::RakConn::new(
+            peer,
+            1400,
+            shared.config.raknet,
+            now,
+        )));
         let mut s = Session::new(shared, peer, link, now);
         s.uuid = OWN;
         s.phase = Phase::Joining;

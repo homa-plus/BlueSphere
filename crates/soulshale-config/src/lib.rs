@@ -479,6 +479,14 @@ fn migrate_retired_profile(path: &Path, text: String) -> String {
 }
 
 impl Config {
+    /// Whether players' names belong to Minecraft accounts: checked by this server
+    /// (`online-mode`) or by the proxy that forwards them (`proxy.online-mode`).
+    pub fn players_have_accounts(&self) -> bool {
+        let proxy = &self.server.proxy;
+        let forwarding = proxy.bungeecord || !proxy.velocity_secret.is_empty();
+        self.properties.online_mode || (forwarding && proxy.online_mode)
+    }
+
     /// Loads both files from `dir`, writing `server.properties` back with all keys and creating
     /// a commented `soulshale.toml` if it is missing.
     pub fn load(dir: &Path) -> Result<Config, ConfigError> {

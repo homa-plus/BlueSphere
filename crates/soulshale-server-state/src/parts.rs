@@ -24,8 +24,11 @@ pub struct Roster {
     pub chat: ChatSettings,
     /// Network ids of the chat types.
     pub chat_types: ChatTypes,
-    /// `online-mode`.
+    /// Whether names belong to Minecraft accounts: `online-mode`, or a proxy whose players
+    /// are checked (`proxy.online-mode`).
     pub online_mode: bool,
+    /// Account names in commands of players without operator rights.
+    pub lookups: soulshale_net::profiles::PlayerLookup,
     /// `force-gamemode`.
     pub force_game_mode: bool,
 }

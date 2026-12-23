@@ -547,7 +547,7 @@ impl ClientboundHalf {
             let [a, b] = &mut self.bufs;
             let (mut input, mut output) = (a, b);
             input.clear();
-            input.extend_from_slice(body);
+            crate::hover::to_old(self.version.protocol, body, input)?;
             for k in (0..self.steps.len()).rev() {
                 let (lower, newer) = self.steps.split_at_mut(k.saturating_add(1));
                 let Some(step) = lower.last_mut() else { break };

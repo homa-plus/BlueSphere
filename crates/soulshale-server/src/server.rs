@@ -786,6 +786,9 @@ impl Server {
             self.last_join_hint = Some(self.empty_ticks);
             self.warm_up();
         }
+        if self.holds_joins() {
+            return;
+        }
         self.take_logins();
         for (joined, since) in std::mem::take(&mut self.dupe_waiting) {
             self.accept_waiting(joined, since);
@@ -876,9 +879,13 @@ impl Server {
         crate::commands::sync_rate_exempt(&self.global.parts(), uuid, arrival.details.as_deref());
         // `handleConfigurationFinished` checks `canPlayerLogin` again (a ban or a full server
         // since the login); a plugin's earlier override stands.
-        if !overridden
-            && let (_, Some(reason)) = self.can_player_login(uuid, &ip, arrival.memory_connection)
-        {
+        let memory = arrival.memory_connection;
+        let refusal = if overridden {
+            self.required_refusal(uuid, memory && self.test_bots.contains(&uuid))
+        } else {
+            self.can_player_login(uuid, &ip, memory).1
+        };
+        if let Some(reason) = refusal {
             sink.kick(reason);
             return;
         }
@@ -953,6 +960,8 @@ impl Server {
             )
         } else if let Some(reason) = crate::commands::ban_reason(access, uuid, Some(ip)) {
             (login_reason::BANNED, Some(reason))
+        } else if let Some(reason) = self.required_refusal(uuid, test_bot) {
+            (login_reason::MAINTENANCE, Some(reason))
         } else if players.count() >= players.max_players() && !access.bypasses_player_limit(uuid) {
             (
                 login_reason::FULL,
@@ -1466,6 +1475,8 @@ use startup::{open_tick_log, prepare_levels};
 mod plugin_reload;
 #[path = "server/pre_login.rs"]
 mod pre_login;
+/// `plugins.required`: who may join while a required plugin is not running.
+mod required;
 
 #[path = "server/crash.rs"]
 mod crash;

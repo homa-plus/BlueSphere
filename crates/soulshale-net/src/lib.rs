@@ -252,6 +252,7 @@ impl VirtualOpener {
             self.shared.config.max_outbound_bytes,
             connection,
             self.shared.config.tick_gate.clone(),
+            self.shared.config.degrade_oversized_packets,
         );
         let sent = out.sent_log();
         let mut conn = conn::Conn::virtual_(
@@ -800,6 +801,7 @@ fn open_tcp(
         shared.config.max_outbound_bytes,
         connection,
         shared.config.tick_gate.clone(),
+        shared.config.degrade_oversized_packets,
     );
     tokio::spawn(outbound::tcp_writer(
         write,
@@ -847,7 +849,7 @@ fn serve(
     shared: &Arc<Shared>,
     tunnel: u32,
 ) {
-    let guard = match shared.limiter.admit_or_wait(addr.ip()) {
+    let guard = match shared.limiter.admit_or_wait(addr.ip(), via(tunnel)) {
         limits::Admission::Admitted(guard) => guard,
         // The pending pool is full for its address group (a burst of logins): wait for room
         // with the socket unread instead of closing it, at most as long as a handshake may
@@ -869,6 +871,23 @@ fn serve(
     start(socket, addr, shared, guard, tunnel);
 }
 
+/// How the address of a connection is known that came through the tunnel's relay connection
+/// `tunnel` (0: not through the tunnel).
+fn via(tunnel: u32) -> limits::Via {
+    if tunnel == 0 {
+        limits::Via::Socket
+    } else {
+        limits::Via::Tunnel
+    }
+}
+
+/// The time until `deadline` (none: as good as no limit).
+fn time_left(deadline: Option<tokio::time::Instant>) -> std::time::Duration {
+    deadline.map_or(std::time::Duration::MAX, |at| {
+        at.saturating_duration_since(tokio::time::Instant::now())
+    })
+}
+
 /// Starts the tasks of an admitted connection.
 fn start(
     socket: soulshale_platform::net::TcpStream,
@@ -877,6 +896,8 @@ fn start(
     guard: ConnectionGuard,
     tunnel: u32,
 ) {
+    // One deadline for everything before the handshake, whoever reads the first bytes.
+    let deadline = tokio::time::Instant::now().checked_add(shared.config.status_timeout);
     // Read once: a connection keeps what it started with while handlers come and go.
     let plugins = shared
         .config
@@ -886,26 +907,36 @@ fn start(
         .cloned();
     if shared.config.http.is_none() && plugins.is_none() {
         let (read, out) = open_tcp(shared, socket, addr, guard.slot());
-        let conn = conn::Conn::tcp(Arc::clone(shared), addr, read, out, guard);
+        let conn = conn::Conn::tcp(Arc::clone(shared), addr, read, out, guard, deadline);
         conn.details.set_tunnel(tunnel);
         tokio::spawn(conn.run());
         return;
     }
     let shared = Arc::clone(shared);
     tokio::spawn(async move {
-        if starts_with_http(&socket, shared.config.status_timeout).await {
+        let http = tokio::select! {
+            http = starts_with_http(&socket, time_left(deadline)) => http,
+            () = guard.evicted() => return,
+        };
+        if http {
             match plugins {
-                Some(plugins) => http::serve(shared, socket, addr, guard, plugins).await,
+                Some(plugins) => {
+                    let from = (addr, via(tunnel));
+                    http::serve(shared, socket, from, guard, plugins, time_left(deadline)).await;
+                }
                 None => http::decline(&shared, socket, addr, Vec::new(), guard),
             }
             return;
         }
         let (read, out) = open_tcp(&shared, socket, addr, guard.slot());
-        let conn = conn::Conn::tcp(Arc::clone(&shared), addr, read, out, guard);
+        let conn = conn::Conn::tcp(Arc::clone(&shared), addr, read, out, guard, deadline);
         conn.details.set_tunnel(tunnel);
         conn.run().await;
     });
 }
+
+/// The longest pause between two looks at a connection that sent only its first byte.
+const SNIFF_POLL_MAX: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// Whether a connection starts with `GET `, `HEAD` or `POST`, without reading it. No Minecraft
 /// connection does: its second byte would be packet id 0x45 or 0x4f of the handshake (0x00) or
@@ -917,12 +948,15 @@ async fn starts_with_http(
 ) -> bool {
     let sniff = async {
         let mut head = [0u8; 2];
+        let mut wait = std::time::Duration::from_millis(5);
         loop {
             match socket.peek(&mut head).await {
                 Ok(n) if n >= 2 => return matches!(&head, b"GE" | b"HE" | b"PO"),
                 Ok(1) if matches!(head[0], b'G' | b'H' | b'P') => {
-                    // The second byte is still on its way.
-                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                    // The second byte is still on its way. The socket stays readable meanwhile,
+                    // so look again now and then, ever less often.
+                    tokio::time::sleep(wait).await;
+                    wait = wait.saturating_mul(2).min(SNIFF_POLL_MAX);
                 }
                 _ => return false,
             }

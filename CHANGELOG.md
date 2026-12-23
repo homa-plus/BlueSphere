@@ -32,6 +32,16 @@ version shows its section.
 - The commands of a WebAssembly plugin work as soon as it is loaded with `/wasm grant`,
   `/wasm approve` or `/wasm reload`, also in the suggestions of players who are online, without a
   restart.
+- Choose plugins your server must not run without, for example your land protection:
+  `required = ["WorldGuard"]` under `[plugins]` in `soulshale.toml`, for native, WebAssembly and Java
+  plugins. While one of them is missing, crashed or disabled, only operators can join; the console
+  says which one and why, and everyone can join again as soon as it runs. Players who are online
+  stay. Without the setting nothing changes. More in
+  [Plugins](docs/plugins.md#required-plugins).
+- **Changed for native plugins:** a panic in an event handler no longer switches the plugin off until
+  the next restart. The plugin stays enabled, and the action the event is about is cancelled, so a
+  protection plugin with a bug keeps protecting. An error a handler returns changes nothing, as
+  before. The exceptions are in [Events](docs/plugins-events.md#when-a-handler-panics).
 - Bundles the WebAssembly plugin layer 0.1.2.
 - Plugins read the plain address a player connected to again: Minecraft 26.4 clients append what
   the player typed when it leads to another address (`localhost?_o=127.0.0.1%3A25565`), and that
@@ -158,6 +168,8 @@ version shows its section.
   dig it then: in reach, inside the world border and outside the spawn protection. A dig no longer
   goes on in another world. The new rule `anticheat.digging.delayed-break-check` is on in every
   profile but `vanilla`, which keeps Vanilla's behaviour.
+- Plugins get `EntityPickupItemEvent` when an allay picks up an item, with the amount that does not
+  fit, as on Paper. They can cancel it, or change or remove the item; no item is lost or doubled.
 - Allays and piglins put items they pick up onto a stack they already carry, as in Vanilla. Before,
   they did so only when both stacks had the same size: an allay soon collected nothing more, and a
   piglin filled its inventory with small stacks.

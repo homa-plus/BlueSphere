@@ -118,7 +118,7 @@ fn a_paper_folder_becomes_a_soulshale_toml() {
     write(
         &dir,
         PAPER_GLOBAL,
-        "_version: 31\nproxies:\n  velocity:\n    enabled: true\n    online-mode: true\n    secret: s3cret\n\
+        "_version: 31\nproxies:\n  velocity:\n    enabled: true\n    online-mode: false\n    secret: s3cret\n\
          misc:\n  max-joins-per-tick: 5\ntime:\n  affects-all-worlds: true\n",
     );
     write(
@@ -172,6 +172,7 @@ fn a_paper_folder_becomes_a_soulshale_toml() {
         vec!["minecraft:copper_ore".to_owned()]
     );
     assert_eq!(config.server.proxy.velocity_secret, "s3cret");
+    assert!(!config.server.proxy.online_mode);
     assert_eq!(config.server.worlds.separate_time.get(), Some(false));
     let worlds: Vec<(&str, &str, &str)> = config
         .extra_worlds
@@ -304,6 +305,7 @@ fn a_spigot_folder_keeps_its_layout_and_worlds() {
     assert_eq!(config.extra_worlds[0].name, "caves");
     assert_eq!(config.extra_worlds[0].environment, "nether");
     assert!(config.server.proxy.bungeecord);
+    assert!(config.server.proxy.online_mode && config.players_have_accounts());
     assert_eq!(config.server.proxy.bungeeguard_tokens, ["t0ken"]);
     let _ = fs::remove_dir_all(&dir);
 }

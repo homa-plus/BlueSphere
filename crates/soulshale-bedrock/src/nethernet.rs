@@ -20,6 +20,7 @@ use soulshale_platform::time::{Duration, Instant};
 use std::fmt::Write as _;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
@@ -91,12 +92,32 @@ struct Route {
     addresses: u8,
 }
 
+/// A `Host` name that was looked up.
+#[derive(Debug, Clone)]
+struct Name {
+    /// Its address, when it resolved.
+    address: Option<SocketAddr>,
+    at: Instant,
+    /// A player logged in with this address: names nobody plays through make room first.
+    used: Arc<AtomicBool>,
+}
+
+/// How an offer came.
+pub(crate) enum Signal {
+    /// Over HTTP; the name that gave the server's candidate gets the mark once a player
+    /// logged in with it.
+    Http(Option<Arc<AtomicBool>>),
+    /// Through LAN discovery. From a `private` address it may come without an identity (the
+    /// login is then not required to be Xbox Live's either).
+    Discovery { private: bool },
+}
+
 /// Sessions waiting for or using their UDP path, by local ICE username.
 pub(crate) struct Hub {
     sessions: Mutex<FxHashMap<String, Route>>,
     per_ip: Mutex<raknet::PerIp>,
-    /// Resolved `Host` names (address, when resolved) and the lookups running.
-    names: Mutex<FxHashMap<String, (Option<SocketAddr>, Instant)>>,
+    /// Resolved `Host` names and the lookups running.
+    names: Mutex<FxHashMap<String, Name>>,
     lookups: tokio::sync::Semaphore,
     key: p384::SecretKey,
     /// Tells the UDP loop to forget the addresses of ended sessions.
@@ -310,12 +331,14 @@ pub(crate) async fn serve(
         };
         let (shared, hub, socket) = (Arc::clone(&shared), Arc::clone(&hub), Arc::clone(&socket));
         tokio::spawn(async move {
-            let _permit = permit;
-            let _ = tokio::time::timeout(
+            let answered = tokio::time::timeout(
                 HTTP_TIMEOUT,
                 request(stream, from, read, &shared, &hub, &socket),
-            )
-            .await;
+            );
+            tokio::select! {
+                _ = answered => {}
+                () = permit.evicted() => {}
+            }
         });
     }
 }
@@ -542,15 +565,15 @@ async fn public_address(
     host: &str,
     local: SocketAddr,
     udp_port: u16,
-) -> Option<SocketAddr> {
+) -> Option<(SocketAddr, Option<Arc<AtomicBool>>)> {
     if host.is_empty() {
-        return Some(SocketAddr::new(local.ip(), udp_port));
+        return Some((SocketAddr::new(local.ip(), udp_port), None));
     }
     if let Ok(a) = host.parse::<SocketAddr>() {
-        return Some(a);
+        return Some((a, None));
     }
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
-        return Some(SocketAddr::new(ip, udp_port));
+        return Some((SocketAddr::new(ip, udp_port), None));
     }
     let (name, port) = match host.rsplit_once(':') {
         Some((name, port)) => (name, port.parse::<u16>().ok()?),
@@ -561,16 +584,17 @@ async fn public_address(
     }
     let key = format!("{}:{port}", name.to_ascii_lowercase());
     let now = soulshale_platform::time::now();
-    let cached = hub.names.lock().ok()?.get(&key).copied();
-    if let Some((found, at)) = cached
-        && now.saturating_duration_since(at) < LOOKUP_TTL
+    let cached = hub.names.lock().ok()?.get(&key).cloned();
+    let known = |name: Name| Some((name.address?, Some(name.used)));
+    if let Some(name) = &cached
+        && now.saturating_duration_since(name.at) < LOOKUP_TTL
     {
-        return found;
+        return known(name.clone());
     }
     let Ok(_lookup) = hub.lookups.try_acquire() else {
         return cached
-            .and_then(|(found, _)| found)
-            .or(Some(SocketAddr::new(local.ip(), udp_port)));
+            .and_then(known)
+            .or(Some((SocketAddr::new(local.ip(), udp_port), None)));
     };
     let found: Vec<SocketAddr> = tokio::time::timeout(
         LOOKUP_TIMEOUT,
@@ -585,30 +609,44 @@ async fn public_address(
         .find(|a| a.is_ipv4())
         .or_else(|| found.first())
         .copied();
+    // A failed lookup never replaces a name that resolved before.
+    if found.is_none() && cached.as_ref().is_some_and(|n| n.address.is_some()) {
+        return cached.and_then(known);
+    }
+    let name = Name {
+        address: found,
+        at: now,
+        used: cached.map(|n| n.used).unwrap_or_default(),
+    };
     if let Ok(mut names) = hub.names.lock() {
-        if names.len() >= MAX_LOOKUPS_KEPT && !names.contains_key(&key) {
-            // Failed and expired lookups go first; resolved names only make room for each
-            // other, the oldest first.
-            names.retain(|_, (f, at)| {
-                f.is_some() && now.saturating_duration_since(*at) < LOOKUP_TTL
-            });
-            if names.len() >= MAX_LOOKUPS_KEPT {
-                found?;
-                let oldest = names
-                    .iter()
-                    .min_by_key(|(_, (_, at))| *at)
-                    .map(|(k, _)| k.clone());
-                if let Some(oldest) = oldest {
-                    names.remove(&oldest);
-                }
+        remember(&mut names, key, name.clone(), now);
+    }
+    known(name)
+}
+
+/// Keeps a looked-up name, [`MAX_LOOKUPS_KEPT`] at most. Failed and expired lookups make room
+/// first, then the oldest name; names players logged in with stay longest, so names that only
+/// ask cannot push out the server's own.
+fn remember(names: &mut FxHashMap<String, Name>, key: String, name: Name, now: Instant) {
+    let used = |n: &Name| n.used.load(Ordering::Relaxed);
+    if names.len() >= MAX_LOOKUPS_KEPT && !names.contains_key(&key) {
+        names.retain(|_, n| {
+            n.address.is_some() && (used(n) || now.saturating_duration_since(n.at) < LOOKUP_TTL)
+        });
+        if names.len() >= MAX_LOOKUPS_KEPT {
+            if name.address.is_none() {
+                return;
+            }
+            let oldest = names
+                .iter()
+                .min_by_key(|(_, n)| (used(n), n.at))
+                .map(|(k, _)| k.clone());
+            if let Some(oldest) = oldest {
+                names.remove(&oldest);
             }
         }
-        // A failed lookup never replaces a name that resolved before.
-        if found.is_some() || cached.is_none_or(|(f, _)| f.is_none()) {
-            names.insert(key, (found, now));
-        }
     }
-    found.or_else(|| cached.and_then(|(f, _)| f))
+    names.insert(key, name);
 }
 
 /// Whether `name` is a DNS host name (letters, digits and hyphens in dot-separated labels).
@@ -639,27 +677,33 @@ async fn accept(
         .local_addr()
         .map_err(|e| (503, e.to_string()))?
         .port();
-    let candidate_addr = public_address(hub, host, tcp_local, udp_port)
+    let (candidate_addr, name) = public_address(hub, host, tcp_local, udp_port)
         .await
-        .filter(|a| !a.ip().is_unspecified())
+        .filter(|(a, _)| !a.ip().is_unspecified())
         .ok_or_else(|| (400, "cannot resolve the Host header".to_owned()))?;
-    open(sdp, from, candidate_addr, false, shared, hub, socket)
+    let signal = Signal::Http(name);
+    open(sdp, from, candidate_addr, signal, shared, hub, socket)
 }
 
 /// Sets up a session for an offer from `from` and returns the answer. The server's candidate
-/// is `candidate_addr`. `lan`: the offer came through LAN discovery from a private address, so
-/// it may come without an identity (the login is then not required to be Xbox Live's either).
+/// is `candidate_addr`.
 pub(crate) fn open(
     sdp: &str,
     from: SocketAddr,
     candidate_addr: SocketAddr,
-    lan: bool,
+    signal: Signal,
     shared: &Arc<Shared>,
     hub: &Arc<Hub>,
     socket: &Arc<UdpSocket>,
 ) -> Result<String, (u16, String)> {
     let bad = |why: &str| (400u16, why.to_owned());
-    let pending = crate::PendingSlot::take(&shared.pending, shared.config.max_pending_logins)
+    // The address of a discovery offer is not proven yet: those have their own few places.
+    let (places, lan) = match signal {
+        Signal::Http(_) => (&shared.pending, false),
+        Signal::Discovery { private } => (&shared.offered, private),
+    };
+    let pending = places
+        .admit(from.ip())
         .ok_or_else(|| (503u16, "too many logins in progress".to_owned()))?;
     let offer = parse_offer(sdp).ok_or_else(|| bad("malformed SDP offer"))?;
     let client_key = match offer.identity {
@@ -678,6 +722,10 @@ pub(crate) fn open(
         soulshale_platform::time::now(),
     )?;
     conn.lan = lan;
+    match signal {
+        Signal::Http(name) => conn.name = name,
+        Signal::Discovery { .. } => conn.awaited = true,
+    }
     let ufrag = conn.ufrag.clone();
     let pwd = std::mem::take(&mut conn.pwd);
     let (tx, rx) = mpsc::channel(512);
@@ -758,6 +806,8 @@ fn connect(
         before_login: Some(0),
         client_key,
         lan: false,
+        name: None,
+        awaited: false,
         ufrag: String::new(),
         pwd: String::new(),
     };
@@ -999,6 +1049,10 @@ pub(crate) struct NetConn {
     pub client_key: Option<p384::PublicKey>,
     /// Joined through LAN discovery from a private address: the login may lack Xbox Live.
     pub lan: bool,
+    /// The mark of the `Host` name whose address the client got.
+    name: Option<Arc<AtomicBool>>,
+    /// Offered through LAN discovery, and nothing of the client arrived yet.
+    awaited: bool,
     /// The local ICE username (the session's key in the hub).
     ufrag: String,
     /// The local ICE password (handed to the hub).
@@ -1027,6 +1081,14 @@ impl NetConn {
     /// The client logged in.
     pub fn logged_in(&mut self) {
         self.before_login = None;
+        if let Some(name) = self.name.take() {
+            name.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether the client of a LAN discovery offer has not sent anything yet.
+    pub fn unheard(&self) -> bool {
+        self.awaited
     }
 
     /// Counts a datagram: whether it is taken.
@@ -1054,6 +1116,7 @@ impl NetConn {
         data: &[u8],
         now: Instant,
     ) -> Result<Received, String> {
+        let mut connected = false;
         if self.count(data.len(), now)?
             && let Ok(contents) = data.try_into()
         {
@@ -1067,8 +1130,19 @@ impl NetConn {
                 },
             );
             if self.rtc.accepts(&input) {
-                self.rtc.handle_input(input).map_err(|e| e.to_string())?;
-                self.last_receive = now;
+                match self.rtc.handle_input(input) {
+                    Ok(()) => {
+                        self.last_receive = now;
+                        connected = std::mem::take(&mut self.awaited);
+                    }
+                    // The sender of a broken datagram is not verified: it only counts
+                    // while the connection is set up. What ends a connection shows in `drain`
+                    // and in the timers.
+                    Err(e) if self.before_login.is_none() => {
+                        log::debug!("NetherNet datagram dropped: {e}");
+                    }
+                    Err(e) => return Err(e.to_string()),
+                }
                 self.drain();
             }
         }
@@ -1082,6 +1156,7 @@ impl NetConn {
         }
         Ok(Received {
             game,
+            connected,
             ..Received::default()
         })
     }

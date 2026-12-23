@@ -72,7 +72,8 @@ decl! {
             FULL = 3,
             /// Refused by a plugin.
             PLUGIN = 4,
-            /// Since 1.9. No longer given: the server has no maintenance mode any more.
+            /// Since 1.9. Only operators can join for now: a plugin the server requires
+            /// (`plugins.required`) is not running. A handler cannot let the player in.
             MAINTENANCE = 5,
         }
         /// What a player does ([`InteractEvent::action`]).

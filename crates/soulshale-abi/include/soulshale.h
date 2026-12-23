@@ -15754,7 +15754,7 @@ struct SoulSlots {
 /* Tier: extension. */
 #define SOUL_HOSTING_NAME "soulshale.hosting"
 #define SOUL_HOSTING_MAJOR 1
-#define SOUL_HOSTING_MINOR 2
+#define SOUL_HOSTING_MINOR 3
 struct SoulHosting {
     uint32_t size;
     uint16_t major;
@@ -18797,6 +18797,7 @@ struct SoulTranslations {
 #define SOUL_CHILD_STATE_LOADING 0u
 #define SOUL_CHILD_STATE_ENABLED 1u
 #define SOUL_CHILD_STATE_DISABLED 2u
+#define SOUL_CHILD_STATE_CRASHED 3u
 
 /**
  * Limits of forms.
