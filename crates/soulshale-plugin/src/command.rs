@@ -458,6 +458,17 @@ pub(crate) fn remove(name: &str) -> Result<bool> {
     Ok(removed)
 }
 
+/// Drops the handlers of all commands when the plugin is disabled: the host calls none of them
+/// any more, and the library with its slots stays in memory. One that runs is dropped when it ends.
+pub(crate) fn clear() {
+    let mut slots = SLOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let used = std::mem::take(&mut slots.used);
+    let trees: Vec<_> = used.iter().filter_map(|(_, slot)| slot.clear()).collect();
+    slots.free.extend(used.into_iter().map(|(_, slot)| slot));
+    drop(slots);
+    drop(trees);
+}
+
 /// Registers a tree.
 pub(crate) fn register<P: Send + 'static, M: Mode<P>>(command: Command<P, M>) -> Result<()> {
     let (Kind::Literal(name) | Kind::Argument(name, _)) = &command.kind;

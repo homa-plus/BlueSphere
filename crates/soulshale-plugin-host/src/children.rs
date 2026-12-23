@@ -106,6 +106,12 @@ impl Inner {
                 manifest.id
             )));
         }
+        if self.is_hosted_id(&manifest.id) {
+            return Err(Error::invalid(format!(
+                "a hosted plugin has the id {}",
+                manifest.id
+            )));
+        }
         let children = plugins
             .iter()
             .filter(live)
@@ -135,7 +141,7 @@ impl Inner {
     }
 
     /// A child of `parent` by its id.
-    fn child_of(&self, parent: &Plugin, child: abi::PluginId) -> Result<Arc<Plugin>> {
+    pub(crate) fn child_of(&self, parent: &Plugin, child: abi::PluginId) -> Result<Arc<Plugin>> {
         let same_host = usize::try_from(child >> 16).ok() == Some(usize::from(self.index));
         same_host
             .then(|| self.plugin(child & 0xffff))
@@ -175,6 +181,12 @@ impl Inner {
         child.set_stopped(why);
         child.loading.store(loading, Ordering::Release);
         child.enabled.store(enabled, Ordering::Release);
+        match state {
+            // Its hosting plugin answers its events, but nobody its functions.
+            child_state::CRASHED => self.withdraw_apis_of(child.local),
+            child_state::ENABLED | child_state::DISABLED => self.tell_apis(child.local, enabled),
+            _ => {}
+        }
         Ok(())
     }
 

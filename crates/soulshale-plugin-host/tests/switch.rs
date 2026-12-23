@@ -205,9 +205,9 @@ fn commands_come_and_go(test: &Test) {
     assert_eq!(trees.len(), 1);
     assert_eq!(test.run(&trees[0]), Some(1));
 
-    // It goes away with the plugin, too.
-    test.chat("add extra");
-    assert_eq!(test.commands(), ["switchy", "extra"]);
+    // It goes away with the plugin, too, and so does what its handler holds.
+    test.chat("add last");
+    assert_eq!(test.commands(), ["switchy", "last"]);
 }
 
 #[test]
@@ -289,7 +289,7 @@ fn a_native_plugin_is_turned_off_and_on() {
     let off = test.off("switchy").unwrap();
     test.chat("hi");
     test.tick();
-    assert_eq!(test.calls(), ["chat slow", "disable"]);
+    assert_eq!(test.calls(), ["chat slow", "disable", "dropped last"]);
     assert!(off.try_recv().is_err(), "the handler still runs");
     assert!(test.on("switchy").is_err(), "it has not ended yet");
     assert_eq!(test.commands(), [] as [&str; 0]);
@@ -299,7 +299,8 @@ fn a_native_plugin_is_turned_off_and_on() {
     assert_eq!(off.try_recv().unwrap(), Switched::Off { pack: false });
     test.chat("hi");
     test.tick();
-    assert_eq!(test.calls(), ["chat slow", "disable", "slow ended"]);
+    let calls = ["chat slow", "disable", "dropped last", "slow ended"];
+    assert_eq!(test.calls(), calls);
     assert_eq!(test.off("switchy").unwrap_err(), "it is off already");
     let entry = test.host.list().into_iter().find(|e| e.name == "Switchy");
     assert!(entry.is_some_and(|e| !e.enabled && e.reason.contains("turned off")));

@@ -510,6 +510,58 @@ impl<'a> ReloadEvent<'a> {
     }
 }
 
+///  `PLUGIN_API_ADDED` and `PLUGIN_API_REMOVED`. Since 1.65.
+///
+/// The record of [`PluginApiAdded`](super::super::PluginApiAdded), [`PluginApiRemoved`](super::super::PluginApiRemoved).
+#[derive(Debug)]
+pub struct PluginApiEvent<'a> {
+    raw: &'a mut abi::events::PluginApiEvent,
+    lent: crate::event::Lent,
+}
+
+impl<'a> Event<'a> for PluginApiEvent<'a> {
+    type Raw = abi::events::PluginApiEvent;
+
+    fn wrap(raw: &'a mut abi::events::PluginApiEvent, lent: crate::event::Lent) -> Self {
+        Self { raw, lent }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> PluginApiEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::PluginApiEvent {
+        self.raw
+    }
+
+    ///  The name of the API (`shop`, `shop:orders`).
+    pub fn name(&self) -> &'a str {
+        self.lent.str(self.raw.name)
+    }
+
+    ///  The id of the plugin that offers it.
+    pub fn plugin(&self) -> &'a str {
+        self.lent.str(self.raw.plugin)
+    }
+
+    ///  Its major version.
+    pub fn major(&self) -> u32 {
+        self.raw.major
+    }
+
+    ///  Its minor version.
+    pub fn minor(&self) -> u32 {
+        self.raw.minor
+    }
+}
+
 ///  `HANDLERS_CHANGED`. Since 1.66.
 ///
 /// The record of [`HandlersChanged`](super::super::HandlersChanged).

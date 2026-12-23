@@ -92,6 +92,19 @@ impl HostingHost for HostCall<'_> {
         crate::hosted_lock::wake(holder.addr());
         Ok(())
     }
+
+    fn open_identity(&self, name: &str) -> Result<u32> {
+        self.inner.open_identity(self.plugin, name)
+    }
+
+    fn close_identity(&self, identity: u32) -> Result<()> {
+        self.inner.close_identity(self.plugin, identity)
+    }
+
+    fn set_child_rights(&self, child: PluginId, rights: &ChildRights) -> Result<()> {
+        let child = self.inner.child_of(self.plugin, child)?;
+        self.inner.set_child_rights(&child, rights)
+    }
 }
 
 /// Checks and copies a hosting plugin's records of the plugins it hosts; `None` when one is

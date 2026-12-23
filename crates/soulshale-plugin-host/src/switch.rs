@@ -170,6 +170,7 @@ impl Inner {
                 plugin.manifest.version
             );
             self.plugin_state(plugin, true);
+            self.tell_apis(plugin.local, true);
         }
         result
     }

@@ -43,6 +43,17 @@ fn kind_of(name: &str) -> Result<u32> {
     soulshale_plugin::raw::events::kind_of(name)
 }
 
+/// Held by the command `last`: writes a line when its handler is dropped.
+struct Last(String);
+
+impl Drop for Last {
+    fn drop(&mut self) {
+        if self.0 == "last" {
+            note("dropped last");
+        }
+    }
+}
+
 /// Completes the last word of `/<name> <line>` with `two`.
 fn last_word(request: &SuggestRequest<'_>) -> Result<Vec<String>> {
     let typed = request.remaining();
@@ -65,8 +76,10 @@ fn change_commands(ctx: &Ctx<'_>, message: &str) -> Result<()> {
     let (what, name) = message.split_once(' ').unwrap_or((message, ""));
     let command = |name: &str| {
         let held = Arc::clone(&HELD);
+        let last = Last(name.to_owned());
         Command::<Switchy, Concurrent>::literal(name)
             .executes(move |_, ctx, inv| {
+                let _ = &last;
                 let left = Arc::strong_count(&held) - 1;
                 note(&format!("ran {}, {left} held", inv.line()));
                 if inv.line().ends_with("once") {
