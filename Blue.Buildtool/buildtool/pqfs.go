@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"buildtool/internal/bt"
+
 	"github.com/winfsp/cgofuse/fuse"
 )
 
@@ -967,10 +968,8 @@ func mountPQFS(buildDir string, pkgs []*bt.Package) (*mountedPQFS, error) {
 	if err := cleanupArchiveBacking(buildDir); err != nil {
 		return nil, fmt.Errorf("preparing archive overlay: %w", err)
 	}
-	mountpoint, err := os.MkdirTemp(filepath.Dir(buildDir), ".buildtool-vfs-*")
-	if err != nil {
-		return nil, err
-	}
+	mountpoint := filepath.Dir(buildDir) + ".vr"
+
 	filesystem, err := newPQFS(buildDir, pkgs)
 	if err != nil {
 		_ = os.RemoveAll(mountpoint)
