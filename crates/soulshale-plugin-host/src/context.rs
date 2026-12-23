@@ -90,6 +90,15 @@ impl<'w, 'p> CallCtx<'w, 'p> {
         ctx
     }
 
+    /// The context of a function of `plugin` called from the callback of this one: it owns what
+    /// this one owns, which is borrowed meanwhile.
+    pub(crate) fn nested<'s>(&'s mut self, plugin: &'s Plugin) -> CallCtx<'s, 's> {
+        match self.worlds.as_deref_mut() {
+            Some(worlds) => CallCtx::event(worlds, plugin),
+            None => CallCtx::new(reborrow(&mut self.world), plugin),
+        }
+    }
+
     pub(crate) fn exclusive(&mut self) -> crate::api::Result<&mut (dyn GlobalWorlds + 'w)> {
         if !self.exclusive || self.world.is_some() || IN_USE.with_borrow(|held| held.len() != 1) {
             return Err(crate::api::Error::wrong_owner());

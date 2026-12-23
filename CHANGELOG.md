@@ -299,6 +299,12 @@ version shows its section.
 - Plugins place large structure templates in parts, so the world no longer has to wait for the whole
   template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
   same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
+- Plugins of every kind can offer functions to each other: a native, a WebAssembly and a Java plugin
+  can work together, and each of them can be turned off or reloaded meanwhile. This version brings
+  the server's part (plugin ABI `soulshale.interop` 1.0); the plugin SDKs and the layers follow.
+  A WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
+  console names the command that gives it. More in
+  [Functions other plugins call](docs/plugins-providers.md#functions-other-plugins-call).
 
 ### Tunnel
 

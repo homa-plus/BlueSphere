@@ -1476,5 +1476,8 @@ fn a_refusal_is_reported_when_its_host_function_ends() {
 #[path = "entity_task_tests.rs"]
 mod entity_tasks;
 
+#[path = "interop_world_tests.rs"]
+mod interop_worlds;
+
 #[path = "route_tests/applied.rs"]
 mod applied;

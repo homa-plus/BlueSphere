@@ -36,6 +36,7 @@ pub mod entities;
 pub mod events;
 pub mod fakeplayers;
 pub mod hosting;
+pub mod interop;
 pub mod inventories;
 pub mod items;
 pub mod keys;

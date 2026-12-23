@@ -368,10 +368,18 @@ impl Table {
 
 fn valid_flags(flags: u32) -> bool {
     use ev::subscribe_flag::{
-        BATCH, BATCH_ONCE, BATCH_STOPS, CONCURRENT, IGNORE_CANCELLED, NESTED, NOT_SOLE, SOLE,
+        BATCH, BATCH_ONCE, BATCH_STOPS, CONCURRENT, GENUINE, IGNORE_CANCELLED, NESTED, NOT_SOLE,
+        SOLE,
     };
-    let known =
-        IGNORE_CANCELLED | NESTED | CONCURRENT | BATCH | BATCH_ONCE | BATCH_STOPS | SOLE | NOT_SOLE;
+    let known = IGNORE_CANCELLED
+        | NESTED
+        | CONCURRENT
+        | BATCH
+        | BATCH_ONCE
+        | BATCH_STOPS
+        | SOLE
+        | NOT_SOLE
+        | GENUINE;
     let sole_conflicts = IGNORE_CANCELLED | NOT_SOLE | BATCH;
     flags & !known == 0 && (flags & SOLE == 0 || flags & sole_conflicts == 0)
 }

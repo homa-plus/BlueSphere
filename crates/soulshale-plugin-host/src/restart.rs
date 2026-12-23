@@ -119,6 +119,7 @@ impl Inner {
                 server.plugin_disabled(plugin.id());
             }
         }
+        self.drop_interop(local);
         self.events.remove_plugin(self, local);
         self.packets.forget_plugin(local);
         self.translations_of_restarted(local);
