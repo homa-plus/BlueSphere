@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use soulshale_protocol::SharedPacket;
-use soulshale_world::entity::{EntityId, EntityStore};
+use soulshale_world::entity::{EntityFlags, EntityId, EntityStore};
 use soulshale_world::tracking::SeenBy;
 
 use super::{Entities, KindData};
