@@ -34,6 +34,16 @@ version shows its section.
 - Broken data packs are reported instead of stopping the server: very long chains of density
   functions or advancements, and flat worlds with layers above the height limit.
 - A chest boat or mount whose chunk unloads while exactly one player rides it no longer disappears.
+- Creating a world (for example with Multiverse) no longer stops the server while a slow disk writes
+  its files. If the power fails in that moment, the next start creates what is missing again.
+- `save-all` and backups wait up to ten seconds while a player or an entity is on its way between two
+  worlds, instead of failing at once.
+- Loot chests with a treasure map, cartographers and fed dolphins no longer stop the server while a
+  structure is searched: such a chest opens a moment later, once the search is done. The structures
+  are the same as before. `in-background = false` under `[performance.structure-searches]` searches
+  like Vanilla, which the profile `vanilla` does.
+- `/data get entity <player>` also shows `Dimension`, `Paper.SpawnReason` and `Paper.Origin`, like
+  Paper.
 - Each world can have its own game rules, weather, time and difficulty, like on Paper. The new
   option `separate-values` under `[worlds]` in `soulshale.toml` decides: with `"auto"` (default)
   all worlds share them as in Vanilla, and as soon as there are Java plugins in `plugins/` each
