@@ -10,7 +10,6 @@
 //! Command block minecarts run their command on a powered activator rail; spawner minecarts
 //! tick their spawner like a spawner block.
 
-pub(crate) mod fire;
 pub(crate) mod hooks;
 mod improved;
 pub(crate) mod inside;
@@ -357,7 +356,7 @@ pub fn tick(
     if ents.minecart(id).is_some_and(|m| m.in_lava) {
         // `lavaIgnite` (the fire stays: minecarts do not tick it down), `lavaHurt`.
         if let Some(m) = ents.minecart_mut(id) {
-            fire::ignite(&mut m.fire_ticks, fire::Ignite::Lava);
+            crate::entity_fire::ignite(&mut m.fire_ticks, crate::entity_fire::Ignite::Lava);
         }
         inside::lava_hurt(ents, env, cx, id);
     }

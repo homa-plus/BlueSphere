@@ -25,6 +25,10 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityFlags, EntityId, NewEntity};
 
+use crate::contact_inside::Movement;
+use crate::entity_fire as fire;
+use soulshale_base::random::RandomSource;
+
 use super::{can_be_replaced, drops, fluid, is_fire};
 use crate::level_view::LevelView;
 use crate::state::Level;
@@ -444,6 +448,7 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
             new_pos,
         )];
         velocity = inside_blocks(level, id, dims, &way, velocity);
+        burn(level, id, &way);
         if !level.entities.store.contains(id) {
             return None;
         }
@@ -1028,4 +1033,60 @@ pub fn load_data(
         Some(soulshale_nbt::Tag::Compound(c)) => Some(Box::new(c.clone())),
         _ => None,
     };
+}
+
+/// The fire of a falling block on `way`: blocks and rain act on it, but without a `baseTick`
+/// it never burns down and clients see no flame.
+fn burn(level: &mut Level, id: EntityId, way: &[Movement]) {
+    let Some(mut count) = fire::changed(&level.entities, id) else {
+        return;
+    };
+    let Some(e) = level.entities.store.get(id) else {
+        return;
+    };
+    let (pos, top, dims) = (e.pos(), e.aabb().max_y, e.dims());
+    let inside = crate::contact_blocks::inside_blocks(
+        &level.view(),
+        crate::contact_blocks::fluid_facts(),
+        dims,
+        false,
+        way,
+        |_| {},
+    );
+    let previous = count;
+    let mut out = Vec::new();
+    fire::steps(&mut count, inside.steps(), |step| {
+        out.push((step.melt_snow, step.cauldron));
+    });
+    for (snow, cauldron) in out {
+        if let Some(snow) = snow
+            && level.settings.mob_griefing
+            && crate::hook_events::change_block_in(level, id, snow, BlockState::AIR)
+        {
+            level.destroy_block(snow, false, None);
+        }
+        if let Some(cauldron) = cauldron {
+            super::cauldron::burning_inside(level, cauldron);
+        }
+    }
+    let rain = count > 0 && fire::in_rain(level, pos, top);
+    if fire::settle(&mut count, previous, rain) {
+        let pitch = {
+            let random = level.random();
+            1.6 + (random.next_float() - random.next_float()) * 0.4
+        };
+        level.play_sound(
+            None,
+            pos.x,
+            pos.y,
+            pos.z,
+            super::sound_id(soulshale_data::names::sound_event::ENTITY_GENERIC_EXTINGUISH_FIRE),
+            crate::output::SOUND_NEUTRAL,
+            0.7,
+            pitch,
+        );
+    }
+    if level.entities.store.contains(id) {
+        fire::set_ticks(&mut level.entities, id, count);
+    }
 }

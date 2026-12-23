@@ -154,17 +154,19 @@ pub fn click(
     {
         return;
     }
-    let slot = if matches!(input, ContainerInput::QuickCraft)
-        && (0..36).contains(&slot)
-        && matches!(view.menu.storage,Storage::Player(id,false) if Some(id)==view.menu.opener)
+    // Both parts of the menu show the player's own slots: a drag fills each of them once.
+    if input == ContainerInput::QuickCraft
+        && matches!(view.menu.storage, Storage::Player(id, false) if Some(id) == view.menu.opener)
+        && let Some(source) = usize::try_from(slot).ok().and_then(|s| view.menu.source(s))
+        && view
+            .menu
+            .state
+            .quickcraft_slots
+            .iter()
+            .any(|&s| view.menu.source(s) == Some(source))
     {
-        view.menu
-            .slot_of_inventory(usize::try_from(slot).unwrap_or_default())
-            .and_then(|s| i16::try_from(s).ok())
-            .unwrap_or(slot)
-    } else {
-        slot
-    };
+        return;
+    }
     let version = view.menu.shared_version;
     let halves = super::detached::versions(view.menu);
     let deposit = input != ContainerInput::QuickCraft || view.menu.state.quickcraft_type != 2;
@@ -715,16 +717,11 @@ pub fn open_player_storage(
         pos: BlockPos::default(),
         block: soulshale_data::block::ids::AIR,
     };
-    super::with_player_target(
-        level,
-        player,
-        Some(storage),
-        |inv, level, who, _, drops, sink| {
-            open_with(inv, level, request, who, drops, sink, None);
-            let menu = inv.container.as_ref()?;
-            (menu.storage == storage).then_some(menu.state.container_id)
-        },
-    )
+    with_player(level, player, |inv, level, who, _, drops, sink| {
+        open_with(inv, level, request, who, drops, sink, None);
+        let menu = inv.container.as_ref()?;
+        (menu.storage == storage).then_some(menu.state.container_id)
+    })
     .flatten()
 }
 
@@ -736,22 +733,6 @@ pub fn with_menu_owner<R>(
     row: u32,
     f: impl FnOnce(&mut crate::state::PlayerData, &mut Level) -> R,
 ) -> Option<R> {
-    let target = players
-        .get(row)?
-        .inventory
-        .container
-        .as_ref()
-        .map(|m| m.storage);
-    with_owner(level, players, row, target, f)
-}
-
-pub(super) fn with_owner<R>(
-    level: &mut Level,
-    players: &mut soulshale_world::entity::Dense<crate::state::PlayerData>,
-    row: u32,
-    target: Option<Storage>,
-    f: impl FnOnce(&mut crate::state::PlayerData, &mut Level) -> R,
-) -> Option<R> {
     fn slots(p: &mut crate::state::PlayerData, ender: bool) -> &mut [ItemStack] {
         if ender {
             &mut p.inventory.ender_chest
@@ -759,6 +740,12 @@ pub(super) fn with_owner<R>(
             &mut p.inventory.items
         }
     }
+    let target = players
+        .get(row)?
+        .inventory
+        .container
+        .as_ref()
+        .map(|m| m.storage);
     let owner = match target {
         Some(Storage::Player(id, ender)) => level
             .entities

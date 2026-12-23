@@ -68,6 +68,7 @@ impl KindData {
             combat: _,
             leash_momentum: _,
             portals: _,
+            fires: _,
             max_damage_cooldown: _,
             registered_attributes: _,
             equipment_seen: _,

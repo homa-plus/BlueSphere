@@ -217,6 +217,10 @@ fn base_trigger_event(
         if (extending || sticky)
             && !Resolver::new(pos, direction, extending).resolve(level, &mut moved)
         {
+            // Nothing extends, so nobody is asked.
+            if extending {
+                return false;
+            }
             moved = Structure::default();
         }
         let mut ev = crate::hooks::Event {
@@ -229,7 +233,9 @@ fn base_trigger_event(
             extra: i64::try_from(moved.to_push.len()).unwrap_or(i64::MAX),
             ..crate::hooks::Event::new(crate::hooks::EventKind::BlockPiston)
         };
-        hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
+        // The blocks to move and to break are looked up again below: what the handlers took
+        // away is neither moved nor dropped.
+        hooks.event_level(&mut crate::hooks::LentLevel::of(level), &mut ev);
         if ev.cancelled {
             return false;
         }

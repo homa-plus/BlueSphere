@@ -146,6 +146,14 @@ impl<'a> LentLevel<'a> {
         }
     }
 
+    /// A whole level with the inventory of the acting player ([`LentWrites::WorldAndPlayer`]).
+    pub fn with_player(level: &'a mut Level) -> Self {
+        LentLevel {
+            writes: LentWrites::WorldAndPlayer,
+            ..Self::of(level)
+        }
+    }
+
     /// An action that can resume by looking up its entity again after the callback.
     pub fn with_entities(level: &'a mut Level) -> Self {
         LentLevel {

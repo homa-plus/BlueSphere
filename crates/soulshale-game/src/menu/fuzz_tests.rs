@@ -287,7 +287,7 @@ fn filled_map(id: i32, count: i32) -> ItemStack {
 }
 
 /// A writable book with `pages` pages.
-fn book(pages: i32) -> ItemStack {
+pub(super) fn book(pages: i32) -> ItemStack {
     let mut value = Vec::new();
     write_varint(&mut value, pages);
     for _ in 0..pages {

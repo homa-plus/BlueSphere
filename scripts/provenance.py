@@ -9,12 +9,19 @@
       files that must never be committed (class files, jars, Minecraft assets).
 
   provenance.py clones [--root DIR] [--cache DIR] [--ref NAME=DIR]... [--report FILE] [--all]
-      Token-based clone detection against shallow checkouts of related projects (nightly):
+                       [--changed [BASE]]
+      Token-based clone detection against shallow checkouts of related projects (nightly, and
+      before a release):
       comments are dropped, identifiers are compared case- and underscore-insensitively (so a
       Java name ported to snake_case still matches), and every common token run of at least
       `min_tokens` tokens with enough distinct tokens is reported. A reference with a
       `minecraft` pin is Mojang's server code of that version, decompiled into the cache (needs
-      Java; never committed or published).
+      Java; never committed or published). The fingerprints of the references stay in the cache,
+      so only a reference that changed is read again.
+      With --changed only the files changed since BASE (default: the merge base with origin/dev,
+      else origin/main) are read, and only runs that touch a changed line count: seconds, before
+      a change lands. It updates references older than a week, and it checks nothing on a machine
+      without the cache, which the first run without --changed makes.
 
 Both read the policy `provenance.toml` of the scanned repository: allowed licences per path,
 generated files, the reference projects and the accepted findings, each with its reason. A
@@ -23,15 +30,23 @@ the other Soulshale repository is kept identical.
 """
 
 import argparse
+import array
+import bisect
 import concurrent.futures
+import contextlib
 import fnmatch
+import functools
 import hashlib
+import inspect
 import io
+import json
+import mmap
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 import urllib.request
 import zipfile
@@ -255,16 +270,21 @@ def download(url, dest, digest, algo):
     dest.write_bytes(data)
 
 
-def minecraft_source(root, pin, cache):
-    """Mojang's server code of the pinned version, decompiled into the cache (never committed or
-    published): the reference for decompiled Minecraft code in this repository."""
+def minecraft_pin(root, pin):
+    """The download address and SHA-1 of the pinned server jar."""
     text = (root / pin).read_text()
     if pin.endswith(".toml"):
         meta = tomllib.loads(text)
-        url, sha1 = meta["server_jar_url"], meta["server_jar_sha1"]
-    else:
-        line = next(x for x in text.splitlines() if x.strip() and not x.startswith("#"))
-        url, sha1 = line.split()[1:3]
+        return meta["server_jar_url"], meta["server_jar_sha1"]
+    line = next(x for x in text.splitlines() if x.strip() and not x.startswith("#"))
+    url, sha1 = line.split()[1:3]
+    return url, sha1
+
+
+def minecraft_source(root, pin, cache):
+    """Mojang's server code of the pinned version, decompiled into the cache (never committed or
+    published): the reference for decompiled Minecraft code in this repository."""
+    url, sha1 = minecraft_pin(root, pin)
     dest = cache / f"minecraft-{sha1}"
     src = dest / "src"
     if src.exists():
@@ -290,99 +310,247 @@ def minecraft_source(root, pin, cache):
     return src
 
 
-def ensure_refs(root, policy, cache, extra):
-    refs = {}
-    for ref in policy.references:
-        dest = cache / ref["name"]
-        if "minecraft" in ref:
-            try:
-                refs[ref["name"]] = minecraft_source(root, ref["minecraft"], cache)
-            except (OSError, subprocess.CalledProcessError, KeyError, StopIteration) as e:
-                print(f"warning: {ref['name']} not obtainable ({e}), skipped")
-            continue
-        if not dest.exists():
-            print(f"cloning {ref['name']} ...", flush=True)
-            r = subprocess.run(["git", "clone", "-q", "--depth", "1", ref["url"], str(dest)])
-        else:
-            r = subprocess.run(["git", "-C", str(dest), "fetch", "-q", "--depth", "1", "origin",
-                                "HEAD"])
-            if not r.returncode:
-                r = subprocess.run(["git", "-C", str(dest), "reset", "-q", "--hard", "FETCH_HEAD"])
-        if r.returncode:
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), "-c", "core.quotePath=false", *args], check=True,
+                          capture_output=True).stdout.decode("utf-8", "replace")
+
+
+def update_ref(root, ref, cache):
+    """Clones a reference or brings it up to date."""
+    dest = cache / ref["name"]
+    if "minecraft" in ref:
+        try:
+            minecraft_source(root, ref["minecraft"], cache)
+        except (OSError, subprocess.CalledProcessError, KeyError, StopIteration) as e:
+            print(f"warning: {ref['name']} not obtainable ({e}), skipped")
+        return
+    # A server that stops answering fails instead of blocking the check.
+    net = ["git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"]
+    if not dest.exists():
+        print(f"cloning {ref['name']} ...", flush=True)
+        if subprocess.run([*net, "clone", "-q", "--depth", "1", ref["url"], str(dest)]).returncode:
             print(f"warning: {ref['name']} not obtainable, skipped")
-            if not dest.exists():
-                continue
-        refs[ref["name"]] = dest
-    for e in extra:
-        name, _, d = e.partition("=")
-        refs[name] = Path(d)
-    return refs
+        return
+    if subprocess.run([*net, "-C", str(dest), "fetch", "-q", "--depth", "1", "origin",
+                       "HEAD"]).returncode:
+        print(f"warning: {ref['name']} not updated, its last state is used")
+        return
+    git(dest, "reset", "-q", "--hard", "FETCH_HEAD")
 
 
-def clones(root, policy, cache, extra, report, show_all):
-    k = policy.settings.get("kgram", 20)
-    modulo = policy.settings.get("modulo", 6)
+def ref_state(root, ref, cache):
+    """The source folder of a reference and what identifies its content; None when it is missing."""
+    if "minecraft" in ref:
+        with contextlib.suppress(OSError, KeyError, StopIteration):
+            sha1 = minecraft_pin(root, ref["minecraft"])[1]
+            src = cache / f"minecraft-{sha1}" / "src"
+            return (src, sha1) if src.exists() else None
+        return None
+    dest = cache / ref["name"]
+    return (dest, git(dest, "rev-parse", "HEAD").strip()) if (dest / ".git").exists() else None
+
+
+def index_file(cache, name, content, k, modulo):
+    """Where the fingerprints of a reference are kept: another content, setting or way to read the
+    files is another index."""
+    code = "".join(inspect.getsource(f) for f in (tokenize, fingerprints, read_tokens, source_files,
+                                                  write_index))
+    rules = [content, k, modulo, MOD, BASE, TOKEN.pattern, GENERATED.pattern,
+             sorted(CLONE_SUFFIXES), sorted(SKIP_DIRS), code]
+    key = hashlib.sha256(json.dumps(rules).encode()).hexdigest()[:24]
+    return cache / "index" / f"{name}-{key}"
+
+
+def write_index(path, src, k, modulo, pool):
+    """The fingerprints of a reference, sorted: the number of them and its files (one line of
+    JSON, padded to 8 bytes), then their hashes (u64), files (u32) and positions (u32)."""
+    files, found = [], []
+    names = sorted(source_files(src))
+    for name, (_, fps) in zip(names, pool.map(ref_job, [(str(src / n), k, modulo) for n in names],
+                                         chunksize=64)):
+        found.extend((h, len(files), i) for h, i in fps)
+        files.append(name)
+    found.sort()
+    head = json.dumps([len(found), files]).encode()
+    tmp = path.with_suffix(f".{os.getpid()}")
+    with open(tmp, "wb") as f:
+        f.write(head + b" " * (7 - len(head) % 8) + b"\n")
+        for column, kind in enumerate("QII"):
+            array.array(kind, (row[column] for row in found)).tofile(f)
+    tmp.rename(path)
+
+
+class Index:
+    def __init__(self, name, src, path):
+        self.name, self.src = name, src
+        with open(path, "rb") as f:
+            size, self.files = json.loads(f.readline())
+            start = f.tell()
+            data = memoryview(mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ))
+        self.hashes = data[start:start + 8 * size].cast("Q")
+        self.file = data[start + 8 * size:start + 12 * size].cast("I")
+        self.position = data[start + 12 * size:start + 16 * size].cast("I")
+
+    def find(self, h):
+        """The places (file, position) with a fingerprint, as a range."""
+        first = last = bisect.bisect_left(self.hashes, h)
+        while last < len(self.hashes) and self.hashes[last] == h:
+            last += 1
+        return range(first, last)
+
+    @functools.lru_cache(maxsize=64)  # noqa: B019 (an index lives as long as the process)
+    def tokens(self, file):
+        return read_tokens(str(self.src / self.files[file]))
+
+
+@contextlib.contextmanager
+def ref_indexes(root, policy, cache, extra, max_age):
+    """[(name, source folder, index file)] of the references, updated when their last update is
+    older than max_age seconds. Other runs change none of it meanwhile."""
+    import fcntl
+    k, modulo = policy.settings.get("kgram", 20), policy.settings.get("modulo", 6)
+    (cache / "index").mkdir(exist_ok=True)
+    updated = False
+    with open(cache / "lock", "w") as lock:
+        while True:
+            fcntl.flock(lock, fcntl.LOCK_SH)
+            states = {r["name"]: ref_state(root, r, cache) for r in policy.references}
+            stamps = {n: cache / "index" / f"{n}.updated" for n in states}
+            refs = [(n, s[0], index_file(cache, n, s[1], k, modulo))
+                    for n, s in states.items() if s]
+            old = [r for r in policy.references if not updated and (
+                not states[r["name"]] or not stamps[r["name"]].exists()
+                or time.time() - stamps[r["name"]].stat().st_mtime >= max_age)]
+            unread = [r for r in refs if not r[2].exists()]
+            if not old and not unread:
+                break
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for ref in old:
+                update_ref(root, ref, cache)
+                stamps[ref["name"]].touch()
+            updated = True
+            if not old:
+                with concurrent.futures.ProcessPoolExecutor() as pool:
+                    for name, src, path in unread:
+                        if not path.exists():
+                            write_index(path, src, k, modulo, pool)
+        for _, _, path in refs:
+            os.utime(path)
+        # Indexes nobody used for a week.
+        for path in (cache / "index").iterdir():
+            if path.suffix != ".updated" and time.time() - path.stat().st_mtime > 7 * 86400:
+                path.unlink(missing_ok=True)
+        for e in extra:
+            name, _, d = e.partition("=")
+            path = cache / "index" / f"{name}-extra-{os.getpid()}"
+            with concurrent.futures.ProcessPoolExecutor() as pool:
+                write_index(path, Path(d), k, modulo, pool)
+            refs.append((name, Path(d), path))
+        try:
+            yield refs
+        finally:
+            for _, _, path in refs[len(refs) - len(extra):]:
+                path.unlink(missing_ok=True)
+
+
+def changed_lines(root, policy, base):
+    """{file: its changed lines} of the source files changed since `base`, uncommitted changes
+    included."""
+    for upstream in () if base else ("origin/dev", "origin/main"):
+        with contextlib.suppress(subprocess.CalledProcessError):
+            base = git(root, "merge-base", "HEAD", upstream).strip()
+            break
+    if not base:
+        sys.exit("provenance clones: no merge base with origin/dev or origin/main, name one: "
+                 "--changed BASE")
+    changed, path = {}, None
+    diff = git(root, "diff", "--no-renames", "--no-ext-diff", "--no-color", "-U0",
+               "--src-prefix=a/", "--dst-prefix=b/", base)
+    for line in diff.split("\n"):
+        if line.startswith("diff --git "):
+            path = None
+        elif path is None and line.startswith("+++ b/"):
+            path = line[6:].rstrip("\t")
+            if Path(path).suffix not in CLONE_SUFFIXES or matches(path, policy.generated) or \
+                    SKIP_DIRS.intersection(Path(path).parts):
+                path = ""
+        elif path and (m := re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)):
+            first, count = int(m[1]), int(m[2] or 1)
+            changed.setdefault(path, set()).update(range(first, first + count))
+    return {path: lines for path, lines in changed.items() if lines}
+
+
+INDEXES = []
+
+
+def open_indexes(refs):
+    INDEXES[:] = [Index(*ref) for ref in refs]
+
+
+def scan_source(args):
+    """The common runs of one file of ours with the references, and its number of lines."""
+    root, rel, settings = args
+    k = settings.get("kgram", 20)
+    modulo = settings.get("modulo", 6)
+    min_tokens = settings.get("min_tokens", 50)
+    min_distinct = settings.get("min_distinct", 15)
+    max_common = settings.get("max_common", 40)
+    tokens, lines = read_tokens(str(root / rel))
+    if not tokens:
+        return [], 0
+    text_lines = (root / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+    hits, covered = [], 0
+    for h, i in fingerprints(tokens, k, modulo):
+        if i < covered:
+            continue
+        places = [(index, index.find(h)) for index in INDEXES]
+        # Very common ones are boilerplate.
+        if sum(len(found) for _, found in places) > max_common:
+            continue
+        best = None
+        for index, n in ((index, n) for index, found in places for n in found):
+            fid, j = index.file[n], index.position[n]
+            rt, _ = index.tokens(fid)
+            a, b = i, j
+            while a > 0 and b > 0 and tokens[a - 1] == rt[b - 1]:
+                a, b = a - 1, b - 1
+            e, f = i, j
+            while e < len(tokens) and f < len(rt) and tokens[e] == rt[f]:
+                e, f = e + 1, f + 1
+            if best is None or e - a > best[1] - best[0]:
+                best = (a, e, index, fid, b, f)
+        if best is None:
+            continue
+        a, e, index, fid, b, f = best
+        covered = e
+        if e - a < min_tokens or len(set(tokens[a:e])) < min_distinct:
+            continue
+        _, rlines = index.tokens(fid)
+        region = [t.strip() for t in text_lines[lines[a] - 1:lines[e - 1]]]
+        hits.append((rel, lines[a], lines[e - 1], index.name, index.files[fid], rlines[b],
+                     rlines[f - 1], e - a, region))
+    return hits, lines[-1]
+
+
+def clones(root, policy, cache, extra, report, show_all, changed=None):
     min_tokens = policy.settings.get("min_tokens", 50)
-    min_distinct = policy.settings.get("min_distinct", 15)
-    max_common = policy.settings.get("max_common", 40)
-    refs = ensure_refs(root, policy, cache, extra)
-
-    # Index of the references: fingerprint -> (file, position); very common ones are boilerplate.
-    files, jobs = [], []
-    for name, d in refs.items():
-        for rel in source_files(d):
-            jobs.append((str(d / rel), k, modulo))
-    index = {}
-    with concurrent.futures.ProcessPoolExecutor() as pool:
-        for path, fps in pool.map(ref_job, jobs, chunksize=64):
-            fid = len(files)
-            files.append(path)
-            for h, i in fps:
-                index.setdefault(h, []).append((fid, i))
-    index = {h: v for h, v in index.items() if len(v) <= max_common}
-    print(f"references: {len(refs)} projects, {len(files)} files, {len(index)} fingerprints",
-          flush=True)
-
-    ref_tokens = {}
-    hits, scanned_files, scanned_lines = [], 0, 0
-    for rel in source_files(root, policy.generated):
-        if rel.endswith(".patch"):
-            continue
-        tokens, lines = read_tokens(str(root / rel))
-        if not tokens:
-            continue
-        text_lines = (root / rel).read_text(encoding="utf-8", errors="replace").splitlines()
-        scanned_files += 1
-        scanned_lines += lines[-1]
-        covered = 0
-        for h, i in fingerprints(tokens, k, modulo):
-            if i < covered:
-                continue
-            best = None
-            for fid, j in index.get(h, ()):
-                if fid not in ref_tokens:
-                    ref_tokens[fid] = read_tokens(files[fid])
-                rt, _ = ref_tokens[fid]
-                a, b = i, j
-                while a > 0 and b > 0 and tokens[a - 1] == rt[b - 1]:
-                    a, b = a - 1, b - 1
-                e, f = i, j
-                while e < len(tokens) and f < len(rt) and tokens[e] == rt[f]:
-                    e, f = e + 1, f + 1
-                if best is None or e - a > best[1] - best[0]:
-                    best = (a, e, fid, b, f)
-            if best is None:
-                continue
-            a, e, fid, b, f = best
-            covered = e
-            if e - a < min_tokens or len(set(tokens[a:e])) < min_distinct:
-                continue
-            _, rlines = ref_tokens[fid]
-            source = next(n for n, d in refs.items() if files[fid].startswith(str(d) + os.sep))
-            ref_rel = os.path.relpath(files[fid], refs[source])
-            region = [t.strip() for t in text_lines[lines[a] - 1:lines[e - 1]]]
-            hits.append((rel, lines[a], lines[e - 1], source, ref_rel, rlines[b],
-                         rlines[f - 1], e - a, region))
+    if changed is None:
+        ours = [rel for rel in source_files(root, policy.generated) if not rel.endswith(".patch")]
+    else:
+        ours = [rel for rel in changed if not rel.endswith(".patch")]
+    with ref_indexes(root, policy, cache, extra, 0 if changed is None else 7 * 86400) as refs:
+        jobs = [(root, rel, policy.settings) for rel in sorted(ours)]
+        if len(jobs) < 40:
+            open_indexes(refs)
+            results = [scan_source(job) for job in jobs]
+        else:
+            with concurrent.futures.ProcessPoolExecutor(initializer=open_indexes,
+                                                        initargs=(refs,)) as pool:
+                results = list(pool.map(scan_source, jobs, chunksize=8))
+    hits = [hit for found, _ in results for hit in found
+            if changed is None or not changed[hit[0]].isdisjoint(range(hit[1], hit[2] + 1))]
+    scanned_files = sum(1 for _, lines in results if lines)
+    scanned_lines = sum(lines for _, lines in results)
 
     used, rows, new = set(), [], 0
     for rel, l0, l1, src, rrel, r0, r1, n, region in hits:
@@ -404,7 +572,7 @@ def clones(root, policy, cache, extra, report, show_all):
     elif rows:
         print(text)
     for i, c in enumerate(policy.clones):
-        if i not in used:
+        if i not in used and changed is None:
             print(f"note: accepted clone no longer found: {c['path']} ({c['source']})")
     per_source = {}
     for h in hits:
@@ -429,13 +597,25 @@ def main():
     p.add_argument("--ref", action="append", default=[], help="extra reference NAME=DIR")
     p.add_argument("--report", help="write the clone table (Markdown) to this file")
     p.add_argument("--all", action="store_true", help="also list accepted clones")
+    p.add_argument("--changed", nargs="?", const="", metavar="BASE",
+                   help="clones: only what changed since BASE")
     args = p.parse_args()
     root = args.root.resolve()
     policy = Policy(root)
     if args.mode == "headers":
         return headers(root, policy)
-    args.cache.mkdir(parents=True, exist_ok=True)
-    return clones(root, policy, args.cache, args.ref, args.report, args.all)
+    changed = None
+    if args.changed is not None:
+        changed = changed_lines(root, policy, args.changed)
+        if not changed:
+            print("provenance clones: no source file changed")
+            return 0
+        if not args.cache.exists():
+            print(f"provenance clones: NOT CHECKED, no reference sources in {args.cache} "
+                  "(`scripts/provenance.py clones` downloads them)")
+            return 0
+    args.cache.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return clones(root, policy, args.cache, args.ref, args.report, args.all, changed)
 
 
 if __name__ == "__main__":

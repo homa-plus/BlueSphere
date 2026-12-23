@@ -867,8 +867,9 @@ impl WorldPlayers {
     }
 }
 
-/// Keep the acting player out of the level, preserving the row order used by collision
-/// jobs. A menu backed by another player's slots needs the exclusive menu loan.
+/// Runs `f` with the acting player out of the level, preserving the row order used by collision
+/// jobs. With `peers` the other players stay in the level: the handlers of the player's events
+/// read them, also the one whose inventory its menu shows.
 pub(super) fn with_packet_player(
     level: &mut Level,
     players: &mut soulshale_world::entity::Dense<PlayerData>,
@@ -877,9 +878,7 @@ pub(super) fn with_packet_player(
     peers: bool,
     f: impl FnOnce(&mut PlayerData, &mut Level),
 ) {
-    if !peers || players.get(row).and_then(|p| p.inventory.container.as_ref()).is_some_and(|menu| {
-        matches!(menu.storage, soulshale_game::menu::Storage::Player(owner, _) if owner != id)
-    }) {
+    if !peers {
         soulshale_game::menu::with_menu_owner(level, players, row, f);
         return;
     }

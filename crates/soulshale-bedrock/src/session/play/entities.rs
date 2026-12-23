@@ -268,8 +268,12 @@ impl Session {
         self.add_actor(&e, &entity, &name, &m);
     }
 
-    /// Adds the mob that still waits for entity data after a whole tick: none follows.
+    /// Adds the mob that still waits for entity data after a whole tick: none follows. In a
+    /// bundle the next packet tells, however late it comes.
     pub(crate) fn expire_spawn(&mut self) {
+        if self.bundled {
+            return;
+        }
         match &mut self.spawning {
             Some((_, true)) => self.finish_spawn(None),
             Some((_, waited)) => *waited = true,
@@ -788,4 +792,77 @@ fn other_data(
         m = m.int(meta::FUSE, fuse);
     }
     m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soulshale_protocol::SharedPacket;
+    use soulshale_protocol::packets::play::clientbound::{
+        AddEntity, BundleDelimiter, SetEntityData,
+    };
+    use soulshale_protocol::types::{LpVec3, RawBytes, Uuid, Vec3};
+
+    /// The `add_actor`s sent since the last call.
+    fn added(s: &mut Session) -> usize {
+        let held = std::mem::take(&mut s.held);
+        held.iter().filter(|(p, _)| *p == id::ADD_ACTOR).count()
+    }
+
+    fn add(s: &mut Session, entity_id: i32) {
+        let zero = Vec3 {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        };
+        let camel = soulshale_data::entity::ids::CAMEL;
+        s.java_packet(
+            SharedPacket::of(&AddEntity {
+                entity_id,
+                uuid: Uuid(7),
+                entity_type: i32::from(camel.0),
+                position: zero,
+                movement: LpVec3(zero),
+                x_rot: 0,
+                y_rot: 0,
+                y_head_rot: 0,
+                data: 0,
+            })
+            .body(),
+        );
+    }
+
+    #[test]
+    fn a_mob_waits_for_the_late_data_of_its_bundle() {
+        let mut s = super::super::super::skins::tests::session();
+        let shared = std::sync::Arc::get_mut(&mut s.shared).expect("not shared yet");
+        shared.entity_types.insert("minecraft:camel".to_owned());
+        let bundle = SharedPacket::of(&BundleDelimiter);
+        s.java_packet(bundle.body());
+        add(&mut s, 5);
+        for _ in 0..5 {
+            s.expire_spawn();
+        }
+        assert_eq!(added(&mut s), 0, "added without its data");
+        // The pose (index 6, serializer 20) of a sitting camel.
+        s.java_packet(
+            SharedPacket::of(&SetEntityData {
+                entity_id: 5,
+                items: RawBytes(vec![6, 20, entity::POSE_SITTING, 0xff]),
+            })
+            .body(),
+        );
+        let entity = s.world.as_ref().and_then(|w| w.entities.get(&5)).cloned();
+        let flags = actor_flags(&entity.expect("known"), false, false);
+        assert_ne!(flags & (1 << meta::FLAG_SITTING), 0, "sits");
+        assert_eq!(added(&mut s), 1);
+        s.java_packet(bundle.body());
+
+        // Alone, no data may follow.
+        add(&mut s, 6);
+        s.expire_spawn();
+        assert_eq!(added(&mut s), 0);
+        s.expire_spawn();
+        assert_eq!(added(&mut s), 1);
+    }
 }

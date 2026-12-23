@@ -80,6 +80,9 @@ pub struct KindData {
     /// The portal state (`portalProcess`, `portalCooldown`) of the entities besides players
     /// that are in a portal or cool down after one; players keep theirs in their data.
     pub portals: FxHashMap<EntityId, crate::state::portal::PortalState>,
+    /// `remainingFireTicks` of the entities whose kind has no field for it, where it is not the
+    /// kind's usual one ([`crate::entity_fire`]).
+    pub(crate) fires: FxHashMap<EntityId, i32>,
     /// The mobs a plugin gave other ticks of invulnerability after a full hit than Vanilla's
     /// 20 (`LivingEntity.setMaximumNoDamageTicks`; not saved).
     pub max_damage_cooldown: FxHashMap<EntityId, i32>,

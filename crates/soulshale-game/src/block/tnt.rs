@@ -427,6 +427,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     };
     super::plate::entity_inside_along(level, id, dims, &[way], None);
     let water_visited = inside_way(level, id, dims, way);
+    crate::entity_fire::tick_tnt(&mut level.entities, id);
     // 26.4 `updateFallDistanceAndCheckFallDamage`: the height moved times the fluids' fall
     // distance multiplier (water touched ends the fall, lava halves it), then the landing.
     let Some(d) = level.entities.primed_tnt_mut(id) else {

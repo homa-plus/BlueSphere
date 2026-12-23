@@ -27,6 +27,7 @@ pub(crate) mod item_components;
 pub(crate) mod kinds;
 pub(crate) mod living;
 pub(crate) mod missile;
+pub(crate) mod missile_fire;
 pub(crate) mod movement;
 pub(crate) mod nav;
 pub(crate) mod nbt;

@@ -59,8 +59,8 @@ fn menu_click(
 /// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`, `!pick <x> <y> <z>`: a
 /// middle click on the block), a click into the menu
 /// `screen` opened last (`!click <slot> [button]`, `!clicks <slot> ...` at once,
-/// `!button <id>`, `!shift <slot>`, `!drag <slot> ...` of
-/// the stack on the cursor, `!close`), a tab completion
+/// `!button <id>`, `!shift <slot>`, `!number <slot> <key>`
+/// (the key's hotbar slot, 40 the off hand), `!drag <slot> ...` of the stack on the cursor, `!close`), a tab completion
 /// request (`!tab <line>`, the answer in the view's effects), a dialog's custom click
 /// (`!customclick <id> [key=value ...]`, see [`click_payload`]), a plugin message
 /// (`!payload <channel> [hex]`), the end of the connection (`!leave`), a player action
@@ -140,6 +140,14 @@ pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) 
             if let Some(slot) = num(1).and_then(|n| i16::try_from(n).ok()) {
                 // A shift-click: the stack moves to the other part of the menu.
                 menu_click(conn, screen, slot, 0, ContainerInput::QuickMove)?;
+            }
+        }
+        Some("!number") => {
+            if let (Some(slot), Some(key)) = (
+                num(1).and_then(|n| i16::try_from(n).ok()),
+                num(2).and_then(|n| i8::try_from(n).ok()),
+            ) {
+                menu_click(conn, screen, slot, key, ContainerInput::Swap)?;
             }
         }
         Some("!drag") => {

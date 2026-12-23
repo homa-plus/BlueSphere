@@ -84,7 +84,11 @@ impl Session {
             });
         }
         match packet {
-            ClientboundPlay::Login(l) => self.java_join(&l),
+            ClientboundPlay::Login(l) => {
+                self.bundled = false;
+                self.java_join(&l);
+            }
+            ClientboundPlay::BundleDelimiter(_) => self.bundled = !self.bundled,
             ClientboundPlay::PlayerPosition(p) => self.teleport(&p),
             ClientboundPlay::KeepAlive(k) => self.java_send(&psb::KeepAlive { id: k.id }),
             ClientboundPlay::Ping(p) => self.java_send(&psb::Pong { id: p.id }),

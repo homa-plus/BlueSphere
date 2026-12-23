@@ -48,6 +48,14 @@ fn block(level: &Level, h: &Holder) -> Result<ContainerRef> {
     found.ok_or_else(|| Error::not_found("no loaded container block there"))
 }
 
+/// The lectern of a `BLOCK_ENTITY` holder, whose book is its one slot: no container for
+/// hoppers, but one for plugins.
+fn lectern(level: &Level, h: &Holder) -> Option<soulshale_base::BlockPos> {
+    let pos = at(h);
+    (h.kind == holder::BLOCK_ENTITY && soulshale_game::block::lectern_book(level, pos).is_some())
+        .then_some(pos)
+}
+
 /// What an `ENTITY` holder names: a player, or an entity with container slots.
 enum EntityHolder {
     Player(EntityId),
@@ -79,6 +87,7 @@ pub(super) fn size(level: &Level, stacks: &Stacks, h: &Holder) -> Result<usize> 
             EntityHolder::Player(_) => PLAYER_SLOTS,
             EntityHolder::Container(id) => ContainerRef::Entity(id).size(level),
         },
+        holder::BLOCK_ENTITY if lectern(level, h).is_some() => 1,
         holder::BLOCK | holder::BLOCK_ENTITY => block(level, h)?.size(level),
         holder::CONTAINER => stacks.containers.get(h.container)?.size(),
         holder::MENU => menu::open_menu_size(level, player(level, h.entity)?)
@@ -118,6 +127,7 @@ pub(super) fn read(
         },
         // One block entity, its slots read at once.
         holder::BLOCK_ENTITY => block_items(level, at(h))
+            .or_else(|| soulshale_game::block::lectern_book(level, at(h)).map(std::slice::from_ref))
             .and_then(|items| items.get(slots))
             .map(<[ItemStack]>::to_vec)
             .ok_or_else(|| Error::not_found("no loaded container block there"))?,
@@ -141,6 +151,7 @@ pub(super) fn read(
 /// The container of a holder that can have a loot table: a block's or a container entity's.
 fn lootable(level: &Level, h: &Holder) -> Result<Option<ContainerRef>> {
     Ok(match h.kind {
+        holder::BLOCK_ENTITY if lectern(level, h).is_some() => None,
         holder::BLOCK | holder::BLOCK_ENTITY => Some(block(level, h)?),
         holder::ENTITY => match entity(level, h.entity)? {
             EntityHolder::Container(id) => Some(ContainerRef::Entity(id)),
@@ -324,6 +335,13 @@ pub(super) fn write_block(
     new: Vec<ItemStack>,
 ) -> Result<()> {
     let level = w.level()?;
+    if let Some(pos) = lectern(level, h) {
+        range(1, first, new.len())?;
+        for book in new {
+            soulshale_game::block::set_lectern_book(w.level_mut()?, pos, book);
+        }
+        return Ok(());
+    }
     let c = block(level, h)?;
     let slots = range(c.size(level), first, new.len())?;
     if !slots.is_empty() {

@@ -55,6 +55,7 @@ pub fn tick(
         // Ticked with the whole level (`trial_spawner::tick_item_spawner`).
         SpecialData::OminousItemSpawner(_) => return,
     };
+    let fire_from = crate::mob::missile_fire::before_tick(ents, id);
     let mut t = SpecialTick {
         level,
         ents,
@@ -63,6 +64,9 @@ pub fn tick(
         id,
     };
     f(&mut t);
+    if let Some(from) = fire_from {
+        crate::mob::missile_fire::tick(level, ents, env, cx, id, from);
+    }
 }
 
 /// The fluid contact and the random's state of a special entity that flies.

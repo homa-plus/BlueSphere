@@ -9,9 +9,9 @@ use soulshale_data::names;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::EntityId;
 
-use super::fire;
 use crate::actions::{Game, VehicleActions};
 use crate::contact_inside::Movement;
+use crate::entity_fire as fire;
 use crate::mob::{MobContext, WorldAction};
 use crate::rules::Rule;
 use crate::state::context::Env;

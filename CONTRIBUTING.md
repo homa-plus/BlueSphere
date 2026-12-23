@@ -153,9 +153,11 @@ behaviour in our own code; the doc comment names the Vanilla method it matches.
 `python3 scripts/provenance.py headers` (quick check and CI, about a second) finds foreign
 copyright lines and licence texts, SPDX identifiers other than the allowed ones, `@author` tags,
 links to source files of other projects, decompiler artefacts and obfuscated Minecraft names,
-and class files, jars or Minecraft assets. `python3 scripts/provenance.py clones` (nightly, a few
-minutes) compares the code token by token with related server projects and with Mojang's
-decompiled server code and reports every common run of 50 tokens or more. Each finding is either
+and class files, jars or Minecraft assets. `python3 scripts/provenance.py clones` (nightly and
+before a release) compares the code token by token with related server projects and with Mojang's
+decompiled server code and reports every common run of 50 tokens or more. The first run downloads
+these sources into your cache and takes minutes; after it, `clones --changed` compares only the
+lines you changed, in seconds. Each finding is either
 rewritten or, when the similarity cannot be avoided (Vanilla's data or algorithm, the protocol,
 an API), accepted in `provenance.toml` with its reason. Third-party material that the project
 ships on purpose is listed with its licence in `NOTICE`.

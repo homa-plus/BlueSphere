@@ -42,6 +42,8 @@ version shows its section.
   structure is searched: such a chest opens a moment later, once the search is done. The structures
   are the same as before. `in-background = false` under `[performance.structure-searches]` searches
   like Vanilla, which the profile `vanilla` does.
+- Icebergs in frozen oceans that a cave cuts through have packed ice where Vanilla has it. Some of
+  these blocks were snow. Only newly generated chunks change.
 - `/data get entity <player>` also shows `Dimension`, `Paper.SpawnReason` and `Paper.Origin`, like
   Paper.
 - Each world can have its own game rules, weather, time and difficulty, like on Paper. The new
@@ -140,6 +142,17 @@ version shows its section.
 - The same holds for what a plugin changes as a hopper looks for a container
   (`HopperInventorySearchEvent`), a crafter crafts (`CrafterCraftEvent`) and a campfire starts or
   finishes food (`CampfireStartEvent`, `BlockCookEvent`).
+- And for books put into or taken out of a lectern and turned pages, explosions, pistons, decaying
+  leaves, burning blocks, destroyed chest minecarts and boats, broken item frames, and stacks taken
+  out of a furnace, from a villager or an anvil: the game goes on with the blocks and stacks the
+  plugin left. Before, a book, block or item a plugin took away there could still drop or be given to
+  the player, so it existed twice, or what the plugin put there was lost.
+- `FurnaceExtractEvent` comes once per recipe the taken items were made with, as on Paper. Before, it
+  also came for results without a recipe and twice for a shift-click.
+- Plugins set, read and remove the fire of every entity, also of primed TNT, falling blocks,
+  experience orbs, fireballs and other projectiles, where it was refused. It burns down, goes out in
+  water, shows its flame and is saved for each kind as in Vanilla, and an arrow that does not burn has
+  the same value as on Paper.
 - What a plugin changes of a player in the click event of a menu whose block or entity is in another
   world (food, fire, level and so on) reaches the player. Before, it was lost with "a write made in
   an event failed ... not found" in the console. This message now names the call that failed.
@@ -172,6 +185,9 @@ version shows its section.
   readable after that, as on Paper (`LOOT_SEED`, `LOOT_LAST_FILLED` and `LOOT_NEXT_REFILL` of plugin ABI
   `soulshale.blocks` 1.16 and `soulshale.entities` 1.28). Who looted a container on Paper stays
   saved next to its loot table.
+- Clicks in another player's inventory that a plugin opened (`/invsee`) work while a plugin reads that
+  player in the click event. Before, the click was cancelled. Dragging a stack in the player's own
+  inventory opened this way puts it into the slots it was dragged over.
 - Plugins read and change the inventory of the player who opens a container and the container itself
   while its loot is made: what they put in stays and the loot goes into the other slots. Reading a slot
   of a container rolls its loot table as on Paper (`rolled_slot_contents` and `roll_loot` of plugin ABI

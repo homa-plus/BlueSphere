@@ -475,7 +475,9 @@ impl Digging {
                             Hand::MainHand => ctx.inventory.selected_item_mut(),
                             Hand::OffHand => Some(&mut ctx.inventory.offhand),
                         };
-                        if let Some(slot) = slot {
+                        // A handler's change of the slot stands: the block used up the stack
+                        // that was in it.
+                        if let Some(slot) = slot.filter(|s| **s == before) {
                             *slot = held;
                         }
                     }
