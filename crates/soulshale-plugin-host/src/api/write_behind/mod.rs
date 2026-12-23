@@ -12,7 +12,7 @@
 //! subject before the apply point, the write fails and so does every later write of the same
 //! callback, with one error line naming the plugin: a plugin never hands out something for a
 //! subject the game consumed first. After the removal of an entity the game took out itself, only
-//! the writes that would copy what the game made of it fail ([`gone`]).
+//! what would copy what the game made of it is dropped ([`gone`]).
 
 mod gone;
 pub mod keep;
@@ -28,12 +28,15 @@ use crate::lockcheck::CheckedMutex;
 use gone::{Taken, TooLate};
 use keep::CallArgs;
 
-pub use gone::Remains;
+pub use gone::{Carried, Copies, Remains};
 pub use overlay::{Aspect, Seen};
 
 /// A queued write: the bridge's write function with its own copies of the arguments. It lends
 /// them to each run, so a write a world could not make (`WRONG_OWNER`) runs again later.
 pub type QueuedWrite = Box<dyn FnMut(&mut dyn World) -> Result<()> + Send>;
+
+/// A write as a world runs it: a [`QueuedWrite`], or the one a host call is about to make.
+pub type WriteCall<'a> = dyn FnMut(&mut dyn World) -> Result<()> + 'a;
 
 /// What a taking write takes, checked when it is applied ([`super::Owned::stamp`]).
 #[derive(Clone, Debug)]
@@ -150,6 +153,7 @@ impl WriteBehind {
             take,
             stamp,
             carried: None,
+            parts: Vec::new(),
         });
         self.push_guarded("", subject, take, Vec::new(), seen, apply);
     }
@@ -318,7 +322,7 @@ impl WriteBehind {
     /// is one.
     fn apply_writes(
         &self,
-        writes: Vec<Write>,
+        mut writes: Vec<Write>,
         too_late: &mut TooLate,
         world: &mut dyn World,
         whole: bool,
@@ -328,6 +332,9 @@ impl WriteBehind {
         // the game changed before a dropped write (later writes of it lose to the game as well).
         let mut written = rustc_hash::FxHashSet::default();
         let mut lost = rustc_hash::FxHashSet::default();
+        for taken in writes.iter_mut().filter_map(|w| w.take.as_mut()) {
+            taken.settle(&*world, true);
+        }
         let mut writes = writes.into_iter();
         while let Some(mut write) = writes.next() {
             if too_late.bars(&*world, write.plugin, write.callback, &mut write.apply) {
@@ -351,6 +358,9 @@ impl WriteBehind {
                 );
                 lost.extend(write.guard.iter().map(|(a, _)| a.clone()));
                 continue;
+            }
+            if let Some(taken) = &mut write.take {
+                too_late.add_parts(write.callback, taken);
             }
             if write.take.is_none()
                 && let Some(other) = other_world(&*world, &write)
@@ -459,6 +469,9 @@ fn kept(
             if base.is_some() && written.contains(aspect) {
                 *base = overlay::aspect_stamp(world, aspect);
             }
+        }
+        for taken in kept.iter_mut().filter_map(|w| w.take.as_mut()) {
+            taken.settle(world, false);
         }
     }
     kept

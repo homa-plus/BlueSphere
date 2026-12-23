@@ -198,15 +198,23 @@ flowchart TD
   - *Nothing is left*: it hit something or exploded, a projectile went otherwise than by a pickup,
     the landing was cancelled, or a plugin removed it. All later writes of the callback apply.
   - *Something is elsewhere*: it was picked up, merged, landed, broke into its drops, or went for
-    any other reason. The later writes apply, except those that hand out an item, block or entity
-    the entity was or carried when the plugin removed it (`Owned::carried`, containers included).
-    `Owned::hands_out` finds them: it runs the write on a world that takes none and only notes what
-    it is asked to write. Each dropped write logs an error line naming the plugin. Paper has both
-    then; here it exists once.
+    any other reason. The later writes apply without copies of what the entity was or carried when
+    the plugin removed it (`Owned::carried`, containers included). An item is a copy when its data
+    is the same, and only as often as the entity had it; a block, a vehicle or its item counts by
+    name. `Owned::copies` finds them: it runs the write on a world that takes none and only notes
+    what it is asked to write. A spawn goes on with what is left of it (more items than the entity
+    had, a box without the copied stack), any other write with a copy is dropped whole. Each copy
+    logs an error line naming the plugin. Paper has both then; here it exists once.
+  - *The entity stayed, but the game took a part of it* (an almost full hopper): the removal
+    applies, and the part counts as elsewhere (`Taken::settle`).
   - *Not known*: the entity lives on (its chunk unloaded, it is in another world), or it is a mob,
     whose loot is not known. The callback's remaining writes are dropped, as for every other take.
 
-  Every callback that removed the entity is checked, also at a later apply point.
+  Every callback that removed the entity is checked, also at a later apply point. Where an event
+  lends its level writable (`InventoryPickupItemEvent`), a removal waits but a drop could apply at
+  once. A write that would copy what a waiting removal of the same callback took waits as well
+  (`WriteBehind::holds_back`); every other write still applies at once. Not covered: a drop made
+  before the removal, and writes to the acting player's own inventory, which the game reads next.
 - **Known limits.** A write that needs the mob's tick (a piglin's dance, a sniffer's state) or a
   player's connection (view and simulation distance) waits for the phase boundary. Made in an
   event of the entity phase, it lands after the mob may have ticked once more; Paper applies it

@@ -1,25 +1,31 @@
-//! What an entity is and carries, and whether a plugin's write hands that out: the transfer guard
-//! of removals in events (`docs/architecture/plugin-world-access.md`, "Transfer guard"). Compared
-//! are names of items, blocks and entity types, also of what containers hold.
+//! What an entity is and carries, and what a plugin's write hands out of that: the transfer guard
+//! of removals in events (`docs/architecture/plugin-world-access.md`, "Transfer guard"). An item
+//! is a copy when its data is the same, a block or entity by its name; containers count with what
+//! they hold.
+
+use std::hash::BuildHasher;
 
 use soulshale_abi::blocks::BlockUpdate;
 use soulshale_abi::entities::SpawnSpec;
 use soulshale_abi::inventories::{Holder, SlotContent};
-use soulshale_abi::{BlockBox, BlockPos, BlockState, ItemStack, Uuid, WorldHandle, item_stack};
+use soulshale_abi::{
+    BlockBox, BlockPos, BlockState, ItemStack, Str, Uuid, WorldHandle, item_stack,
+};
 use soulshale_data::block::BlockId;
 use soulshale_data::entity::ids;
 use soulshale_data::item::ItemId;
 use soulshale_data::names;
+use soulshale_game::item::ItemStack as Stack;
 use soulshale_nbt::{Compound, Tag};
-use soulshale_plugin_host::api::write_behind::{QueuedWrite, Remains};
-use soulshale_plugin_host::api::{self, Error, Owned, Result, Subject};
+use soulshale_plugin_host::api::write_behind::{Carried, Copies, Remains, WriteCall};
+use soulshale_plugin_host::api::{self, EntitiesWrite, Error, Owned, Result, Subject};
 
 use super::ReadWorld;
 use crate::Stacks;
 
-/// The names of what `entity` is and carries, for [`hands_out`]; `None` for a mob or player (what
-/// it drops is not known before) and an entity that cannot be read.
-pub(super) fn carried<W: ReadWorld + ?Sized>(w: &W, entity: Uuid) -> Option<Vec<String>> {
+/// What `entity` is and carries, for [`copies`]; `None` for a mob or player (what it drops is not
+/// known before) and an entity that cannot be read.
+pub(super) fn carried<W: ReadWorld + ?Sized>(w: &W, entity: Uuid) -> Option<Vec<Carried>> {
     let entities = w.entities().ok()?;
     let id = entities.store.by_uuid(entity.to_u128())?;
     let kind = entities.store.get(id)?.kind();
@@ -27,24 +33,88 @@ pub(super) fn carried<W: ReadWorld + ?Sized>(w: &W, entity: Uuid) -> Option<Vec<
         return None;
     }
     let data = crate::game_data_of(w);
-    let nbt = soulshale_command_exec::entity_nbt(data.as_deref(), entities, id)?;
+    let mut nbt = soulshale_command_exec::entity_nbt(data.as_deref(), entities, id)?;
+    nbt.remove("id");
     let mut carried = Vec::new();
-    // An item entity and a falling block are only what they carry.
-    if kind != ids::ITEM && kind != ids::FALLING_BLOCK {
-        carried.push(kind.name().to_owned());
+    // An item entity and a falling block are only what they carry, and so is a projectile that is
+    // its item.
+    let own = ["item", "Item"].iter().any(|key| {
+        let item = nbt.get(key).and_then(Tag::as_compound);
+        item.and_then(|i| i.get("id")).and_then(Tag::as_str) == Some(kind.name())
+    });
+    if kind != ids::ITEM && kind != ids::FALLING_BLOCK && !own {
+        add(&mut carried, kind.name(), None, 1);
         // A command block and a spawner minecart break into a plain one.
         if kind.name().ends_with("_minecart") {
-            carried.push(names::item::MINECART.to_owned());
+            add(&mut carried, names::item::MINECART, None, 1);
         }
     }
-    names_in(&nbt, &mut |name| {
-        let name = soulshale_data::ident::qualify(name);
-        if ItemId::by_name(&name).is_some() || BlockId::by_name(&name).is_some() {
-            carried.push(name.into_owned());
-        }
-        false
-    });
+    collect(&nbt, &mut carried);
     Some(carried)
+}
+
+fn add(carried: &mut Vec<Carried>, name: &str, data: Option<u64>, count: i32) {
+    match carried
+        .iter_mut()
+        .find(|c| c.name == name && c.data == data)
+    {
+        Some(same) => same.count = same.count.saturating_add(count),
+        None => carried.push(Carried {
+            name: name.to_owned(),
+            data,
+            count,
+        }),
+    }
+}
+
+/// Adds the items and blocks saved in `nbt` to `carried`, also what the items hold.
+fn collect(nbt: &Compound, carried: &mut Vec<Carried>) {
+    if let Some(stack) = saved_stack(nbt) {
+        let name = ItemId(stack.item).name();
+        add(carried, name, Some(data_stamp(&stack)), stack.count);
+        if let Some(components) = nbt.get("components").and_then(Tag::as_compound) {
+            collect(components, carried);
+        }
+        return;
+    }
+    for (key, tag) in nbt.iter() {
+        match tag {
+            Tag::String(name) if names_a_thing(key) => {
+                let name = soulshale_data::ident::qualify(name);
+                if ItemId::by_name(&name).is_some() || BlockId::by_name(&name).is_some() {
+                    add(carried, &name, None, 1);
+                }
+            }
+            Tag::Compound(inner) => collect(inner, carried),
+            Tag::List(list) => {
+                for inner in list.0.iter().filter_map(Tag::as_compound) {
+                    collect(inner, carried);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The keys an item, block or entity type is saved under. A block state is only its name when it
+/// is the block's default one.
+fn names_a_thing(key: &str) -> bool {
+    matches!(key, "id" | "Name" | "BlockState" | "block_state")
+}
+
+/// The item stack `nbt` is the saved form of (in a container with its slot).
+fn saved_stack(nbt: &Compound) -> Option<Stack> {
+    let stack = nbt.get("id").is_some()
+        && nbt
+            .iter()
+            .all(|(key, _)| matches!(key, "id" | "count" | "components" | "Slot"));
+    let stack = stack.then(|| crate::items::stack_of(nbt).ok()).flatten()?;
+    (!stack.is_empty()).then_some(stack)
+}
+
+/// The stamp of a stack's item and data, without its count.
+fn data_stamp(stack: &Stack) -> u64 {
+    soulshale_base::hash::FxBuildHasher.hash_one(stack.with_count(1))
 }
 
 /// What the game left of `entity` ([`Owned::remains`]).
@@ -57,69 +127,110 @@ pub(super) fn remains<W: ReadWorld + ?Sized>(w: &W, entity: Uuid) -> Option<Rema
     })
 }
 
-/// Whether `write` hands out something named in `carried`: it runs on a world that takes no write.
-pub(super) fn hands_out(stacks: &Stacks, write: &mut QueuedWrite, carried: &[String]) -> bool {
+/// What `write` hands out of `carried`, which loses it: the write runs on a world that takes none.
+/// Of a spawn the rest stays; any other write counts as a whole.
+pub(super) fn copies(
+    stacks: &Stacks,
+    write: &mut WriteCall<'_>,
+    carried: &mut [Carried],
+) -> Copies {
     let mut probe = Probe {
         stacks,
         carried,
-        found: false,
+        copies: Copies::default(),
     };
     // Every write of the probe is refused; what it was asked to write is what counts.
     let _ = write(&mut probe);
-    probe.found
+    probe.copies
 }
 
-/// Calls `found` with the item and block names in `nbt` until it answers `true`; whether it did. A
-/// block state is only its name when it is the block's default one.
-fn names_in(nbt: &Compound, found: &mut dyn FnMut(&str) -> bool) -> bool {
-    nbt.iter().any(|(key, tag)| match tag {
-        Tag::String(name) => {
-            matches!(key, "id" | "Name" | "BlockState" | "block_state") && found(name)
-        }
-        Tag::Compound(inner) => names_in(inner, found),
-        Tag::List(list) => list.0.iter().any(|tag| match tag {
-            Tag::Compound(inner) => names_in(inner, found),
-            _ => false,
-        }),
-        _ => false,
-    })
-}
-
-/// A world that takes no write and notes whether one hands out something of `carried`.
+/// A world that takes no write and notes what one hands out of `carried`.
 struct Probe<'a> {
     stacks: &'a Stacks,
-    carried: &'a [String],
-    found: bool,
+    carried: &'a mut [Carried],
+    copies: Copies,
 }
 
 impl Probe<'_> {
-    fn name(&mut self, name: &str) {
+    /// Takes up to `count` of `name` from what is carried, of any data without `data`; how many.
+    fn take(&mut self, name: &str, data: Option<u64>, count: i32) -> i32 {
         let name = soulshale_data::ident::qualify(name);
-        self.found |= self.carried.iter().any(|c| *c == *name);
+        let mut taken = 0;
+        for c in self
+            .carried
+            .iter_mut()
+            .filter(|c| c.name == *name && (c.data.is_none() || data.is_none() || c.data == data))
+        {
+            let n = c.count.min(count - taken);
+            c.count -= n;
+            taken += n;
+        }
+        if taken > 0 && !self.copies.names.iter().any(|n| *n == *name) {
+            self.copies.names.push(name.into_owned());
+        }
+        taken
     }
 
-    fn nbt(&mut self, nbt: &Compound) {
-        let carried = self.carried;
-        self.found |= names_in(nbt, &mut |name| {
-            let name = soulshale_data::ident::qualify(name);
-            carried.iter().any(|c| *c == *name)
-        });
+    fn name(&mut self, name: &str) -> bool {
+        self.take(name, None, 1) > 0
+    }
+
+    /// Takes the copies out of saved data; whether `nbt` itself is one.
+    fn strip(&mut self, nbt: &mut Compound) -> bool {
+        if let Some(stack) = saved_stack(nbt) {
+            let name = ItemId(stack.item).name();
+            let taken = self.take(name, Some(data_stamp(&stack)), stack.count);
+            let Some(Tag::Compound(components)) = nbt.get_mut("components") else {
+                nbt.insert("count", Tag::Int(stack.count - taken));
+                return taken == stack.count;
+            };
+            if taken == 0 {
+                self.strip(components);
+                return false;
+            }
+            // What the copy holds went with it.
+            self.strip(&mut components.clone());
+            nbt.insert("count", Tag::Int(stack.count - taken));
+            return taken == stack.count;
+        }
+        let mut copy = false;
+        let entries = std::mem::take(nbt)
+            .into_entries()
+            .filter_map(|(key, mut tag)| {
+                let gone = match &mut tag {
+                    Tag::String(name) => {
+                        copy |= names_a_thing(&key) && self.name(name);
+                        false
+                    }
+                    Tag::Compound(inner) => self.strip(inner),
+                    Tag::List(list) => {
+                        list.0.retain_mut(|tag| match tag {
+                            Tag::Compound(inner) => !self.strip(inner),
+                            _ => true,
+                        });
+                        false
+                    }
+                    _ => false,
+                };
+                // The slot of a container, a projectile that is its item.
+                copy |= gone && key == "item";
+                (!gone).then_some((key, tag))
+            });
+        let left = entries.collect();
+        *nbt = Compound::from_unique(left);
+        copy
     }
 
     /// Data a plugin wrote; what does not read is refused by the world as well.
     fn data(&mut self, nbt: Result<Compound>) {
-        if let Ok(nbt) = nbt {
-            self.nbt(&nbt);
+        if let Ok(mut nbt) = nbt {
+            self.strip(&mut nbt);
         }
     }
 
     fn stack(&mut self, stack: ItemStack) {
-        if stack != item_stack::EMPTY
-            && let Ok(nbt) = self
-                .stacks
-                .with(stack, |stack| crate::items::compound_of(stack))
-        {
-            self.nbt(&nbt);
+        if stack != item_stack::EMPTY {
+            self.data(self.stacks.with(stack, |s| crate::items::compound_of(s)));
         }
     }
 
@@ -129,11 +240,35 @@ impl Probe<'_> {
         }
     }
 
-    fn spawned(&mut self, spec: &SpawnSpec) {
-        if let Ok((kind, _, nbt)) = crate::entities::spawn_data(spec) {
-            self.name(kind);
-            self.nbt(&nbt);
+    /// A spawn (of the prepared mob `draft`): it goes on without the copies its entity carries,
+    /// unless the entity is one itself.
+    fn spawned(&mut self, world: WorldHandle, draft: Option<u64>, spec: &SpawnSpec) {
+        let Ok((kind, _, mut nbt)) = crate::entities::spawn_data(spec) else {
+            return;
+        };
+        let item = nbt.get("Item").is_some();
+        let copy = self.name(kind) | self.strip(&mut nbt);
+        let emptied = item && nbt.get("Item").is_none() && !kind.ends_with("item_frame");
+        if copy || emptied || self.copies.names.is_empty() {
+            return;
         }
+        let (kind, pos, yaw, pitch) = (spec.kind, spec.pos, spec.yaw, spec.pitch);
+        let nbt = soulshale_nbt::snbt::to_string(&Tag::Compound(nbt));
+        self.copies.rest = Some(Box::new(move |w| {
+            let spec = SpawnSpec {
+                size: soulshale_abi::size_of::<SpawnSpec>(),
+                kind,
+                pos,
+                yaw,
+                pitch,
+                nbt: Str::new(&nbt),
+            };
+            match draft {
+                Some(draft) => w.spawn_prepared(world, draft, &spec),
+                None => EntitiesWrite::spawn(w, world, &spec),
+            }
+            .map(drop)
+        }));
     }
 
     fn refused<T>(&self) -> Result<T> {
@@ -159,18 +294,13 @@ impl Owned for Probe<'_> {
 }
 
 impl api::EntitiesWrite for Probe<'_> {
-    fn spawn(&mut self, _world: WorldHandle, spec: &SpawnSpec) -> Result<Uuid> {
-        self.spawned(spec);
+    fn spawn(&mut self, world: WorldHandle, spec: &SpawnSpec) -> Result<Uuid> {
+        self.spawned(world, None, spec);
         self.refused()
     }
 
-    fn spawn_prepared(
-        &mut self,
-        _world: WorldHandle,
-        _draft: u64,
-        spec: &SpawnSpec,
-    ) -> Result<Uuid> {
-        self.spawned(spec);
+    fn spawn_prepared(&mut self, world: WorldHandle, draft: u64, spec: &SpawnSpec) -> Result<Uuid> {
+        self.spawned(world, Some(draft), spec);
         self.refused()
     }
 

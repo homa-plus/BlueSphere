@@ -3,7 +3,9 @@
 use std::hash::BuildHasher;
 
 use soulshale_abi::WorldHandle;
-use soulshale_plugin_host::api::write_behind::{QueuedWrite, Remains, Take, WriteBehind};
+use soulshale_plugin_host::api::write_behind::{
+    Carried, Copies, Remains, Take, WriteBehind, WriteCall,
+};
 use soulshale_plugin_host::api::{BlocksRead, InventoriesRead, Owned, Subject, WorldRead};
 
 use super::{LevelView, PluginWorld, ReadWorld, goals};
@@ -118,7 +120,7 @@ impl Owned for PluginWorld<'_> {
         stamp(self, &self.1.plugin().item_stacks, take)
     }
 
-    fn carried(&self, entity: soulshale_abi::Uuid) -> Option<Vec<String>> {
+    fn carried(&self, entity: soulshale_abi::Uuid) -> Option<Vec<Carried>> {
         crate::copies::carried(self, entity)
     }
 
@@ -126,8 +128,8 @@ impl Owned for PluginWorld<'_> {
         crate::copies::remains(self, entity)
     }
 
-    fn hands_out(&self, write: &mut QueuedWrite, carried: &[String]) -> bool {
-        crate::copies::hands_out(&self.1.plugin().item_stacks, write, carried)
+    fn copies(&self, write: &mut WriteCall<'_>, carried: &mut [Carried]) -> Copies {
+        crate::copies::copies(&self.1.plugin().item_stacks, write, carried)
     }
 
     fn stack_stamp(&self, stack: soulshale_abi::ItemStack) -> Option<u64> {
@@ -238,7 +240,7 @@ impl Owned for LevelView<'_> {
         stamp(self, self.stacks, take)
     }
 
-    fn carried(&self, entity: soulshale_abi::Uuid) -> Option<Vec<String>> {
+    fn carried(&self, entity: soulshale_abi::Uuid) -> Option<Vec<Carried>> {
         crate::copies::carried(self, entity)
     }
 
@@ -246,8 +248,12 @@ impl Owned for LevelView<'_> {
         crate::copies::remains(self, entity)
     }
 
-    fn hands_out(&self, write: &mut QueuedWrite, carried: &[String]) -> bool {
-        crate::copies::hands_out(self.stacks, write, carried)
+    fn copies(&self, write: &mut WriteCall<'_>, carried: &mut [Carried]) -> Copies {
+        crate::copies::copies(self.stacks, write, carried)
+    }
+
+    fn lends_player(&self, player: soulshale_abi::Uuid) -> bool {
+        self.player_inventory(player.to_u128()).is_some()
     }
 
     fn stack_stamp(&self, stack: soulshale_abi::ItemStack) -> Option<u64> {

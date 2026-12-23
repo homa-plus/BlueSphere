@@ -363,6 +363,8 @@ version shows its section.
 
 - Items a plugin drops right after it removed an entity in an event (a projectile that hit, a potion,
   TNT, falling sand, a destroyed minecart) are no longer lost.
+- An item is no longer duplicated when a plugin removes it while a hopper or hopper minecart picks it
+  up and then drops the same item again. Everything else the plugin drops stays.
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many
   players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
   loaded area. That chunk is generated first now, before the players' views.
