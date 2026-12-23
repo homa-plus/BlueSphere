@@ -6,6 +6,7 @@ require (
 	diffapply v0.0.0
 	packq v0.0.0
 	selfdata v0.0.0
+	github.com/winfsp/cgofuse v1.6.0
 )
 
 require (
