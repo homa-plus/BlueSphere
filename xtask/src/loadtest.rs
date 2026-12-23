@@ -300,13 +300,9 @@ fn parse(args: &[&str]) -> Result<Options> {
     Ok(o)
 }
 
-/// `cargo xtask loadtest [options]`.
-pub fn run(root: &Path, args: &[&str]) -> Result<()> {
-    if let ["report", files @ ..] = args {
-        return report(files);
-    }
-    let o = parse(args)?;
-    let host = bench_host()?;
+/// Builds the load bot, the server unless one is given, and the plugins that are crates; returns
+/// where they are.
+fn build_all(root: &Path, o: &Options) -> Result<PathBuf> {
     let mut build = vec!["-p", "loadbot"];
     let mut programs = vec!["loadbot".to_owned()];
     if o.deploy && o.binary.is_none() && o.targets.contains(&Target::Soulshale) {
@@ -323,7 +319,17 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         programs.push(library_file(&plugin.dir)?);
     }
     let programs: Vec<_> = programs.iter().map(String::as_str).collect();
-    let bin_dir = crate::devenv::build_programs(root, o.profile, &build, &programs)?;
+    crate::devenv::build_programs(root, o.profile, &build, &programs)
+}
+
+/// `cargo xtask loadtest [options]`.
+pub fn run(root: &Path, args: &[&str]) -> Result<()> {
+    if let ["report", files @ ..] = args {
+        return report(files);
+    }
+    let o = parse(args)?;
+    let host = bench_host()?;
+    let bin_dir = build_all(root, &o)?;
     let mut specs = o.movements.clone();
     specs.dedup();
     for spec in &specs {
