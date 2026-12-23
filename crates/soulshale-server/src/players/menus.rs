@@ -30,24 +30,7 @@ pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
 
 /// `player.drop(stack, false)` for each of `drops`.
 fn throw(level: &mut Level, id: EntityId, drops: Vec<soulshale_game::inventory::Drop>) {
-    let Some((pos, rot)) = level.entities.store.get(id).map(|e| (e.pos(), e.rot())) else {
-        return;
-    };
-    let eye = soulshale_game::player::player_eye_height(&level.entities, id);
-    let Some(player) = level.entities.player_mut(id) else {
-        return;
-    };
-    // The entity's random, which the death drops (`Inventory.dropAll`) drew from before.
-    let random = &mut player.survival.random;
-    let throws: Vec<_> = drops
-        .into_iter()
-        .map(|drop| {
-            let (from, velocity) =
-                soulshale_game::player::throw_motion(pos, eye, rot.y_rot, rot.x_rot, random);
-            (from, velocity, drop.stack)
-        })
-        .collect();
-    for (from, velocity, stack) in throws {
-        soulshale_game::block::spawn_item(level, from, stack, velocity, 40, None);
+    for drop in drops {
+        soulshale_game::player::dropping::drop_in_level(level, id, drop);
     }
 }

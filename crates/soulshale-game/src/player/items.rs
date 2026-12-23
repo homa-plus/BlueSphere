@@ -153,7 +153,7 @@ pub fn drop_from_player(
     }
     let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
-        dropper: None,
+        dropper: ents.dropper(player),
         random: item_random,
         uuid,
         pos: Vec3::new(pos.x, eye_y, pos.z),

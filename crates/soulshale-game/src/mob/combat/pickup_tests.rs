@@ -259,9 +259,16 @@ fn a_pickup_listener_keeps_the_count() {
         }
 
         fn event_entities(&self, _: Option<&Level>, entities: &mut Entities, event: &mut Event) {
-            if event.entity_type.ends_with("allay") {
-                assert_eq!(event.value, 5, "what fits");
-            }
+            // What fits, one of the stack, or all of it.
+            let takes = match event.entity_type.trim_start_matches("minecraft:") {
+                "allay" => 5,
+                "villager" => 4,
+                "fox" => 1,
+                "piglin" if event.item.contains("gold_ingot") => 1,
+                "piglin" | "dolphin" => 5,
+                _ => event.value,
+            };
+            assert_eq!(event.value, takes, "{}", event.entity_type);
             let mob = entities.store.by_uuid(event.entity).expect("mob");
             let item = entities.store.by_uuid(event.other).expect("item");
             match self.0 {

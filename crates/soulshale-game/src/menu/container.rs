@@ -968,7 +968,7 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
         return;
     }
     let mut players = level.entities.lend_players();
-    let mut drops: Vec<(Vec3, Drop)> = Vec::new();
+    let mut drops: Vec<(EntityId, Drop)> = Vec::new();
     let mut opened = Vec::new();
     for request in requests {
         let Some(player) = request.player else {
@@ -977,11 +977,6 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
         let Some(row) = level.entities.player_row(player) else {
             continue;
         };
-        let pos = level
-            .entities
-            .store
-            .get(player)
-            .map_or(Vec3::default(), |e| e.pos());
         let Some(p) = players.get_mut(row) else {
             continue;
         };
@@ -1002,7 +997,7 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
                 sink.as_ref(),
             );
         });
-        drops.extend(out.into_iter().map(|d| (pos, d)));
+        drops.extend(out.into_iter().map(|d| (player, d)));
         opened.push(player);
     }
     level.entities.restore_players(players);
@@ -1016,8 +1011,8 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
             Game::check_inventory_in(level, player);
         }
     }
-    for (pos, drop) in drops {
-        crate::block::drops::spawn_item(level, pos, drop.stack, Vec3::default(), 40, None);
+    for (player, drop) in drops {
+        crate::player::dropping::drop_in_level(level, player, drop);
     }
 }
 
@@ -1054,10 +1049,8 @@ fn with_player_target<R>(
         })
     });
     level.entities.restore_players(players);
-    // A handler may have teleported the player.
-    let pos = level.entities.store.get(player).map_or(pos, |e| e.pos());
     for drop in drops {
-        crate::block::drops::spawn_item(level, pos, drop.stack, Vec3::default(), 40, None);
+        crate::player::dropping::drop_in_level(level, player, drop);
     }
     result
 }

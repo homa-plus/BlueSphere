@@ -6,7 +6,7 @@ use crate::inventory::Drop;
 use crate::menu::MenuSlots;
 use crate::mob::fam::village::{self, merchant};
 use crate::state::Level;
-use soulshale_base::{BlockPos, Vec3};
+use soulshale_base::BlockPos;
 use soulshale_protocol::sets::ServerboundPlay as Packet;
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
@@ -326,7 +326,7 @@ impl Binding {
             menu.remote = Some(Vec::new());
         }
         for drop in drops {
-            crate::block::drops::spawn_item(home, pos, drop.stack, Vec3::default(), 40, None);
+            crate::player::dropping::drop_in_level(home, player, drop);
         }
         if keep {
             Ticked::Open

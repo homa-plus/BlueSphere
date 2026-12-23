@@ -27,7 +27,7 @@ use crate::survival::Survival;
 
 /// The events whose handlers read the acting player from the level, or change it through the
 /// menu their event lends.
-const EVENTS: [EventKind; 47] = [
+const EVENTS: [EventKind; 48] = [
     EventKind::InventoryOpen,
     EventKind::InventoryClose,
     EventKind::InventoryClick,
@@ -75,6 +75,7 @@ const EVENTS: [EventKind; 47] = [
     EventKind::PlayerHarvestBlock,
     EventKind::PlayerExpChange,
     EventKind::PlayerItemMend,
+    EventKind::PlayerDropItem,
 ];
 
 /// Whether a plugin listens to an event the acting player's data is lent for. Not while

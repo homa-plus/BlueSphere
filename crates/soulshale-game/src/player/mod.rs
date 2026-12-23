@@ -19,6 +19,7 @@ pub(crate) mod chorus;
 pub(crate) mod chunks;
 pub(crate) mod connection;
 pub(crate) mod data_sync;
+pub mod dropping;
 pub(crate) use crate::edge;
 pub(crate) mod encode;
 pub(crate) mod floating;

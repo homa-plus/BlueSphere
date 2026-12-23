@@ -390,11 +390,7 @@ pub fn swap_with_equipment(
         }
         p.inventory.set(index, one);
         if !back.is_empty() && !p.inventory.add(None, &mut back, false) {
-            crate::mob::fam::companion::horse::drop_item(
-                env,
-                ents.store.get(player).map_or(Vec3::ZERO, |e| e.pos()),
-                back,
-            );
+            crate::player::items::drop_from_player(ents, env, player, back, false);
         }
     }
     // `onEquipItem`: the equip sound.
