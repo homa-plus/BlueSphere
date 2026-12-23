@@ -169,6 +169,19 @@ $(forceload -4 -4 3 3)"
     properties >"$dir/run/server.properties"
     echo "reference worlds: $pinned_id upgrades the $release world (--forceUpgrade)" >&2
     run_server "$out/jars/$pinned_id" "$dir/run" "" --forceUpgrade
+    # The old records of 1.12 in a world that is current already, upgraded one by one like when
+    # they load: without the legacy structure files, which only the upgrade of the world reads.
+    if [[ $entry = 1.12* ]]; then
+        mkdir -p "$dir/load"
+        cp -a "$dir/run/world" "$dir/run/server.properties" "$dir/load"
+        for place in .:overworld DIM-1:the_nether DIM1:the_end; do
+            [ -d "$dir/original/${place%:*}/region" ] || continue
+            rm -rf "$dir/load/world/dimensions/minecraft/${place#*:}/region"
+            cp -a "$dir/original/${place%:*}/region" "$dir/load/world/dimensions/minecraft/${place#*:}/"
+        done
+        echo "reference worlds: $pinned_id upgrades the records of $release alone" >&2
+        run_server "$out/jars/$pinned_id" "$dir/load" "" --forceUpgrade
+    fi
     rm -rf "$dir/old"
     touch "$dir/done"
 done

@@ -7,6 +7,12 @@ version shows its section.
 
 ### Worlds
 
+- **Old areas of long-lived worlds load without extra steps.** Chunks that nobody has visited since
+  before Minecraft 1.20 (back to 1.12) are upgraded when a player gets there. Before, they stayed a
+  gap in the world until Vanilla had upgraded it with `--forceUpgrade`.
+- **Worlds from before 1.18 keep their overworld.** Chunks from Minecraft 1.12 to 1.17 stay as they
+  are and only get the new depth below Y 0, as in Vanilla, also in worlds that Vanilla upgraded with
+  `--forceUpgrade`.
 - Players who watch a very large building change (a plugin or `/fill` that replaces millions of
   blocks around them) stay connected. A connection that is behind gets the changed chunks again as
   a whole, at the pace its client takes them.

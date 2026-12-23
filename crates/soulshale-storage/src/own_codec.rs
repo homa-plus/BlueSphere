@@ -322,7 +322,7 @@ impl OwnCodec {
             }
         }
 
-        let extra = if flags & FLAG_EXTRA != 0 {
+        let mut extra = if flags & FLAG_EXTRA != 0 {
             let len = r.u32()? as usize;
             Some(Arc::from(r.take(len)?))
         } else {
@@ -390,6 +390,10 @@ impl OwnCodec {
             .as_deref()
             .and_then(crate::chunk_nbt::old_generation_in_extra)
             .map(Arc::new);
+        // Chunks of today's height never had one.
+        let retrogen = (status < ChunkStatus::Full || blending.is_some())
+            .then(|| crate::chunk_nbt::retrogen::take_from_extra(&mut extra, status))
+            .flatten();
         let mut chunk = ProtoChunk {
             pos,
             status,
@@ -409,6 +413,7 @@ impl OwnCodec {
             retrogen_noise_biomes: None,
             plugin_writes: soulshale_chunk::slots::PluginWrites::default(),
             biome_retrogen,
+            retrogen,
             block_entities_pending: status < ChunkStatus::Full || biome_retrogen,
             blending,
         };

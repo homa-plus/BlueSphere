@@ -30,6 +30,9 @@ pub struct Surroundings<'a> {
     pub mobs: Option<&'a dyn StructureMobs>,
     /// Which chunks of the area are finished (read-only, [`WorldGenRegion::set_read_only`]).
     pub finished: [bool; 9],
+    /// The lowest and highest Y the decoration may write, if it is limited
+    /// ([`WorldGenRegion::set_write_heights`]).
+    pub heights: Option<(i32, i32)>,
 }
 
 impl std::fmt::Debug for Surroundings<'_> {
@@ -111,6 +114,7 @@ impl TerrainGenerator {
             hook,
             mobs,
             finished,
+            heights,
         } = surroundings;
         let read_only: Vec<_> = area
             .iter()
@@ -126,7 +130,10 @@ impl TerrainGenerator {
         region.set_structure_starts(structures.clone());
         region.set_structure_mobs(mobs, &self.structures);
         let center = region.center();
-        let (min_y, height) = (region.min_y(), region.height());
+        let (min_y, max_y) = heights.unwrap_or((region.min_y(), region.max_y()));
+        if heights.is_some() {
+            region.set_write_heights(min_y, max_y);
+        }
         self.features.decorate(
             &mut region,
             steps.features,
@@ -144,7 +151,7 @@ impl TerrainGenerator {
                     random.set_feature_seed(decoration_seed, index, step);
                     for start in structures.for_structure(structure) {
                         // `getWritableArea(chunk)`, fresh for every start.
-                        let mut chunk_bb = writable_area(center, min_y, height);
+                        let mut chunk_bb = writable_area(center, min_y, max_y);
                         let mut ctx = PieceContext {
                             level: region,
                             random,
@@ -161,7 +168,7 @@ impl TerrainGenerator {
 }
 
 /// `ChunkGenerator.getWritableArea(chunk)`: the chunk's columns from one above the lowest Y.
-fn writable_area(pos: ChunkPos, min_y: i32, height: i32) -> BoundingBox {
+fn writable_area(pos: ChunkPos, min_y: i32, max_y: i32) -> BoundingBox {
     let (x, z) = (pos.min_block_x(), pos.min_block_z());
-    BoundingBox::new(x, min_y + 1, z, x + 15, min_y + height - 1, z + 15)
+    BoundingBox::new(x, min_y + 1, z, x + 15, max_y, z + 15)
 }

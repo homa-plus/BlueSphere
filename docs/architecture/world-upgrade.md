@@ -38,7 +38,13 @@ reads nested data (the flattening reads block entities to find bed colours, flow
 contents, note block pitches) reads it in the format of its own version: between 1.12 and 1.20
 no fix changes such data before the fix that reads it, which is checked per fix.
 
-Single records take the same two stages when they are read, whatever the version of their world:
+Chunk, entity and POI records from before 1.20 that a newer world still holds take the same two
+stages when they load (`soulshale-storage/src/old_chunks.rs`), on the compute pool, and are saved
+again in the current version. What cannot be converted safely fails with `TooOldRecord`: the chunk
+stays unloaded and none of its records is written. The switch covers the chunk record; entity and
+POI records follow their chunk, since Vanilla leaves old ones beside a newer chunk.
+
+Other single records take the same two stages when they are read, whatever the version of their world:
 structure files (`upgrade_structure_template`; also from data packs, `generated/` and plugins),
 player data and saved data that was not written again since an older version. The fixes for them
 reach back to data version 165, before Minecraft 1.9 (`early.rs`). A structure file without a
@@ -110,6 +116,26 @@ The driver writes a 1.20 world: every record leaves it at data version 3463 and 
 further like any 1.20 world. For the codec check, a copy of each chunk is carried through the
 existing fixers to the current version first.
 
+## The depth below old overworld chunks
+
+A chunk from before 1.18 leaves the upgrade as Vanilla's fixers leave it: at the status `empty`,
+with a `retrogen` tag (`has_below_zero_retrogen`, the target status, the columns without
+bedrock) and all its blocks, biomes, entities and block entities. `ProtoChunk::retrogen`
+(`soulshale-chunk`) holds that tag's content, for both formats. While it is set, the generation
+steps run again but may only add what is missing below Y 0:
+
+| Step | What it does with such a chunk |
+|---|---|
+| Structure starts | Takes a new start only if it lies whole between Y -64 and -1 and the structure does not start in the old terrain. The stored starts stay as they are; chunks around get their references from the stored boxes. |
+| Biomes | Only the underground biomes (`#generated_in_below_zero_retrogen`) and only below Y 0; the rest there follows the old biome at Y 0. |
+| Terrain, carvers | Built into an empty chunk that ends at Y -1; its blocks are then put below the old ones. Bedrock at Y 0 to 4 becomes deepslate, a column without old bedrock stays open to the bottom. |
+| Features | Write between Y -64 and -1 only. |
+| Light | Computed anew. |
+| Spawn | No animals: the old ones are there. |
+
+`ProtoChunk::reach` drops the tag at the target status. A save in between stores the chunk with its
+status and the tag, so the next load goes on from there.
+
 ## Verification
 
 `scripts/reference-worlds.sh` makes, for one release of every version from 1.12 to 1.19
@@ -131,4 +157,5 @@ block states of every position, block entities, entities and their items. Every 
 fails the test, except those registered in
 `crates/soulshale-test/scenarios/divergences/world-upgrade.toml` with owner and cause. The
 nightly workflow runs it with the other ignored tests; the switch is on by default since it is
-green for every release above.
+green for every release above. The same test upgrades the records one by one, as they load in a
+newer world, and compares them too.
