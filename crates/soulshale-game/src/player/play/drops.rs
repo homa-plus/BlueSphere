@@ -162,10 +162,12 @@ pub fn throw_item(
 /// [`throw_item`] while a plugin listens to `PLAYER_DROP_ITEM` ([`super::super::dropping`]). A
 /// cancelled drop goes back into the inventory. `Ok` is the stack that fell (empty for none,
 /// `None` when it was cancelled), `Err` the drop when there is no level to make the item in.
+/// `in_click`: the handlers get the open menu lent ([`PlayContext::lend_menu_event`]).
 pub fn throw_item_event(
     play: &mut PlayContext<'_>,
     actor: &Actor,
     drop: Drop,
+    in_click: bool,
 ) -> Result<Option<ItemStack>, Drop> {
     use crate::player::dropping::{self, Dropped};
     let (Some(level), Some(survival)) = (play.level.level_mut(), play.survival.as_deref_mut())
@@ -182,7 +184,11 @@ pub fn throw_item_event(
     let thrower = drop.thrown.then_some(actor.uuid);
     let (id, uuid) = dropping::make_item(level, from, velocity, drop.stack.clone(), thrower);
     let mut ev = dropping::drop_event(actor.uuid, uuid, &drop.stack);
-    play.lend_event(&mut ev);
+    if in_click {
+        play.lend_menu_event(&mut ev);
+    } else {
+        play.lend_event(&mut ev);
+    }
     let Some(level) = play.level.level_mut() else {
         return Ok(Some(ItemStack::EMPTY));
     };

@@ -25,6 +25,12 @@ impl Connection {
     /// The stacks the handled packets dropped, with Bukkit's `PlayerDropItemEvent` and the drop
     /// statistics; `false` when the last one was cancelled.
     pub fn handle_drops(&mut self, play: &mut PlayContext<'_>) -> bool {
+        self.drop_stacks(play, false)
+    }
+
+    /// [`Self::handle_drops`]; `in_click`: in the middle of a click, whose handlers change the
+    /// open menu at once.
+    fn drop_stacks(&mut self, play: &mut PlayContext<'_>, in_click: bool) -> bool {
         let drops = std::mem::take(play.drops);
         let hooks = play.hooks;
         let mut fell = true;
@@ -40,7 +46,7 @@ impl Connection {
             // thrown stacks and for what the inventory had no room for.
             if !drop.stack.is_empty() && hooks.wants(EventKind::PlayerDropItem) {
                 let thrown = drop.thrown;
-                match throw_item_event(play, &actor, drop) {
+                match throw_item_event(play, &actor, drop, in_click) {
                     Ok(stack) => {
                         fell = stack.is_some();
                         if let Some(stack) = stack.filter(|s| thrown && !s.is_empty()) {
@@ -78,9 +84,9 @@ impl Connection {
         play: &mut PlayContext<'_>,
         mut next: impl FnMut(&mut PlayContext<'_>) -> bool,
     ) {
-        self.handle_drops(play);
+        self.drop_stacks(play, true);
         while play.acting(&mut next) {
-            if !self.handle_drops(play) {
+            if !self.drop_stacks(play, true) {
                 break;
             }
         }
