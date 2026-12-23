@@ -4,7 +4,7 @@
 //!
 //! [`WorldMut::read_chunk`] and [`WorldMut::write_chunk`] work in a task on the world (commands
 //! and most events can only read), [`World::read_chunk_queued`] and [`World::write_chunk_queued`]
-//! on the plugin's own threads.
+//! on the plugin's own threads, [`ChunkCapture::read`] reads a captured chunk on any thread.
 //! One call covers one chunk, so the number of calls bounds the work in a tick.
 //!
 //! ```no_run
@@ -61,7 +61,7 @@ use soulshale_abi::{self as abi, ByteSink, Bytes, ItemsMut};
 use crate::error::{Error, ErrorCode, Result};
 use crate::nbt::{Compound, Nbt};
 use crate::raw;
-use crate::world::{BlockState, World, WorldMut};
+use crate::world::{BlockState, ChunkCapture, World, WorldMut};
 
 /// Blocks of a section.
 pub const SECTION_BLOCKS: usize = 4096;
@@ -690,6 +690,38 @@ impl World {
         sections.write((x, z), write, |data| {
             // SAFETY: `ChunkSections` built the record from buffers it lends for the call.
             unsafe { raw::chunks::write_queued(self.0, data) }
+        })
+    }
+}
+
+impl ChunkCapture {
+    /// Reads whole sections of the captured chunk into `out`, as [`WorldMut::read_chunk`] reads a
+    /// loaded one, with the block entities as of the capture. The capture stays: it can be read
+    /// again, also by several threads at once, each with a buffer of its own.
+    ///
+    /// A chunk that was in memory when it was captured reads on any thread, also in a callback.
+    /// Any other is read from storage once, by the first call, which may wait.
+    ///
+    /// A capture is a copy. Written to a world it creates the items in its containers a second
+    /// time, unless the containers it came from are gone together with what they held.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorCode::WrongOwner`] inside a callback for that first read from storage
+    /// ([`crate::scheduler::run_async`] may wait for it), [`ErrorCode::NotFound`] for a chunk that
+    /// was never generated to the end and for a capture freed by a reload of the plugin,
+    /// [`ErrorCode::InvalidArgument`] for a section outside the world's height or
+    /// [`ChunkRead::load`], which has no meaning here. `out` is empty after an error.
+    pub fn read(
+        &self,
+        sections: impl IntoIterator<Item = i32>,
+        read: ChunkRead,
+        out: &mut ChunkSections,
+    ) -> Result<()> {
+        // The host sets the position: it is the capture's.
+        out.read((0, 0), sections, read, |data| {
+            // SAFETY: `ChunkSections` built the record from buffers it lends for the call.
+            unsafe { raw::chunks::capture_read(self.handle(), data) }
         })
     }
 }

@@ -343,7 +343,7 @@ version shows its section.
   A chunk that has just unloaded is captured with its last changes too. This also applies to Java
   plugins that read chunks through `ChunkMap.read`, for example map plugins.
 - Native plugins read the blocks, biomes and block entities of a captured chunk directly, as often as
-  they like and on any thread (`raw::chunks::capture_read`, plugin ABI `soulshale.chunks` 1.7). That
+  they like and on any thread (`ChunkCapture::read`, plugin ABI `soulshale.chunks` 1.7). That
   is much faster than its NBT, for example for map plugins and undo. Captures a plugin did not free
   no longer stay in memory after it is disabled. More in
   [Reading chunks on other threads](docs/plugins-worlds.md#reading-chunks-on-other-threads).

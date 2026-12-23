@@ -528,7 +528,7 @@ impl<'c> WorldMut<'c> {
         raw::chunks::set_force_loaded(self.ctx, self.world, x, z, loaded)
     }
 
-    /// Captures a chunk for reading on another thread ([`ChunkCapture::nbt`]): a loaded one
+    /// Captures a chunk for reading on another thread ([`ChunkCapture::read`]): a loaded one
     /// as it is now with its current block entities (the blocks are a shared copy, only the
     /// block entities are copied here), any other as it was last saved.
     pub fn capture_chunk(&self, x: i32, z: i32) -> Result<ChunkCapture> {
@@ -573,16 +573,15 @@ impl World {
     }
 }
 
-/// A captured chunk ([`WorldMut::capture_chunk`], [`World::capture_chunks`]): complete it on
-/// any thread with [`ChunkCapture::nbt`], or read its sections as often as needed with
-/// [`ChunkCapture::handle`]; dropped, it is freed, at the latest when the plugin is disabled.
+/// A captured chunk ([`WorldMut::capture_chunk`], [`World::capture_chunks`]): read its sections
+/// on any thread, as often as needed, with [`ChunkCapture::read`], or complete it with
+/// [`ChunkCapture::nbt`]; dropped, it is freed, at the latest when the plugin is disabled.
 #[derive(Debug)]
 pub struct ChunkCapture(u64);
 
 impl ChunkCapture {
-    /// The capture's handle for [`raw::chunks::capture_read`], which reads whole sections as
-    /// [`raw::chunks::read`] does, on any thread and without using the capture up. It is valid
-    /// while `self` lives.
+    /// The capture's handle for [`raw::chunks::capture_read`]; [`ChunkCapture::read`] is the safe
+    /// call. It is valid while `self` lives.
     pub fn handle(&self) -> u64 {
         self.0
     }
