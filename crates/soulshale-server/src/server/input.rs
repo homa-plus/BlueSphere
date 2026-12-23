@@ -74,7 +74,7 @@ impl<S: Slot> PlayerWorlds for Others<'_, S> {
             }
         }
         let Some(world) = target else { return };
-        crate::plugins::hold_worlds(self.global, &mut others, &mut || {
+        crate::plugins::hold_worlds(self.global, &mut others, false, &mut || {
             if player {
                 let hooks = crate::plugins::hooks_of_world(self.global, world.id());
                 visitor(&mut hooks.player_view(world.level_mut()), fires);

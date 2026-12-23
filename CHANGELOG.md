@@ -76,6 +76,9 @@ version shows its section.
   piglin drops its inventory only while the `mob_drops` game rule is on.
 - When a player leaves with a menu open, plugins get the close event of that menu, before the quit
   event, as on Paper. What the plugin changes in the player's inventory there is saved.
+- Plugins that listen to structures being generated (`AsyncStructureGenerateEvent`,
+  `AsyncStructureSpawnEvent`), chunk generators and populators can always ask the worlds for blocks,
+  players and entities. Before, such a call sometimes failed while the server waited for the chunk.
 - Plugins can read and write the persistent data of a player or an entity on their own threads. The
   server refused every key there, so HuskSync could not save a player who had such data.
 - Tab list plugins such as TAB show the names and prefixes they set to players who just joined, and

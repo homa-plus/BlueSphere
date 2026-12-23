@@ -283,7 +283,7 @@ impl LentWorlds<'_> {
             .filter_map(LentWorld::world)
             .collect();
         let mut opened = None;
-        crate::plugins::hold_worlds(&self.global, &mut held, &mut || {
+        crate::plugins::hold_worlds(&self.global, &mut held, false, &mut || {
             opened = Some(server.open_world_unannounced(spec, create));
         });
         opened.unwrap_or_else(|| {
@@ -508,7 +508,7 @@ impl GlobalWorlds for LentWorlds<'_> {
 
     fn hold(&mut self, f: &mut dyn FnMut()) {
         let global = Arc::clone(&self.global);
-        crate::plugins::hold_worlds(&global, &mut self.worlds_here(), f);
+        crate::plugins::hold_worlds(&global, &mut self.worlds_here(), false, f);
     }
 
     fn open(&mut self, f: &mut dyn FnMut()) {

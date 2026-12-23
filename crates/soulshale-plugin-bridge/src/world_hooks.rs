@@ -132,6 +132,18 @@ impl GameHooks for WorldHooks {
         self.slot.safe_point(&mut view, false, held);
     }
 
+    fn while_loading(&self, level: &mut Level, run: &mut dyn FnMut()) {
+        let hooks = self.hooks();
+        let mut lent = LentLevel {
+            level,
+            writes: LentWrites::PluginData,
+            player: None,
+            attributes: None,
+        };
+        let mut view = hooks.lent_view(&mut lent);
+        self.host.hold_for_generators(&mut view, run);
+    }
+
     fn event(&self, world: HookWorld<'_>, event: &mut soulshale_game::hooks::Event) {
         GameHooks::event(&self.hooks(), world, event);
     }
