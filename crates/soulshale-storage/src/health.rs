@@ -245,13 +245,14 @@ impl StorageHealth {
         let lasted = soulshale_platform::time::now().saturating_duration_since(since);
         let told = usize::try_from(state.reminders).unwrap_or(usize::MAX);
         let due = REMINDERS.get(told).copied().unwrap_or_else(|| {
-            let hours = state.reminders + 2 - u32::try_from(REMINDERS.len()).unwrap_or_default();
-            Duration::from_hours(1) * hours
+            let listed = u32::try_from(REMINDERS.len()).unwrap_or_default();
+            let hours = state.reminders.saturating_add(2).saturating_sub(listed);
+            Duration::from_hours(1).saturating_mul(hours)
         });
         if lasted < due || state.total() == 0 {
             return;
         }
-        state.reminders += 1;
+        state.reminders = state.reminders.saturating_add(1);
         log::error!(
             "STILL NOT SAVED after {} min, and lost if the server stops or crashes now:{}",
             lasted.as_secs() / 60,
@@ -294,7 +295,7 @@ impl StorageHealth {
     /// the process ends; the files on disk keep their last written version.
     pub fn wait_written(&self, limit: Duration) -> usize {
         self.stop();
-        let deadline = soulshale_platform::time::now() + limit;
+        let started = soulshale_platform::time::now();
         let mut state = self.state();
         if state.worth_waiting() && limit > Duration::from_secs(1) {
             log::warn!(
@@ -304,7 +305,8 @@ impl StorageHealth {
             );
         }
         while state.worth_waiting() {
-            let left = deadline.saturating_duration_since(soulshale_platform::time::now());
+            let waited = soulshale_platform::time::now().saturating_duration_since(started);
+            let left = limit.saturating_sub(waited);
             if left.is_zero() {
                 break;
             }
@@ -339,8 +341,9 @@ impl Backoff {
     /// When the next retry is due.
     pub(crate) fn next(&mut self, health: &StorageHealth) -> Instant {
         let delay = if health.stopping() { FIRST } else { self.delay };
-        self.delay = (self.delay * 2).min(MAX);
-        soulshale_platform::time::now() + delay
+        self.delay = self.delay.saturating_mul(2).min(MAX);
+        let now = soulshale_platform::time::now();
+        now.checked_add(delay).unwrap_or(now)
     }
 
     /// A retry worked: the next failure starts at 1 s again.

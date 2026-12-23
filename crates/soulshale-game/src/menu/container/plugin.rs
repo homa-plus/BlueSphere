@@ -13,8 +13,8 @@ use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
 
 use super::{
-    ContainerMenu, ContainerView, MenuKind, MenuRequest, Storage, close, open_with, slot_item,
-    with_player, with_view,
+    ContainerMenu, ContainerView, MenuKind, MenuRequest, PluginSlots, Storage, close, open_with,
+    slot_item, with_player, with_view,
 };
 use crate::inventory::Drop;
 use crate::item::ItemStack;
@@ -79,6 +79,25 @@ pub(crate) fn pull(menu: &mut ContainerMenu) {
             menu.shared_version = items.version;
         }
     }
+}
+
+/// After handlers had the menu lent, whose container slots were `before`: what they wrote into
+/// them goes into the shared container, whose stacks as they are now the menu then shows.
+pub(crate) fn settle(menu: &mut ContainerMenu, before: &[ItemStack]) {
+    let Some(shared) = menu.shared.clone() else {
+        return;
+    };
+    let mut items = shared.lock();
+    let mut changed = false;
+    for (i, (now, old)) in menu.local.iter().zip(before).enumerate() {
+        if now != old && i < items.items.len() {
+            items.replace(i, now.clone(), None);
+            changed = true;
+        }
+    }
+    items.version += u64::from(changed);
+    menu.local.clone_from(&items.items);
+    menu.shared_version = items.version;
 }
 
 /// Runs `f` on a menu with its plugin container locked: the menu starts from the container's
@@ -217,9 +236,10 @@ pub fn open_plugin(
     player: EntityId,
     kind: MenuKind,
     title: Component,
-    items: Vec<ItemStack>,
+    mut items: Vec<ItemStack>,
 ) -> Option<i32> {
-    open_plugin_menu(level, player, kind, title, items, None)
+    items.resize(kind.container_slots(), ItemStack::EMPTY);
+    open_plugin_menu(level, player, kind, title, PluginSlots::Own(items))
 }
 
 /// Opens a plugin menu over a plugin container (as [`open_plugin`]); `None` also when the
@@ -239,14 +259,10 @@ pub fn open_shared(
     {
         return None;
     }
-    let items = {
-        let items = container.lock();
-        if items.items.len() != kind.container_slots() {
-            return None;
-        }
-        items.items.clone()
-    };
-    open_plugin_menu(level, player, kind, title, items, Some(container))
+    if container.size() != kind.container_slots() {
+        return None;
+    }
+    open_plugin_menu(level, player, kind, title, PluginSlots::Shared(container))
 }
 
 fn open_plugin_menu(
@@ -254,10 +270,8 @@ fn open_plugin_menu(
     player: EntityId,
     kind: MenuKind,
     title: Component,
-    mut items: Vec<ItemStack>,
-    shared: Option<&Arc<SharedContainer>>,
+    slots: PluginSlots<'_>,
 ) -> Option<i32> {
-    items.resize(kind.container_slots(), ItemStack::EMPTY);
     let request = MenuRequest {
         player: Some(player),
         menu: kind,
@@ -267,12 +281,8 @@ fn open_plugin_menu(
         block: soulshale_data::block::ids::AIR,
     };
     with_player(level, player, |inv, level, who, _, drops, sink| {
-        open_with(inv, level, request, who, drops, sink, Some(items));
+        open_with(inv, level, request, who, drops, sink, Some(slots));
         let menu = inv.container.as_mut().filter(|m| m.plugin)?;
-        if let Some(shared) = shared {
-            menu.shared = Some(Arc::clone(shared));
-            pull(menu);
-        }
         Some(menu.state.container_id)
     })
     .flatten()
@@ -317,7 +327,15 @@ pub fn open_bound(
     let kind = request.menu;
     with_player(level, player, |inv, level, who, _, drops, sink| {
         inv.prepared.take_if(|p| p.session != session);
-        open_with(inv, level, request, who, drops, sink, ender.then(Vec::new));
+        open_with(
+            inv,
+            level,
+            request,
+            who,
+            drops,
+            sink,
+            ender.then(|| PluginSlots::Own(Vec::new())),
+        );
         let menu = inv.container.as_ref()?;
         (menu.kind == kind && menu.pos == pos).then_some(menu.state.container_id)
     })
@@ -500,7 +518,7 @@ pub fn craft_prepare_now(
         with_player(level, player, |inv, level, _, pos, _, sink| {
             // The crafting table's handlers ran when the plugin's change computed the result.
             with_view(inv, level, pos, None, None, |view| {
-                if view.menu.kind == MenuKind::Crafting && !view.menu.plugin {
+                if view.menu.kind == MenuKind::Crafting {
                     view.flush_result_updates(sink);
                 }
             });
@@ -618,10 +636,19 @@ pub fn set_cursor(level: &mut Level, player: EntityId, stack: ItemStack) -> Opti
         m.state.carried = stack;
         return Some(());
     }
-    with_open_menu(level, player, |slots, sink| {
-        slots.state().carried = stack;
-        crate::menu::broadcast_changes(slots, sink);
+    with_player(level, player, |inv, level, _, pos, _, sink| {
+        if inv.container.is_none() {
+            inv.state().carried = stack;
+            crate::menu::broadcast_changes(inv, sink);
+            return Some(());
+        }
+        // Without the lock of a shared container: the listeners of a crafter's result read it.
+        with_view(inv, level, pos, None, None, |view| {
+            view.state().carried = stack;
+            crate::menu::broadcast_changes(view, sink);
+        })
     })
+    .flatten()
 }
 
 /// Opens the menu of a container entity (its `createMenu`) or a mount's inventory

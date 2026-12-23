@@ -5,7 +5,7 @@ use crate::text::json_string;
 /// `LegacyComponentDataFixUtils.createTextComponentJson`: `{"text":"…"}` as Gson's stable
 /// string.
 pub(super) fn plain_json(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 11);
+    let mut out = String::with_capacity(text.len().saturating_add(11));
     out.push_str("{\"text\":");
     json_string(text, &mut out);
     out.push('}');

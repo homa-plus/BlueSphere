@@ -678,7 +678,7 @@ fn configured_key(key: &str, biomes: &[&str]) -> Result<String, crate::pre120::R
             .map(|(_, to)| *to);
         if let Some(mapped) = mapped {
             match matches.iter_mut().find(|(m, _)| *m == mapped) {
-                Some((_, count)) => *count += 1,
+                Some((_, count)) => *count = count.saturating_add(1),
                 None => matches.push((mapped, 1)),
             }
         }

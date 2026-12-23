@@ -133,7 +133,7 @@ fn has_player_list(nbt: &Compound, depth: u8) -> bool {
             || (depth > 0
                 && tag
                     .as_compound()
-                    .is_some_and(|c| has_player_list(c, depth - 1)))
+                    .is_some_and(|c| has_player_list(c, depth.saturating_sub(1))))
     })
 }
 

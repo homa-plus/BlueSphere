@@ -497,6 +497,10 @@ fn prune(dir: &Path, name: &str, keep: u32, scheduled: Option<&str>) -> io::Resu
 }
 
 /// Year, month, day, hour, minute, second (UTC) of Unix time `secs`.
+#[allow(
+    clippy::arithmetic_side_effects,
+    reason = "the days of any u64 of seconds stay far below the limits of i64"
+)]
 fn utc(secs: u64) -> (i64, u8, u8, u8, u8, u8) {
     let days = i64::try_from(secs / 86_400).unwrap_or(0);
     let rest = secs % 86_400;

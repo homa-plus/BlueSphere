@@ -164,7 +164,10 @@ fn verify(backup: &Path, base: &Path, targets: &BTreeMap<String, PathBuf>) -> io
         let missing = size.saturating_sub(free.saturating_add(replaced));
         return Err(io::Error::new(
             io::ErrorKind::StorageFull,
-            format!("{} MiB more disk space are needed", (missing >> 20) + 1),
+            format!(
+                "{} MiB more disk space are needed",
+                (missing >> 20).saturating_add(1)
+            ),
         ));
     }
     Ok(())
@@ -220,7 +223,7 @@ fn write_file(path: &Path, content: &mut dyn Read, buf: &mut [u8]) -> io::Result
             };
             hasher.update(&buf[..n]);
             out.write_all(&buf[..n])?;
-            len += n as u64;
+            len = len.saturating_add(n as u64);
         }
         out.sync_all()?;
         Ok((len, hex(&hasher.finalize())))
@@ -292,8 +295,8 @@ fn write_out(
                 if hash != file.hash || len != file.size {
                     return Err(invalid(format!("{} is damaged in the backup", file.path)));
                 }
-                stats.files += 1;
-                stats.bytes += len;
+                stats.files = stats.files.saturating_add(1);
+                stats.bytes = stats.bytes.saturating_add(len);
             }
         }
         Format::Zip => {
@@ -305,8 +308,8 @@ fn write_out(
                 }
                 let path = target(targets, &entry.name().map_err(io::Error::other)?)?;
                 let (len, _) = write_file(&path, &mut entry, &mut buf)?;
-                stats.files += 1;
-                stats.bytes += len;
+                stats.files = stats.files.saturating_add(1);
+                stats.bytes = stats.bytes.saturating_add(len);
             }
         }
     }

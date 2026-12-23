@@ -17,6 +17,9 @@ use crate::level::BlockEntity;
 pub use soulshale_gamedata::banner::BannerPatterns;
 pub use soulshale_item::components::dye_color;
 
+/// The menu slot of a crafter's result: behind its grid and the player's slots.
+const CRAFTER_RESULT: usize = 45;
+
 /// `BannerBlockEntity.MAX_PATTERNS`.
 const MAX_PATTERNS: usize = 6;
 
@@ -473,13 +476,22 @@ impl ContainerView<'_> {
         .unwrap_or_default()
     }
 
-    /// The hooks a crafter block's menu asks at every `refreshRecipeResult` (Bukkit's
+    /// The hooks a crafter's menu asks at every `refreshRecipeResult` (Bukkit's
     /// `PrepareItemCraftEvent`).
     fn crafter_hooks(&self) -> Option<std::sync::Arc<dyn crate::hooks::GameHooks + Send>> {
-        if self.menu.plugin || !matches!(self.menu.storage, Storage::Block(_)) {
+        if !self.menu.plugin && !matches!(self.menu.storage, Storage::Block(_)) {
             return None;
         }
         self.level.hooks_for(crate::hooks::EventKind::CraftPrepare)
+    }
+
+    /// The result slot's stack: a plugin menu's `local` slots are its grid.
+    pub(super) fn crafter_result_mut(&mut self) -> Option<&mut ItemStack> {
+        if self.menu.plugin {
+            Some(&mut self.menu.preview)
+        } else {
+            self.menu.local.first_mut()
+        }
     }
 
     /// The constructor of `CrafterMenu`: the result, then every filled slot as a changed one
@@ -540,22 +552,26 @@ impl ContainerView<'_> {
         else {
             return;
         };
-        if let Some(slot) = self.menu.local.first_mut() {
+        if let Some(slot) = self.crafter_result_mut() {
             *slot = result;
         }
         self.menu.crafter_grid.clear();
+        let shared = self.menu.shared.is_some().then(|| self.menu.local.clone());
         self.menu.preparing = true;
         let player = self.menu.player;
         let flags = flags | codes::craft_prepare::CRAFTER;
         let data = data.as_deref();
         let new = super::craft_prepare_event_lent(data, hooks, player, self, flags, |view| {
             (
-                view.menu.local.first().unwrap_or(&ItemStack::EMPTY),
+                view.item(CRAFTER_RESULT),
                 (view.crafter_items().unwrap_or_default(), 3, 3),
             )
         });
         self.menu.preparing = false;
-        if let (Some(new), Some(slot)) = (new, self.menu.local.first_mut()) {
+        if let Some(before) = shared {
+            super::container::plugin::settle(self.menu, &before);
+        }
+        if let (Some(new), Some(slot)) = (new, self.crafter_result_mut()) {
             *slot = new;
         }
     }
@@ -575,9 +591,7 @@ impl ContainerView<'_> {
         let items = items.to_vec();
         let result = self.crafter_result(data, &items);
         self.menu.crafter_grid = items;
-        if self.menu.plugin {
-            self.menu.preview = result;
-        } else if let Some(slot) = self.menu.local.first_mut() {
+        if let Some(slot) = self.crafter_result_mut() {
             *slot = result;
         }
     }

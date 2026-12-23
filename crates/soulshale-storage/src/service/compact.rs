@@ -78,7 +78,7 @@ impl StoreInner {
             }
             Err((region_file, e)) => (region_file, Err(e)),
         };
-        let base = ChunkPos::new(region.0 * 32, region.1 * 32);
+        let base = region::chunk_at(region, 0);
         file.missing = region_file.is_none() && outcome.is_ok();
         file.present = region_file.as_ref().map(|r| Box::new(r.present(base)));
         match (was_open, region_file.is_some()) {
@@ -176,7 +176,7 @@ type Stored = (ChunkPos, RecordMeta, Vec<u8>);
 
 /// Every record of a file; `None` if one is too long to be kept inline.
 fn read_all(file: &OpenFile, region: (i32, i32)) -> io::Result<Option<Vec<Stored>>> {
-    let base = ChunkPos::new(region.0 * 32, region.1 * 32);
+    let base = region::chunk_at(region, 0);
     let bits = file.present(base);
     let wanted: Vec<usize> = (0..1024)
         .filter(|slot| {
@@ -216,7 +216,7 @@ fn read_all(file: &OpenFile, region: (i32, i32)) -> io::Result<Option<Vec<Stored
 fn slot_pos(base: ChunkPos, slot: usize) -> ChunkPos {
     let x = i32::try_from(slot & 31).unwrap_or(0);
     let z = i32::try_from(slot / 32).unwrap_or(0);
-    ChunkPos::new(base.x + x, base.z + z)
+    ChunkPos::new(base.x.wrapping_add(x), base.z.wrapping_add(z))
 }
 
 /// Writes `records` into a new file at `tmp`, syncs it and checks that it reads back the same.

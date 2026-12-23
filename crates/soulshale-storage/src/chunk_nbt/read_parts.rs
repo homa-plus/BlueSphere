@@ -58,14 +58,14 @@ pub(super) fn unpack_post_processing(
             let Tag::List(offsets) = section else {
                 continue;
             };
-            let section_y = min_section + jcast::len(index);
+            let section_y = min_section.wrapping_add(jcast::len(index));
             for packed in offsets.0.iter().filter_map(Tag::as_i64) {
                 // `ProtoChunk.unpackOffsetCoordinates`.
                 let packed = jcast::l2i(packed);
                 post_processing.push(BlockPos::new(
-                    pos.x * 16 + (packed & 15),
-                    section_y * 16 + (packed >> 4 & 15),
-                    pos.z * 16 + (packed >> 8 & 15),
+                    pos.x.wrapping_mul(16) | (packed & 15),
+                    section_y.wrapping_mul(16) | (packed >> 4 & 15),
+                    pos.z.wrapping_mul(16) | (packed >> 8 & 15),
                 ));
             }
         }
@@ -84,7 +84,7 @@ pub(super) fn extra_bytes(mut extra: Vec<u8>, section_tags: &SectionTags) -> Opt
         extra.extend_from_slice(&section_tags.bytes);
     }
     (!extra.is_empty()).then(|| {
-        let mut bytes = Vec::with_capacity(extra.len() + 2);
+        let mut bytes = Vec::with_capacity(extra.len().saturating_add(2));
         bytes.push(TagType::Compound.id());
         bytes.extend_from_slice(&extra);
         bytes.push(0);

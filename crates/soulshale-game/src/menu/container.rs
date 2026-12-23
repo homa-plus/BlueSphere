@@ -163,7 +163,7 @@ fn slot_item<'a>(
     match menu.source(slot) {
         Some(Source::Container(i)) => container_item(menu, inv, level, i),
         Some(Source::Inv(i)) => inv.get(i),
-        // A plugin's crafter menu has no result: its `local` slots are the grid.
+        // The `local` slots of a plugin's crafter menu are the grid.
         Some(Source::CrafterResult) if menu.plugin => &menu.preview,
         Some(Source::CrafterResult) => menu.local.first().unwrap_or(&ItemStack::EMPTY),
         None => &ItemStack::EMPTY,
@@ -245,7 +245,7 @@ impl ContainerView<'_> {
         if !allowed {
             return false;
         }
-        if self.menu.kind != MenuKind::Crafting || slot != 0 || self.menu.plugin {
+        if self.menu.kind != MenuKind::Crafting || slot != 0 {
             return true;
         }
         super::craft_item_event(
@@ -418,7 +418,7 @@ impl ContainerView<'_> {
         game_data: Option<&soulshale_gamedata::GameData>,
         result: ItemStack,
     ) -> ItemStack {
-        if self.menu.plugin || self.menu.preparing {
+        if self.menu.preparing {
             return result;
         }
         let Some(hooks) = self.level.hooks_for(crate::hooks::EventKind::CraftPrepare) else {
@@ -837,13 +837,21 @@ impl OpenEvent {
     }
 }
 
-/// The new menu of `request` with the window id `id`; `plugin_items` makes it a plugin menu
-/// whose container slots are these (the menu's own) stacks.
+/// Where the container slots of a plugin's menu come from.
+enum PluginSlots<'a> {
+    /// The menu's own stacks.
+    Own(Vec<ItemStack>),
+    /// A container it shares with other menus.
+    Shared(&'a std::sync::Arc<SharedContainer>),
+}
+
+/// The new menu of `request` with the window id `id`; `plugin_slots` makes it a plugin menu
+/// with these container slots.
 fn built_menu(
     level: &Level,
     request: &MenuRequest,
     id: i32,
-    plugin_items: Option<Vec<ItemStack>>,
+    plugin_slots: Option<PluginSlots<'_>>,
 ) -> ContainerMenu {
     let kind = request.menu;
     let player = request
@@ -851,8 +859,12 @@ fn built_menu(
         .and_then(|id| level.entities.store.get(id))
         .map_or(0, |entity| entity.uuid());
     let slots = kind.container_slots() + 36;
-    let plugin = plugin_items.is_some();
-    let local = plugin_items.unwrap_or_else(|| initial_slots(kind));
+    let plugin = plugin_slots.is_some();
+    let (local, shared) = match plugin_slots {
+        Some(PluginSlots::Own(items)) => (items, None),
+        Some(PluginSlots::Shared(shared)) => (Vec::new(), Some(std::sync::Arc::clone(shared))),
+        None => (initial_slots(kind), None),
+    };
     let data = match kind {
         // `DataSlot.standalone()` starts at 0; a changed input sets -1.
         MenuKind::Stonecutter | MenuKind::Loom | MenuKind::Anvil | MenuKind::Smithing => vec![0],
@@ -886,7 +898,7 @@ fn built_menu(
         plugin,
         player,
         opener: request.player,
-        shared: None,
+        shared,
         shared_version: 0,
         pending_action: None,
         fallback: None,
@@ -897,8 +909,7 @@ fn built_menu(
     }
 }
 
-/// [`open`]; `plugin_items` makes it a plugin menu whose container slots are these (the
-/// menu's own) stacks.
+/// [`open`]; `plugin_slots` makes it a plugin menu with these container slots.
 fn open_with(
     inv: &mut PlayerInventory,
     level: &mut Level,
@@ -906,7 +917,7 @@ fn open_with(
     who: Opener,
     drops: &mut Vec<Drop>,
     sink: &dyn PacketSink,
-    plugin_items: Option<Vec<ItemStack>>,
+    plugin_slots: Option<PluginSlots<'_>>,
 ) {
     let level_data = level.game_data_arc().cloned();
     if inv.container.is_some() {
@@ -916,7 +927,9 @@ fn open_with(
     inv.container_counter = inv.container_counter % 100 + 1;
     let id = inv.container_counter;
     let prepared = inv.prepared.take().filter(|p| p.storage == request.storage);
-    let mut menu = built_menu(level, &request, id, plugin_items);
+    let mut menu = built_menu(level, &request, id, plugin_slots);
+    // The handlers of its first events have the container's stacks before them.
+    plugin::pull(&mut menu);
     menu.state.hashes = std::sync::Arc::clone(&inv.menu.hashes);
     let (kind, opener) = (menu.kind, menu.opener);
     let open_event = OpenEvent {

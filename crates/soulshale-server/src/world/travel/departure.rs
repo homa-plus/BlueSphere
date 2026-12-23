@@ -306,6 +306,13 @@ impl ServerWorld {
                 },
             );
         }
+        // The menus of the players on it close, and what plugins changed in the events so far
+        // applies, before anything of the stack is copied: nothing moves out of a copy later.
+        for rider in self.players_on(&old_passengers) {
+            let why = soulshale_game::hooks::codes::menu_flag::WORLD_LEFT;
+            soulshale_game::menu::close_for_as(&mut self.level, rider, why);
+        }
+        self.apply_writes_before_leaving(global);
         let mut nbt = self.level.save_entity(id)?;
         nbt.remove("Passengers");
         let cooldown = self
@@ -344,6 +351,19 @@ impl ServerWorld {
             passengers,
             riders,
         })
+    }
+
+    /// The players among `list` and everything that rides them.
+    fn players_on(&self, list: &[EntityId]) -> Vec<EntityId> {
+        let entities = &self.level.entities;
+        let mut all = list.to_vec();
+        let mut next = 0;
+        while let Some(&id) = all.get(next) {
+            all.extend_from_slice(entities.passengers_of(id));
+            next += 1;
+        }
+        all.retain(|&id| entities.player(id).is_some());
+        all
     }
 
     /// Takes `list`, which rode `mount`, and everything that rides them, the innermost first
@@ -391,7 +411,7 @@ impl ServerWorld {
             x_rot: 0.0,
             relatives: 0,
         };
-        let mut rider = self.take_player(id, route)?;
+        let mut rider = self.take_player(None, id, route)?;
         rider.mount = mount;
         global.roster.players.set_world(Uuid(rider.uuid), target);
         Some(rider)
@@ -838,6 +858,8 @@ impl ServerWorld {
         use soulshale_nbt::{List, Tag};
         // `Entity.teleport`: `stopRiding`, then `ejectPassengers`.
         level.leave_removed(id);
+        // What plugins changed of it in the events before goes with it.
+        level.plugin_safe_point();
         let mut nbt = level.save_entity(id)?;
         level.entities.despawn_kept(id);
         nbt.insert(
@@ -895,8 +917,15 @@ impl ServerWorld {
         }
     }
 
-    /// `removePlayerImmediately`: the player entity leaves; its data travels.
-    pub(super) fn take_player(&mut self, id: EntityId, route: Route) -> Option<Traveller> {
+    /// `removePlayerImmediately`: the player entity leaves; its data travels. With `global` the
+    /// plugin writes that wait here apply first; not for a rider, whose vehicle is copied already
+    /// ([`Self::take_vehicle`]).
+    pub(super) fn take_player(
+        &mut self,
+        global: Option<&Global>,
+        id: EntityId,
+        route: Route,
+    ) -> Option<Traveller> {
         // `Player.remove`: the open menu closes (`doCloseContainer`) before the player leaves,
         // so it is never checked against the other world.
         let why = soulshale_game::hooks::codes::menu_flag::WORLD_LEFT;
@@ -922,6 +951,11 @@ impl ServerWorld {
             self.untrack_leaving(id, &seen);
             seen.into_iter().map(|n| n.0).collect()
         };
+        if let Some(global) = global {
+            self.apply_writes_before_leaving(global);
+            // A menu one of the writes opened stays behind too.
+            soulshale_game::menu::close_for_as(&mut self.level, id, why);
+        }
         let attributes = self.players.take_dirty_attributes(id);
         let attributes = if matches!(route, Route::Respawn { .. }) {
             Vec::new()

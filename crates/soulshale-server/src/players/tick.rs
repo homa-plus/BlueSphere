@@ -461,6 +461,8 @@ impl WorldPlayers {
             reconfigure,
             ..
         } = leaving;
+        // What plugins changed of it in the events of leaving is saved with it.
+        level.plugin_safe_point();
         // A menu a handler of `PlayerQuitEvent` opened, and the carried stack.
         drop_menus_on_leave(level, id);
         self.save_player(level, Some(global), id);

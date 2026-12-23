@@ -23,7 +23,6 @@
     reason = "fixed-width fields of a file format: each length, index or hash is bounded to its field (or cut to it on purpose)"
 )]
 
-use soulshale_base::jcast;
 use soulshale_platform::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -77,7 +76,7 @@ struct Entry {
 
 impl Entry {
     fn space(&self) -> u64 {
-        u64::from(self.len).div_ceil(ALIGN) * ALIGN
+        u64::from(self.len).next_multiple_of(ALIGN)
     }
 
     fn write(&self, out: &mut Vec<u8>) {
@@ -247,7 +246,7 @@ impl VwrFile {
         let mut head = vec![0u8; DATA_START as usize];
         if length < DATA_START {
             // The original writer stopped immediately after the first empty index.
-            if length == INDEX_A + INDEX_BYTES as u64 {
+            if length == INDEX_A.saturating_add(INDEX_BYTES as u64) {
                 fs::read_exact_at(&region.file, &mut head[..length as usize], 0)?;
                 if head == empty_header() {
                     region.active = 0;
@@ -283,7 +282,7 @@ impl VwrFile {
 
         for copy in 0..2 {
             let at = index_offset(copy) as usize;
-            let bytes = &head[at..at + INDEX_BYTES];
+            let bytes = &head[at..at.saturating_add(INDEX_BYTES)];
             if copy == 1
                 && region.generation == 1
                 && length == DATA_START
@@ -321,9 +320,9 @@ impl VwrFile {
         self.free.clear();
         for (start, space, _) in used {
             if start > at {
-                self.free.push((at, start - at));
+                self.free.push((at, start.saturating_sub(at)));
             }
-            at = start + space;
+            at = start.saturating_add(space);
         }
         self.end = at;
         Ok(())
@@ -349,10 +348,14 @@ impl VwrFile {
         used.sort_unstable();
         let mut at = DATA_START;
         for &(start, space, len) in &used {
-            if len > MAX_FILE || start < at || start % ALIGN != 0 || start + len > length {
+            if len > MAX_FILE
+                || start < at
+                || !start.is_multiple_of(ALIGN)
+                || start.saturating_add(len) > length
+            {
                 return Err(invalid(format!("{name}: invalid or overlapping records")));
             }
-            at = start + space;
+            at = start.saturating_add(space);
         }
         Ok(used)
     }
@@ -378,7 +381,8 @@ impl VwrFile {
 
     /// Bytes of the file not used by records (gaps and replaced records).
     pub fn free_bytes(&self) -> u64 {
-        self.free.iter().map(|f| f.1).sum::<u64>() + self.freed.iter().map(|f| f.1).sum::<u64>()
+        let free = self.free.iter().map(|f| f.1).sum::<u64>();
+        free.saturating_add(self.freed.iter().map(|f| f.1).sum())
     }
 
     fn allocate(&mut self, space: u64) -> u64 {
@@ -387,21 +391,22 @@ impl VwrFile {
             if length == space {
                 self.free.remove(index);
             } else {
-                self.free[index] = (start + space, length - space);
+                self.free[index] = (start.saturating_add(space), length.saturating_sub(space));
             }
             return start;
         }
         let start = self.end;
-        self.end += space;
+        self.end = self.end.saturating_add(space);
         start
     }
 
     fn release(&mut self, start: u64, space: u64) {
-        if start + space == self.end {
+        let end = start.saturating_add(space);
+        if end == self.end {
             self.end = start;
             // The gap before it may now end at the end too.
             if let Some(&(last, length)) = self.free.last()
-                && last + length == self.end
+                && last.saturating_add(length) == self.end
             {
                 self.end = last;
                 self.free.pop();
@@ -411,12 +416,19 @@ impl VwrFile {
         let index = self.free.partition_point(|f| f.0 < start);
         self.free.insert(index, (start, space));
         // Merge with the neighbours.
-        if index + 1 < self.free.len() && start + space == self.free[index + 1].0 {
-            self.free[index].1 += self.free[index + 1].1;
-            self.free.remove(index + 1);
+        let mut space = space;
+        let after = index.saturating_add(1);
+        if let Some(&(next, length)) = self.free.get(after)
+            && next == end
+        {
+            space = space.saturating_add(length);
+            self.free[index].1 = space;
+            self.free.remove(after);
         }
-        if index > 0 && self.free[index - 1].0 + self.free[index - 1].1 == start {
-            self.free[index - 1].1 += self.free[index].1;
+        if let Some(before) = index.checked_sub(1).and_then(|i| self.free.get_mut(i))
+            && before.0.saturating_add(before.1) == start
+        {
+            before.1 = before.1.saturating_add(space);
             self.free.remove(index);
         }
     }
@@ -521,7 +533,7 @@ impl VwrFile {
             .generation
             .checked_add(1)
             .ok_or_else(|| invalid(format!("{}: generation overflow", self.name)))?;
-        let copy = 1 - self.active;
+        let copy = 1usize.saturating_sub(self.active);
         let mut bytes = Vec::with_capacity(INDEX_BYTES);
         bytes.extend_from_slice(&generation.to_le_bytes());
         bytes.extend_from_slice(&[0; 8]);
@@ -572,16 +584,16 @@ impl VwrFile {
     /// Bound both retained frames and the work handed to decoders. One
     /// oversized (but legal) record always fits a job by itself.
     pub(crate) fn batch_len(&self, slots: impl Iterator<Item = usize>) -> usize {
-        let mut bytes = 0;
-        let mut count = 0;
+        let mut bytes = 0usize;
+        let mut count = 0usize;
         for slot in slots {
             let entry = self.entries[slot & 1023];
             let cost = entry.len.max(entry.meta.raw_len) as usize;
-            if count != 0 && bytes + cost > LARGE_RECORD {
+            if count != 0 && bytes.saturating_add(cost) > LARGE_RECORD {
                 break;
             }
-            bytes += cost;
-            count += 1;
+            bytes = bytes.saturating_add(cost);
+            count = count.saturating_add(1);
         }
         count
     }
@@ -632,20 +644,23 @@ impl VwrFile {
         }
         records.sort_unstable_by_key(|r| r.0);
         records.dedup_by_key(|r| r.2);
-        let (mut reads, mut bytes) = (0, 0);
+        let (mut reads, mut bytes) = (0usize, 0usize);
         let mut index = 0;
         let mut buffer = Vec::new();
         while index < records.len() {
             let run_start = records[index].0;
-            let mut run_end = run_start + records[index].1;
-            let mut end = index + 1;
+            let mut run_end = run_start.saturating_add(records[index].1);
+            let mut end = index.saturating_add(1);
             while end < records.len() {
                 let (start, len, ..) = records[end];
-                if start > run_end + MAX_GAP || (start + len).max(run_end) - run_start > MAX_RUN {
+                let wanted_end = start.saturating_add(len).max(run_end);
+                if start > run_end.saturating_add(MAX_GAP)
+                    || wanted_end.saturating_sub(run_start) > MAX_RUN
+                {
                     break;
                 }
-                run_end = run_end.max(start + len);
-                end += 1;
+                run_end = wanted_end;
+                end = end.saturating_add(1);
             }
             let run = &records[index..end];
             index = end;
@@ -653,27 +668,24 @@ impl VwrFile {
                 continue;
             }
             buffer.clear();
-            buffer.resize((run_end - run_start) as usize, 0);
-            reads += 1;
-            bytes += buffer.len();
+            buffer.resize(run_end.saturating_sub(run_start) as usize, 0);
+            reads = reads.saturating_add(1);
+            bytes = bytes.saturating_add(buffer.len());
             let result =
                 crate::service::retry(|| fs::read_exact_at(&self.file, &mut buffer, run_start));
             for &(start, len, slot, ahead) in run {
                 let entry = self.entries[slot & 1023];
                 let record = match &result {
                     Ok(()) => {
-                        let at = (start - run_start) as usize;
-                        let record = &buffer[at..at + len as usize];
+                        let at = start.saturating_sub(run_start) as usize;
+                        let record = &buffer[at..at.saturating_add(len as usize)];
                         if checksum(record) == entry.meta.checksum {
                             Ok((entry.meta, record.to_vec()))
                         } else {
                             if !ahead {
                                 crate::unreadable::keep_raw(
                                     &self.dir,
-                                    ChunkPos::new(
-                                        region.0 * 32 + jcast::len(slot & 31),
-                                        region.1 * 32 + jcast::len(slot / 32),
-                                    ),
+                                    crate::region::chunk_at(region, slot),
                                     record,
                                 );
                             }
@@ -732,7 +744,7 @@ mod tests {
     }
 
     fn pos(slot: usize) -> ChunkPos {
-        ChunkPos::new(jcast::len(slot & 31), jcast::len(slot / 32))
+        crate::region::chunk_at((0, 0), slot)
     }
 
     /// Records survive a reopen with their metadata; neighbours come in one read.
