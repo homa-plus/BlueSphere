@@ -83,7 +83,33 @@ pub fn set_block_and_update(
 /// otherwise). `true` when no plugin listens.
 #[inline]
 pub fn may_ignite(level: &Level, pos: BlockPos, cause: u32, entity: u128, player: u128) -> bool {
-    match level.hooks_for(crate::hooks::EventKind::BlockIgnite) {
+    let world = crate::hooks::HookWorld::of(level);
+    ignite_event(level, world, pos, cause, entity, player)
+}
+
+/// [`may_ignite`] in the tick of the entity `entity`, with `entities` taken out of `level`.
+#[inline]
+pub fn entity_may_ignite(
+    level: &Level,
+    entities: &crate::state::Entities,
+    pos: BlockPos,
+    cause: u32,
+    entity: u128,
+) -> bool {
+    let world = crate::hooks::HookWorld::split(level, entities);
+    ignite_event(level, world, pos, cause, entity, 0)
+}
+
+#[inline]
+fn ignite_event(
+    level: &Level,
+    world: crate::hooks::HookWorld<'_>,
+    pos: BlockPos,
+    cause: u32,
+    entity: u128,
+    player: u128,
+) -> bool {
+    match level.hooks_for(EventKind::BlockIgnite) {
         None => true,
         Some(hooks) => {
             let mut ev = Event {
@@ -92,9 +118,9 @@ pub fn may_ignite(level: &Level, pos: BlockPos, cause: u32, entity: u128, player
                 entity,
                 player,
                 state: Some(level.block(pos)),
-                ..Event::new(crate::hooks::EventKind::BlockIgnite)
+                ..Event::new(EventKind::BlockIgnite)
             };
-            hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
+            hooks.event(world, &mut ev);
             !ev.cancelled
         }
     }

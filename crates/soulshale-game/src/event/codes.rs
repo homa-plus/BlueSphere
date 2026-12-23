@@ -587,7 +587,8 @@ codes! {
     pub mod ignite_cause {
         /// Anything else.
         UNKNOWN = 0,
-        /// Flint and steel or a fire charge used by a player.
+        /// Flint and steel or a fire charge used by a player; since 1.68 also flint and steel
+        /// in a dispenser, without a player.
         FLINT_AND_STEEL = 1,
         /// Lava.
         LAVA = 2,
@@ -601,6 +602,8 @@ codes! {
         EXPLOSION = 6,
         /// A burning projectile.
         ARROW = 7,
+        /// Since 1.68. An end crystal, which keeps the fire below it burning.
+        ENDER_CRYSTAL = 8,
     }
 
     /// The keys a player holds (`InputEvent::keys`), as the client's `player_input`

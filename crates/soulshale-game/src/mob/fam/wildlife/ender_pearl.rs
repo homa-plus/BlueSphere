@@ -378,7 +378,7 @@ fn on_hit(t: &mut MissileTick<'_, '_>, owner: Owner) {
                 {
                     p.survival.portal.cooldown = crate::state::portal::PLAYER_PORTAL_COOLDOWN;
                 }
-                arrive(t.ents, t.env, id, to, turn);
+                arrive(t.ents, t.env, t.id, id, to, turn);
                 teleport_sound(t, to);
             }
         }
@@ -447,20 +447,31 @@ fn pearl_event(
 /// The owner's part of the landing in the pearl's world: `teleport` to `pos` keeping its
 /// rotation (turned by `turn`, a plugin's change) and stopping (`Relative.ROTATION`), then
 /// [`land`].
-fn arrive(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, pos: Vec3, turn: (f32, f32)) {
+fn arrive(
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    pearl: EntityId,
+    player: EntityId,
+    pos: Vec3,
+    turn: (f32, f32),
+) {
     let rotation = relative::Y_ROT | relative::X_ROT;
     // `ServerPlayer.teleport`: not `asPassenger`, so `removeVehicle` first.
     if ents.vehicle_of(player).is_some() {
         Game::stop_riding(ents, env, player);
     }
     if Game::teleport_within_world(ents, player, pos, turn.0, turn.1, rotation).is_some() {
-        land(ents, env, player);
+        land(ents, env, player, Some(pearl));
     }
 }
 
 /// After the owner's teleport to a pearl (in the pearl's world or brought over from another
-/// one): `resetFallDistance`, `resetCurrentImpulseContext`, then 5 ender pearl damage.
-pub fn land(ents: &mut Entities, env: &mut Env<'_>, player: EntityId) {
+/// one): `resetFallDistance`, `resetCurrentImpulseContext`, then 5 ender pearl damage. The
+/// plugins' damage event names `pearl`, `None` when it is in another world.
+pub fn land(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, pearl: Option<EntityId>) {
+    let pearl = pearl
+        .and_then(|p| ents.store.get(p))
+        .map_or(0, |e| e.uuid());
     let source = DamageSource::of(env.types.ender_pearl);
     // The plugins' events of the hurt see the player in the world.
     crate::survival::player::lend_player(None, ents, env, &mut None, player, |e, data, env| {
@@ -468,7 +479,7 @@ pub fn land(ents: &mut Entities, env: &mut Env<'_>, player: EntityId) {
         crate::advancements::tracking::reset_fall_distance(data);
         data.survival.impulse_impact = None;
         data.survival.impulse_grace = 0;
-        crate::survival::player::hurt(e, data, env, source, 5.0);
+        crate::survival::player::hurt_shown_by(e, data, env, source, 5.0, pearl);
     });
 }
 

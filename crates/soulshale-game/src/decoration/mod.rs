@@ -465,7 +465,9 @@ pub fn attack(
     id: EntityId,
 ) -> bool {
     match ents.decor(id).map(|d| &d.data) {
-        Some(DecorData::Interaction(_)) => display::attack_interaction(ents, env, player, id),
+        Some(DecorData::Interaction(_)) => {
+            display::attack_interaction(level, ents, env, player, id)
+        }
         Some(data @ (DecorData::Frame(_) | DecorData::Painting(_) | DecorData::Cushion(_))) => {
             let pos = match data {
                 DecorData::Frame(f) => f.attached.pos,

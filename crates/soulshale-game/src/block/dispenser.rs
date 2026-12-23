@@ -776,8 +776,12 @@ fn flint_and_steel(level: &mut Level, target: BlockPos, facing: Direction) -> bo
         && (level.can_survive(fire, target)
             || super::portal::lights_portal_any(level, target, facing))
     {
-        level.set_block_and_update(target, fire);
-        level.game_event_at(None, events().block_place, target);
+        // Cancelled, it lights nothing but still wears the item, as on Paper.
+        let cause = crate::hooks::codes::ignite_cause::FLINT_AND_STEEL;
+        if super::hook_events::may_ignite(level, target, cause, 0, 0) {
+            level.set_block_and_update(target, fire);
+            level.game_event_at(None, events().block_place, target);
+        }
         return true;
     }
     if can_light(state) {

@@ -73,6 +73,19 @@ version shows its section.
   single blocks. The same goes for changes that had no event yet: crops a ravager tramples, a
   copper golem that becomes a statue, frogspawn, cobwebs of the Weaving effect and the rose of a
   wither's victim.
+- **Plugins see which lightning bolt hit a player or mob.** The damage event names the bolt (`direct`
+  in native and WASM plugins; Java plugins get `EntityDamageByEntityEvent` with the
+  `LightningStrike`, and so who caused it). Before, only dropped items had it. The same goes for the
+  damage of an ender pearl to its thrower, of a hot sulfur cube, and for lightning that hits boats and
+  minecarts. Death messages and the damage itself stay as they were.
+- A player who hits an interaction entity fires the damage event, as on Paper. Cancelled, the entity
+  does not remember the attack.
+- **Protection plugins hear about all fire.** The fire an end crystal keeps below it, the fire of an
+  explosion (a ghast's fireball, a bed) and the fire of a dispenser with flint and steel now ask
+  `BLOCK_IGNITE` (Java: `BlockIgniteEvent`). Cancelled, no fire appears. End crystals have the new
+  cause `ENDER_CRYSTAL` (plugin ABI `soulshale.events` 1.68).
+- The work for the event of moved players (`PLAYERS_MOVED`) grows with the number of players, no
+  longer with its square.
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
   (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
   in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).

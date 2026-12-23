@@ -682,7 +682,7 @@ impl WorldSurvival {
                 .plugins
                 .wants(soulshale_abi::events::event::PLAYER_DEATH)
         {
-            (uuid_of(source.cause), uuid_of(source.direct))
+            (uuid_of(source.cause), uuid_of(source.event_direct()))
         } else {
             (None, None)
         };

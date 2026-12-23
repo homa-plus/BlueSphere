@@ -1227,6 +1227,8 @@ fn section_write_keeps_block_entity_nbt() {
     assert!(level.block_entity_nbt(pos).is_none());
 }
 
+mod damagers;
+
 mod hook_reads;
 /// Containers with a loot table: what stays of it once it was rolled.
 mod loot;

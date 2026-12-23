@@ -3465,7 +3465,8 @@ struct SoulEntityDamageEvent {
      */
     SoulUuid attacker;
     /**
-     * The entity that hit directly (the projectile; `Uuid::NIL` for none).
+     * The entity that hit directly (the projectile, since 1.68 also the lightning bolt of
+     * any victim and the ender pearl; `Uuid::NIL` for none).
      */
     SoulUuid direct;
     /**
@@ -13737,7 +13738,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 67
+#define SOUL_EVENTS_MINOR 68
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -18694,6 +18695,7 @@ struct SoulInterop {
 #define SOUL_IGNITE_CAUSE_FIREBALL 5u
 #define SOUL_IGNITE_CAUSE_EXPLOSION 6u
 #define SOUL_IGNITE_CAUSE_ARROW 7u
+#define SOUL_IGNITE_CAUSE_ENDER_CRYSTAL 8u
 
 /**
  * What primed TNT (`TntPrimeEvent::cause`).

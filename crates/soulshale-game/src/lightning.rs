@@ -584,7 +584,8 @@ pub fn thunder_hit(
     if ents.player(target).is_some() {
         return thunder_hit_player(level, ents, env, cx, target, bolt);
     }
-    let source = DamageSource::of(env.types.lightning_bolt);
+    // Vanilla's source has no entity; the plugins' damage event names the bolt.
+    let source = DamageSource::shown_by(env.types.lightning_bolt, bolt);
     let invulnerable = crate::mob::entity_nbt::is_invulnerable(ents, target);
     if let Some(d) = ents.item_mut(target) {
         // One more fire tick; a fresh item (-1 in Vanilla, kept as 0 here) burns 8 seconds.
@@ -599,13 +600,8 @@ pub fn thunder_hit(
         {
             return;
         }
-        // Bukkit's `EntityDamageByEntityEvent` with the bolt as the damager (as Paper fires it).
-        let by_bolt = DamageSource {
-            direct: Some(bolt),
-            ..source
-        };
         let Some(amount) =
-            crate::mob::combat::plugin_damage(Some(level), ents, env, target, &by_bolt, 5.0)
+            crate::mob::combat::plugin_damage(Some(level), ents, env, target, &source, 5.0)
         else {
             return;
         };
