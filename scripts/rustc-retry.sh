@@ -78,9 +78,10 @@ run() {
     wait "$filter"
 }
 # Whether the kernel killed the compile: rustc (directly or under sccache) or its linker.
+# sccache says "Compiler killed" for a compile it would cache, "Compile terminated" for others.
 killed() {
     [ "$status" -ne 0 ] || return 1
-    [ "$status" -eq 137 ] || grep -q '^sccache: Compile terminated by signal 9' "$tmp/out" \
+    [ "$status" -eq 137 ] || grep -qE '^sccache: (Compiler killed|Compile terminated) by signal 9' "$tmp/out" "$tmp/err" \
         || grep -qF -e 'signal: 9 (SIGKILL)' -e 'terminated with signal 9' "$tmp/err"
 }
 
