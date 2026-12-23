@@ -42,6 +42,9 @@ version shows its section.
 
 ### Plugins
 
+- Native plugins read and write whole chunk sections with safe calls and a reusable buffer
+  (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
+  in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).
 - A world with a plugin's generator keeps the terrain that generator chose when another plugin
   registers a chunk populator (`slots::populator`). Before, such a world also got the server's
   surface, caves, decorations or structures its generator had turned off, and a plugin that replaces

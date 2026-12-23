@@ -378,4 +378,6 @@ fn position(nbt: &soulshale_nbt::Compound) -> Option<BlockPos> {
 }
 
 #[cfg(test)]
+mod sdk_tests;
+#[cfg(test)]
 pub(super) mod tests;

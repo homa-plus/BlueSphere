@@ -86,9 +86,13 @@
 # records, strings and bytes, the writes to the host's outputs and sink, and its box.
 # 234: + the call of the host's `ResourcePacksOut::add` (`event/packs.rs`).
 # 235: + reading the strings of `server::version`.
-"crates/soulshale-plugin" = 235
+# 238: + the stand-in for the host in the tests of the chunk calls (`chunk/tests.rs`): it writes
+# through a read's records, reads a write's and calls the byte sink.
+"crates/soulshale-plugin" = 238
 # 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
-"crates/soulshale-plugin-bridge" = 27
+# 29: + the test level that answers a plugin's chunk calls (`chunk_batch/sdk_tests.rs`): the
+# host's `read_batch` and `write_batch`, as `chunks.rs` calls them for a world.
+"crates/soulshale-plugin-bridge" = 29
 # 157: + the calls into a plugin's player data store and the push of its player list
 # (`player_data.rs`).
 # 166: + the calls into a plugin's density functions (create, sample, destroy), the call of a

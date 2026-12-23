@@ -58,13 +58,73 @@ if w.block(pos)? == BlockState::parse("minecraft:dirt")? {
 ## Chunks
 
 `chunk_state`, `is_chunk_loaded`, `load_chunk` (loads or generates a chunk now),
-`set_force_loaded`. Whole chunk sections are read and written in bulk with
-`raw::chunks::read` and `write`, on the owner or queued from the plugin's own threads.
+`set_force_loaded`. Whole chunk sections are read and written in bulk with `read_chunk` and
+`write_chunk` ([below](#reading-and-writing-whole-sections)).
 
 `World::request_chunk(x, z, generate, f)` loads a chunk without waiting, from any thread: the
 world's parallel chunk pipeline loads it (with `generate` also generates and later saves one that
 never was, as Vanilla does) after the chunks its players need, and `f` runs once on the chunk's
 owner while the chunk is held loaded (`chunk_state` tells whether it could be loaded).
+
+### Reading and writing whole sections
+
+World editors, terrain tools and rollbacks read whole 16×16×16 sections, change them and write
+them back. `soulshale_plugin::chunk::ChunkSections` is the buffer for it: a palette and 4096
+indices per section, optionally biomes (per 4×4×4 cell or per block), and the block entities of
+the chunk. Reuse one buffer for many chunks, it keeps its memory.
+
+```rust
+use soulshale_plugin::chunk::{ChunkRead, ChunkSections, ChunkWrite};
+
+// Replaces stone with air in the sections -4 to 3; `buf` is a ChunkSections.
+let w = ctx.world(world);
+w.read_chunk(x, z, -4..=3, ChunkRead::new().block_entities(), &mut buf)?;
+undo.store(x, z, &buf); // the plugin's own: palette(), indices(), block_entities_nbt()
+buf.set_block_entities_nbt(&[]); // block entities that stay keep their data
+for section in &mut buf {
+    let old = section.palette().iter().position(|s| *s == stone);
+    let new = section.palette_index(air)?;
+    if let (Some(old), Some(indices)) = (old, section.indices_mut()) {
+        for i in indices.iter_mut().filter(|i| usize::from(**i) == old) {
+            *i = new;
+        }
+    }
+}
+let changed = w.write_chunk(x, z, &mut buf, ChunkWrite::new())?;
+```
+
+**Block states and biomes are numbers of the running server.** They may mean something else after
+a restart, an update or a change of data packs. An undo in memory may keep them; for a file or a
+database store `BlockState::text` and the names of the biomes. A biome's number is its place in
+the list of names:
+
+```rust
+let names = soulshale_plugin::registry_entries("minecraft:worldgen/biome")?;
+let name = names.get(id as usize);
+let plains = names.iter().position(|n| n == "minecraft:plains");
+```
+
+- **Writing part of a section:** `section(y).fill(BlockState::NONE)` keeps every block that is
+  there until an index points to another state; `KEEP_BIOME` does the same for biomes. A section
+  without blocks writes only its biomes.
+- **Updates:** blocks are set as they are, without neighbour updates or drops, unless the write
+  has `updates()`. Light and heightmaps follow either way. Without updates the contents of a
+  container that is replaced are lost; with them they drop, so writing an earlier read back would
+  duplicate them.
+- **Block entities** are those of the whole chunk, whatever sections were read. A write merges the
+  data it is given; `replace_block_entities()` makes it the whole data, for an undo. An undo of
+  some sections leaves out the block entities of the others.
+- **Loading:** a chunk that is not loaded is `NotLoaded` unless the read or write has `load()`.
+- One call covers one chunk: spread large edits over ticks by the number of calls.
+
+| Where | `read_chunk`, `write_chunk` | `World::read_chunk_queued`, `write_chunk_queued` |
+|---|---|---|
+| Task, command or event that holds the world | at once | `WrongOwner` |
+| Event while its world ticks (read-only) | reads a loaded chunk, else `WrongOwner`: write in a task on the world | `WrongOwner` |
+| Callback of another owner | waits until the world is handed over | `WrongOwner` |
+| The plugin's own thread | no `Ctx` there | runs between the world's ticks, the call waits |
+
+WebAssembly plugins have no threads of their own, so the queued calls are of no use to them.
 
 ### Reading chunks on other threads
 
