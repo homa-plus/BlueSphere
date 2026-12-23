@@ -22,6 +22,18 @@ impl ServerWorld {
         }
     }
 
+    /// [`ServerWorld::save`] whose round runs in the next ticks; with `flush` it has the stored
+    /// entities of every chunk and the light of every block changed so far.
+    pub(crate) fn save_in_ticks(&mut self, flush: bool, skip_chunks: bool, full: bool) {
+        if flush && !skip_chunks {
+            self.level.load_pending_entities();
+        }
+        self.save(false, skip_chunks, full || flush);
+        if flush && !skip_chunks {
+            self.level.chunks.save_with_light();
+        }
+    }
+
     pub(crate) fn fire_save(&self) {
         if let Some(hooks) = self
             .level

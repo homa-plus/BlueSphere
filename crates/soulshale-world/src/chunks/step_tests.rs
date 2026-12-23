@@ -586,6 +586,49 @@ fn a_joint_save_point_leaves_its_encoding_to_the_pool() {
     );
 }
 
+/// `save-all flush` waits for the light of the blocks changed before it over the ticks, not in
+/// one (a stall of ten seconds after changes in thousands of chunks), also while the light
+/// goes on changing and across a joint save point.
+#[test]
+fn a_save_with_light_waits_for_it_without_blocking() {
+    let (mut chunks, pool) = world();
+    let pos = ChunkPos::new(0, 0);
+    chunks.add_ticket(pos, 30);
+    settle(&mut chunks, &pool, 0..=0, 0..=0);
+    let second = std::time::Duration::from_secs(1);
+    let change = |chunks: &mut Chunks| {
+        let block = BlockPos::new(1, 1, 1);
+        chunks.relight.entry(pos).or_default().push(block);
+    };
+    // One update runs, another change of the same chunk waits for it.
+    change(&mut chunks);
+    chunks.end_tick();
+    change(&mut chunks);
+    let before = chunks.relights().computed;
+    let (done, saved) = std::sync::mpsc::channel();
+    chunks.save_with_light();
+    chunks.when_saved(Box::new(move |ok| done.send(ok).unwrap()));
+    chunks.autosave_step(second);
+    chunks.begin_group(&|n, job| (0..n).for_each(job));
+    chunks.finish_group();
+    chunks.autosave_step(second);
+    assert_eq!(chunks.relights().computed, before);
+    let mut rounds = 0;
+    let ok = loop {
+        assert!(rounds < 10, "new light changes hold the save up");
+        pool.run(usize::MAX);
+        change(&mut chunks);
+        chunks.autosave_step(second);
+        chunks.tick();
+        rounds += 1;
+        if let Ok(ok) = saved.try_recv() {
+            break ok;
+        }
+    };
+    assert!(ok);
+    assert!(chunks.relights().computed >= before + 2, "saved too early");
+}
+
 /// Empty chunks that note the order of their features steps.
 struct Decorations(WorldInfo, Mutex<Vec<ChunkPos>>);
 

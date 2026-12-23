@@ -9,7 +9,7 @@ use soulshale_command::error::CommandError;
 use soulshale_command::{Args, Parsed, SuggestionsBuilder};
 use soulshale_command_exec::syntax::{CommandId, suggest};
 use soulshale_command_exec::{
-    CommandFrame, CommandSource, Env, Parts, SourceKind, SurvivalAction, UnknownCommand,
+    AfterSave, CommandFrame, CommandSource, Env, Parts, SourceKind, SurvivalAction, UnknownCommand,
     WorldPorts, WorldTask,
 };
 use soulshale_game::entities::Entities;
@@ -47,7 +47,7 @@ impl CommandFrame for Frame {
         self.run_in_world(world, move |w: &mut ServerWorld| task(w))
     }
 
-    fn save_all(&self, flush: bool, then: Box<dyn FnOnce(bool) + Send>) -> bool {
+    fn save_all(&self, flush: bool, then: AfterSave) -> bool {
         let Some(handle) = self.handle.get() else {
             return false;
         };
