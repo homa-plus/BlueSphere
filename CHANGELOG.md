@@ -17,6 +17,10 @@ version shows its section.
   a furnace, from a villager or an anvil.
 - Items a plugin drops right after it removed the entity of an event (an arrow that hit, a potion,
   TNT, landing sand, a destroyed minecart) are no longer lost.
+- Java plugins can stop a player from picking up items (`Player.setCanPickupItems(false)`), as on
+  Paper.
+- With Java plugins, players who join right after the start no longer notice a pause of half a second
+  or more: the plugin layer cleans up its memory earlier and only while nobody is online.
 - Icebergs in frozen oceans that a cave cuts through have packed ice where Vanilla has it. Some of
   these blocks were snow. Only newly generated chunks change.
 - Programs that embed the server: a world whose stop could not save a player can be started again
