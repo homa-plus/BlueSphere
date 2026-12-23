@@ -40,9 +40,10 @@ type pqHandle struct {
 type pqFS struct {
 	fuse.FileSystemBase
 
-	root    string
-	entries map[string]bt.Entry
-	dirs    map[string]struct{}
+	root      string
+	entries   map[string]bt.Entry
+	entryTime map[string]time.Time
+	dirs      map[string]struct{}
 
 	mu       sync.RWMutex
 	deleted  map[string]struct{}
@@ -82,11 +83,12 @@ func newPQFS(root string, pkgs []*bt.Package) (*pqFS, error) {
 		return nil, err
 	}
 	p := &pqFS{
-		root:    absRoot,
-		entries: make(map[string]bt.Entry),
-		dirs:    map[string]struct{}{"": {}},
-		deleted: make(map[string]struct{}),
-		handles: make(map[uint64]*pqHandle),
+		root:      absRoot,
+		entries:   make(map[string]bt.Entry),
+		entryTime: make(map[string]time.Time),
+		dirs:      map[string]struct{}{"": {}},
+		deleted:   make(map[string]struct{}),
+		handles:   make(map[uint64]*pqHandle),
 
 		nodes:    make(map[string]*pqNode),
 		memFiles: make(map[string]*pqMemFile),
@@ -124,6 +126,7 @@ func newPQFS(root string, pkgs []*bt.Package) (*pqFS, error) {
 				return nil, fmt.Errorf("virtual file conflicts with directory %s", full)
 			}
 			p.entries[full] = entry
+			p.entryTime[full] = pkg.Timestamp
 			p.addDir(path.Dir(full))
 		}
 	}
@@ -248,6 +251,15 @@ func fillPQStat(stat *fuse.Stat_t, mode uint32, size int64, modified time.Time) 
 	}
 }
 
+// fallbackTime — время файла из архива без отметки: время создания пакета.
+// Нулевое время отдавать нельзя: в Windows оно превращается в далёкое будущее.
+func (p *pqFS) fallbackTime(rel string) time.Time {
+	if t := p.entryTime[rel]; !t.IsZero() {
+		return t
+	}
+	return p.born
+}
+
 // pin задаёт mtime путей. Оно отдаётся вместо времени из overlay, пока файл
 // не изменят: так отложенные закрытие и сжатие не могут его сдвинуть.
 func (p *pqFS) pin(times map[string]time.Time) {
@@ -369,7 +381,7 @@ func (p *pqFS) rawAttr(rel string, stat *fuse.Stat_t, fh uint64) int {
 		if entry.Size > uint64(^uint64(0)>>1) {
 			size = int64(^uint64(0) >> 1)
 		}
-		fillPQStat(stat, pqMode(rel), size, p.born)
+		fillPQStat(stat, pqMode(rel), size, p.fallbackTime(rel))
 		return 0
 	}
 	if _, ok := p.dirs[rel]; ok {
@@ -524,7 +536,7 @@ func (p *pqFS) Open(name string, flags int) (int, uint64) {
 	if err != nil {
 		return -fuse.EIO, 0
 	}
-	return 0, p.putHandle(&pqHandle{data: data, mode: pqMode(rel), modTime: p.born})
+	return 0, p.putHandle(&pqHandle{data: data, mode: pqMode(rel), modTime: p.fallbackTime(rel)})
 }
 
 func (p *pqFS) Create(name string, flags int, mode uint32) (int, uint64) {

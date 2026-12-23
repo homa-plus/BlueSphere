@@ -49,6 +49,7 @@ func run() error {
 	force := flag.Bool("force", false, "rebuild even if distinfo matches")
 	noRun := flag.Bool("no-run", false, "build only, do not run")
 	logLvl := flag.Int("log-lvl", 0, "Logging lvl")
+	enableVrFs := flag.Bool("vr-fs", true, "Enable virtual filesystem")
 
 	//0 - только системные
 	//3 - базовая отладочная информация
@@ -152,7 +153,7 @@ func run() error {
 	artifact := filepath.Join(distDir, filepath.Base(prof.Build.Result))
 	if *force || !embeddedEquals(artifact, info) {
 		say(0, "distinfo does not match the result, or the result is missing; building...")
-		if err := build(r, prof, buildDir, distDir, pkgs, order, info, say); err != nil {
+		if err := build(r, prof, *enableVrFs, buildDir, distDir, pkgs, order, info, say); err != nil {
 			return err
 		}
 	} else {
@@ -169,15 +170,22 @@ func run() error {
 
 // build пытается открыть пакеты через WinFsp/cgofuse. При любой ошибке
 // инициализации или монтирования возвращается к прежней физической распаковке.
-func build(r *bt.Runner, prof bt.Profile, buildDir, distDir string, pkgs, order []*bt.Package, info []byte, say bt.Printer) (resultErr error) {
+func build(r *bt.Runner, prof bt.Profile, enableVrFs bool, buildDir, distDir string, pkgs, order []*bt.Package, info []byte, say bt.Printer) (resultErr error) {
 	stamps := bt.LoadStamps(buildDir)
 	times, err := stamps.Packages(pkgs)
 	if err != nil {
 		return err
 	}
-	mounted, err := mountPQFS(buildDir, pkgs, times)
-	if err != nil {
-		say(-1, "virtual filesystem unavailable: %v; falling back to package extraction", err)
+
+	var mounted *mountedPQFS
+	if enableVrFs {
+		mounted, err = mountPQFS(buildDir, pkgs, times)
+	}
+
+	if !enableVrFs || err != nil {
+		if err != nil {
+			say(-1, "virtual filesystem unavailable: %v; falling back to package extraction", err)
+		}
 		if err := unpackTree(buildDir); err != nil {
 			return fmt.Errorf("unpacking build cache: %w", err)
 		}

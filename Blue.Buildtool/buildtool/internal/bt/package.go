@@ -2,6 +2,7 @@ package bt
 
 import (
 	"fmt"
+	"time"
 	"path"
 	"strings"
 )
@@ -24,8 +25,9 @@ type Entry struct {
 type Package struct {
 	ID       string
 	Role     string
-	File     string
-	Ver      Version
+	File      string
+	Timestamp time.Time
+	Ver       Version
 	Manifest *Manifest
 	Entries  []Entry
 }
