@@ -1,6 +1,7 @@
 package bt
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -68,6 +69,16 @@ func DiscoverPlugins(dir, exclude string) ([]string, error) {
 		return nil, err
 	}
 	var files []string
+
+	info, err := os.Stat(dir)
+	if err == nil && !info.IsDir() {
+		return nil, nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		os.MkdirAll(dir, 0o755)
+		return nil, nil
+	}
+
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
