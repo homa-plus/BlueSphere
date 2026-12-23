@@ -26,7 +26,7 @@ const DIRECT_WRITES: &[(&str, usize, &str)] = &[
     ),
     (
         "soulshale-game/src/decoration/stand.rs",
-        2,
+        1,
         "a broken stand empties its `EntityEquipment` without `setItemSlot`",
     ),
     ("soulshale-game/src/equip.rs", 3, "`setItemSlot` itself"),
@@ -43,6 +43,11 @@ const DIRECT_WRITES: &[(&str, usize, &str)] = &[
         "a used totem shrinks in place",
     ),
     (
+        "soulshale-game/src/mob/combat/dying.rs",
+        1,
+        "the slots of a dying mob, whose caller runs `onEquipItem`",
+    ),
+    (
         "soulshale-game/src/mob/consume.rs",
         1,
         "an eaten stack shrinks in place",
@@ -54,7 +59,11 @@ const DIRECT_WRITES: &[(&str, usize, &str)] = &[
         "spawn equipment, reading, loading and the death drops, whose caller runs `onEquipItem`",
     ),
     ("soulshale-game/src/mob/fam/brainy/piglin.rs", 3, SPAWN),
-    ("soulshale-game/src/mob/fam/companion/fox.rs", 1, SPAWN),
+    (
+        "soulshale-game/src/mob/fam/companion/fox.rs",
+        3,
+        "spawn equipment, and the item in the mouth at the death, whose caller runs `onEquipItem`",
+    ),
     ("soulshale-game/src/mob/fam/companion/horse.rs", 3, SPAWN),
     (
         "soulshale-game/src/mob/fam/companion/wolf.rs",

@@ -4,6 +4,7 @@
 //! receiver stays connected, and a menu's content goes again slot by slot. It also leaves out
 //! large item data of entities that would fill the outbound queue at once ([`without_large`]).
 
+use soulshale_base::log_limit::LogLimit;
 use soulshale_protocol::Packet;
 use soulshale_protocol::codec::{Decode, Reader};
 use soulshale_protocol::frame::{encode_body, for_each_body};
@@ -30,7 +31,7 @@ fn skippable(id: i32) -> bool {
 
 /// Decides about `body` (a packet of the current version) that could not be framed; `play`:
 /// the connection is in the play state, `degrade`: `degrade-oversized-packets`.
-pub(crate) fn decide(body: &[u8], play: bool, degrade: bool) -> Oversized {
+pub(crate) fn decide(body: &[u8], play: bool, degrade: bool, warnings: &mut LogLimit) -> Oversized {
     let id = Reader::new(body).varint().unwrap_or(-1);
     if play && skippable(id) {
         log::debug!(
@@ -42,10 +43,13 @@ pub(crate) fn decide(body: &[u8], play: bool, degrade: bool) -> Oversized {
     if !degrade {
         return Oversized::Close;
     }
-    log::warn!(
-        "Left out packet {id:#04x} of {} bytes: too large to send (oversized items or block \
-         entities)",
-        body.len()
+    warnings.warn(
+        "Left out packets: too large to send",
+        format_args!(
+            "Left out packet {id:#04x} of {} bytes: too large to send (oversized items or block \
+             entities)",
+            body.len()
+        ),
     );
     if play
         && id == cb::ContainerSetContent::ID
@@ -172,15 +176,21 @@ mod tests {
             content: soulshale_protocol::text::Component::text("x"),
             overlay: false,
         });
-        assert!(matches!(decide(&chat, true, false), Oversized::Skip));
+        assert!(matches!(
+            decide(&chat, true, false, &mut LogLimit::default()),
+            Oversized::Skip
+        ));
         let content = encode_body(&cb::ContainerSetContent {
             container_id: 0,
             state_id: 3,
             items: vec![ItemStack::EMPTY; 46],
             carried: ItemStack::EMPTY,
         });
-        assert!(matches!(decide(&content, true, false), Oversized::Close));
-        match decide(&content, true, true) {
+        assert!(matches!(
+            decide(&content, true, false, &mut LogLimit::default()),
+            Oversized::Close
+        ));
+        match decide(&content, true, true, &mut LogLimit::default()) {
             Oversized::Split(bodies) => assert_eq!(bodies.len(), 47),
             _ => panic!("not split"),
         }

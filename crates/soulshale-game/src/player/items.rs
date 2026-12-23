@@ -284,7 +284,10 @@ fn use_knowledge_book(
         return;
     };
     if let Some(missing) = recipes.iter().find(|r| !data.recipes.book.contains(r)) {
-        log::error!("Invalid recipe: {missing}");
+        if let Some(p) = ents.player_mut(player) {
+            let warnings = &mut p.connection.movement.warnings;
+            warnings.warn("Invalid recipe", format_args!("Invalid recipe: {missing}"));
+        }
         return;
     }
     let refs: Vec<&str> = recipes.iter().map(String::as_str).collect();

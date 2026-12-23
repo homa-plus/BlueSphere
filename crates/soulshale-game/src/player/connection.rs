@@ -955,8 +955,10 @@ impl Connection {
                 let uuid = play.actor.uuid;
                 if let Some(level) = play.level.level_mut()
                     && level.is_loaded(pos)
+                    && !crate::block::sign::update_text(level, pos, uuid, p.front, &p.lines)
                 {
-                    crate::block::sign::update_text(level, pos, uuid, p.front, &p.lines);
+                    let what = "A player just tried to change a non-editable sign";
+                    self.movement.warnings.warn(what, format_args!("{what}"));
                 }
             }
             ServerboundPlay::SetCommandBlock(p) => {
@@ -1270,7 +1272,10 @@ impl Connection {
                     play.inventory.selected = slot;
                 }
             }
-            _ => log::warn!("{} tried to set an invalid carried item", chat.name),
+            _ => self.movement.warnings.warn(
+                "A player tried to set an invalid carried item",
+                format_args!("{} tried to set an invalid carried item", chat.name),
+            ),
         }
     }
 }

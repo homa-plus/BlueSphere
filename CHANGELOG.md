@@ -208,8 +208,20 @@ version shows its section.
   it, and the server refuses a connection whose signature is missing or wrong. This works by itself
   as soon as the relay is up to date too. With an older relay everything stays as it was.
 
+### Logs and names
+
+- A warning that a player's client causes again and again, for example "Player moved too quickly!",
+  is in the log at most once per second and player; the next line says how often it came.
+- Old logs can be deleted by themselves: `keep-days` under `[logging]` in `soulshale.toml` is the
+  number of days `logs/<date>-<n>.log.gz` are kept. Without it all of them stay, as before.
+- With `online-mode=false`, nobody can join under the name of a player who is online, whatever the
+  case: `steve` is refused while `Steve` plays. `security.unique-offline-names = false` turns this
+  off; the `vanilla` and `spigot` profiles let both play, like Vanilla and Paper.
+
 ### Fixes
 
+- `/plugins` shows operators of level 3 and above why a plugin failed. Everyone else sees that it
+  failed.
 - Frostbites no longer spawn on Peaceful, and those already there disappear, as in Vanilla.
 - Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
   client that clicks, digs or picks a block with no open side gets no answer about it. Blocks a
