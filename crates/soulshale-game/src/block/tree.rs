@@ -15,6 +15,7 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::names;
 use soulshale_data::registry::{HolderSetRef, is_identifier, qualify};
 use soulshale_datapack::LoadedPacks;
+use soulshale_nbt::Tag;
 use soulshale_world::chunks::Chunks;
 use soulshale_worldgen::anchor::WorldGenerationContext;
 use soulshale_worldgen::biome::BiomeRegistry;
@@ -757,6 +758,9 @@ impl LiveLevel for Capture<'_> {
 
     fn schedule_fluid_tick(&mut self, _pos: BlockPos, _fluid: u16, _delay: i32) {}
 
+    /// Only blocks are recorded.
+    fn store_bees(&mut self, _pos: BlockPos, _bees: &[Tag]) {}
+
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>) {
         out.append(&mut self.new);
     }
@@ -785,6 +789,10 @@ impl LiveLevel for LiveWorld<'_> {
 
     fn schedule_fluid_tick(&mut self, pos: BlockPos, fluid: u16, delay: i32) {
         self.level.schedule_fluid_tick(pos, fluid, delay);
+    }
+
+    fn store_bees(&mut self, pos: BlockPos, bees: &[Tag]) {
+        super::beehive::store_bees(self.level, pos, bees);
     }
 
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>) {

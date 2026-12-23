@@ -11,7 +11,7 @@ use soulshale_data::block::property::{AGE, CREAKING_HEART_STATE, FACING, NATURAL
 use soulshale_data::block::values::CreakingHeartState;
 use soulshale_data::block::{BlockState, ids};
 use soulshale_data::names;
-use soulshale_nbt::{Compound, List, Tag};
+use soulshale_nbt::{Compound, Tag};
 
 use super::{
     HORIZONTAL, JavaHashSet, TREE_UPDATE_FLAGS, TreeBlocks, clockwise, parse_direction,
@@ -613,17 +613,10 @@ fn beehive(c: &mut DecoratorContext<'_, '_, '_>, probability: f32) {
     c.set_block(hive_pos, nest);
     // `getBlockEntity(hivePos, BEEHIVE).ifPresent(...)`.
     let (level, random) = (&mut *c.ctx.level, &mut *c.ctx.random);
-    let Some(entity) = level.block_entity_mut(hive_pos) else {
-        return;
-    };
-    if !matches!(entity.get("id"), Some(Tag::String(id)) if id == names::block_entity_type::BEEHIVE)
-    {
+    if !level.has_beehive(hive_pos) {
         return;
     }
-    let mut bees = match entity.remove("bees") {
-        Some(Tag::List(list)) => list,
-        _ => List::new(),
-    };
+    let mut bees = Vec::new();
     let num_bees = 2 + random.next_int_bounded(2);
     for _ in 0..num_bees {
         let ticks_in_hive = random.next_int_bounded(599);
@@ -633,9 +626,9 @@ fn beehive(c: &mut DecoratorContext<'_, '_, '_>, probability: f32) {
         bee.insert("entity_data", Tag::Compound(entity_data));
         bee.insert("ticks_in_hive", Tag::Int(ticks_in_hive));
         bee.insert("min_ticks_in_hive", Tag::Int(600));
-        bees.0.push(Tag::Compound(bee));
+        bees.push(Tag::Compound(bee));
     }
-    entity.insert("bees", Tag::List(bees));
+    level.store_bees(hive_pos, bees);
 }
 
 /// `AlterGroundDecorator.place`.

@@ -22,6 +22,7 @@ use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::HeightmapKind;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::registry::Registry;
+use soulshale_nbt::Tag;
 use soulshale_worldgen::feature::region::LiveLevel;
 use soulshale_worldgen::place::CommandFeature;
 use soulshale_worldgen::{
@@ -181,6 +182,8 @@ impl LiveLevel for World {
     fn schedule_block_tick(&mut self, _pos: BlockPos, _block: BlockId, _delay: i32) {}
 
     fn schedule_fluid_tick(&mut self, _pos: BlockPos, _fluid: u16, _delay: i32) {}
+
+    fn store_bees(&mut self, _pos: BlockPos, _bees: &[Tag]) {}
 
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>) {
         out.append(&mut self.new);

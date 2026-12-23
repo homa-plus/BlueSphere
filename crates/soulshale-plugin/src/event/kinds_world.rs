@@ -207,7 +207,10 @@ impl EventKind for BlockIgnite {
     type Event<'a> = IgniteEvent<'a>;
 }
 
-///  A player uses bone meal (`PlayerBlockEvent`); cancellable.
+///  Bone meal is about to be used on a block, or in the water next to it, by a player, a
+///  dispenser (at the block or water in front of it) or the plugin function `bone_meal`
+///  (the player is nil for both) (`PlayerBlockEvent`);
+///  cancellable: nothing grows; a player keeps the bone meal, a dispenser uses it up.
 #[derive(Debug)]
 pub enum BlockFertilize {}
 

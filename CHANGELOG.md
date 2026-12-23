@@ -437,6 +437,11 @@ version shows its section.
 - `/summon`, `/kill`, `/say` and the other messages name a falling block with its block ("Falling
   Sand"), and death messages name a villager by its profession, as in Vanilla.
 
+- Plugins get `BlockFertilizeEvent` for bone meal used in water, too. A cancelled event no longer lets
+  plants grow in the water next to the clicked block, which got around the protection of regions. The
+  player keeps the bone meal; a dispenser uses it up, as on Paper.
+- Bee nests on trees that grow from saplings have bees in them, as in Vanilla.
+
 ## 0.1.0-beta.38
 
 - Bundles the Open Bukkit Layer 0.1.52 and the WebAssembly plugin layer 0.1.3.
