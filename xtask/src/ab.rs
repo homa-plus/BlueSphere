@@ -55,6 +55,9 @@ const MARGIN: Duration = Duration::from_mins(5);
 const RECHECK: Duration = Duration::from_mins(5);
 /// How often a waiting pair looks at the queue again (pairs ahead of it may have left).
 const POLL: Duration = Duration::from_secs(15);
+/// Set to 1 by a release check: its pair goes before the others in the queue and in the line for
+/// a machine's lock (`soulshale-bench lock` knows it by its owner, "release check: ...").
+const RELEASE_CHECK: &str = "SOULSHALE_RELEASE_CHECK";
 
 /// One side of the pair: what the user named and the server binary measured for it.
 struct Side {
@@ -180,7 +183,12 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         pregen: pregen.zip(driver),
         micro,
     };
-    let owner = format!("xtask ab {a} vs {b} from {}", root.display());
+    let first = std::env::var(RELEASE_CHECK).is_ok_and(|v| v == "1");
+    let owner = format!(
+        "{}xtask ab {a} vs {b} from {}",
+        if first { "release check: " } else { "" },
+        root.display()
+    );
     // Pairs with the same key take about the same time (the queue's estimate).
     let key = format!(
         "{} (rounds {}{})",
@@ -191,7 +199,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             o.max_rounds
         )),
     );
-    let mut ticket = queue::Ticket::join(&owner, kind, &key, &o.hosts)?;
+    let mut ticket = queue::Ticket::join(&owner, kind, &key, &o.hosts, first)?;
     let mut need = MIN_WINDOW;
     let (host, done) = loop {
         let (host, lock) = take_host(&o.hosts, &owner, need, &mut ticket)?;
