@@ -386,60 +386,43 @@ fn apply_effects(
     }
 }
 
-/// `BeaconMenu.updateEffects` from `set_beacon` of `player`: with an item in the payment slot
-/// and valid powers for the beacon's tier, the powers are set and the payment is used up.
-/// Returns false for a request Vanilla refuses (no payment, powers the tier cannot give: the
-/// player is kicked); a plugin that cancels it leaves everything as it was and returns true.
-pub fn update_effects(
-    level: &mut Level,
+/// The powers of a `set_beacon` for the beacon at `pos`, `None` for a request Vanilla refuses
+/// (no `payment`, powers the tier cannot give).
+pub fn requested_effects(
+    level: &Level,
     pos: BlockPos,
-    player: u128,
-    payment: &mut crate::item::ItemStack,
+    payment: &crate::item::ItemStack,
     primary: Option<i32>,
     secondary: Option<i32>,
-) -> bool {
-    if payment.is_empty() {
-        return false;
-    }
-    let mut primary = primary.and_then(MobEffect::from_id);
-    let mut secondary = secondary.and_then(MobEffect::from_id);
+) -> Option<(Option<MobEffect>, Option<MobEffect>)> {
+    let (primary, secondary) = (
+        primary.and_then(MobEffect::from_id),
+        secondary.and_then(MobEffect::from_id),
+    );
     let Some(BlockEntity::Beacon(b)) = level.block_entity(pos) else {
-        return false;
+        return None;
     };
-    if !validate_effects(primary, secondary, b.levels) {
-        return false;
-    }
-    // Paper's `PlayerChangeBeaconEffectEvent`: cancelled, nothing changes and the payment
-    // stays; plugins may change the powers and keep the payment.
-    let mut consume = true;
-    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::BeaconEffect) {
-        let (p, s) = (primary.map(MobEffect::key), secondary.map(MobEffect::key));
-        let Some((p, s, c)) = crate::inventory_events::beacon_effect(
-            &*hooks,
-            player,
-            pos,
-            p.as_deref(),
-            s.as_deref(),
-        ) else {
-            return true;
-        };
-        primary = p.as_deref().and_then(MobEffect::by_name);
-        secondary = s.as_deref().and_then(MobEffect::by_name);
-        consume = c;
-    }
+    (!payment.is_empty() && validate_effects(primary, secondary, b.levels))
+        .then_some((primary, secondary))
+}
+
+/// `beaconData.set` of both powers: `filterEffect` keeps only beacon powers; setting the
+/// primary power plays the selection sound while the beam shines. `false` when the beacon is
+/// gone.
+pub fn set_effects(
+    level: &mut Level,
+    pos: BlockPos,
+    primary: Option<MobEffect>,
+    secondary: Option<MobEffect>,
+) -> bool {
     let Some(BlockEntity::Beacon(b)) = level.block_entity_mut(pos) else {
         return false;
     };
-    // `beaconData.set`: `filterEffect` keeps only beacon powers; setting the primary power
-    // plays the selection sound while the beam shines.
     let beam = b.beam_sections > 0;
     b.primary = filter(primary);
     b.secondary = filter(secondary);
     if beam {
         play(level, pos, names::sound_event::BLOCK_BEACON_POWER_SELECT);
-    }
-    if consume {
-        payment.shrink(1);
     }
     level.block_entity_changed(pos);
     true

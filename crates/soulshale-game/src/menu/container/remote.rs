@@ -2,6 +2,7 @@
 //! phase, with both levels lent, installs the live target for a click or broadcast.
 use super::{ContainerView, MenuKind, MenuRequest, Storage};
 use crate::actions::{Game, PlayerActions};
+use crate::hooks::HookWorld;
 use crate::hooks::codes::menu_flag;
 use crate::inventory::Drop;
 use crate::menu::MenuSlots;
@@ -392,23 +393,25 @@ impl Binding {
                 if slot >= view.slot_count() {
                     return;
                 }
-                let stack = view.item(slot);
+                let stack = view.item(slot).clone();
                 if let Some(mut contents) =
-                    soulshale_item::bundle::Contents::of(stack, view.inv.bundle_selection)
+                    soulshale_item::bundle::Contents::of(&stack, view.inv.bundle_selection)
                 {
-                    let index = view.level.hooks().map_or(p.selected_item_index, |hooks| {
-                        crate::inventory_events::bundle_select(
-                            &**hooks,
+                    let mut index = p.selected_item_index;
+                    if let Some(hooks) = view.level.hooks().cloned() {
+                        index = crate::inventory_events::bundle_select(
+                            &*hooks,
                             self.viewer,
+                            |ev| hooks.event_lent(HookWorld::NONE, ev, self.viewer, view),
                             p.slot_id,
-                            stack,
+                            &stack,
                             contents.selected,
-                            p.selected_item_index,
-                        )
-                    });
+                            index,
+                        );
+                    }
                     contents.toggle_selected(index);
                     view.inv.bundle_selection = (contents.selected >= 0)
-                        .then(|| (soulshale_item::bundle::key(stack), contents.selected));
+                        .then(|| (soulshale_item::bundle::key(&stack), contents.selected));
                 }
             }
             Packet::RenameItem(p) if view.menu.kind == MenuKind::Anvil => {
