@@ -448,7 +448,7 @@ pub(super) fn queue(
     generate: bool,
     token: u64,
 ) -> Result<(), Status> {
-    super::chunks::valid_chunk(x, z).map_err(|e| e.code)?;
+    super::bounds::valid_chunk(x, z).map_err(|e| e.code)?;
     let world = u16::try_from(world)
         .ok()
         .map(WorldId)

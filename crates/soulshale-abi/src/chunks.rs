@@ -153,14 +153,17 @@ interface! {
         /// have to load first is [`status::WRONG_OWNER`] there.
         fn read(ctx: Ctx, world: WorldHandle, data: InOut<ChunkData>) [write(world)];
         /// Writes whole sections of a chunk ([`ChunkData`]): blocks, biomes and block entity
-        /// data. Light and heightmaps are recomputed; players get each changed section once.
+        /// data. Light and heightmaps are recomputed; players get each changed section once
+        /// (`refresh` after a write that replaces most of a chunk sends them less).
         /// [`status::NOT_LOADED`] for a chunk that is not loaded (see [`batch_flag::LOAD`]).
         /// [`status::INVALID_ARGUMENT`] for an unknown block state or biome id, a palette index
         /// out of range or a section outside the world's height; nothing is written then.
         fn write(ctx: Ctx, world: WorldHandle, data: InOut<ChunkData>) [write(world)];
         /// `read` from a thread that runs no plugin callback (the plugin's own threads): it is
-        /// queued to the world's owner, runs between the world's ticks and the call waits.
-        /// [`status::WRONG_OWNER`] from a callback (waiting there could deadlock).
+        /// queued to the world's owner, runs between the world's ticks and the call waits. The
+        /// owner takes new queued calls for at most 20 ms, then the world's next tick runs
+        /// first. [`status::WRONG_OWNER`] from a callback (waiting there could deadlock); a
+        /// task on [`owner::BACKGROUND`] is one too.
         fn read_queued(plugin: PluginId, world: WorldHandle, data: InOut<ChunkData>) [host];
         /// `write` from a thread that runs no plugin callback, as `read_queued`.
         fn write_queued(plugin: PluginId, world: WorldHandle, data: InOut<ChunkData>) [host];
@@ -183,7 +186,8 @@ interface! {
         /// the low 32 bits, z in the high ones.
         fn force_loaded(ctx: Ctx, world: WorldHandle) -> Each<i64> [read(world)];
         /// Since 1.2. Sends a chunk again to the players that see it (`World.refreshChunk`),
-        /// with their next chunk batch. Answers whether the chunk is loaded.
+        /// with their next chunk batch, instead of its large changes of this tick. Answers
+        /// whether the chunk is loaded.
         fn refresh(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Bool [write(world)];
         /// Since 1.3. The structures whose starts reach into a chunk (Bukkit's
         /// `Chunk.getStructures`: the chunk's structure references), each with the box of its
@@ -210,7 +214,7 @@ interface! {
         /// with `release_capture`. At most [`chunk_limits::MAX_CAPTURE_BATCH`] chunks
         /// ([`status::LIMIT`]); [`status::INVALID_ARGUMENT`] for a chunk outside the world's
         /// coordinate limits or `out` of another length; [`status::WRONG_OWNER`] from a
-        /// callback (waiting there could deadlock). Nothing is captured when it fails.
+        /// callback, as `read_queued`. Nothing is captured when it fails.
         fn capture_queued(plugin: PluginId, world: WorldHandle, chunks: Items<i64>, out: ItemsMut<u64>) [host];
         /// Since 1.4. Frees a capture without completing it; nothing for an unknown handle.
         fn release_capture(plugin: PluginId, capture: u64) [host];

@@ -50,7 +50,7 @@ fn err(code: i32) -> Error {
 
 /// Whether a position is finite and inside the world's coordinate limits.
 pub(super) fn valid_pos(p: [f64; 3]) -> bool {
-    p.iter().all(|v| v.is_finite() && v.abs() < 3.0e7)
+    super::bounds::valid_position(p)
 }
 
 pub(super) fn vec3(v: Vec3) -> [f64; 3] {

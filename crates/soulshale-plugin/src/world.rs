@@ -44,7 +44,8 @@ impl World {
             .collect())
     }
 
-    /// The loaded world with a name (`world`, `world_nether`, an extra world's folder).
+    /// The loaded world with a dimension key (`minecraft:the_nether`) or a folder name (`world`,
+    /// an extra world's folder).
     pub fn find(name: &str) -> Result<World> {
         raw::worlds::find(name).map(World)
     }
@@ -485,8 +486,9 @@ impl<'c> WorldMut<'c> {
 }
 
 impl World {
-    /// [`WorldMut::capture_chunk`] of many chunks from one of the plugin's own threads (never
-    /// from a callback): one task on the world's owner captures them all between its ticks
+    /// [`WorldMut::capture_chunk`] of many chunks from a thread the plugin started itself (never
+    /// from a callback or a [`scheduler::run_async`](crate::scheduler::run_async) task, where it
+    /// fails with [`ErrorCode::WrongOwner`](crate::ErrorCode::WrongOwner)): one task on the world's owner captures them all between its ticks
     /// while this call waits. At most [`abi::chunks::chunk_limits::MAX_CAPTURE_BATCH`] chunks.
     pub fn capture_chunks(&self, chunks: &[(i32, i32)]) -> Result<Vec<ChunkCapture>> {
         let packed: Vec<i64> = chunks
