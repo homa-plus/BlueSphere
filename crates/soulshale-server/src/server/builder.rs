@@ -1395,6 +1395,7 @@ impl Server {
         let _ = global.plugin.item_stacks.containers.clicks.set(clicks);
         let mut server = Server {
             menu_clicks,
+            backup_due: super::backup_due::BackupDue::new(&parts.dir),
             dir: parts.dir,
             config: parts.config,
             hardware: parts.hardware,
@@ -1440,7 +1441,6 @@ impl Server {
             extra_locks: soulshale_base::hash::FxHashMap::default(),
             preparing: soulshale_base::hash::FxHashMap::default(),
             world_gen: parts.world_gen,
-            next_backup: soulshale_platform::time::now(),
             backup: None,
             io: parts.io,
             events: parts.events,

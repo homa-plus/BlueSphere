@@ -22,6 +22,11 @@ version shows its section.
 - Restoring a backup reads and checks the whole backup and the free disk space first. If something
   is wrong with it, nothing is changed. A restore that was interrupted is noticed at the next
   start: the server does not open the half restored world and says what to do.
+- **Automatic backups also come on servers that run only for short times.** With `backup.interval`,
+  a server without a backup started to count again at every start, and an empty server that was
+  paused or asleep made none. So a server that was restarted more often than the interval, or that
+  was mostly empty, could stay without any backup. Now the time counts across restarts, and after
+  someone played, a paused or sleeping server makes the backup when it is due.
 - A backup that is scheduled for a restore is no longer deleted by `backup.keep`.
 - Backups keep extra worlds apart whose folders have the same name, and they include extra worlds
   that were unloaded since the start.
