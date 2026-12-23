@@ -72,7 +72,8 @@ impl<'a> EntityDamageEvent<'a> {
         self.raw.attacker
     }
 
-    ///  The entity that hit directly (the projectile; `Uuid::NIL` for none).
+    ///  The entity that hit directly (the projectile, since 1.68 also the lightning bolt of
+    ///  any victim and the ender pearl; `Uuid::NIL` for none).
     pub fn direct(&self) -> abi::Uuid {
         self.raw.direct
     }

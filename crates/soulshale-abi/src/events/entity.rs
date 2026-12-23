@@ -179,7 +179,8 @@ decl! {
             pub amount: f32,
             /// The entity responsible (the shooter of a projectile; [`Uuid::NIL`] for none).
             pub attacker: Uuid,
-            /// The entity that hit directly (the projectile; [`Uuid::NIL`] for none).
+            /// The entity that hit directly (the projectile, since 1.68 also the lightning bolt of
+            /// any victim and the ender pearl; [`Uuid::NIL`] for none).
             pub direct: Uuid,
             /// Since 1.21. The damage protection of the entity's enchanted equipment against
             /// this damage (`EnchantmentHelper.getDamageProtection`, before the cap of 20); 0

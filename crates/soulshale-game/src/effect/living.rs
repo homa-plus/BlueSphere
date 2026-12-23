@@ -163,7 +163,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
                         .map(|(_, u, _)| *u)
                 })
             };
-            (uuid_of(source.cause), uuid_of(source.direct))
+            (uuid_of(source.cause), uuid_of(source.event_direct()))
         } else {
             (None, None)
         };

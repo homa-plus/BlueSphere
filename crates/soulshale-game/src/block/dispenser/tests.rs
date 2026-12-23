@@ -203,6 +203,30 @@ fn flint_and_steel_lights_fire_and_wears_out() {
     assert_eq!(item::damage(&left[0]), 1);
 }
 
+/// Refuses every fire.
+struct NoFire;
+
+impl crate::hooks::GameHooks for NoFire {
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+        kind == crate::hooks::EventKind::BlockIgnite
+    }
+
+    fn event(&self, _: crate::hooks::HookWorld<'_>, event: &mut crate::hooks::Event) {
+        assert_eq!((event.pos, event.player), (TARGET, 0));
+        event.cancelled = true;
+    }
+}
+
+/// As on Paper the refused fire still wears the item.
+#[test]
+fn a_plugin_can_refuse_the_fire_of_a_dispenser() {
+    let mut level = level_with(&[stack(items::FLINT_AND_STEEL, 1)]);
+    level.set_hooks(std::sync::Arc::new(NoFire));
+    fire(&mut level);
+    assert!(level.block(TARGET).is_air());
+    assert_eq!(item::damage(&contents(&level)[0]), 1);
+}
+
 #[test]
 fn shears_harvest_a_full_beehive() {
     let mut level = level_with(&[stack(items::SHEARS, 1)]);
