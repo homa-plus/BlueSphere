@@ -116,6 +116,9 @@ version shows its section.
 - `soulshale plugin reload <id>` (development) leaves nothing of the old build behind: its recipes,
   granted permissions, chunk tickets, boss bars and structure templates go before the new build
   loads. Before, they stayed until a restart, and the new build could not register its recipes.
+- A plugin's `chunks::set_ticket` works from every callback: called in a command or an event it
+  answered success, but the chunk was never kept loaded. A position outside the world is refused at
+  once.
 - A native plugin that is turned off no longer keeps an empty server from pausing or joining players
   in the configuration phase, and its recipes go whatever namespace they are in.
 - Plugins can tell whether another plugin listens to one of their own events (`has_handlers`) and

@@ -1,5 +1,6 @@
 //! A development reload: what a plugin's old build registered in the server is gone when the new
-//! one loads, and what the new one registers at once stays.
+//! one loads, and what the new one registers at once stays. Chunk tickets are taken from every
+//! kind of callback.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,16 +9,23 @@ use soulshale_abi::structures::PlaceSpec;
 use soulshale_abi::{BlockBox, BlockPos, size_of};
 use soulshale_plugin::bossbar::{BarColor, BarStyle, BossBar};
 use soulshale_plugin::{
-    Ctx, FakeEntity, ItemStack, Key, Load, Owner, Plugin, Recipe, TabEntry, raw, scheduler,
+    Command, Ctx, FakeEntity, ItemStack, Key, Load, Owner, Plugin, Recipe, TabEntry, event, raw,
+    scheduler,
 };
 
 use super::*;
 
 const PLAYER: u128 = 0x5e11;
 const NODE: &str = "shop.vip";
-/// The chunk of the old build's ticket and the one both builds take a ticket on.
+/// The chunk of the old build's ticket and the one both builds take a ticket on, in a task.
 const FAR: i32 = 1000;
 const BOTH: i32 = 1040;
+/// The chunks the old build takes in a command and in an event.
+const COMMAND: i32 = 1080;
+const EVENT: i32 = 1120;
+/// The one it asks for in a command right before it is replaced.
+const LATE: i32 = 1160;
+const CHUNKS: [i32; 5] = [FAR, BOTH, COMMAND, EVENT, LATE];
 
 /// What the old build got: its handles.
 #[derive(Clone, Copy, Debug, Default)]
@@ -33,8 +41,10 @@ struct Handles {
 static HANDLES: Mutex<Option<Handles>> = Mutex::new(None);
 /// What the new build still found, and whether it could add its recipe.
 static FOUND: Mutex<Option<(Vec<&'static str>, bool)>> = Mutex::new(None);
-/// How far the two chunks are loaded.
-static STATES: Mutex<(u32, u32)> = Mutex::new((0, 0));
+/// How far [`CHUNKS`] are loaded.
+static STATES: Mutex<[u32; 5]> = Mutex::new([0; 5]);
+/// What `set_ticket` of a chunk no world has answered in a command.
+static OUTSIDE: Mutex<Option<i32>> = Mutex::new(None);
 
 fn add_recipe(result: &str) -> soulshale_plugin::Result<bool> {
     Recipe::shapeless("minecraft:from_shop", ItemStack::of(result, 1)?)
@@ -60,12 +70,12 @@ fn ticket(chunk: i32) -> soulshale_plugin::Result<()> {
     Ok(())
 }
 
-/// Looks at the two chunks in the world's next tick.
+/// Looks at [`CHUNKS`] in the world's next tick.
 fn look() {
     let world = overworld().unwrap();
     scheduler::run_on(Owner::World(world), 0, move |ctx| {
         let state = |chunk| raw::chunks::state(ctx, world, chunk, chunk).unwrap();
-        *STATES.lock().unwrap() = (state(FAR), state(BOTH));
+        *STATES.lock().unwrap() = CHUNKS.map(state);
         Ok(())
     })
     .unwrap();
@@ -162,7 +172,22 @@ struct Shop;
 static NEW: AtomicBool = AtomicBool::new(false);
 
 impl Plugin for Shop {
-    fn load(_: &mut Load<Self>) -> soulshale_plugin::Result<Self> {
+    fn load(load: &mut Load<Self>) -> soulshale_plugin::Result<Self> {
+        for (name, chunk) in [("shopticket", COMMAND), ("shoplate", LATE)] {
+            load.command(Command::literal(name).executes(move |_, ctx, _| {
+                let world = overworld()?;
+                raw::chunks::set_ticket(ctx, world, chunk, chunk, true)?;
+                let outside = raw::chunks::set_ticket(ctx, world, i32::MAX, 0, true);
+                *OUTSIDE.lock().unwrap() = outside.err().map(|e| e.status());
+                Ok(1)
+            }))?;
+        }
+        load.on::<event::EntitySpawn>().handle(|_, ctx, _| {
+            if !NEW.load(Ordering::Relaxed) {
+                raw::chunks::set_ticket(ctx, overworld()?, EVENT, EVENT, true)?;
+            }
+            Ok(())
+        })?;
         Ok(Self)
     }
 
@@ -188,7 +213,7 @@ extern "C" fn entry() -> *const soulshale_plugin::abi::PluginInfo {
     soulshale_plugin::__private::info::<soulshale_plugin::__private::AsSerialized<Shop>>()
 }
 
-fn step_until(server: &mut Server, what: &str, done: impl Fn((u32, u32)) -> bool) {
+fn step_until(server: &mut Server, what: &str, done: impl Fn([u32; 5]) -> bool) {
     let deadline = Instant::now() + WAIT;
     loop {
         look();
@@ -210,20 +235,34 @@ fn a_new_build_finds_nothing_of_the_old_one() {
     let manifest =
         "id = \"shop\"\nname = \"shop\"\nversion = \"1.0.0\"\napi = \"1.0\"\nlibrary = \"shop\"\n";
     host.load_linked(manifest, entry).expect("the plugin loads");
+    // A world gets its hooks when the server starts with plugins.
+    let global = server.global.clone();
+    let Worlds::Sequential(worlds) = &mut server.worlds else {
+        unreachable!("sequential test server")
+    };
+    let overworld = worlds[0].as_mut().expect("the overworld is loaded");
+    let hooks = crate::plugins::world_hooks(&global, WorldId(0));
+    overworld.level_mut().set_hooks(Arc::new(hooks));
     // Loaded while the server runs, it waits to be turned on: a first reload starts it.
     host.reload_linked("shop", entry)
         .expect("the old build runs");
     // The SDK's hook logs panics in the plugin's name: this test's own would not be seen.
     drop(std::panic::take_hook());
-    step_until(&mut server, "both tickets load", |(far, both)| {
-        far == 3 && both == 3
+    server.step_once();
+    server.run_console_command("shopticket");
+    server.run_console_command("summon minecraft:pig 0 100 0");
+    step_until(&mut server, "every ticket loads", |states| {
+        states == [3, 3, 3, 3, 0]
     });
+    assert_eq!(*OUTSIDE.lock().unwrap(), Some(status::INVALID_ARGUMENT));
     let handles = HANDLES.lock().unwrap().expect("everything is registered");
     assert_ne!(handles.draft, 0);
     let pause_allowed = |server: &Server| server.global.parts().ticking.tick_rate().pause_allowed();
     assert!(!pause_allowed(&server));
     assert!(host.has_permission(PLAYER, NODE, false));
 
+    // Queued: the old build is gone when the world takes it.
+    server.run_console_command("shoplate");
     NEW.store(true, Ordering::Relaxed);
     host.reload_linked("shop", entry)
         .expect("the new build runs");
@@ -234,8 +273,8 @@ fn a_new_build_finds_nothing_of_the_old_one() {
     let recipes = server.global.systems.packs.plugin_recipes.snapshot();
     assert_eq!(recipes.len(), 1);
     assert!(recipes[0].1.to_string().contains("emerald"), "{recipes:?}");
-    step_until(&mut server, "only the new ticket stays", |(far, both)| {
-        far == 0 && both == 3
+    step_until(&mut server, "only the new ticket stays", |states| {
+        states == [0, 3, 0, 0, 0]
     });
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
