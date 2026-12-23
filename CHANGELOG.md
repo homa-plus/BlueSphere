@@ -140,6 +140,8 @@ version shows its section.
 - Plugins hear that a dying player's menu closes before its death counts in the statistics, as on
   Paper.
 - `/item` no longer reaches the inventory of an allay, as in Vanilla.
+- Plugins can let the explosion of a TNT minecart set fire, and what they add to the data of any
+  entity under a `Paper.` or `Bukkit.` key stays there.
 - Plugins can stop players and villagers from filling a composter, and villagers from taking its bone
   meal, like on Paper: `COMPOST_ITEM` and `ENTITY_CHANGE_BLOCK` come for them too, and
   `CompostEvent.levels` has by how many levels the item raises it (`soulshale.events` 1.52).
