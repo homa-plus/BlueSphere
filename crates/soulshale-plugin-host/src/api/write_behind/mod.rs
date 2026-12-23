@@ -346,6 +346,14 @@ fn apply_writes(
                 // Only a world with its ports makes it: it and every later write wait.
                 return Some(kept(write, writes, &*world, &written));
             }
+            // On Paper a write to an entity that is gone changes only the object the plugin holds.
+            Err(e) if e.code == abi::status::NOT_FOUND && gone(&*world, &write.subject) => {
+                log::debug!(
+                    "Plugin {}: the entity of a write made in an event is gone; the write was \
+                     dropped",
+                    plugin_name(write.plugin)
+                );
+            }
             Err(e) => log::warn!(
                 "Plugin {}: a write made in an event failed at the end of the step: {}",
                 plugin_name(write.plugin),
@@ -354,6 +362,17 @@ fn apply_writes(
         }
     }
     None
+}
+
+/// Whether `subject` is an entity that is in no world any more: removed or unloaded, or a player
+/// that quit. A player in another world, or on its way there, is not gone.
+fn gone(world: &dyn World, subject: &Subject) -> bool {
+    if !matches!(subject, Subject::Entity(_)) || world.owns(subject) {
+        return false;
+    }
+    let mut elsewhere = false;
+    world.last_tick(subject, &mut |_| elsewhere = true);
+    !elsewhere
 }
 
 /// The writes that wait, from `first` on. What the applied writes changed (`written`) is

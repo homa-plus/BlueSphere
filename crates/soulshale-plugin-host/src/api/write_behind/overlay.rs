@@ -523,14 +523,19 @@ fn hash(value: impl std::hash::Hash) -> u64 {
     rustc_hash::FxBuildHasher.hash_one(value)
 }
 
-/// A property value by its kind; texts have none (they read back in the world's form).
+/// A property value by its kind; texts have none (they read back in the world's form). Numbers and
+/// flags are stamped by their value: a plugin may write as a float what reads back as an integer.
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "integer properties are far inside f64's exact integers"
+)]
 fn value_stamp(value: &abi::Value) -> Option<u64> {
     use abi::value_tag;
     let v = value.v;
     match value.tag {
         value_tag::NONE => Some(hash((value.tag, 0u64))),
-        value_tag::BOOL | value_tag::INT => Some(hash((value.tag, value.i))),
-        value_tag::FLOAT => Some(hash((value.tag, value.f.to_bits()))),
+        value_tag::BOOL | value_tag::INT => Some(number_stamp(value.i as f64)),
+        value_tag::FLOAT => Some(number_stamp(value.f)),
         value_tag::VEC3 => Some(hash((
             value.tag,
             v.x.to_bits(),
@@ -541,6 +546,10 @@ fn value_stamp(value: &abi::Value) -> Option<u64> {
         value_tag::KEY => Some(hash((value.tag, value.key))),
         _ => None,
     }
+}
+
+fn number_stamp(v: f64) -> u64 {
+    hash((abi::value_tag::FLOAT, v.to_bits()))
 }
 
 fn location_stamp(l: &Location) -> u64 {

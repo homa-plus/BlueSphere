@@ -507,3 +507,88 @@ fn a_save_waits_for_a_traveller_between_two_worlds() {
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// Writes to a player that wait for the world's next apply point, made in its portal's teleport
+/// event.
+struct TeleportWrites(Arc<soulshale_plugin_bridge::world_slots::WorldSlot>);
+
+impl GameHooks for TeleportWrites {
+    fn wants(&self, kind: EventKind) -> bool {
+        kind == EventKind::PlayerTeleport
+    }
+
+    fn event(&self, _: HookWorld<'_>, _: &mut Event) {
+        queue_food(&self.0, 7);
+    }
+}
+
+/// Queues `Player.setFoodLevel(food)`, as a handler of an event that lends the world read-only.
+fn queue_food(slot: &soulshale_plugin_bridge::world_slots::WorldSlot, food: i64) {
+    use soulshale_abi::entities::prop;
+    use soulshale_plugin_host::api::{EntitiesWrite, Subject};
+    let player = soulshale_abi::Uuid::from_u128(UUID);
+    let write = move |w: &mut dyn soulshale_plugin_host::api::World| {
+        let value = soulshale_abi::Value {
+            tag: soulshale_abi::value_tag::INT,
+            i: food,
+            f: 0.0,
+            v: soulshale_abi::Vec3 {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            uuid: soulshale_abi::Uuid::NIL,
+            key: soulshale_abi::key::NONE,
+            text: soulshale_abi::Str::new(""),
+        };
+        EntitiesWrite::set(w, player, prop::PLAYER_FOOD, &value)
+    };
+    slot.writes
+        .push(Subject::Entity(player), None, Vec::new(), Box::new(write));
+}
+
+/// What handlers write to a player in the events of a change of world, or of leaving, goes with
+/// it: into the other world, and into its saved data. On Paper such a write applies at once.
+#[test]
+fn queued_writes_go_with_a_player_that_leaves() {
+    let (dir, mut server) = start("travel-writes", "");
+    let global = server.global.clone();
+    let (_inbound, end, at) = ready(&mut server, &Arc::new(Teleports::default()));
+    // Keeps the worlds' slots.
+    let kept = [WorldId(0), end].map(|id| Arc::new(crate::plugins::world_hooks(&global, id)));
+    let slot = |id| crate::plugins::world_slot(&global, id).expect("a slot");
+    let writes = Arc::new(TeleportWrites(slot(WorldId(0))));
+    on(&mut server, WorldId(0), |w| w.level_mut().set_hooks(writes));
+    on(&mut server, end, |w| {
+        w.level_mut().set_hooks(kept[1].clone());
+    });
+    end_portal(&mut server, at);
+    let deadline = Instant::now() + WAIT;
+    while logs(&mut server, end).is_none() && Instant::now() < deadline {
+        step_inside(&mut server, at);
+    }
+    let food = on(&mut server, end, |w| {
+        let entities = w.entities();
+        let id = entities.player_by_uuid(UUID)?;
+        Some(entities.player(id)?.survival.food.food_level)
+    });
+    assert_eq!(food, Some(7), "written in the teleport event");
+    assert!(!slot(WorldId(0)).writes.is_pending());
+
+    on(&mut server, end, |w| {
+        let how = crate::players::Leave::Disconnected;
+        let leaving = w.leave_start(&global, UUID, how).expect("in the End");
+        queue_food(&slot(end), 5);
+        w.leave_end(&global, leaving, None);
+    });
+    // Quits are written with the next save of all worlds.
+    server.shutdown();
+    let disk = PlayerDataStore::files(global.world.level.data.dir());
+    let saved = disk.load(UUID).unwrap().unwrap().other;
+    assert_eq!(
+        saved.get("foodLevel").and_then(soulshale_nbt::Tag::as_f64),
+        Some(5.0),
+        "written in the events of leaving"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -271,8 +271,13 @@ fn object_field(entities: &Entities, id: EntityId, prop: u32) -> Option<f64> {
 }
 
 /// `setFireTicks`, `setFallDistance`, `setTicksLived` and `setInvulnerable` of an item,
-/// minecart or boat (`None`: not one of them, or another field).
-fn set_object(entities: &mut Entities, id: EntityId, prop: u32, value: f64) -> Option<Result<()>> {
+/// minecart or boat, `setFireTicks` of an arrow (`None`: not one of them, or another field).
+pub(super) fn set_object(
+    entities: &mut Entities,
+    id: EntityId,
+    prop: u32,
+    value: f64,
+) -> Option<Result<()>> {
     // A hanging or display entity keeps its fire among the stored fields it does not model.
     if prop == p::FIRE_TICKS
         && let Some(d) = entities.decor_mut(id)
@@ -280,6 +285,11 @@ fn set_object(entities: &mut Entities, id: EntityId, prop: u32, value: f64) -> O
         return Some(whole(value, i32::MIN..=i32::MAX).map(|fire| {
             d.extra.insert("Fire", fire.clamp(-32768, 32767) as i16);
         }));
+    }
+    if prop == p::FIRE_TICKS
+        && let Some(a) = entities.arrow_mut(id)
+    {
+        return Some(whole(value, i32::MIN..=i32::MAX).map(|fire| a.fire = fire));
     }
     if !matches!(
         prop,
