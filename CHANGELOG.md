@@ -51,6 +51,13 @@ version shows its section.
 
 ### Plugins
 
+- A menu a plugin opens over another player's inventory or ender chest stays open when that player
+  dies and respawns, also in another world, as on Paper. Items put into the inventory on the death
+  screen are kept.
+- `InventoryClickEvent.getAction()` names clicks as precisely as Paper: for example `PLACE_SOME`,
+  the bundle actions, and `NOTHING` where a click does nothing. Native plugins read it as `action`.
+- A console command that gives, replaces, enchants or clears something on a player in another world
+  lets the plugins that listen to its events reach the overworld.
 - A world with a plugin's generator keeps the terrain that generator chose when another plugin
   registers a chunk populator (`slots::populator`). Before, such a world also got the server's
   surface, caves, decorations or structures its generator had turned off, and a plugin that replaces

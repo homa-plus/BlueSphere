@@ -183,7 +183,8 @@ impl ServerWorld {
     /// else where a handler sends it. One that a handler kicked respawns before it leaves. An
     /// unusable choice (not finite, outside the limits, a world that is not loaded) counts as
     /// none. What a death does not leave the player goes before the handlers, so it keeps the
-    /// items they give it.
+    /// items they give it; with Paper plugins nothing goes here, as on Paper: the death emptied
+    /// the inventory, what reached it on the death screen stays.
     #[allow(clippy::option_option, reason = "gone, unchanged or moved")]
     pub(super) fn ask_respawn_place(
         &mut self,
@@ -200,7 +201,8 @@ impl ServerWorld {
                 keep_all: false,
                 ..
             }
-        ) {
+        ) && !global.world.level.java_plugins()
+        {
             let keep = self.level.values.rules.bool(Rule::KEEP_INVENTORY);
             player.clear_unkept_inventory(keep);
         }

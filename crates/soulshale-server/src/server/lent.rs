@@ -409,13 +409,15 @@ impl GlobalWorlds for LentWorlds<'_> {
     }
 
     fn close_remote(&mut self, player: u128, session: u64) -> bool {
+        self.follow_owners();
         let Some(i) = self
             .server
             .remote_menus
             .iter()
             .position(|m| m.binding.matches(player, session))
         else {
-            return false;
+            // One whose owner respawned in the viewer's world is an ordinary menu there.
+            return self.close_settled(player, session);
         };
         let entry = self.server.remote_menus.swap_remove(i);
         let home = self
@@ -503,6 +505,7 @@ impl GlobalWorlds for LentWorlds<'_> {
             home,
             target,
             binding,
+            followed: false,
         });
         u32::try_from(id).map_err(|_| status::ERROR)
     }
@@ -546,6 +549,8 @@ pub(super) struct RemoteMenu {
     home: soulshale_abi::WorldHandle,
     target: soulshale_abi::WorldHandle,
     binding: soulshale_game::menu::remote::Binding,
+    /// Its owner respawned: the menu goes on with the slots of the new entity.
+    followed: bool,
 }
 
 impl RemoteMenu {
@@ -750,6 +755,86 @@ impl LentWorlds<'_> {
                 }
             }
         }
+    }
+
+    /// The remote menus' turn in the common phase; nothing while there are none.
+    pub(super) fn menus(&mut self) {
+        self.follow_owners();
+        if !self.server.remote_menus.is_empty() {
+            self.tick_menus();
+        }
+    }
+
+    /// Hands the menus over the slots of players that respawned since to the entities they are
+    /// now ([`crate::world::travel::Respawns`]): ordinary menus where viewer and owner share a
+    /// world, remote ones where they do not.
+    fn follow_owners(&mut self) {
+        let respawns = self.global.respawns.take();
+        let mut menus = std::mem::take(&mut self.server.remote_menus);
+        for respawned in respawns {
+            let ((from, owner), (to, id)) = (respawned.from, respawned.to);
+            for entry in &mut menus {
+                let there =
+                    entry.target.index == from.index && entry.target.generation == from.generation;
+                if there && entry.binding.follow(owner, id) {
+                    entry.target = to;
+                    entry.followed = true;
+                }
+            }
+            for mut binding in respawned.parked {
+                binding.follow(owner, id);
+                menus.push(RemoteMenu {
+                    home: from,
+                    target: to,
+                    binding,
+                    followed: true,
+                });
+            }
+        }
+        if menus.iter().any(|entry| entry.followed) {
+            self.lend();
+        }
+        for mut entry in menus {
+            // A world that is gone closes the menu in its tick.
+            if std::mem::take(&mut entry.followed)
+                && self.is_open(entry.home)
+                && self.is_open(entry.target)
+            {
+                let (home, target) = (entry.home.index as usize, entry.target.index as usize);
+                if home == target {
+                    self.idle(|worlds| {
+                        worlds.with(home, |w| entry.binding.settle(w.level_mut()));
+                    });
+                    continue;
+                }
+                self.idle(|worlds| {
+                    worlds.with(home, |a| {
+                        worlds.with(target, |b| {
+                            entry.binding.resume(a.level_mut(), b.level_mut());
+                        });
+                    });
+                });
+            }
+            self.server.remote_menus.push(entry);
+        }
+    }
+
+    /// Closes the menu of this session the player has open in its own world.
+    fn close_settled(&mut self, player: u128, session: u64) -> bool {
+        use soulshale_game::menu::{close_for, open_container};
+        let Some(home) = self.entity_world(player) else {
+            return false;
+        };
+        self.idle(|worlds| {
+            worlds.with(home as usize, |w| {
+                let level = w.level_mut();
+                let id = level.entities.player_by_uuid(player)?;
+                let open = open_container(level, id).is_some_and(|m| m.session == session);
+                Some(open && close_for(level, id))
+            })
+        })
+        .flatten()
+        .unwrap_or(false)
     }
 
     /// Ticks the remote menus (a viewer in one world, the storage in another) with every world

@@ -33,6 +33,9 @@ pub struct Global {
     /// The entities on their way back from a portal without a landing. Owner: the entities'
     /// ways themselves, by their drop guard.
     pub(crate) returning: crate::world::travel::Returning,
+    /// The respawns whose menus in other worlds still show the player that died. Owner: the
+    /// server's common phase ([`crate::server`]), which empties it.
+    pub(crate) respawns: crate::world::travel::Respawns,
     /// The server tick running now ([`crate::server::Server::tick_count`]), for what is due
     /// in a later tick wherever it happens. Owner: the server loop.
     pub(crate) server_tick: std::sync::atomic::AtomicU64,

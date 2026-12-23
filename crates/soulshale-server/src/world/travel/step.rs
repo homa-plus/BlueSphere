@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use soulshale_abi::events::event;
 use soulshale_base::{ChunkPos, Vec3};
 use soulshale_config::GameMode;
+use soulshale_game::menu::remote::park;
 use soulshale_world::chunks::{FULL_LEVEL, TicketId};
 use soulshale_world::entity::EntityId;
 
@@ -521,9 +522,23 @@ pub(crate) fn step(
         route,
         Route::NetherPortal { .. } | Route::EndPlatform | Route::Spawn
     );
+    let respawns = matches!(
+        route,
+        Route::Respawn {
+            keep_all: false,
+            ..
+        }
+    );
     pair.link(global);
     let mut traveller = pair.in_source(global, |s| s.take_player(Some(global), id, route))?;
     traveller.asked = asked;
+    if respawns {
+        let parked = match &mut pair {
+            Pair::One(_) => Vec::new(),
+            Pair::Two { source, .. } => park(&mut source.level, id),
+        };
+        traveller.died = Some(super::respawned::Died { id, parked });
+    }
     let portal = &mut traveller.data.survival.portal;
     portal.departing = false;
     if through_portal {

@@ -321,6 +321,7 @@ impl ServerWorld {
             mount,
             attributes,
             sent_data,
+            died,
             ..
         } = traveller;
         let id = self.level.entities.spawn_player_as(
@@ -334,6 +335,9 @@ impl ServerWorld {
             },
             data,
         );
+        if let Some(died) = died {
+            self.hand_over_menus(global, from_world, died, id);
+        }
         global.diagnostics.session.arrived(
             self.id,
             self.dimension(),
@@ -584,7 +588,7 @@ impl ServerWorld {
                 // The world of the death decides, not this one: `keep_inventory` may differ.
                 let died_in = global.world.values(traveller.from);
                 let keep = died_in.rules.bool(Rule::KEEP_INVENTORY);
-                if traveller.asked {
+                if traveller.asked || global.world.level.java_plugins() {
                     data.restore_all_but_inventory(keep);
                 } else {
                     data.restore_after_death(keep);
