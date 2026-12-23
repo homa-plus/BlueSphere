@@ -50,7 +50,8 @@ impl<'a> Feature<'a> {
         states: &[abi::BlockState],
     ) -> Result<Vec<(BlockPos, BlockState)>> {
         let spec = self.raw(origin, 0);
-        blocks(|out| raw::worlds::plan_feature(&spec, min, states, out))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        blocks(|out| unsafe { raw::worlds::plan_feature(&spec, min, states, out) })
     }
 
     fn raw(&self, origin: BlockPos, flags: u32) -> FeatureSpec {
@@ -82,7 +83,8 @@ impl WorldMut<'_> {
         origin: BlockPos,
     ) -> Result<Vec<(BlockPos, BlockState)>> {
         let spec = feature.raw(origin, 0);
-        blocks(|out| raw::worlds::place_feature(self.ctx(), self.world().0, &spec, out))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        blocks(|out| unsafe { raw::worlds::place_feature(self.ctx(), self.world().0, &spec, out) })
     }
 
     /// The blocks [`WorldMut::place_feature`] would set, without changing the world. Give the
@@ -93,7 +95,8 @@ impl WorldMut<'_> {
         origin: BlockPos,
     ) -> Result<Vec<(BlockPos, BlockState)>> {
         let spec = feature.raw(origin, feature_flag::CAPTURE);
-        blocks(|out| raw::worlds::place_feature(self.ctx(), self.world().0, &spec, out))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        blocks(|out| unsafe { raw::worlds::place_feature(self.ctx(), self.world().0, &spec, out) })
     }
 
     /// The nearest of some biomes (ids or `#tag`s) within `radius` blocks (at most 6400), with
@@ -114,7 +117,8 @@ impl WorldMut<'_> {
             horizontal_step: 32,
             vertical_step: 64,
         };
-        raw::worlds::locate_biome(self.ctx(), self.world().0, &search)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::worlds::locate_biome(self.ctx(), self.world().0, &search) }
             .map(|hit| (hit.pos, Key::from_raw(hit.biome)))
     }
 }

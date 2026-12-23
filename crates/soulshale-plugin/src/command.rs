@@ -553,7 +553,8 @@ pub(crate) fn register<P: Send + 'static, M: Mode<P>>(command: Command<P, M>) ->
         flags,
         registries: abi::Items::new(&registries),
     };
-    let added = raw::commands::add(&spec);
+    // SAFETY: the functions match the slot in `user`, which is never freed.
+    let added = unsafe { raw::commands::add(&spec) };
     let refused = if added.is_ok() {
         slots.used.push((root, slot));
         None
@@ -993,13 +994,15 @@ pub fn server_commands() -> Result<Vec<ServerCommand>> {
         raw::commands::server_commands(&mut |c| {
             let with_owner =
                 std::mem::offset_of!(cmd::ServerCommand, owner) + size_of::<abi::Str>();
-            text(&c.name);
-            text(&c.permission);
-            text(if c.size as usize >= with_owner {
-                &c.owner
+            let owner = if c.size as usize >= with_owner {
+                c.owner
             } else {
-                &abi::Str::EMPTY
-            });
+                abi::Str::EMPTY
+            };
+            for s in [c.name, c.permission, owner] {
+                // SAFETY: the host's strings are valid during the push.
+                text(unsafe { str(s) });
+            }
             out.push(ServerCommand {
                 name: String::new(),
                 permission: None,
@@ -1027,9 +1030,10 @@ pub fn server_commands() -> Result<Vec<ServerCommand>> {
 pub fn taken_commands() -> Result<Vec<TakenCommand>> {
     let texts = raw::strings(|text| {
         raw::commands::taken_commands(&mut |c| {
-            text(&c.name);
-            text(&c.owner);
-            text(&c.given);
+            for s in [c.name, c.owner, c.given] {
+                // SAFETY: the host's strings are valid during the push.
+                text(unsafe { str(s) });
+            }
         })
     })?;
     let mut texts = texts.into_iter();

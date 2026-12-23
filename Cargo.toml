@@ -26,7 +26,9 @@ homepage = "https://soulshale.org"
 [workspace.dependencies]
 # Internal crates.
 microbench = { path = "tools/microbench" }
-soulshale-abi = { path = "crates/soulshale-abi", version = "0.1.0-beta.37" }
+# Exact: records of the ABI grow at their end, so an SDK from crates.io builds only with the version
+# it was written for (built plugins keep running on newer servers).
+soulshale-abi = { path = "crates/soulshale-abi", version = "=0.1.0-beta.37" }
 soulshale-base = { path = "crates/soulshale-base", version = "0.1.0-beta.37" }
 soulshale-bedrock = { path = "crates/soulshale-bedrock", version = "0.1.0-beta.37" }
 soulshale-block = { path = "crates/soulshale-block", version = "0.1.0-beta.37" }
@@ -49,7 +51,7 @@ soulshale-nbt = { path = "crates/soulshale-nbt", version = "0.1.0-beta.37" }
 soulshale-platform = { path = "crates/soulshale-platform", version = "0.1.0-beta.37" }
 soulshale-net = { path = "crates/soulshale-net", version = "0.1.0-beta.37" }
 soulshale-keys = { path = "crates/soulshale-keys", version = "1.0.0" }
-soulshale-plugin = { path = "crates/soulshale-plugin", version = "1.0.1" }
+soulshale-plugin = { path = "crates/soulshale-plugin", version = "2.0.0" }
 soulshale-plugin-host = { path = "crates/soulshale-plugin-host", version = "0.1.0-beta.37" }
 soulshale-plugin-bridge = { path = "crates/soulshale-plugin-bridge", version = "0.1.0-beta.37" }
 soulshale-protocol = { path = "crates/soulshale-protocol", version = "0.1.0-beta.37" }

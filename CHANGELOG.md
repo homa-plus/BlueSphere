@@ -64,6 +64,13 @@ version shows its section.
 
 ### Plugins
 
+- **Rust SDK 2.0: safe plugin code can no longer damage the server's memory.** Functions of
+  `soulshale_plugin::raw` that take pointers are now `unsafe`, and nearly all of them have a safe
+  call. Plugins that are already built keep running without a change. Who rebuilds a plugin with the
+  new SDK finds the few possible changes in [Moving a plugin to SDK 2.0](docs/plugins-sdk-2.md).
+- New safe calls in the Rust SDK: changing the blocks and entities a structure places
+  (`transform_blocks`, `transform_entities`), several properties of an entity at once (`get_many`),
+  `drop_slot`, `spawn_prepared`, and `dimension` and `folder` of a world.
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
   (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
   in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).

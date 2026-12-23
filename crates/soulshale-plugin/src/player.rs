@@ -14,10 +14,12 @@ use crate::entity_view::EntityView;
 use crate::error::Result;
 use crate::event::ResourcePack;
 use crate::item::ItemStack;
+use crate::key::Key;
 use crate::props::Props;
 use crate::raw;
 use crate::slots::Permission;
 use crate::text::Text;
+use crate::world::spawn_spec;
 
 /// An online player by UUID: messages, titles, sounds, kicks; usable from any thread and
 /// cheap to keep. What it does on the player's owner is on [`PlayerMut`].
@@ -114,7 +116,8 @@ impl Player {
             stay_ticks: stay,
             fade_out_ticks: fade_out,
         };
-        raw::players::send_title(self.0, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::players::send_title(self.0, &spec) }
     }
 
     /// Sets the header and footer of its tab list.
@@ -141,7 +144,8 @@ impl Player {
             pitch,
             seed: 0,
         };
-        raw::players::play_sound(self.0, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::players::play_sound(self.0, &spec) }
     }
 
     /// Stops sounds (empty name: all of the source).
@@ -167,7 +171,8 @@ impl Player {
             count,
             force: 0,
         };
-        raw::players::spawn_particle(self.0, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::players::spawn_particle(self.0, &spec) }
     }
 
     /// Shows it a toast like a completed advancement's, without an advancement (`frame` from
@@ -179,7 +184,8 @@ impl Player {
             title: title.raw(),
             frame,
         };
-        raw::advancements::toast(self.0, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::advancements::toast(self.0, &spec) }
     }
 
     /// Sends an unsigned chat message its client shows as chat of a chat type
@@ -200,7 +206,8 @@ impl Player {
             sender: sender.raw(),
             target: target.unwrap_or(&none).raw(),
         };
-        raw::players::send_chat(self.0, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::players::send_chat(self.0, &spec) }
     }
 
     /// Asks its client to load a resource pack; the answers come as
@@ -215,7 +222,8 @@ impl Player {
             prompt: pack.prompt.unwrap_or(&none).raw(),
             required: abi::Bool::from(pack.required),
         };
-        raw::players::push_resource_pack(self.0, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::players::push_resource_pack(self.0, &spec) }
     }
 
     /// Unloads a resource pack by its id from its client; `None` unloads all.
@@ -240,14 +248,16 @@ impl Player {
                 }
             })
             .collect();
-        raw::client::server_links(self.0, &links)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::server_links(self.0, &links) }
     }
 
     /// Adds, removes or replaces the extra words its client completes in chat (`action` from
     /// [`abi::client::completion_action`]).
     pub fn chat_completions(&self, action: u32, words: &[&str]) -> Result<()> {
         let words: Vec<abi::Str> = words.iter().map(|word| abi::Str::new(word)).collect();
-        raw::client::chat_completions(self.0, action, &words)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::chat_completions(self.0, action, &words) }
     }
 
     /// Kicks it.
@@ -410,6 +420,24 @@ impl<'c> PlayerMut<'c> {
     /// Resends the player's current menu to its client.
     pub fn resend_inventory(&self) -> Result<()> {
         raw::players::resend_inventory(self.ctx, self.uuid)
+    }
+
+    /// Drops `count` items from an inventory slot (0 to 42) as one item entity at `at`; its
+    /// UUID. The slot must still hold `expected`, else nothing happens. `nbt` is the entity's data
+    /// as `/summon` takes it, with the dropped stack as its `Item`.
+    pub fn drop_slot(
+        &self,
+        slot: u32,
+        expected: &ItemStack,
+        count: u32,
+        at: Vec3,
+        nbt: &str,
+    ) -> Result<Uuid> {
+        let kind = Key::named(crate::keys::entity_type::ITEM)?;
+        let spec = spawn_spec(kind, at, (0.0, 0.0), nbt);
+        let expected = expected.handle();
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::entities::drop_slot(self.ctx, self.uuid, slot, expected, count, &spec) }
     }
 
     /// Requests a respawn as the client would after death.

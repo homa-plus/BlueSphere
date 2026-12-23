@@ -68,7 +68,8 @@ impl OfflinePlayer {
         let names = raw::strings(|name| {
             call(&mut |k| {
                 players.push(OfflinePlayer::known(k));
-                name(&k.name);
+                // SAFETY: the host's string is valid during the push.
+                name(unsafe { crate::text::str(k.name) });
             })
         })?;
         Ok(players.into_iter().zip(names).collect())
@@ -170,7 +171,8 @@ impl OfflinePlayer {
             name: abi::Str::new(&name),
             reason: abi::Str::new(reason),
         };
-        raw::server::access_set(&entry, on)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::server::access_set(&entry, on) }
     }
 
     /// Whether it is an operator.

@@ -113,7 +113,7 @@ dependency (`~/.cargo/git/checkouts/soulshale-*/`).
 | Question | Where |
 |---|---|
 | Which events exist and what their records hold | Rust: `soulshale_plugin::event` ([`crates/soulshale-plugin/src/event/`](../crates/soulshale-plugin/src/event)); the ABI's records: [`crates/soulshale-abi/src/events/`](../crates/soulshale-abi/src/events) (`player.rs`, `block.rs`, `entity.rs`, `inventory.rs`, `world.rs`, ...); [Events](plugins-events.md) |
-| Which functions exist, what each does | [`crates/soulshale-abi/src/<interface>.rs`](../crates/soulshale-abi/src) (doc comment per function, `Since 1.x` notes); Rust: `soulshale_plugin::raw::<interface>`; C: [`soulshale.h`](../crates/soulshale-abi/include/soulshale.h) |
+| Which functions exist, what each does | [`crates/soulshale-abi/src/<interface>.rs`](../crates/soulshale-abi/src) (doc comment per function, `Since 1.x` notes); Rust: `soulshale_plugin::raw::<interface>` (`unsafe` where a record holds pointers: use the [safe call](plugins-sdk-2.md#safe-calls-instead-of-raw-ones)); C: [`soulshale.h`](../crates/soulshale-abi/include/soulshale.h) |
 | Which version an interface has | `interface! { pub interface Players = "soulshale.players" (1, 22), ... }` in its file; the ABI's own version: `ABI_MAJOR`, `ABI_MINOR` in [`crates/soulshale-abi/src/lib.rs`](../crates/soulshale-abi/src/lib.rs) |
 | Names of blocks, items, entities, tags, biomes | `soulshale_plugin::keys` ([`crates/soulshale-keys`](../crates/soulshale-keys)), also for WASM plugins |
 | `plugin.toml` keys and how they are checked | [Packages and `plugin.toml`](plugins.md#packages-and-plugintoml); [`crates/soulshale-plugin-host/src/loader.rs`](../crates/soulshale-plugin-host/src/loader.rs) |
