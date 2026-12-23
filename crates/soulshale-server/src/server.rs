@@ -102,6 +102,10 @@ fn attach_world(
     watch: &WatchState,
 ) -> Result<(), StartError> {
     let id = world.id();
+    // A plugin may have been turned on since the world was built.
+    if !world.level().has_hooks() && !global.plugin.plugins.plugins().is_empty() {
+        crate::plugins::attach_level(global, world.level_mut(), id);
+    }
     world.start_reports();
     watch.register_world(world.dimension(), Arc::clone(&world.phase));
     let route = match worlds {
@@ -110,10 +114,6 @@ fn attach_world(
             watch.register(Arc::clone(&heartbeat));
             let thread =
                 spawn_world_thread(world, compute, budget, global, sender.clone(), heartbeat)?;
-            let tasks = thread.sender.clone();
-            crate::plugins::wake_owner_with(global, id, move |t| {
-                drop(tasks.send(WorldMsg::Task(t)));
-            });
             let route = Route::World(thread.sender.clone());
             put(threads, id, thread);
             route
@@ -135,20 +135,36 @@ fn attach_world(
                     }),
                 ));
             }));
-            let tasks = sender.clone();
-            crate::plugins::wake_owner_with(global, id, move |t| {
-                drop(tasks.send(ServerMsg::WorldTask(id, t)));
-            });
             put(worlds, id, world);
             Route::Server
         }
     };
+    wake_owner(global, id, &route, sender);
     put(
         &mut routes.write().unwrap_or_else(PoisonError::into_inner),
         id,
         Arc::new(route),
     );
     Ok(())
+}
+
+/// Lets threads that wait for the world `id` wake its owner, which `route` leads to
+/// ([`crate::plugins::wake_owner_with`]).
+fn wake_owner(global: &Arc<Global>, id: WorldId, route: &Route, sender: &Sender<ServerMsg>) {
+    match route {
+        Route::World(tasks) => {
+            let tasks = tasks.clone();
+            crate::plugins::wake_owner_with(global, id, move |t| {
+                drop(tasks.send(WorldMsg::Task(t)));
+            });
+        }
+        Route::Server => {
+            let tasks = sender.clone();
+            crate::plugins::wake_owner_with(global, id, move |t| {
+                drop(tasks.send(ServerMsg::WorldTask(id, t)));
+            });
+        }
+    }
 }
 
 /// Sets the slot of a world, growing the list.

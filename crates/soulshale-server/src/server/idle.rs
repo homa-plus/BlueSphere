@@ -207,12 +207,15 @@ impl Sleep {
             log::info!("Sleep mode: off (performance.sleep.after is disabled)");
             return;
         };
+        // Plugins are turned on and off meanwhile: `sleep_when_paused` asks for them again.
+        if blocker(config, &[]).is_none() {
+            self.after = Some(u64::from(seconds) * 20);
+        }
         let plugins = global.plugin.plugins.plugins_keeping_awake();
         if let Some(why) = blocker(config, &plugins) {
             log::info!("Sleep mode: off {why}");
         } else {
             log::info!("Sleep mode: after {} without players", duration(seconds));
-            self.after = Some(u64::from(seconds) * 20);
         }
     }
 }
@@ -270,6 +273,11 @@ impl Server {
         if self.tunnel().is_some()
             || self.frame.operator.restart.plan().is_some()
             || self.global.plugin.plugins.holds_awake()
+            || blocker(
+                &self.config,
+                &self.global.plugin.plugins.plugins_keeping_awake(),
+            )
+            .is_some()
             // Only memory holds what is not written yet.
             || self.global.world.level.writer().health().unwritten() > 0
         {

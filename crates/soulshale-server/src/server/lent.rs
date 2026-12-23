@@ -173,6 +173,34 @@ impl<'a> LentWorlds<'a> {
         }
     }
 
+    /// Attaches the plugins to the worlds here that have none: they were built while no plugin
+    /// ran. This thread owns them from then on like the others, and threads that wait for one
+    /// wake its owner.
+    pub(super) fn attach_plugins(&mut self) {
+        let global = Arc::clone(&self.global);
+        let mut owned = Vec::new();
+        let mut attached = Vec::new();
+        for world in self.worlds_here() {
+            if !world.level().has_hooks() {
+                let id = world.id();
+                crate::plugins::attach_level(&global, world.level_mut(), id);
+                owned.extend(crate::plugins::own_worlds(
+                    &global,
+                    std::iter::once(&*world),
+                ));
+                attached.push(id);
+            }
+        }
+        self.owned.extend(owned);
+        let routes = self.server.routes.read();
+        let routes = routes.unwrap_or_else(std::sync::PoisonError::into_inner);
+        for id in attached {
+            if let Some(Some(route)) = routes.get(id.index()) {
+                super::wake_owner(&global, id, route, &self.server.sender);
+            }
+        }
+    }
+
     /// The next world a thread lends, `None` once all have: meanwhile the worlds here are
     /// lent to the threads that wait for them, one of which may be a world thread still busy
     /// with a task before it gets to the lend.
@@ -335,6 +363,12 @@ impl GlobalWorlds for LentWorlds<'_> {
         if !self.lent_all {
             self.lent_all = true;
             self.borrow_threads(None);
+            // Before the `enable` of a plugin turned on while no other ran.
+            if self.worlds_here().iter().any(|w| !w.level().has_hooks())
+                && !self.global.plugin.plugins.plugins().is_empty()
+            {
+                self.attach_plugins();
+            }
         }
     }
 

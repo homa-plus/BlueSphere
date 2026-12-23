@@ -80,7 +80,9 @@ flowchart TD
 - **Queue.** Each world has one queue of plugin writes (`WriteBehind` in
   `soulshale-plugin-host` `api::write_behind`), held by the world's `WorldSlot`
   (`soulshale-plugin-bridge` `world_slots`, the register of per-world plugin state the world's
-  `WorldHooks` own). A read-only hook view (`LevelView`) of the world's own step holds the queue.
+  `WorldHooks` own). A world built while no plugin runs has neither; the first plugin that is
+  turned on brings them to every loaded world, before its `enable` (`LentWorlds::lend`), and a
+  world still being built gets them with its owner (`attach_world`). A read-only hook view (`LevelView`) of the world's own step holds the queue.
   The host gate (`route::on_owner_or_queue`) tries the write on that view first (L). Only when
   the view answers `WRONG_OWNER`, which it does before changing anything, the gate queues the
   write: the generated shim copies its arguments into owned values (`write_behind::keep`:
