@@ -308,6 +308,7 @@ fn step_on_floor(
             player.survival.world_actions.push(
                 crate::state::mob::world_action::WorldAction::TrampleTurtleEgg {
                     pos: on,
+                    by: id,
                     can_destroy: true,
                     randomness: 100,
                 },

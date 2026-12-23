@@ -92,6 +92,7 @@ typedef struct SoulTrackEntityEvent SoulTrackEntityEvent;
 typedef struct SoulPickItemEvent SoulPickItemEvent;
 typedef struct SoulEntityDamageEvent SoulEntityDamageEvent;
 typedef struct SoulEntityDeathEvent SoulEntityDeathEvent;
+typedef struct SoulEntityDyingEvent SoulEntityDyingEvent;
 typedef struct SoulEntitySpawnEvent SoulEntitySpawnEvent;
 typedef struct SoulEntityDropsEvent SoulEntityDropsEvent;
 typedef struct SoulEntityTargetEvent SoulEntityTargetEvent;
@@ -268,6 +269,7 @@ typedef struct SoulEntityBarInfo SoulEntityBarInfo;
 typedef struct SoulServerStats SoulServerStats;
 typedef struct SoulTickWindowStats SoulTickWindowStats;
 typedef struct SoulServerVersion SoulServerVersion;
+typedef struct SoulServerResources SoulServerResources;
 typedef struct SoulAccessEntry SoulAccessEntry;
 typedef struct SoulDamageSpec SoulDamageSpec;
 typedef struct SoulSpawnSpec SoulSpawnSpec;
@@ -2670,7 +2672,8 @@ struct SoulPlayerBlockEvent {
  */
 struct SoulPlayerDeathEvent {
     /**
-     * Header (not cancellable).
+     * Header; since 1.50 cancellable: the player lives on (with `revive_health` unless a
+     * handler healed it) and keeps everything.
      */
     SoulEventHeader header;
     /**
@@ -2701,6 +2704,72 @@ struct SoulPlayerDeathEvent {
      * Whether the player keeps its inventory and experience; changeable.
      */
     SoulBool keep_inventory;
+    /**
+     * Since 1.50. One of `level_fate`; changeable.
+     */
+    uint32_t level_fate;
+    /**
+     * Since 1.50. The stacks that drop: the inventory without what vanishes, none when
+     * the player keeps it.
+     */
+    SoulItems_ItemStack drops;
+    /**
+     * Since 1.50. Replaces the drops (none for no drops), also of a player that keeps its
+     * inventory.
+     */
+    const SoulItemsOut *drops_out;
+    /**
+     * Since 1.50. The experience it drops; changeable.
+     */
+    int32_t experience;
+    /**
+     * Since 1.50. The level after the respawn (`level_fate::RESET`); changeable.
+     */
+    int32_t new_level;
+    /**
+     * Since 1.50. The total experience after the respawn; changeable.
+     */
+    int32_t new_total_experience;
+    /**
+     * Since 1.50. Experience points given at the respawn, on top of both; changeable.
+     */
+    int32_t new_experience;
+    /**
+     * Since 1.50. The sound of the death; changeable, `key::NONE`
+     * for none.
+     */
+    SoulKey sound;
+    /**
+     * Since 1.50. Its category, one of
+     * `sound_source`; changeable.
+     */
+    uint32_t sound_source;
+    /**
+     * Since 1.50. Its volume; changeable.
+     */
+    float sound_volume;
+    /**
+     * Since 1.50. Its pitch; changeable.
+     */
+    float sound_pitch;
+    /**
+     * Since 1.50. Whether it plays; changeable.
+     */
+    SoulBool play_sound;
+    /**
+     * Since 1.50. The health the player lives on with when a handler cancels the event
+     * (its maximum health); changeable.
+     */
+    double revive_health;
+    /**
+     * Since 1.50. The death message as a JSON text component, also when none is shown.
+     */
+    SoulStr full_message;
+    /**
+     * Since 1.50. Replaces the text of the death screen, which is the death message
+     * otherwise.
+     */
+    const SoulTextOut *screen_message_out;
 };
 
 /**
@@ -3409,6 +3478,77 @@ struct SoulEntityDeathEvent {
      * The entity responsible (`Uuid::NIL` for none).
      */
     SoulUuid killer;
+};
+
+/**
+ * Since 1.50. `ENTITY_DYING`: before anything of the death happens. The handlers run with
+ * the entity still in the world and what it carries still on it; it loses that after the
+ * event, whatever they put there.
+ */
+struct SoulEntityDyingEvent {
+    /**
+     * Header; cancellable: it lives on with `revive_health`.
+     */
+    SoulEventHeader header;
+    /**
+     * The world.
+     */
+    SoulWorldHandle world;
+    /**
+     * The entity.
+     */
+    SoulUuid entity;
+    /**
+     * Its type.
+     */
+    SoulKey kind;
+    /**
+     * The entity responsible (`Uuid::NIL` for none).
+     */
+    SoulUuid killer;
+    /**
+     * The damage type that kills it.
+     */
+    SoulKey damage_type;
+    /**
+     * What it drops.
+     */
+    SoulItems_ItemStack drops;
+    /**
+     * Replaces the drops (none for no drops).
+     */
+    const SoulItemsOut *drops_out;
+    /**
+     * The experience it drops; changeable.
+     */
+    int32_t experience;
+    /**
+     * The sound of the death; changeable, `key::NONE`
+     * for none.
+     */
+    SoulKey sound;
+    /**
+     * Its category, one of
+     * `sound_source`; changeable.
+     */
+    uint32_t sound_source;
+    /**
+     * Its volume; changeable.
+     */
+    float sound_volume;
+    /**
+     * Its pitch; changeable.
+     */
+    float sound_pitch;
+    /**
+     * Whether it plays; changeable.
+     */
+    SoulBool play_sound;
+    /**
+     * The health it lives on with when a handler cancels the event (its maximum health);
+     * changeable.
+     */
+    double revive_health;
 };
 
 /**
@@ -7353,6 +7493,12 @@ struct SoulServerCommandEvent {
      * read it only when the header's size covers it.
      */
     SoulStr address;
+    /**
+     * Since 1.51. Where the command's output goes, as
+     * `Sender::answer` (0 for the console); read it
+     * only when the header's size covers it.
+     */
+    uint64_t answer;
 };
 
 /**
@@ -7741,6 +7887,15 @@ struct SoulSender {
      * The sender's position.
      */
     SoulVec3 pos;
+    /**
+     * Since 1.9 (a smaller record has none). Where the output for this sender goes when
+     * the command came from a remote console: the id of the RCON connection (or of the
+     * control socket's command) for `Commands::answer`; 0 for none. `kind` is
+     * `CONSOLE`, or `ENTITY` after `execute as`. Given to `Commands::run` with
+     * `CONSOLE`, the line runs as that remote console and its feedback joins the
+     * answer. Ids are never used again while the server runs.
+     */
+    uint64_t answer;
 };
 
 /**
@@ -8722,6 +8877,37 @@ struct SoulServerVersion {
      * The version of the server software alone, e.g. `0.1.0-beta.36`.
      */
     SoulStr software_version;
+};
+
+/**
+ * Since 1.12. What `resources` reports: the memory and CPU use of the server process.
+ * -1 in a field: not available (the platform does not tell, or no reading yet).
+ */
+struct SoulServerResources {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Resident memory of the process in bytes (the working set on Windows), with the
+     * Java virtual machine of Java plugins; -1 when not available.
+     */
+    int64_t memory_used;
+    /**
+     * The memory limit of the container, service or job the process runs in, in bytes;
+     * -1 without one or when the platform does not tell.
+     */
+    int64_t memory_limit;
+    /**
+     * CPU time over wall time, in cores (1.5: one and a half cores busy), on average
+     * over the last 5 seconds; -1 when not available.
+     */
+    double cpu_used;
+    /**
+     * The cores the process may use: its CPU quota (may be a fraction), else the CPUs
+     * it may run on; -1 when not available.
+     */
+    double cpu_cores;
 };
 
 /**
@@ -12907,7 +13093,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 49
+#define SOUL_EVENTS_MINOR 51
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -12980,7 +13166,7 @@ struct SoulEvents {
 /* Tier: core. */
 #define SOUL_COMMANDS_NAME "soulshale.commands"
 #define SOUL_COMMANDS_MAJOR 1
-#define SOUL_COMMANDS_MINOR 8
+#define SOUL_COMMANDS_MINOR 9
 struct SoulCommands {
     uint32_t size;
     uint16_t major;
@@ -13073,6 +13259,29 @@ struct SoulCommands {
      * (`CommandStorage.keys`).
      */
     SoulStatus (*storage_keys)(SoulPluginId plugin, const SoulListSink_Str *out);
+    /**
+     * Since 1.9. Appends `text` to the answer (`Sender::answer`) of the remote command
+     * that runs there now, from any thread. End each message with a line break; colours
+     * are `§` codes, which RCON clients get as they are. `status::NOT_FOUND` once the
+     * answer went out: such output is lost, as on Paper, unless the same connection runs
+     * its next command by then. It never reaches another client.
+     * `status::LIMIT` when the answer is longer than 1 MiB.
+     */
+    SoulStatus (*answer)(SoulPluginId plugin, uint64_t answer, SoulStr text);
+    /**
+     * Since 1.9. Lets the answer of the remote command that runs there now wait until
+     * `Commands::release_answer`, for a command that continues after its callback (in a
+     * later tick); writes the hold's handle. No tick waits, only the remote client, and at
+     * most 5 seconds: then the answer goes out as it is. A disabled plugin's holds end.
+     * `status::NOT_FOUND` when no command runs there, `status::LIMIT` when the plugin
+     * holds the answer 16 times.
+     */
+    SoulStatus (*hold_answer)(SoulPluginId plugin, uint64_t answer, uint64_t *out);
+    /**
+     * Since 1.9. Ends a hold of the plugin; `status::NOT_FOUND` for one that ended
+     * already.
+     */
+    SoulStatus (*release_answer)(SoulPluginId plugin, uint64_t hold);
 };
 
 /**
@@ -13081,7 +13290,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 24
+#define SOUL_PLAYERS_MINOR 25
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -13191,8 +13400,11 @@ struct SoulPlayers {
      * Since 1.1. Hides an entity from the player (non-zero) or shows it again
      * (`Player.hideEntity` / `showEntity`), in any world, also one whose
      * `super::entities::prop::VISIBLE_BY_DEFAULT` is off. Kept with the player while it
-     * is online; the entity leaves or enters the player's view with the next tick. Since
-     * 1.4 a hidden player also leaves the viewer's player list, also when it joins later.
+     * is online, and since 1.25 no longer than the entity: it ends when a hidden player
+     * quits and when another entity leaves its world (unloaded and moved to another world
+     * included). Hidden, the entity leaves the player's view at once (before 1.25 with the
+     * next tick); shown, it enters it with the next tick. Since 1.4 a hidden player also
+     * leaves the viewer's player list.
      */
     SoulStatus (*set_entity_hidden)(SoulContext *ctx, SoulUuid player, SoulUuid entity, SoulBool hidden);
     /**
@@ -13644,7 +13856,7 @@ struct SoulBossBars {
 /* Tier: core. */
 #define SOUL_SERVER_NAME "soulshale.server"
 #define SOUL_SERVER_MAJOR 1
-#define SOUL_SERVER_MINOR 11
+#define SOUL_SERVER_MINOR 12
 struct SoulServer {
     uint32_t size;
     uint16_t major;
@@ -13832,6 +14044,13 @@ struct SoulServer {
      * `SERVER_LIST_PING` handler changes for a single request is not part of it.
      */
     SoulStatus (*motd)(SoulPluginId plugin, SoulStrBuf *out);
+    /**
+     * Since 1.12. The latest reading of the server's memory and CPU use. Never waits: the
+     * first call of any plugin starts the readings, one per second for all plugins, also
+     * while the server is paused. The memory is there a moment after that call, `cpu_used`
+     * a second later; until then they are -1.
+     */
+    SoulStatus (*resources)(SoulPluginId plugin, SoulServerResources *out);
 };
 
 /**
@@ -16956,6 +17175,7 @@ struct SoulTranslations {
 #define SOUL_EVENT_ENTITY_INSIDE_BLOCK 553u
 #define SOUL_EVENT_SLIME_PATHFIND 554u
 #define SOUL_EVENT_PLAYER_NATURAL_SPAWN 555u
+#define SOUL_EVENT_ENTITY_DYING 556u
 #define SOUL_EVENT_PROJECTILE_LAUNCH 769u
 #define SOUL_EVENT_PROJECTILE_HIT 770u
 #define SOUL_EVENT_POTION_SPLASH 771u
@@ -17208,6 +17428,14 @@ struct SoulTranslations {
  * `PLAYER_CHAT` only; hosts before 1.2 ignore them.
  */
 #define SOUL_CHAT_FORMAT_CHAT_LINE 2u
+
+/**
+ * Since 1.50. What becomes of a dead player's level and experience
+ * (`PlayerDeathEvent::level_fate`).
+ */
+#define SOUL_LEVEL_FATE_WITH_INVENTORY 0u
+#define SOUL_LEVEL_FATE_KEEP 1u
+#define SOUL_LEVEL_FATE_RESET 2u
 
 /**
  * Why an entity spawns (`EntitySpawnEvent::reason`): Vanilla's `EntitySpawnReason`

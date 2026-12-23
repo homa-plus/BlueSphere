@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use soulshale_protocol::SharedPacket;
-use soulshale_world::entity::{EntityId, EntityStore};
+use soulshale_world::entity::{EntityFlags, EntityId, EntityStore};
 use soulshale_world::tracking::SeenBy;
 
 use super::{Entities, KindData};
@@ -188,6 +188,34 @@ impl Entities {
             .get(&id)
             .or_else(|| ghosts.iter().find(|(g, _)| *g == id).map(|(_, p)| p))
             .map_or(&[], |p| p.pairing.viewers.as_slice())
+    }
+
+    /// Whether the player `viewer` may see `entity`, both in this world (`Player.canSee`;
+    /// [`soulshale_world::tracking::may_see`]). Two flag checks while no plugin hides anything.
+    pub fn may_see(&self, viewer: EntityId, entity: EntityId) -> bool {
+        let Some(e) = self.store.get(entity) else {
+            return true;
+        };
+        let told = (self.player(viewer)).and_then(|p| p.connection.presence.told(e.uuid()));
+        viewer == entity
+            || soulshale_world::tracking::may_see(
+                told,
+                e.flags().contains(EntityFlags::HIDDEN_BY_DEFAULT),
+            )
+    }
+
+    /// Takes `viewer` off the players paired at entry with `id`; its network id when that
+    /// player already has the spawn, for the removal the caller sends.
+    pub fn unpair_at_entry(
+        &mut self,
+        id: EntityId,
+        viewer: EntityId,
+    ) -> Option<soulshale_world::entity::NetworkId> {
+        let pending = self.membership.pending.get_mut(&id)?;
+        let at = pending.pairing.viewers.iter().position(|&v| v == viewer)?;
+        pending.pairing.viewers.remove(at);
+        let sent = pending.sent.load(Ordering::Relaxed);
+        self.store.get(id).filter(|_| sent).map(|e| e.network_id())
     }
 
     /// The players each tracked entity is shown to (`seenBy` of the tracker's last update).

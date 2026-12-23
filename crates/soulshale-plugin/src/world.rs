@@ -303,6 +303,7 @@ impl<'c> WorldMut<'c> {
             entity,
             world: self.world,
             pos,
+            answer: 0,
         };
         raw::commands::run(self.ctx, self.world, &sender, line)
     }

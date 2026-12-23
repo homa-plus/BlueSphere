@@ -7,7 +7,7 @@ use std::sync::Arc;
 use soulshale_data::entity::{ENTITY_TYPES, EntityTypeId, ids};
 use soulshale_game::entities::{Entities, EntityCallbacks, Pairing};
 use soulshale_game::player::encode_update;
-use soulshale_world::entity::{EntityFlags, EntityId};
+use soulshale_world::entity::EntityId;
 use soulshale_world::tracking::{EntityTracker, EntityUpdate, Message, Viewer, spawn_of};
 
 use super::ServerWorld;
@@ -45,8 +45,7 @@ impl EntityCallbacks for PairAtOnce {
             return None;
         }
         let range = f64::from(range);
-        let (pos, uuid) = (e.pos(), e.uuid());
-        let hidden = e.flags().contains(EntityFlags::HIDDEN_BY_DEFAULT);
+        let pos = e.pos();
         let chunk = soulshale_base::ChunkPos::new(
             soulshale_base::math::floor(pos.x) >> 4,
             soulshale_base::math::floor(pos.z) >> 4,
@@ -74,12 +73,7 @@ impl EntityCallbacks for PairAtOnce {
                 sent_radius: 0,
             };
             let chunks = &player.connection.chunks;
-            let shown = chunks
-                .entity_overrides
-                .get(&uuid)
-                .copied()
-                .unwrap_or(!hidden);
-            if shown
+            if entities.may_see(viewer, id)
                 && dx * dx + dz * dz <= range * range
                 && view.sees_chunk(chunk)
                 && !chunks.is_pending(chunk)

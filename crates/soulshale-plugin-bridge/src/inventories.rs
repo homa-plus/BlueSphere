@@ -931,6 +931,9 @@ impl InventoriesWrite for LevelView<'_> {
             return Ok(());
         }
         let uuid = holder.to_u128();
+        let Some(stack) = self.set_dying_slot(uuid, slot, stack)? else {
+            return Ok(());
+        };
         let allow_menu_slots = self.picker.is_none() && self.player_inventory(uuid).is_some();
         let inventory = self.event_inventory(uuid)?;
         let slot = lent_slot(inventory, slot)?;

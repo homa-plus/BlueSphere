@@ -269,6 +269,63 @@ fn refusal_is_a_login_disconnect() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// In offline mode a name that differs only in case from that of a player online is refused; the
+/// same player joining again replaces the old connection.
+#[test]
+fn a_name_in_use_is_refused_in_offline_mode() {
+    use soulshale_protocol::client::{ClientError, TestClient};
+    use soulshale_protocol::packets::handshake::Intent;
+
+    let dir = std::env::temp_dir().join(format!("soulshale-admin-name-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("server.properties"),
+        "view-distance=2\nonline-mode=false\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+    std::fs::write(
+        dir.join("soulshale.toml"),
+        "profile = \"vanilla\"\n[security]\nunique-offline-names = true\n",
+    )
+    .unwrap();
+    let mut builder = ServerBuilder::new(&dir);
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    let server = builder.start().expect("server starts");
+    let addr = server.local_addr().expect("listening");
+    let handle = server.handle();
+    let thread = std::thread::spawn(move || server.run());
+
+    let login = |name: &str| {
+        let stream = TcpStream::connect(addr).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(20)))
+            .unwrap();
+        let mut client = TestClient::new(stream);
+        client
+            .handshake("localhost", addr.port(), Intent::Login)
+            .unwrap();
+        client.login(name, None).map(|_| client)
+    };
+    let mut steve = login("Steve").expect("joins");
+    steve.configure().expect("configures");
+    // The first packet of the game: the server lists the player.
+    steve.recv_raw().expect("plays");
+    match login("steve") {
+        Err(ClientError::Disconnected(reason)) => {
+            assert_eq!(reason, "multiplayer.disconnect.name_taken");
+        }
+        other => panic!("expected a login disconnect, got {:?}", other.err()),
+    }
+    assert!(login("Steve").is_ok(), "the same player again");
+    assert!(login("Steve2").is_ok(), "another name");
+
+    handle.stop();
+    thread.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// While a plugin of `plugins.required` is missing only operators can join; everyone else reads
 /// why at the login.
 #[test]

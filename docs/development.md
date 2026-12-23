@@ -356,8 +356,10 @@ while it is stale, so a new or changed rule only needs its doc comment in the ca
 
 `fuzz/` holds the cargo-fuzz targets of the input decoders (crate `soulshale-fuzz`, its own
 workspace, built with nightly): binary NBT, SNBT, inbound framing and decompression, the framing
-round trip, one target per connection state for the serverbound packet decoders, and item stacks
-with the registries of a running server. An input that takes longer than 10 s fails too. Committed
+round trip, one target per connection state for the serverbound packet decoders, item stacks
+with the registries of a running server, texts, and the multi-version layer: the packets of
+clients of every supported older version, translated and then decoded (`multiversion_serverbound`),
+and the server's packets translated for them (`multiversion_clientbound`). An input that takes longer than 10 s fails too. Committed
 seeds are in `fuzz/seeds/<target>`; the growing corpus (`fuzz/corpus`) and crashes
 (`fuzz/artifacts`) are not committed.
 
@@ -369,6 +371,21 @@ seeds are in `fuzz/seeds/<target>`; the growing corpus (`fuzz/corpus`) and crash
 
 A crash becomes a regular regression test next to the exploit tests in
 `crates/<crate>/tests/exploits.rs`, which name the SEC rule of the security research they cover.
+
+## Memory checks
+
+`scripts/memory-check.sh [miri|address]` runs the tests of the crates that hold the plugin ABI's
+unsafe code (`soulshale-abi`, `soulshale-plugin`, `soulshale-plugin-host`) with a nightly toolchain:
+
+| Check | What it sees |
+|---|---|
+| `miri` | The unit tests in the interpreter: breaches of the language's memory model (freed or foreign memory, wrong lifetimes, invalid values, data races). It loads no libraries. |
+| `address` | All tests with the address sanitizer, also those that load real plugin libraries through the C ABI: the examples and the conformance plugins. |
+
+Leaks are not reported: the host keeps every plugin's record until the process ends, on purpose.
+It needs `rustup toolchain install nightly --component miri --component rust-src`. The nightly
+runs both. The count of `unsafe` per crate is held by `unsafe-baseline.toml` (`cargo xtask
+unsafe-count`): a changed count needs its reason there.
 
 ## Parity tests
 
@@ -648,9 +665,13 @@ the server's updater reads. The tag is `dev-YYYYMMDD-HHMM` (Berlin time), never
 server's updater takes dev builds only with `updates.channel = "dev"` ([Updating](updating.md#update-channels)).
 The programs are built with `SOULSHALE_DEV_BUILD=<tag>`: their version line names the tag, the
 updater compares by it, and the Open Bukkit Layer setup takes the layer of that dev build. Dev builds are never marked latest, and only the newest ten are kept (older ones lose
-their pre-release and tag). Windows is signed only when the repository variable
-`DEV_BUILD_SIGNING` is `true` and the `release-signing` environment admits `dev`; otherwise the
-build is unsigned and its notes say so.
+their pre-release and tag). Windows is signed only in a run that publishes, and only
+when the repository variable `DEV_BUILD_SIGNING` is `true`; otherwise the build is unsigned and
+its notes say so. A dry run never gets at the signing account: the job `sign` does not start in it.
+The secrets come from an environment of its own, `dev-signing` (set up like `release-signing`
+[below](#signing-the-windows-build), with the branch `dev` as its only deployment branch), so
+`release-signing` admits release tags only. Create the environment with its rule before setting the
+variable: GitHub creates a missing one without any rule.
 
 ### Signing the Windows build
 
@@ -692,8 +713,9 @@ Setting it up, once:
 2. On GitHub, in the repository: Settings > Environments > New environment, name
    `release-signing`, Configure environment.
 3. Deployment branches and tags: "Selected branches and tags" > Add deployment branch or tag
-   rule > Ref type "Tag", name pattern `v*` > Add rule. Leave "Required reviewers" off, so a
-   tag is signed and published without waiting.
+   rule > Ref type "Tag", name pattern `v*` > Add rule. Never add a branch. "Required reviewers"
+   stays off for the betas, so a tag is signed without waiting; from the first stable version on
+   it is on (see "Approval of stable releases").
 4. Environment secrets > Add environment secret, twice:
    - `CERTUM_SIMPLYSIGN_USER`: the e-mail address of the SimplySign account (the "ID" of the
      SimplySign Desktop login).
@@ -707,6 +729,25 @@ Setting it up, once:
 
 The next release tag is then signed; check the job "Sign the Windows build" and Properties >
 Digital Signatures of the downloaded `soulshale.exe`.
+
+#### Approval of stable releases
+
+From the first stable version on, every release waits for the approval of the repository owner
+before anything is signed or published. Not for betas. To switch it on, before the first stable
+tag is pushed:
+
+1. Settings > Environments > `release-signing` > "Required reviewers": check it, add the
+   repository owner, Save protection rules. The rule for `v*` tags stays.
+2. Leave "Allow administrators to bypass configured protection rules" off, otherwise an
+   administrator's token skips the approval.
+
+The release run then stops at the job "Sign the Windows build" (after all builds), and GitHub asks
+the reviewer: open the run, "Review deployments", compare the tag and its commit with the release
+branch, then "Approve and deploy". The jobs `jar` and `publish` need that job, so nothing is
+public before; "Reject" ends the run with nothing published, and the approval expires after 30
+days. Check it once with the first stable tag: the run must show "Waiting" at that job. A required
+reviewer of the environment `docker-hub` has the same effect on `docker` and `publish`, in every
+release run, betas included.
 
 #### No signing after publishing
 
@@ -764,7 +805,7 @@ first: the release profile stays at opt-level 3 with fat LTO, never opt-level `s
 `.github/workflows/nightly.yml` records missing bulk goldens, makes the Vanilla reference worlds
 (`scripts/reference-worlds.sh`, cached) and runs the ignored bulk tests (with Java 25 and a goldens
 cache), a
-release build and the fuzz targets (`scripts/fuzz.sh`, corpus cached between nights) once a
-night. `.github/workflows/night.yml` starts it and `windows-plugins.yml` each night as runs on
+release build, the fuzz targets (`scripts/fuzz.sh`, corpus cached between nights) and the memory
+checks (`scripts/memory-check.sh`, see [Memory checks](#memory-checks)) once a night. `.github/workflows/night.yml` starts it and `windows-plugins.yml` each night as runs on
 dev: a schedule runs on the default branch main, where a red night would show as a red release
 branch.

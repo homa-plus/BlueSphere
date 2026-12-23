@@ -303,7 +303,6 @@ impl ServerBuilder {
         let level_name = config.properties.level_name.clone();
         let level_dir = dir.join(&level_name);
         let session_lock = backup::lock_and_restore(&dir, &level_dir, &config)?;
-        crate::worlds::upgrade_old_world(&dir, &level_name, &config)?;
         let layout = crate::world_format::layout(&config);
         let data = (self.player_data, &plugins, self.chunk_storage.empty());
         let (writer, player_store) = setup::player_data(data, &config, &dir, &events)?;
@@ -979,6 +978,7 @@ fn new_global(
                 .data_packs
                 .with_loaded(parts.packs.cloned(), parts.harness),
             commands: std::sync::RwLock::new(Arc::new(commands)),
+            answers: Arc::default(),
         },
         ticking: crate::global::Ticking {
             clock,
@@ -1398,11 +1398,12 @@ impl Server {
             warmed_up: false,
             ticks_until_autosave: 0,
             pending_world_saves: soulshale_base::hash::FxHashMap::default(),
+            waiting_saves: super::save::WaitingSaves::default(),
             average_tick_nanos: 0.0,
             last_tick_nanos: 0,
             tick_log: open_tick_log(),
             running: true,
-            crashed: None,
+            crashed: Vec::new(),
             heartbeat: parts.heartbeat,
             watch,
             watchdog: Some(watchdog),
@@ -1442,7 +1443,8 @@ impl Server {
         self.ticks_until_autosave = self.autosave_interval();
         let _ = self.frame.handle.set(self.handle());
         if let Some(net) = &self.net {
-            crate::admin::start_rcon(&self.config, &net.network, self.handle());
+            let answers = Arc::clone(&self.global.systems.answers);
+            crate::admin::start_rcon(&self.config, &net.network, self.handle(), answers);
             crate::admin::start_query(&self.config, &net.network, Arc::clone(&net.query));
         }
         let dims = &self.global.world.dimensions;

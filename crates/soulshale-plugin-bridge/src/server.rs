@@ -2,7 +2,8 @@
 //! to everyone and the access lists, as `/op`, `/whitelist`, `/ban` and `/ban-ip` change them.
 
 use soulshale_abi::server::{
-    AccessEntry, ServerStats, ServerVersion, TickWindowStats, access_list, tick_flag,
+    AccessEntry, ServerResources, ServerStats, ServerVersion, TickWindowStats, access_list,
+    tick_flag,
 };
 use soulshale_abi::{Str, Uuid as AbiUuid, WorldHandle, status};
 use soulshale_plugin_host::Text;
@@ -437,6 +438,10 @@ impl ServerGlobal for Services {
             percentile: at,
         };
         Ok(stats)
+    }
+
+    fn resources(&self, _caller: &Caller<'_>) -> Result<ServerResources> {
+        Ok(self.live()?.plugin().resources.latest().record())
     }
 
     fn tick_times(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&i64)) -> Result<()> {

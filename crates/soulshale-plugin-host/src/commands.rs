@@ -32,6 +32,8 @@ pub struct Sender {
     pub world: Option<u32>,
     /// The sender's position.
     pub pos: [f64; 3],
+    /// Where a remote console's output goes ([`cmd::Sender::answer`]); 0 for none.
+    pub answer: u64,
 }
 
 /// A parsed argument value.
@@ -336,7 +338,8 @@ impl Commands {
             callbacks,
             user: Shared(user),
         });
-        if late {
+        // The server has its tree already when a child plugin loads while it runs.
+        if late || (inner.is_running() && plugin.child_loading.load(Ordering::Acquire)) {
             self.late.store(true, Ordering::Release);
         }
         Ok(())
@@ -701,6 +704,7 @@ pub(crate) fn encode_sender(inner: &Inner, sender: &Sender) -> cmd::Sender {
             y: sender.pos[1],
             z: sender.pos[2],
         },
+        answer: sender.answer,
     }
 }
 

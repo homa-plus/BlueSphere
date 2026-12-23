@@ -24,7 +24,8 @@ impl Server {
         let _ = self.shutdown_keeping(false);
     }
 
-    /// [`Server::shutdown`] that also returns whether everything was saved. A restart with
+    /// [`Server::shutdown`] that also returns whether everything was saved: the worlds that
+    /// crashed keep their last save. A restart with
     /// `restart.keep-players` (with `may_keep`: not after a crash) detaches the players'
     /// connections instead of kicking them and returns them.
     pub(super) fn shutdown_keeping(
@@ -74,9 +75,16 @@ impl Server {
         for player in self.global.roster.players.snapshot() {
             player.sink.kick(message.clone());
         }
-        log::info!("Saving players");
-        self.players_leave_all();
-        log::info!("Saving worlds");
+        // After a panic of the tick loop.
+        let all_crashed = self
+            .loaded_worlds()
+            .iter()
+            .all(|id| self.crashed.contains(id));
+        if !all_crashed {
+            log::info!("Saving players");
+            self.players_leave_all();
+            log::info!("Saving worlds");
+        }
         let level = &self.config.properties.level_name;
         let mut unsaved = Vec::new();
         match std::mem::replace(&mut self.worlds, Worlds::Sequential(Vec::new())) {
@@ -86,13 +94,20 @@ impl Server {
                     else {
                         continue;
                     };
-                    log::info!("Saving chunks for level '{level}'/{dimension}");
                     let (global, frame) = (&self.global, &self.frame);
+                    if all_crashed {
+                        if let Some(world) = &mut worlds[index] {
+                            world.abandon(global);
+                        }
+                        unsaved.push(dimension);
+                        continue;
+                    }
+                    log::info!("Saving chunks for level '{level}'/{dimension}");
                     // Owning every world, as between ticks: the generator jobs its save waits
                     // for and its save events' reads of the other worlds are answered.
                     let stopped = panic::catch_unwind(AssertUnwindSafe(|| {
                         crate::world::idle::run_on(global, &mut worlds, index, |world| {
-                            world.stop(global, frame, true);
+                            world.stop(global, frame);
                         })
                     }));
                     if stopped.is_err() {
@@ -109,12 +124,15 @@ impl Server {
                         .ok()
                         .and_then(|i| self.global.world.dimensions.name(WorldId(i)))
                         .unwrap_or("?");
-                    log::info!("Saving chunks for level '{level}'/{dimension}");
-                    let _ = thread.sender.send(WorldMsg::Stop { save: true });
+                    if !all_crashed {
+                        log::info!("Saving chunks for level '{level}'/{dimension}");
+                    }
+                    let save = !all_crashed;
+                    let _ = thread.sender.send(WorldMsg::Stop { save });
                 }
                 for (index, thread) in threads.into_iter().enumerate() {
                     if let Some(thread) = thread
-                        && thread.handle.join().is_err()
+                        && (thread.handle.join().is_err() || all_crashed)
                     {
                         let name = u16::try_from(index)
                             .ok()
@@ -129,11 +147,10 @@ impl Server {
         self.global.systems.game.save(&self.global.world.level);
         self.global.world.level.save();
         self.global.world.level.writer().flush();
-        let written = self.write_the_rest(unsaved.is_empty());
+        let saved = self.end_saves(unsaved.is_empty());
         // After the last player save: a store a plugin provides answers until here.
         self.player_store.close();
         self.io.shutdown();
-        let saved = unsaved.is_empty() && written && self.crashed.is_none();
         if saved {
             log::info!(
                 "{}",
@@ -148,10 +165,15 @@ impl Server {
                 if unsaved.is_empty() {
                     String::new()
                 } else {
+                    let journal = self.global.world.level.writer().journal().is_some();
                     format!(
-                        " Not saved after a crash: {}, and with it the last changes of all \
-                         worlds and players",
-                        unsaved.join(", ")
+                        " Not saved after a crash: {}{}",
+                        unsaved.join(", "),
+                        if journal {
+                            ", and with it the last changes of all worlds and players"
+                        } else {
+                            ", and the players in it"
+                        }
                     )
                 }
             );
@@ -173,6 +195,15 @@ impl Server {
         (package, saved)
     }
 
+    /// [`Self::write_the_rest`], then answers the saves that still wait. Whether every world
+    /// (`complete`: none is missing) and player is saved.
+    fn end_saves(&mut self, complete: bool) -> bool {
+        let complete = complete && self.crashed.is_empty();
+        let saved = self.write_the_rest(complete) && complete;
+        self.waiting_saves.answer(saved);
+        saved
+    }
+
     /// The end of the last save: publishes the worlds and players (`complete`: every world
     /// saved) and waits for a while until storage took everything, trying again every second.
     /// Returns whether it did; what is missing is in the storage health.
@@ -183,7 +214,7 @@ impl Server {
         self.tell_unsaved();
         let joint = match writer.journal() {
             None => false,
-            Some(j) if complete && self.crashed.is_none() && !j.in_transit() => true,
+            Some(j) if complete && self.crashed.is_empty() && !j.in_transit() => true,
             Some(_) => {
                 log::error!(
                     "The state of a player or world is missing: all of them keep the last common \

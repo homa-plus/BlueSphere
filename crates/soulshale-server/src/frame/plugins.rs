@@ -119,7 +119,7 @@ impl PluginFrame for Frame {
             log::warn!("Cannot load the world {}: {e}", spec.name);
             status::INVALID_ARGUMENT
         };
-        let folder =
+        let mut folder =
             crate::worlds::world_folder(dir, level_name, &spec.name, &key).map_err(refused)?;
         let saved =
             crate::worlds::saved_world(&folder.path, &key, spec.environment).map_err(refused)?;
@@ -150,6 +150,9 @@ impl PluginFrame for Frame {
                 status::INVALID_ARGUMENT
             })?;
         let handle = self.handle.get().ok_or(status::WRONG_PHASE)?;
+        if saved.is_none() {
+            folder.begin(global.world.level.writer()).map_err(refused)?;
+        }
         // Plugins ask for it before the world is built.
         let files = saved.as_ref().map_or(key.as_str(), |s| s.files.as_str());
         let uid = crate::worlds::world_uid::of_extra_world(
@@ -368,6 +371,10 @@ impl PluginPorts for ServerWorld {
 
     fn viewers_now(&self, entity: EntityId) -> Vec<EntityId> {
         ServerWorld::viewers_now(self, entity)
+    }
+
+    fn stop_showing(&mut self, viewer: EntityId, entity: EntityId) {
+        ServerWorld::stop_showing(self, viewer, entity);
     }
 
     fn join_weather(&self) -> Vec<GameEvent> {

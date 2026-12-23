@@ -22,6 +22,8 @@ pub(crate) mod brushable;
 pub(crate) mod bubble;
 pub(crate) mod cake;
 pub(crate) mod campfire;
+#[cfg(test)]
+mod cancelled_change_tests;
 pub(crate) mod cauldron;
 pub(crate) mod chest_loot;
 pub(crate) mod composter;

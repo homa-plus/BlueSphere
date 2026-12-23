@@ -34,7 +34,12 @@ pub fn write_atomic(path: &Path, bytes: &[u8], keep_old: bool) -> io::Result<()>
     }
     let (tmp, file) = create_temp(path)?;
     // Through the platform's positional write: a fresh file, so offset 0 is a plain write.
-    let written = fs::write_all_at(&file, bytes, 0).and_then(|()| sync(&file));
+    let written = fs::write_all_at(&file, bytes, 0).and_then(|()| {
+        if crate::new_world::synced_later(path) {
+            return Ok(());
+        }
+        sync(&file)
+    });
     // Closed before the rename: some file systems cannot rename an open file.
     drop(file);
     if let Err(e) = written {
@@ -54,7 +59,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8], keep_old: bool) -> io::Result<()>
 }
 
 /// Syncs `file`; a target that has no sync (`ENOSYS`) writes without it.
-fn sync(file: &File) -> io::Result<()> {
+pub(crate) fn sync(file: &File) -> io::Result<()> {
     match file.sync_all() {
         Err(e) if e.kind() == io::ErrorKind::Unsupported => Ok(()),
         other => other,

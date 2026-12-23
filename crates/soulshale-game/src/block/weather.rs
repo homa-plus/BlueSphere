@@ -248,7 +248,7 @@ pub(super) fn frosted_ice_tick(level: &mut Level, state: BlockState, pos: BlockP
         };
         let age = state.get(AGE).unwrap_or(0);
         if brightness > 11 - age - i32::from(state.light_dampening())
-            && slightly_melt(level, state, pos)
+            && slightly_melt(level, state, pos, None)
         {
             propagate_melting(level, pos, block);
             return;
@@ -273,7 +273,7 @@ fn propagate_melting(level: &mut Level, pos: BlockPos, block: BlockId) {
     for direction in Direction::ALL {
         let neighbour_pos = pos.relative(direction);
         let neighbour = level.block(neighbour_pos);
-        if neighbour.is(block) && !slightly_melt(level, neighbour, neighbour_pos) {
+        if neighbour.is(block) && !slightly_melt(level, neighbour, neighbour_pos, None) {
             let delay = cracking_tick_delay(level, block);
             level.schedule_block_tick(neighbour_pos, block, delay);
         }
@@ -281,11 +281,21 @@ fn propagate_melting(level: &mut Level, pos: BlockPos, block: BlockId) {
 }
 
 /// `CrackingIceBlock.slightlyMelt`: one age older (brittle ice cracks audibly, with particles
-/// at age 0; a `block_change` game event), or melted at age 3.
-fn slightly_melt(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
+/// at age 0; a `block_change` game event), or melted at age 3. `by` is the entity whose step
+/// cracks it: a plugin may cancel that.
+fn slightly_melt(
+    level: &mut Level,
+    state: BlockState,
+    pos: BlockPos,
+    by: Option<soulshale_world::entity::EntityId>,
+) -> bool {
     let age = state.get(AGE).unwrap_or(0);
     if age < 3 {
-        level.set_block(pos, state.set(AGE, age + 1), update::CLIENTS);
+        let older = state.set(AGE, age + 1);
+        if by.is_some_and(|by| !crate::hook_events::change_block_in(level, by, pos, older)) {
+            return false;
+        }
+        level.set_block(pos, older, update::CLIENTS);
         if state.is(ids::BRITTLE_ICE) {
             level.play_block_sound(
                 None,
@@ -347,7 +357,7 @@ pub fn brittle_ice_step_on(
         return;
     }
     let state = level.block(pos);
-    if slightly_melt(level, state, pos) {
+    if slightly_melt(level, state, pos, Some(entity)) {
         propagate_melting(level, pos, block);
     }
     level.schedule_block_tick(pos, block, 24);
@@ -394,8 +404,14 @@ pub(super) fn snow_random_tick(level: &mut Level, state: BlockState, pos: BlockP
 }
 
 /// `RedStoneOreBlock.interact` (`attack`, `stepOn`, `useItemOn`): the particles draw from the
-/// level random for every side that is not a solid render block, then the ore lights up.
-pub fn redstone_ore_interact(level: &mut Level, state: BlockState, pos: BlockPos) {
+/// level random for every side that is not a solid render block, then the ore lights up unless
+/// a plugin cancels the change by `entity`.
+pub fn redstone_ore_interact(
+    level: &mut Level,
+    state: BlockState,
+    pos: BlockPos,
+    entity: soulshale_world::entity::EntityId,
+) {
     use soulshale_base::Direction;
     use soulshale_base::random::RandomSource;
     // Lit, it would be sent to the clients.
@@ -413,7 +429,10 @@ pub fn redstone_ore_interact(level: &mut Level, state: BlockState, pos: BlockPos
         }
     }
     if !state.flag(LIT) {
-        level.set_block_and_update(pos, state.set(LIT, true));
+        let lit = state.set(LIT, true);
+        if crate::hook_events::change_block_in(level, entity, pos, lit) {
+            level.set_block_and_update(pos, lit);
+        }
     }
 }
 
@@ -422,9 +441,9 @@ pub(super) fn redstone_ore_attack(
     level: &mut Level,
     state: BlockState,
     pos: BlockPos,
-    _: soulshale_world::entity::EntityId,
+    player: soulshale_world::entity::EntityId,
 ) {
-    redstone_ore_interact(level, state, pos);
+    redstone_ore_interact(level, state, pos, player);
 }
 
 /// `RedStoneOreBlock.useItemOn`: the ore lights up; a block item that can be placed against it
@@ -436,7 +455,7 @@ pub(super) fn redstone_ore_use_item_on(
     ctx: &super::UseContext,
     stack: &mut crate::item::ItemStack,
 ) -> super::ItemInteraction {
-    redstone_ore_interact(level, state, pos);
+    redstone_ore_interact(level, state, pos, ctx.player);
     // `new BlockPlaceContext(player, hand, stack, hit).canPlace()`: the context-aware
     // `canBeReplaced` (a slab joining a slab, snow layers, ...).
     let item = crate::item::item_id(stack);

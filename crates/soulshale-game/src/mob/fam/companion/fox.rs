@@ -546,16 +546,18 @@ pub fn on_die(_h: &mut Hurt<'_, '_>) {}
 /// `Fox.dropAllDeathLoot`: the item in the mouth always drops, before the other loot and
 /// whatever `mob_drops` says. Moved out of the slot, so the equipment drops leave it alone.
 /// A fox its food kills has used up one of the stack: the dropped stack is the one it eats.
-pub fn take_mouth_item(m: &mut MobData) -> (ItemStack, crate::equip::MobEquipped) {
+/// The stack held and the one that drops; `None` for other mobs.
+pub fn take_mouth_item(m: &mut MobData) -> Option<(ItemStack, ItemStack)> {
     if m.kind != Kind::Fox {
-        return Default::default();
+        return None;
     }
-    let (mut stack, equipped) =
-        crate::equip::mob_swap_slot(m, EquipmentSlot::MainHand, ItemStack::default());
+    let hand = usize::from(EquipmentSlot::MainHand.ordinal());
+    let held = std::mem::take(&mut m.equipment.items[hand]);
+    let mut stack = held.clone();
     if st(m).eating {
         stack.shrink(1);
     }
-    (stack, equipped)
+    Some((held, stack))
 }
 
 /// `getBreedOffspring`: a parent's variant; the players that fed the parents are trusted. A
@@ -1357,6 +1359,12 @@ fn eat_berries(t: &mut Tick<'_, '_>, pos: BlockPos) {
     match state.block().name() {
         names::block::SWEET_BERRY_BUSH => {
             let age: i32 = state.get(AGE).unwrap_or(0);
+            if state
+                .with(AGE, 1)
+                .is_some_and(|s| !t.may_change_block(pos, s))
+            {
+                return;
+            }
             let mut count = 1 + t.env.random.next_int_bounded(2) + i32::from(age == 3);
             if t.mob_ref()
                 .equipment

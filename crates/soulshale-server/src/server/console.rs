@@ -40,15 +40,9 @@ impl Server {
         });
     }
 
-    /// An RCON command (`DedicatedServer.runCommand`): run like a console command, its
-    /// feedback (also of what runs in other worlds) goes to `reply`.
-    pub(crate) fn run_rcon_command(&mut self, line: String, address: String, reply: RconReply) {
-        let out = crate::commands::RconOutput::new(address);
-        self.run_remote_command(line, out, reply);
-    }
-
-    /// An RCON command or one of the control socket ([`crate::control`]): its feedback goes to
-    /// `reply`.
+    /// An RCON command (`DedicatedServer.runCommand`) or one of the control socket
+    /// ([`crate::control`]): run like a console command, its feedback (also of what runs in
+    /// other worlds) goes to `reply`.
     pub(crate) fn run_remote_command(
         &mut self,
         line: String,

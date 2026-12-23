@@ -42,6 +42,7 @@ use knock::knockback_event;
 
 mod carried;
 mod death;
+pub(crate) mod dying;
 #[cfg(test)]
 mod pickup_tests;
 pub use death::*;
@@ -685,15 +686,7 @@ fn apply_hit(
         .is_some_and(super::MobData::is_dead_or_dying);
     if dying {
         if !mob_totem(level, ents, env, cx, target, source.kind) {
-            if took_full {
-                let sound = ents
-                    .mob(target)
-                    .map(|m| kinds::death_sound(level.game_data(), m));
-                if let Some(sound) = sound {
-                    mob_sound(ents, env, target, sound);
-                }
-            }
-            die(level, ents, env, cx, target, source);
+            die(level, ents, env, cx, target, source, took_full);
         }
     } else if took_full {
         let vehicle = !ents.passengers_of(target).is_empty();

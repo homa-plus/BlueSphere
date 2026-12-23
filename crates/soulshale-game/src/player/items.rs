@@ -153,7 +153,7 @@ pub fn drop_from_player(
     }
     let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
-        dropper: None,
+        dropper: ents.dropper(player),
         random: item_random,
         uuid,
         pos: Vec3::new(pos.x, eye_y, pos.z),
@@ -284,7 +284,10 @@ fn use_knowledge_book(
         return;
     };
     if let Some(missing) = recipes.iter().find(|r| !data.recipes.book.contains(r)) {
-        log::error!("Invalid recipe: {missing}");
+        if let Some(p) = ents.player_mut(player) {
+            let warnings = &mut p.connection.movement.warnings;
+            warnings.warn("Invalid recipe", format_args!("Invalid recipe: {missing}"));
+        }
         return;
     }
     let refs: Vec<&str> = recipes.iter().map(String::as_str).collect();

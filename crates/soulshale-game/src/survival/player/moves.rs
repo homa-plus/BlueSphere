@@ -502,6 +502,7 @@ fn check_fall_damage(
                 player.survival.world_actions.push(
                     crate::state::mob::world_action::WorldAction::TrampleTurtleEgg {
                         pos: on_pos,
+                        by: entity.as_ref().id(),
                         can_destroy: true,
                         randomness: 3,
                     },

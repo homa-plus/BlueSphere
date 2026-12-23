@@ -250,6 +250,9 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "has_permission",
             "storage",
             "storage_keys",
+            "answer",
+            "hold_answer",
+            "release_answer",
         ],
     ),
     (
@@ -466,6 +469,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "cancel_pregen",
             "tick_times",
             "tick_window",
+            "resources",
             "set_max_players",
             "update_resources",
             "next_entity_id",

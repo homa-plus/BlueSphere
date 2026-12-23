@@ -198,7 +198,7 @@ server gives through `ServerHost::spawn_background`.
 
 - `events.subscribe` takes a kind and a priority:
   `LOWEST` < `LOW` < `NORMAL` < `HIGH` < `HIGHEST` < `MONITOR`.
-- **Which kinds first.** These 34 kinds carry the common plugins of the Open Bukkit Layer:
+- **Which kinds first.** These 35 kinds carry the common plugins of the Open Bukkit Layer:
   - joining: `PLAYER_PRE_LOGIN`, `PLAYER_LOGIN`, `PLAYER_JOIN`, `PLAYER_LEAVE`;
   - chat and commands: `PLAYER_CHAT`, `PLAYER_COMMAND`, `SERVER_COMMAND`;
   - moving: `PLAYER_MOVE`, `PLAYER_TELEPORT`, `PLAYER_CHANGE_WORLD`, `PLAYER_RESPAWN`,
@@ -207,8 +207,8 @@ server gives through `ServerHost::spawn_background`.
     `ENTITY_PICKUP_ITEM`;
   - blocks and protection: `BLOCK_BREAK`, `BLOCK_PLACE`, `BLOCK_IGNITE`, `BLOCK_PISTON`,
     `ENTITY_EXPLODE`, `ENTITY_CHANGE_BLOCK`;
-  - combat and life: `ENTITY_SPAWN`, `ENTITY_DAMAGE`, `PLAYER_DEATH`, `ENTITY_DROPS`,
-    `PLAYER_FOOD_LEVEL_CHANGE`;
+  - combat and life: `ENTITY_SPAWN`, `ENTITY_DAMAGE`, `PLAYER_DEATH`, `ENTITY_DYING`,
+    `ENTITY_DROPS`, `PLAYER_FOOD_LEVEL_CHANGE`;
   - menus: `INVENTORY_OPEN`, `INVENTORY_CLICK`, `INVENTORY_DRAG`, `INVENTORY_CLOSE`;
   - worlds: `CHUNK_LOAD`, `CHUNK_UNLOAD`, `WORLD_UNLOAD`.
 

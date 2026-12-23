@@ -217,7 +217,8 @@ In the Rust SDK these are methods of `PlayerView` ([Client views](plugins-packet
   offer it in [`event::PlayerConfigure`](plugins-events.md#resource-packs-before-the-join).
 - `set_list_name` and `set_list_order` change the player's entry in everyone's player list,
   also for players that join later. A player hidden with `set_entity_hidden` also leaves the
-  viewer's player list.
+  viewer's player list. The hide ends when that player quits: hide it again when it joins, before
+  its entry goes out (in the join event).
 - `cooldown` and `set_cooldown` read and set item cooldowns by group (the `use_cooldown`
   group or the item id, e.g. `minecraft:ender_pearl`).
 - `open_book` opens a book's screen without touching the player's items; `open_sign` opens
@@ -263,6 +264,55 @@ fn version_placeholder() -> Result<String> {
 
 They need `soulshale.server` 1.11 and `soulshale.players` 1.24; an older server refuses a plugin
 built with them and names the version it lacks.
+
+## Tick times, memory and CPU use
+
+For a status command, a tab list footer or a placeholder, from any thread:
+
+```rust
+use soulshale_plugin::{Result, server};
+
+fn status() -> Result<String> {
+    let mspt = server::stats()?.mspt;
+    let r = server::resources()?;
+    let gib = |bytes: u64| bytes as f64 / f64::from(1 << 30);
+    let memory = match (r.memory_used, r.memory_limit) {
+        (Some(used), Some(limit)) => format!("{:.1} of {:.1} GiB", gib(used), gib(limit)),
+        (Some(used), None) => format!("{:.1} GiB", gib(used)),
+        (None, _) => "unknown".to_owned(),
+    };
+    let cpu = match (r.cpu_used, r.cpu_cores) {
+        (Some(used), Some(cores)) => format!("{used:.1} of {cores:.1} cores"),
+        _ => "unknown".to_owned(),
+    };
+    Ok(format!("{mspt:.1} ms per tick, memory {memory}, CPU {cpu}"))
+}
+```
+
+| Value | Read with |
+|---|---|
+| Average milliseconds per tick (MSPT) and ticks per second over the last 100 ticks | `server::stats`: `mspt`, `tps` |
+| Mean, median, minimum, maximum and percentiles over up to 6000 ticks | `raw::server::tick_window` |
+| Memory and CPU use of the server process | `server::resources` |
+
+`server::resources` has four values:
+
+| Field | Linux | Windows | macOS |
+|---|---|---|---|
+| `memory_used`: memory of the process in bytes, Java plugins included | Resident memory | Working set | Resident memory |
+| `memory_limit`: the limit it runs under, in bytes | The lowest cgroup limit (container, systemd service) | The job object's limit | `None` |
+| `cpu_used`: cores in use, on average over the last 5 seconds | Yes | Yes | Yes |
+| `cpu_cores`: cores it may use | The lowest cgroup quota, else the CPUs it may run on | The machine's | The machine's |
+
+- `None` means that the system does not tell the value or, for the limit, that there is none. It
+  is never 0 instead.
+- The first call of any plugin starts the readings: call it once in `load` when you show the values
+  later. The memory is there a moment after it, the CPU use a second later.
+- The server reads the values once per second for all plugins together, not on a tick thread. A
+  call only returns the latest ones. This goes on while the server is paused.
+- In C and other languages: `resources` of `soulshale.server` 1.12, with -1 for `None`.
+- Bukkit plugins use Java's own ways: `Runtime` for the Java heap and
+  `com.sun.management.OperatingSystemMXBean` for the CPU.
 
 ## Known players
 

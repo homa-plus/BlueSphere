@@ -67,9 +67,12 @@ impl std::fmt::Debug for RconConfig {
     }
 }
 
-/// Runs a command line of the RCON client at the address as the RCON source and passes its
-/// output to the reply, on the server's thread (`DedicatedServer.runCommand`).
-pub type RconRunner = Arc<dyn Fn(String, SocketAddr, Box<dyn FnOnce(String) + Send>) + Send + Sync>;
+/// Runs a command line of one connection as the RCON source and passes its output to the
+/// reply, on the server's thread (`DedicatedServer.runCommand`).
+pub type RconRunner = Box<dyn Fn(String, Box<dyn FnOnce(String) + Send>) + Send + Sync>;
+
+/// Makes the runner of a connection from the address.
+pub type RconConnect = Arc<dyn Fn(SocketAddr) -> RconRunner + Send + Sync>;
 
 /// Addresses that logged in and are remembered at most ([`Failures::proven`]).
 const MAX_PROVEN: usize = 64;
@@ -166,7 +169,7 @@ impl Failures {
 }
 
 /// Binds the listener and starts accepting on the current tokio runtime.
-pub(crate) async fn bind(config: RconConfig, runner: RconRunner) -> std::io::Result<SocketAddr> {
+pub(crate) async fn bind(config: RconConfig, connect: RconConnect) -> std::io::Result<SocketAddr> {
     let listener = soulshale_platform::net::listen(config.bind).await?;
     let local = listener.local_addr()?;
     log::info!("RCON running on {local}");
@@ -174,7 +177,7 @@ pub(crate) async fn bind(config: RconConfig, runner: RconRunner) -> std::io::Res
         connections: connections(config.max_connections),
         failures: Failures::default(),
         config,
-        runner,
+        connect,
     });
     tokio::spawn(accept_loop(listener, shared));
     Ok(local)
@@ -193,7 +196,7 @@ fn connections(max: usize) -> Arc<ConnectionLimiter> {
 
 struct Listener {
     config: RconConfig,
-    runner: RconRunner,
+    connect: RconConnect,
     connections: Arc<ConnectionLimiter>,
     failures: Failures,
 }
@@ -305,6 +308,7 @@ async fn client(
     shared: &Listener,
     permit: &mut ConnectionGuard,
 ) -> std::io::Result<()> {
+    let runner = (shared.connect)(addr);
     let mut authed = false;
     let mut buf = [0u8; MAX_PACKET];
     let started = soulshale_platform::time::now();
@@ -338,9 +342,8 @@ async fn client(
             EXEC_COMMAND if authed => {
                 let command = request.body;
                 let (tx, rx) = tokio::sync::oneshot::channel();
-                (shared.runner)(
+                runner(
                     command.clone(),
-                    addr,
                     Box::new(move |output| {
                         let _ = tx.send(output);
                     }),

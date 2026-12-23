@@ -1,4 +1,4 @@
-abi 1.11
+abi 1.12
 const tick_flag::FROZEN: u32 = 1
 const tick_flag::SPRINTING: u32 = 2
 const tick_flag::STEPPING: u32 = 4
@@ -33,13 +33,19 @@ struct ServerVersion size=56 align=8
   game: Str @8
   software: Str @24
   software_version: Str @40
+struct ServerResources size=40 align=8
+  size: u32 @0
+  memory_used: i64 @8
+  memory_limit: i64 @16
+  cpu_used: f64 @24
+  cpu_cores: f64 @32
 struct AccessEntry size=56 align=8
   size: u32 @0
   list: u32 @4
   player: Uuid @8
   name: Str @24
   reason: Str @40
-struct Server size=296 align=8
+struct Server size=304 align=8
   stats(plugin:PluginId)->ServerStats [global] @8
   set_motd(plugin:PluginId,motd:Text) [global] @16
   broadcast(plugin:PluginId,message:Text) [global] @24
@@ -76,3 +82,4 @@ struct Server size=296 align=8
   tick_window(plugin:PluginId,ticks:u32,percentile:f64)->TickWindowStats [global] @272
   version(plugin:PluginId)->Each<ServerVersion> [global] @280
   motd(plugin:PluginId)->Str [global] @288
+  resources(plugin:PluginId)->ServerResources [global] @296

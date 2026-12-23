@@ -133,7 +133,7 @@ pub(super) enum HurtStage {
     /// Dead, with the death the plugins may change (`PLAYER_DEATH`).
     Death {
         tail: HurtTail,
-        death: Box<DeathStart>,
+        death: Box<crate::hooks::Death>,
     },
     /// Dead, with the drops the plugins may change (`ENTITY_DROPS`).
     Drops {
@@ -252,18 +252,16 @@ impl PlayerHurt {
                     if totem::save(entity, player, env, hand, revive) {
                         return Some(hurt_tail(entity, player, env, source, tail));
                     }
-                    if took_full {
-                        let (id, pos) = (entity.as_ref().id(), entity.as_ref().pos());
-                        player_sound(env, id, pos, names::sound_event::ENTITY_PLAYER_DEATH);
-                    }
-                    let death = Box::new(die_start(entity, player, env));
+                    let death = Box::new(die_start(entity, player, env, took_full));
                     self.stage = HurtStage::Death { tail, death };
                     if env.hooks.wants(crate::hooks::EventKind::PlayerDeath) {
                         return None;
                     }
                 }
                 HurtStage::Death { tail, death } => {
-                    if let Some(drops) = die_drops(entity, player, env, source, *death) {
+                    if death.cancelled {
+                        revive(player, death.revive_health);
+                    } else if let Some(drops) = die_drops(entity, player, env, source, *death) {
                         self.stage = HurtStage::Drops { tail, drops };
                         return None;
                     }
@@ -317,7 +315,7 @@ impl PlayerHurt {
                 *revive = saved && hand.is_none();
             }
             HurtStage::Death { death, .. } => {
-                hooks.player_death(world, uuid, damage_type, attacker, &mut death.death);
+                hooks.player_death(world, uuid, damage_type, attacker, death);
             }
             HurtStage::Drops { drops, .. } => {
                 if let Some(ev) = &mut drops.event {

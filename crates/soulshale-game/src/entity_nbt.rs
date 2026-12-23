@@ -320,6 +320,8 @@ pub fn save_full(
     id: EntityId,
 ) -> Option<Compound> {
     let mut nbt = save_own(data, entities, id)?;
+    // Paper's `Entity.saveWithoutId`.
+    entities.save_spawn_info(id, &mut nbt);
     // `Leashable.writeLeashData`: the holder, a knot by its block.
     if let Some(h) = entities.leash_holder(id)
         && let Some(holder) = entities.store.get(h)
@@ -498,6 +500,9 @@ fn save_own(
             )),
         );
         out.insert("recipeBook", p.recipe_book.save());
+        if !entities.dimension.is_empty() {
+            out.insert("Dimension", &*entities.dimension);
+        }
         // `LivingEntity.addAdditionalSaveData`: an empty brain and the impulse grace time.
         let mut brain = Compound::new();
         brain.insert("memories", Compound::new());

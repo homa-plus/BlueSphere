@@ -252,6 +252,7 @@ pub struct Server {
     warmed_up: bool,
     ticks_until_autosave: i64,
     pending_world_saves: soulshale_base::hash::FxHashMap<WorldId, u32>,
+    waiting_saves: save::WaitingSaves,
     average_tick_nanos: f64,
     /// `lastTickNanos`: when the last full tick (tick and wait) ended.
     last_tick_nanos: u64,
@@ -259,8 +260,10 @@ pub struct Server {
     /// tick. A stand-in for the metrics endpoint of architecture 3.8.
     tick_log: Option<io::BufWriter<File>>,
     running: bool,
-    /// The world whose thread crashed: the process ends with code 1.
-    crashed: Option<WorldId>,
+    /// The worlds that crashed, all of them after a panic of the tick loop: what memory holds
+    /// of them may be half a tick, so the stop does not save them ([`Server::shutdown_keeping`]),
+    /// and the process ends with code 1.
+    crashed: Vec<WorldId>,
     heartbeat: Arc<Heartbeat>,
     watch: Arc<WatchState>,
     watchdog: Option<Watchdog>,
@@ -413,11 +416,12 @@ impl Server {
         self.last_tick_nanos = self.next_tick;
         self.take_startup_messages();
         crate::operator::resume(&mut self);
-        // A panic of the server thread (sequential worlds included) ends the ticks; the stop
-        // still saves every world, like Vanilla's `runServer` after a crashed tick.
+        // A panic of the server thread (sequential worlds included) ends the ticks. Unlike
+        // Vanilla's, the stop then saves no world: the unwind may have dropped what a phase had
+        // taken out of one, its entities for example.
         let ticked = panic::catch_unwind(AssertUnwindSafe(|| self.tick_loop()));
         let crashed = match ticked {
-            Ok(()) => self.crashed.is_some(),
+            Ok(()) => !self.crashed.is_empty(),
             Err(payload) => {
                 let description = "Exception in server tick loop";
                 crash::report(
@@ -426,6 +430,7 @@ impl Server {
                     description,
                     payload.as_ref(),
                 );
+                self.crashed = self.loaded_worlds();
                 true
             }
         };
@@ -885,6 +890,8 @@ impl Server {
         } else {
             self.can_player_login(uuid, &ip, memory).1
         };
+        // Both may have logged in at the same time.
+        let refusal = refusal.or_else(|| self.name_refusal(uuid, &arrival.profile.name));
         if let Some(reason) = refusal {
             sink.kick(reason);
             return;
@@ -1254,15 +1261,6 @@ impl Server {
         let global = Arc::clone(&self.global);
         let mut worlds = lent::LentWorlds::new(self);
         global.plugin.plugins.run_between_ticks(&mut worlds);
-    }
-
-    fn world_crashed(&mut self, id: WorldId) {
-        log::error!(
-            "The thread of world {} crashed; stopping the server",
-            self.global.world.dimensions.name(id).unwrap_or("?")
-        );
-        self.running = false;
-        self.crashed = Some(id);
     }
 
     /// Runs a task on a world: directly in sequential mode, between its ticks on its thread in

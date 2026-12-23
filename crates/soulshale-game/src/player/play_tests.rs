@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use soulshale_base::slot_map::SlotKey;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_config::{GameMode, Profile};
 use soulshale_data::block::{BlockState, ids as blocks};
@@ -558,7 +559,10 @@ fn covered_blocks_are_not_answered_with_anti_xray() {
             if is_ore {
                 let world = level.world.as_mut().expect("world");
                 let state = world.block(pos);
-                crate::block::weather::redstone_ore_interact(world, state, pos);
+                let nobody = <soulshale_world::entity::EntityId as SlotKey>::from_raw(
+                    soulshale_base::slot_map::RawKey::from_bits(1 << 32).unwrap(),
+                );
+                crate::block::weather::redstone_ore_interact(world, state, pos, nobody);
                 let lit = world.block(pos).flag(soulshale_data::block::property::LIT);
                 assert_eq!(lit, shown, "{what}");
             }

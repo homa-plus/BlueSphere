@@ -350,6 +350,7 @@ fn reason_text(
         }
         "multiplayer.disconnect.server_full" => "The server is full!".into(),
         "multiplayer.disconnect.duplicate_login" => "You logged in from another location".into(),
+        "multiplayer.disconnect.name_taken" => "That name is already taken".into(),
         "multiplayer.disconnect.kicked" => "Kicked by an operator".into(),
         "multiplayer.disconnect.server_shutdown" => "Server closed".into(),
         "multiplayer.disconnect.banned" => "You are banned from this server".into(),
@@ -490,6 +491,8 @@ pub(crate) struct Session {
     pub events_rx: Option<mpsc::Receiver<Event>>,
     /// Packet ids sent and received, and client warnings logged (disconnect diagnostics).
     sent_ids: Recent,
+    /// The warnings the client's packets cause.
+    warnings: soulshale_base::log_limit::LogLimit,
     received_ids: Recent,
     warnings_logged: u8,
     /// `GameVersion` of the client's login data.
@@ -609,6 +612,7 @@ impl Session {
             events_tx,
             events_rx: Some(events_rx),
             sent_ids: Recent::default(),
+            warnings: soulshale_base::log_limit::LogLimit::default(),
             received_ids: Recent::default(),
             warnings_logged: 0,
             game_version: String::new(),
@@ -797,6 +801,7 @@ impl Session {
     // ---- Timers -----------------------------------------------------------------------------
 
     pub(crate) fn tick(&mut self, now: Instant) {
+        self.warnings.flush();
         if let Some(t) = self.closing {
             if now.saturating_duration_since(t) > Duration::from_millis(500) {
                 self.done = true;

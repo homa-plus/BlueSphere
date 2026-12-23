@@ -17,6 +17,7 @@ use soulshale_data::names;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_block::StateExt;
+use soulshale_data::block::BlockState;
 use soulshale_data::block::property::LIT;
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_nbt::{Compound, Tag};
@@ -421,9 +422,18 @@ fn douse_fire(t: &mut SpecialTick<'_, '_>, pos: BlockPos, owner: Option<EntityId
     let state = t.level.block(pos);
     let blocks = &soulshale_block::tags().blocks;
     let lit = state.get(LIT) == Some(true);
+    let (level, id) = (t.level, t.id);
+    let allowed =
+        |ents: &Entities, state| crate::hook_events::change_block_of(level, ents, id, pos, state);
     if state.is(block_ids::FIRE) || state.is(block_ids::SOUL_FIRE) {
+        if !allowed(t.ents, BlockState::AIR) {
+            return;
+        }
         t.cx.actions.push(WorldAction::DestroyBlock(pos, false));
     } else if lit && (blocks.candles.contains(state) || blocks.candle_cakes.contains(state)) {
+        if !allowed(t.ents, state.set(LIT, false)) {
+            return;
+        }
         // `AbstractCandleBlock.extinguish`.
         if let Some(off) = state.with(LIT, false) {
             t.cx.actions
@@ -446,6 +456,9 @@ fn douse_fire(t: &mut SpecialTick<'_, '_>, pos: BlockPos, owner: Option<EntityId
             seed,
         );
     } else if lit && blocks.campfires.contains(state) {
+        if !allowed(t.ents, state.set(LIT, false)) {
+            return;
+        }
         // The extinguish level event, `CampfireBlock.douse` (`BLOCK_CHANGE` by the owner),
         // then unlit.
         t.cx.actions.push(WorldAction::LevelEvent(1009, pos, 0));

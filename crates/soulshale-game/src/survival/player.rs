@@ -11,6 +11,7 @@ use crate::actions::{Game, MobActions};
 use soulshale_data::names;
 
 use crate::hook_events::Combuster;
+use crate::hooks::LevelFate;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -50,6 +51,9 @@ const FIRE_IMMUNE_TICKS: i32 = 20;
 /// The player data key of [`Survival::keep_inventory_override`] (not Vanilla's: Vanilla has no
 /// such choice, and it ignores the key).
 const KEEP_INVENTORY_TAG: &str = "soulshale:keep_inventory";
+/// The player data key of [`Survival::death_levels`]: empty for keeping them, else the level, the
+/// total experience and the points of the respawn.
+const DEATH_LEVELS_TAG: &str = "soulshale:death_levels";
 /// `Attributes.SAFE_FALL_DISTANCE`.
 const SAFE_FALL_DISTANCE: f64 = 3.0;
 /// `getEyeHeight()` of the player in `pose` with its `minecraft:scale`.
@@ -94,7 +98,7 @@ pub use hurt::{
     wants_attackers,
 };
 mod death;
-use death::{DeathDrops, DeathStart, combat_packets, die_drops, die_end, die_start};
+use death::{DeathDrops, combat_packets, die_drops, die_end, die_start, revive};
 mod tick;
 pub use tick::{
     TickResult, base_tick_after_portal, do_tick_ai, do_tick_base, do_tick_end, main_hand_changed,
@@ -546,6 +550,17 @@ impl Survival {
         if let Some(Tag::Byte(keep)) = data.get(KEEP_INVENTORY_TAG) {
             s.keep_inventory_override = Some(*keep != 0);
         }
+        s.death_levels = match data.get(DEATH_LEVELS_TAG) {
+            Some(Tag::IntArray(v)) => match v[..] {
+                [level, total, points] => LevelFate::Reset {
+                    level,
+                    total,
+                    points,
+                },
+                _ => LevelFate::Keep,
+            },
+            _ => LevelFate::WithInventory,
+        };
         s.invulnerable = data.get_bool_or("Invulnerable", false);
         s.silent = data.get_bool_or("Silent", false);
         s
@@ -585,6 +600,7 @@ impl Survival {
         self.sleep_timer = l.sleep_timer;
         self.shoulders = l.shoulders;
         self.keep_inventory_override = l.keep_inventory_override;
+        self.death_levels = l.death_levels;
         self.invulnerable = l.invulnerable;
         self.silent = l.silent;
     }
@@ -664,6 +680,19 @@ impl Survival {
         if let Some(keep) = self.keep_inventory_override {
             out.insert(KEEP_INVENTORY_TAG, Tag::Byte(i8::from(keep)));
         }
+        out.remove(DEATH_LEVELS_TAG);
+        let levels = match self.death_levels {
+            LevelFate::WithInventory => None,
+            LevelFate::Keep => Some(Vec::new()),
+            LevelFate::Reset {
+                level,
+                total,
+                points,
+            } => Some(vec![level, total, points]),
+        };
+        if let Some(levels) = levels {
+            out.insert(DEATH_LEVELS_TAG, Tag::IntArray(levels));
+        }
         // `Entity.saveWithoutId`: `Invulnerable` always, `Silent` when set.
         out.insert("Invulnerable", Tag::Byte(i8::from(self.invulnerable)));
         if self.silent {
@@ -694,11 +723,27 @@ impl Survival {
             invulnerable: self.invulnerable,
             silent: self.silent,
             origin: self.origin,
+            // The level change event of the respawned player tells the level it died with.
+            old_level: self.old_level,
             ..Survival::default()
         };
-        if keep_inventory {
-            s.xp = self.xp;
-            s.score = self.score;
+        match self.death_levels {
+            LevelFate::WithInventory if !keep_inventory => {}
+            LevelFate::WithInventory | LevelFate::Keep => {
+                s.xp = self.xp;
+                s.score = self.score;
+            }
+            // Paper's `ServerPlayer.reset`, which goes on with the same player.
+            LevelFate::Reset {
+                level,
+                total,
+                points,
+            } => {
+                s.score = self.score.wrapping_add(points);
+                s.xp.level = level.max(0);
+                s.xp.total = total.max(0);
+                s.xp.give_points(points);
+            }
         }
         s.xp.seed = self.xp.seed;
         // `assignBaseValues`: the base values carry over, the permanent modifiers do not.
@@ -857,6 +902,11 @@ impl Survival {
                 out.push((kind, value));
             }
         }
+    }
+
+    /// `sendHealthUpdate`: the next [`Self::sync`] sends health and food even if unchanged.
+    pub fn resend_health(&mut self) {
+        self.sent.saturation_zero = self.food.saturation != 0.0;
     }
 
     /// `doTick`'s packets: `set_health` and `set_experience` when they changed.

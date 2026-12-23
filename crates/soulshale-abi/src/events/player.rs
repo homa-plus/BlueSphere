@@ -161,6 +161,17 @@ decl! {
             /// sender stays the player and the signature stays.
             CHAT_LINE = 2,
         }
+        /// Since 1.50. What becomes of a dead player's level and experience
+        /// ([`PlayerDeathEvent::level_fate`]).
+        pub mod level_fate: u32 {
+            /// They stay with the inventory, and a kept inventory drops no experience.
+            WITH_INVENTORY = 0,
+            /// The player keeps them; `experience` drops all the same.
+            KEEP = 1,
+            /// The player respawns with `new_level`, `new_total_experience` and
+            /// `new_experience`; `experience` drops.
+            RESET = 2,
+        }
     }
     structs {
         /// `PLAYER_JOIN` and `PLAYER_LEAVE`.
@@ -540,7 +551,8 @@ decl! {
         }
         /// `PLAYER_DEATH`.
         pub struct PlayerDeathEvent {
-            /// Header (not cancellable).
+            /// Header; since 1.50 cancellable: the player lives on (with `revive_health` unless a
+            /// handler healed it) and keeps everything.
             pub header: EventHeader,
             /// The world.
             pub world: WorldHandle,
@@ -556,6 +568,42 @@ decl! {
             pub message_out: *const TextOut,
             /// Whether the player keeps its inventory and experience; changeable.
             pub keep_inventory: Bool,
+            /// Since 1.50. One of [`level_fate`]; changeable.
+            pub level_fate: u32,
+            /// Since 1.50. The stacks that drop: the inventory without what vanishes, none when
+            /// the player keeps it.
+            pub drops: Items<ItemStack>,
+            /// Since 1.50. Replaces the drops (none for no drops), also of a player that keeps its
+            /// inventory.
+            pub drops_out: *const ItemsOut,
+            /// Since 1.50. The experience it drops; changeable.
+            pub experience: i32,
+            /// Since 1.50. The level after the respawn ([`level_fate::RESET`]); changeable.
+            pub new_level: i32,
+            /// Since 1.50. The total experience after the respawn; changeable.
+            pub new_total_experience: i32,
+            /// Since 1.50. Experience points given at the respawn, on top of both; changeable.
+            pub new_experience: i32,
+            /// Since 1.50. The sound of the death; changeable, [`key::NONE`](crate::key::NONE)
+            /// for none.
+            pub sound: Key,
+            /// Since 1.50. Its category, one of
+            /// [`sound_source`](crate::players::sound_source); changeable.
+            pub sound_source: u32,
+            /// Since 1.50. Its volume; changeable.
+            pub sound_volume: f32,
+            /// Since 1.50. Its pitch; changeable.
+            pub sound_pitch: f32,
+            /// Since 1.50. Whether it plays; changeable.
+            pub play_sound: Bool,
+            /// Since 1.50. The health the player lives on with when a handler cancels the event
+            /// (its maximum health); changeable.
+            pub revive_health: f64,
+            /// Since 1.50. The death message as a JSON text component, also when none is shown.
+            pub full_message: Str,
+            /// Since 1.50. Replaces the text of the death screen, which is the death message
+            /// otherwise.
+            pub screen_message_out: *const TextOut,
         }
         /// `PLAYER_RESPAWN` and `PLAYER_CHANGE_WORLD`.
         pub struct PlayerWorldEvent {

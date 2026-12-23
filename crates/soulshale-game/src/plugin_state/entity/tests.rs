@@ -348,6 +348,12 @@ fn spawn_reason_is_readable_in_the_spawn_event() {
         level.entities.spawn_info(id).map(|i| i.reason),
         Some(plugin)
     );
+    // `/data get entity` shows it at once.
+    let shown = crate::mob::nbt_save_full(None, &level.entities, id).unwrap();
+    assert_eq!(
+        shown.get("Paper.SpawnReason").and_then(|t| t.as_str()),
+        Some("CUSTOM")
+    );
 }
 
 /// An entity a plugin made not persistent (`Entity.setPersistent(false)`) is left out when its
@@ -531,6 +537,86 @@ fn a_death_listener_sees_and_changes_what_the_mob_carries() {
             assert!(crate::mob::inventory(m).is_none_or(|i| i.iter().all(soulshale_item::ItemStack::is_empty)));
             assert!(crate::menu::mount_chest(m, 0).is_none());
         }
+    }
+}
+
+/// A mob whose death a plugin cancels lives on with the event's health and exactly what it had,
+/// whatever the plugin did to the drops: nothing drops, no death is announced.
+#[test]
+fn a_cancelled_death_leaves_the_mob_as_it_was() {
+    use crate::hooks::{Dying, EventKind, GameHooks, HookWorld};
+    use crate::output::Effect;
+    use crate::state::Entities;
+
+    struct Listener;
+    impl GameHooks for Listener {
+        fn wants(&self, kind: EventKind) -> bool {
+            matches!(
+                kind,
+                EventKind::EntityDying | EventKind::EntityDeath | EventKind::EntityDrops
+            )
+        }
+
+        fn entity_dying(&self, _: Option<&Level>, entities: &mut Entities, dying: &mut Dying) {
+            let id = entities.store.by_uuid(dying.entity).expect("dying mob");
+            let kept = |s: &soulshale_item::ItemStack| s.is_empty();
+            let m = entities.mob(id).expect("mob");
+            assert!(!m.equipment.items.iter().all(kept) || !dying.drops.is_empty());
+            dying.drops.clear();
+            dying.drops_changed = true;
+            dying.revive_health = 7.0;
+            dying.cancelled = true;
+        }
+
+        fn entity_death(&self, _: HookWorld<'_>, _: u128, _: &str, _: &str, _: Option<u128>) {
+            panic!("a cancelled death was announced");
+        }
+
+        fn event_entities(&self, _: Option<&Level>, _: &mut Entities, _: &mut crate::hooks::Event) {
+            panic!("a cancelled death dropped items");
+        }
+    }
+
+    let gold = r#"{id:"minecraft:gold_ingot",count:3}"#;
+    let helmet = r#"equipment:{head:{id:"minecraft:iron_helmet",count:1}},drop_chances:{head:2f}"#;
+    for mob in [
+        format!(r#"id:"minecraft:piglin",Inventory:[{gold}]"#),
+        format!(r#"id:"minecraft:allay",Inventory:[{gold}]"#),
+        format!(r#"id:"minecraft:zombie",{helmet}"#),
+        format!(r#"id:"minecraft:fox",equipment:{{mainhand:{gold}}}"#),
+        r#"id:"minecraft:donkey",ChestedHorse:1b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:3}]"#
+            .to_owned(),
+        r#"id:"minecraft:enderman",carriedBlockState:{Name:"minecraft:dirt"}"#.to_owned(),
+    ] {
+        let mut level = flat_level();
+        let id = load(&mut level, &format!("{{{mob},Pos:[4.5d,0d,4.5d]}}"));
+        let before = level.entities.mob(id).expect("mob").equipment.clone();
+        let carried = |level: &mut Level| {
+            let m = level.entities.mob_mut(id).expect("mob");
+            (
+                crate::mob::inventory(m).map(<[_]>::to_vec),
+                crate::menu::mount_chest(m, 0).cloned(),
+                crate::mob::fam::classic::try_enderman_mut(m).map(|e| *e.carried),
+            )
+        };
+        let had = carried(&mut level);
+        level.set_hooks(std::sync::Arc::new(Listener));
+        with_tick(&mut level, id, 0, |t| {
+            let source = crate::state::damage::DamageSource::of(t.env.types.generic);
+            t.mob().health = 0.0;
+            crate::mob::combat::blame_and_die(t.level, t.ents, t.env, t.cx, id, source);
+            assert!(
+                !t.env.out.iter().any(|e| matches!(
+                    e,
+                    Effect::DropItem { .. } | Effect::Experience { .. } | Effect::Died { .. }
+                )),
+                "{mob}"
+            );
+        });
+        assert_eq!(carried(&mut level), had, "{mob}");
+        let m = level.entities.mob(id).expect("alive");
+        assert!(!m.dead && m.health == 7.0f32.min(m.max_health()), "{mob}");
+        assert_eq!(m.equipment.items, before.items, "{mob}");
     }
 }
 

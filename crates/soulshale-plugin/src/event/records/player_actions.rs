@@ -870,6 +870,13 @@ impl<'a> ServerCommandEvent<'a> {
     pub fn address(&self) -> &'a str {
         self.lent.str(self.raw.address)
     }
+
+    ///  Since 1.51. Where the command's output goes, as
+    ///  `Sender::answer` (0 for the console); read it
+    ///  only when the header's size covers it.
+    pub fn answer(&self) -> u64 {
+        self.raw.answer
+    }
 }
 
 ///  `UNKNOWN_COMMAND`. Since 1.3.

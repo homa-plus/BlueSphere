@@ -4,10 +4,11 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
-use soulshale_abi::commands::permission_default;
+use soulshale_abi::commands::{self as cmd, permission_default};
 use soulshale_abi::hosting::{ChildPlugin, HostedPlugin};
-use soulshale_abi::{PluginId, Str, size_of, status};
+use soulshale_abi::{Items, PluginId, Str, size_of, status};
 use soulshale_platform::fs;
 
 use crate::api::HostCall;
@@ -211,6 +212,7 @@ fn a_child_config_is_a_file_of_its_folder() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "fills tables of thousands of entries")]
 fn a_child_has_a_share_of_the_tables() {
     let hosted = Hosted::new("quota");
     let guest = hosted.child("many");
@@ -231,6 +233,62 @@ fn a_child_has_a_share_of_the_tables() {
         "a key there is stays free"
     );
     assert!(hosted.call(&native).key("many:quota_20000").is_ok());
+}
+
+#[test]
+fn a_child_loaded_while_the_server_runs_adds_its_commands() {
+    let hosted = Hosted::new("commands");
+    let inner = &hosted.host.inner;
+    let add = |plugin: &Arc<Plugin>, name: &'static str| {
+        let nodes = [cmd::CommandNode {
+            parent: cmd::node_index::ROOT,
+            kind: cmd::node::LITERAL,
+            name: Str::new(name),
+            arg_type: 0,
+            has_min: 0,
+            min: 0.0,
+            has_max: 0,
+            max: 0.0,
+            level: 0,
+            permission: Str::EMPTY,
+            executes: 1,
+            suggests: 0,
+        }];
+        let spec = cmd::CommandSpec {
+            size: size_of::<cmd::CommandSpec>(),
+            nodes: Items::new(&nodes),
+            execute,
+            suggest: None,
+            user: std::ptr::null_mut(),
+            flags: 0,
+            registries: Items::new(&[]),
+        };
+        let added = inner.commands.register(inner, plugin, &spec);
+        added.expect("the command is added");
+    };
+    let names = |trees: Vec<crate::CommandTree>| -> Vec<String> {
+        trees.into_iter().map(|t| t.root.name).collect()
+    };
+    add(&hosted.child("early"), "early");
+    assert!(!hosted.host.late_commands_pending());
+    assert_eq!(names(hosted.host.command_trees()), ["early"]);
+    inner.phase.store(crate::RUNNING, Ordering::Release);
+
+    // Its first load removes nothing, so no rebuild brings its commands.
+    add(&hosted.child("granted"), "shop");
+    assert!(hosted.host.late_commands_pending());
+    assert!(!hosted.host.take_commands_rebuild());
+    let late = hosted.host.late_command_trees().expect("a late tree");
+    assert_eq!(names(late), ["shop"]);
+}
+
+extern "C" fn execute(
+    _user: *mut std::ffi::c_void,
+    _ctx: soulshale_abi::Ctx,
+    _invocation: *const cmd::CommandInvocation,
+    _result: *mut i32,
+) -> soulshale_abi::Status {
+    status::OK
 }
 
 fn files(dir: &Path) -> Vec<String> {

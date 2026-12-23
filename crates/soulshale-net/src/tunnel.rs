@@ -4,9 +4,9 @@
 //! `tunnel.key` in the server folder); the relay names the address players join. For every
 //! player the relay asks for a stream: the server opens a plain TCP connection to the relay,
 //! reads the PROXY protocol v2 header with the player's address and hands the connection to
-//! the network like an accepted one. The header is trusted because the server opened the
-//! connection itself to the configured relay. The protocol is described in the relay's
-//! `PROTOCOL.md`.
+//! the network like an accepted one. The relay signs the header with a key of the TLS connection
+//! (see `signed`); a relay from before that is trusted because the server opened the connection
+//! itself. The protocol is described in the relay's `PROTOCOL.md`.
 //!
 //! The relay host may stand for several relays (#679): the server probes them, connects to the
 //! best one with room and fails over to the next (see `select`).
@@ -26,6 +26,7 @@
 //! connection once they left. When no other relay takes it, the old connection stays.
 
 mod select;
+mod signed;
 
 use soulshale_platform::time::{Duration, Instant};
 use std::net::SocketAddr;
@@ -43,6 +44,7 @@ use tokio_rustls::rustls::client::danger::{
 use tokio_rustls::rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 
 use crate::StreamAcceptor;
+use signed::{ALPN_SIGNED, StreamKey};
 
 /// The file of the key pair in the server folder.
 pub const KEY_FILE: &str = "tunnel.key";
@@ -735,6 +737,9 @@ impl Task {
         {
             return next("TLS keying material unavailable".into());
         }
+        let Ok(stream_key) = StreamKey::of(tls.get_ref().1) else {
+            return next("TLS keying material unavailable".into());
+        };
         let ready = tokio::time::timeout(STEP_TIMEOUT, self.handshake(&mut tls, &exporter)).await;
         let (name, address, max_players) = match ready {
             Ok(Ok(Ok(ready))) => ready,
@@ -771,7 +776,7 @@ impl Task {
             since: soulshale_platform::time::now(),
             relay: relay.label(),
         });
-        self.online(tls, addr, conn).await
+        self.online(tls, addr, conn, stream_key.map(Arc::new)).await
     }
 
     /// Ends once the players of the connection `conn` moved to a new one (or the handoff
@@ -844,7 +849,13 @@ impl Task {
     }
 
     /// The online tunnel: keep-alives and streams, until the relay closes it.
-    async fn online<S>(&self, tls: S, relay: SocketAddr, conn: u32) -> End
+    async fn online<S>(
+        &self,
+        tls: S,
+        relay: SocketAddr,
+        conn: u32,
+        stream_key: Option<Arc<StreamKey>>,
+    ) -> End
     where
         S: AsyncRead + tokio::io::AsyncWrite + Unpin,
     {
@@ -883,9 +894,13 @@ impl Task {
                         };
                         self.joins.fetch_add(1, Ordering::Relaxed);
                         let acceptor = self.acceptor.clone();
+                        let key = stream_key.clone();
                         tokio::spawn(async move {
-                            if let Err(e) = open_stream(&acceptor, relay, token, conn).await {
-                                log::debug!("Tunnel stream failed: {e}");
+                            match open_stream(relay, token, key.as_deref()).await {
+                                Ok((socket, player)) => {
+                                    acceptor.accept_tunnel(socket, player, conn);
+                                }
+                                Err(e) => log::debug!("Tunnel stream failed: {e}"),
                             }
                             drop(permit);
                         });
@@ -984,19 +999,19 @@ fn refused(r: &mut Reader<'_>) -> End {
     refusal(code, message)
 }
 
-/// Opens the stream of `token` and hands it to the network with the player's address.
 /// A place for one more player stream being opened, if fewer than [`MAX_OPENING`] are.
 fn opening_permit(opening: &Arc<Semaphore>) -> Option<OwnedSemaphorePermit> {
     Arc::clone(opening).try_acquire_owned().ok()
 }
 
+/// Opens the stream of `token`; returns it with the player's address. With the connection's
+/// `key` only a header the relay signed for this stream counts.
 async fn open_stream(
-    acceptor: &StreamAcceptor,
     relay: SocketAddr,
     token: [u8; 16],
-    conn: u32,
-) -> std::io::Result<()> {
-    let (socket, player) = tokio::time::timeout(STEP_TIMEOUT, async {
+    key: Option<&StreamKey>,
+) -> std::io::Result<(soulshale_platform::net::TcpStream, SocketAddr)> {
+    tokio::time::timeout(STEP_TIMEOUT, async {
         let mut s = soulshale_platform::net::connect(relay).await?;
         let _ = s.set_nodelay(true);
         let mut greeting = [0u8; 24];
@@ -1013,13 +1028,14 @@ async fn open_stream(
         }
         let mut body = vec![0u8; len];
         s.read_exact(&mut body).await?;
+        if key.is_some_and(|k| !k.verify(&token, &head, &body)) {
+            return Err(invalid());
+        }
         let player = proxy_source(&head, &body).ok_or_else(invalid)?;
-        Ok::<_, std::io::Error>((s, player))
+        Ok((s, player))
     })
     .await
-    .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))??;
-    acceptor.accept_tunnel(socket, player, conn);
-    Ok(())
+    .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))?
 }
 
 /// The source address of a PROXY protocol v2 header (`head` = its first 16 bytes).
@@ -1177,7 +1193,8 @@ fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
-/// TLS 1.3 with the tunnel's ALPN; the web PKI, or a pinned fingerprint.
+/// TLS 1.3 with the tunnel's ALPN (with signed streams, and the one of relays before them); the
+/// web PKI, or a pinned fingerprint.
 fn client_config(fingerprint: &str) -> Result<rustls::ClientConfig, String> {
     let provider = provider();
     let builder = rustls::ClientConfig::builder_with_provider(Arc::clone(&provider))
@@ -1200,7 +1217,7 @@ fn client_config(fingerprint: &str) -> Result<rustls::ClientConfig, String> {
             }))
             .with_no_client_auth()
     };
-    config.alpn_protocols = vec![ALPN.to_vec()];
+    config.alpn_protocols = vec![ALPN_SIGNED.to_vec(), ALPN.to_vec()];
     Ok(config)
 }
 

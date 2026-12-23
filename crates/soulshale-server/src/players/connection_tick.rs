@@ -39,10 +39,12 @@ impl crate::world::ServerWorld {
             });
         }
         let players = &global.roster.players;
-        for uuid in std::mem::take(&mut self.players.unlisted) {
+        for (uuid, listed) in std::mem::take(&mut self.players.unlisted) {
             // Back already: its new entry replaced the old one at the clients.
             if !players.contains(Uuid(uuid)) {
-                players.broadcast(&player::player_info_remove(uuid), None);
+                let remove =
+                    soulshale_protocol::SharedPacket::of(&player::player_info_remove(uuid));
+                players.broadcast_all_to(&[remove], |to| listed.contains(&to));
             }
         }
     }
@@ -59,8 +61,9 @@ impl crate::world::ServerWorld {
             crate::scoreboard::left(&global.parts(), uuid);
             crate::client_views::left(&**frame, uuid, reconfigured);
             global.systems.game.bossbars().player_disconnected(uuid);
+            let listed = global.roster.players.listed_at(Uuid(uuid));
             if let Some(entry) = global.roster.players.remove(Uuid(uuid)) {
-                self.players.unlisted.push(uuid);
+                self.players.unlisted.push((uuid, listed));
                 if !reconfigured {
                     closed.push(entry);
                 }

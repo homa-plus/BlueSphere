@@ -140,6 +140,8 @@ pub struct Entities {
     /// The time of the overworld day now, like [`Entities::game_time`]; the world sets it with
     /// each tick's environment.
     pub day_time: i64,
+    /// The key of the level's dimension; empty for entities in no level.
+    pub(crate) dimension: Box<str>,
     /// Core columns, tick order and section index.
     pub store: EntityStore,
     pub(crate) ticking_mob: Option<EntityId>,

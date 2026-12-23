@@ -14,6 +14,26 @@ version shows its section.
 - If something cannot be saved, everything else is. The console says what is missing, since when
   and what you can do, and repeats it at growing intervals. `stop` lists what is not saved and ends
   with exit code 1 then. More in [Worlds](docs/worlds.md#saving).
+- What does not fit into a saved chunk or player any more (above 1 GiB) still goes to a file in
+  `set-aside/`, and now it is back in its place when the chunk or player is loaded again. Keep that
+  folder with the world. Files written there by earlier versions are not read on their own.
+- Restoring a backup reads and checks the whole backup and the free disk space first. If something
+  is wrong with it, nothing is changed. A restore that was interrupted is noticed at the next
+  start: the server does not open the half restored world and says what to do.
+- A backup that is scheduled for a restore is no longer deleted by `backup.keep`.
+- Backups keep extra worlds apart whose folders have the same name, and they include extra worlds
+  that were unloaded since the start.
+- After a crash, a world that was in the middle of a tick is no longer saved: it keeps its last
+  save, together with all other worlds and the players. Before, with `parallel-dimensions = false`
+  its animals, item frames and dropped items could be missing. The console names what is not saved.
+- A world copied to another server with an unfinished `soulshale/transfer.redo` no longer changes
+  the other worlds of that server: the start stops with an explanation. The same happens once for
+  a server with extra worlds that was killed on an older version: the message names the file to
+  copy.
+- A world folder with symbolic links is refused before anything is written into it.
+- Broken data packs are reported instead of stopping the server: very long chains of density
+  functions or advancements, and flat worlds with layers above the height limit.
+- A chest boat or mount whose chunk unloads while exactly one player rides it no longer disappears.
 - Each world can have its own game rules, weather, time and difficulty, like on Paper. The new
   option `separate-values` under `[worlds]` in `soulshale.toml` decides: with `"auto"` (default)
   all worlds share them as in Vanilla, and as soon as there are Java plugins in `plugins/` each
@@ -29,6 +49,9 @@ version shows its section.
 
 ### Plugins
 
+- The commands of a WebAssembly plugin work as soon as it is loaded with `/wasm grant`,
+  `/wasm approve` or `/wasm reload`, also in the suggestions of players who are online, without a
+  restart.
 - Choose plugins your server must not run without, for example your land protection:
   `required = ["WorldGuard"]` under `[plugins]` in `soulshale.toml`, for native, WebAssembly and Java
   plugins. While one of them is missing, crashed or disabled, only operators can join; the console
@@ -69,6 +92,11 @@ version shows its section.
   name and player list name (`Player::display_name`, `Player::list_name`), from any thread. The
   Rust SDK also sets the display name (`Player::set_display_name`). Plugin ABI `soulshale.server`
   1.11, `soulshale.players` 1.24.
+- Plugins can show how much memory and CPU the server uses, for example in the tab list: the memory
+  and its limit, the cores in use and the cores it may use (`server::resources`). This works on
+  Linux, Windows and macOS. More in
+  [Tick times, memory and CPU use](docs/plugins-items.md#tick-times-memory-and-cpu-use). Plugin ABI
+  `soulshale.server` 1.12.
 - Native and WebAssembly plugins can schedule tasks on any entity: a task on a mob, display or
   item runs in the world the entity is in, also after a portal, and ends when the entity is gone.
   Before, only players worked and every other entity was "not found".
@@ -99,6 +127,15 @@ version shows its section.
 - `ShootBowEvent.consumable` of a player's bow is the one arrow that is shot, not the whole stack.
 - `VehicleDamageEvent.damage` has the damage of the hit also when the vehicle breaks
   (`VEHICLE_DESTROY`); it was 0 (`soulshale.events` 1.48).
+- Plugins can cancel a death, like on Paper: `PLAYER_DEATH` is cancellable, and the new
+  `ENTITY_DYING` asks about mobs, armor stands and the ender dragon before anything of the death
+  happens. Who lives on keeps every item, the level and the experience, with the health the plugin
+  sets. Both events have the drops, the experience and the death sound to change; a player's also
+  the level and experience after the respawn, apart from the inventory, and the text of the death
+  screen (plugin ABI `soulshale.events` 1.50). Bukkit plugins get this with the next Open Bukkit
+  Layer.
+- What a plugin writes into the inventory of a dying piglin or allay in the death event no longer
+  ends in an error line in the console.
 - Plugins can read, change and replace the projectile of a bow or crossbow while it is shot: it is
   there during `ShootBowEvent`, what they write flies, and another entity's UUID in
   `ShootBowEvent.projectile` takes its place (`soulshale.events` 1.49). A projectile removed there,
@@ -116,6 +153,8 @@ version shows its section.
 - Plugins learn why the server closed a menu: another menu opens, the block is gone or out of
   reach, the player dies, changes the world or leaves (`menu_flag`, plugin ABI events 1.48). A
   dead player's menu closes at once for them instead of at the respawn.
+- The damage of a TNT explosion names the TNT that exploded (`EntityDamageEvent.direct`), as on
+  Paper: it leaves the world only after its damage and its blocks.
 - Plugins no longer hear of hits on a player that do nothing because the last one was just as
   strong and less than half a second ago (a player in a wall or in lava: every tick).
 - What a plugin sets on a player stays after a death, like on Paper: invulnerable, silent, the
@@ -148,6 +187,20 @@ version shows its section.
 - The ids `native`, `lang`, `data`, `assets` and the device names of Windows (`con`, `nul`, ...)
   are reserved for hosted plugins, and a plugin folder with two different libraries for the same
   platform is refused with a message that names both.
+- Players and mobs a plugin hides are gone for the viewer at once and everywhere, as on Paper: the
+  client gets nothing more about them, not even in the tick they are hidden. Hidden players also
+  no longer show in the locator bar, in `/list` or in the names suggested while typing.
+- **Changed for native plugins:** a hide ends when the hidden player quits, and for other entities
+  when they leave their world, as on Paper. Hide a player again when it joins; in the join event
+  this is early enough, nobody has it in the tab list before (plugin ABI `soulshale.players` 1.25).
+- A plugin that cancels `PlayerDropItemEvent` keeps the item from falling in every case, as on
+  Paper: it goes back to the hand or the inventory. The event now also comes for what no longer fits
+  the inventory (closing a crafting table, `/give`, advancement rewards, filled buckets).
+- Plugins can cancel more block changes made by players, projectiles and vehicles, as on Paper, for
+  example trampled turtle eggs, broken chorus flowers and decorated pots, candles and campfires lit
+  or put out, dripleaves, cakes and composters. Protection plugins now cover them.
+- `EntityPickupItemEvent` says how many items stay on the ground for villagers, foxes and piglins.
+  It was always 0.
 
 ### Bedrock
 
@@ -156,11 +209,33 @@ version shows its section.
 - `bedrock.lan-discovery`: players whose connection offer names no Xbox Live identity always get
   the offline UUID of their name, as the option describes. Off by default.
 
+### Tunnel
+
+- The address of a player who comes through the tunnel cannot be forged on the way: the relay signs
+  it, and the server refuses a connection whose signature is missing or wrong. This works by itself
+  as soon as the relay is up to date too. With an older relay everything stays as it was.
+
+### Logs and names
+
+- A warning that a player's client causes again and again, for example "Player moved too quickly!",
+  is in the log at most once per second and player; the next line says how often it came.
+- Old logs can be deleted by themselves: `keep-days` under `[logging]` in `soulshale.toml` is the
+  number of days `logs/<date>-<n>.log.gz` are kept. Without it all of them stay, as before.
+- With `online-mode=false`, nobody can join under the name of a player who is online, whatever the
+  case: `steve` is refused while `Steve` plays. `security.unique-offline-names = false` turns this
+  off; the `vanilla` and `spigot` profiles let both play, like Vanilla and Paper.
+
 ### Fixes
 
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many
   players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
   loaded area. That chunk is generated first now, before the players' views.
+- A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone
+  when the connection of one player cannot be taken over. Only that player has to join again, and
+  the console says who it was and why.
+- `/plugins` shows operators of level 3 and above why a plugin failed. Everyone else sees that it
+  failed.
+- Frostbites no longer spawn on Peaceful, and those already there disappear, as in Vanilla.
 - Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
   client that clicks, digs or picks a block with no open side gets no answer about it. Blocks a
   player can see, and those around a mined block, are sent as before.
@@ -168,6 +243,8 @@ version shows its section.
   dig it then: in reach, inside the world border and outside the spawn protection. A dig no longer
   goes on in another world. The new rule `anticheat.digging.delayed-break-check` is on in every
   profile but `vanilla`, which keeps Vanilla's behaviour.
+- Plugins get `EntityPickupItemEvent` when an allay picks up an item, with the amount that does not
+  fit, as on Paper. They can cancel it, or change or remove the item; no item is lost or doubled.
 - Allays and piglins put items they pick up onto a stack they already carry, as in Vanilla. Before,
   they did so only when both stacks had the same size: an allay soon collected nothing more, and a
   piglin filled its inventory with small stacks.
@@ -269,6 +346,10 @@ version shows its section.
   was used on Paper goes to Vanilla.
 - A player who had to wait at a Nether portal until the other side was generated is no longer sent
   back a few seconds after arriving when they stay in the portal.
+- RCON clients and the control socket get the answers of plugin commands, for example `/list` of
+  EssentialsX. Before, they appeared only in the server console. As on Paper, output a plugin sends
+  after its command ended is not sent. Native plugins: `Invocation::reply` answers over RCON too;
+  the plugin ABI has `answer`, `hold_answer` and `release_answer` in `soulshale.commands` 1.9.
 
 ## 0.1.0-beta.36
 

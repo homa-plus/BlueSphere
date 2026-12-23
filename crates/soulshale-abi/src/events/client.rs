@@ -161,6 +161,10 @@ decl! {
             /// Since 1.15. The address of the RCON client (`host:port`), empty for the console;
             /// read it only when the header's size covers it.
             pub address: Str,
+            /// Since 1.51. Where the command's output goes, as
+            /// [`Sender::answer`](crate::commands::Sender::answer) (0 for the console); read it
+            /// only when the header's size covers it.
+            pub answer: u64,
         }
         /// `BLOCK_COMMAND`. Since 1.39.
         pub struct BlockCommandEvent {
