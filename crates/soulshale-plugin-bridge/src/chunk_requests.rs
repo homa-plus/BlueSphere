@@ -12,15 +12,20 @@
 //! [`MAX_ADMITTED`] chunks have a request ticket at once (the rest waits in order), at most
 //! [`MAX_WAITING`] requests are open; a world without requests costs one emptiness check per
 //! tick.
+//!
+//! A request may hold its chunk ([`ChunkRequest::hold`]): when it ends with the chunk, one ticket
+//! per chunk at [`FULL_LEVEL`] (loaded, not ticking) stays until the last hold on it is released.
+//! Holds are no open requests: they keep neither an empty server from pausing nor a world from
+//! unloading. The plugin host bounds them and releases those of a disabled plugin.
 
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 
 use soulshale_abi::{Status, status};
 use soulshale_base::ChunkPos;
-use soulshale_base::hash::FxHashMap;
+use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_chunk::slots::{ChunkStatus, InboxWaker, Priority};
-use soulshale_plugin_host::ChunkRequestDone;
+use soulshale_plugin_host::{ChunkRequest, ChunkRequestDone};
 use soulshale_world::chunks::{Chunks, FULL_LEVEL, StoredStatuses, TicketId};
 
 use super::PluginWorld;
@@ -42,6 +47,8 @@ pub struct Finished {
     plugin: Box<str>,
     /// The host's token of the request.
     token: u64,
+    /// The chunk is held for it.
+    held: bool,
 }
 
 /// One plugin's request of a chunk.
@@ -49,6 +56,39 @@ pub struct Finished {
 struct Waiter {
     plugin: Box<str>,
     token: u64,
+    /// Holds the chunk once the request ended.
+    hold: bool,
+}
+
+/// The chunks held after their requests.
+#[derive(Debug, Default)]
+struct Holds {
+    /// The ticket of each held chunk and how many holds it has.
+    chunks: FxHashMap<ChunkPos, (TicketId, usize)>,
+    /// The chunk of each hold, by the token of its request.
+    tokens: FxHashMap<u64, ChunkPos>,
+}
+
+impl Holds {
+    /// Adds the hold `token` on a full chunk.
+    fn add(&mut self, chunks: &mut Chunks, pos: ChunkPos, token: u64) {
+        let ticket = || (chunks.add_ticket_deferred(pos, FULL_LEVEL), 0);
+        self.chunks.entry(pos).or_insert_with(ticket).1 += 1;
+        self.tokens.insert(token, pos);
+    }
+
+    /// Ends the hold `token`; its chunk, if there was one.
+    fn release(&mut self, chunks: &mut Chunks, token: u64) -> Option<ChunkPos> {
+        use std::collections::hash_map::Entry;
+        let pos = self.tokens.remove(&token)?;
+        if let Entry::Occupied(mut held) = self.chunks.entry(pos) {
+            held.get_mut().1 -= 1;
+            if held.get().1 == 0 {
+                chunks.remove_ticket(held.remove().0);
+            }
+        }
+        Some(pos)
+    }
 }
 
 /// Where a requested chunk stands.
@@ -88,6 +128,10 @@ pub struct ChunkRequests {
     lookups: Option<Lookups>,
     finished: Vec<Finished>,
     releasing: Vec<TicketId>,
+    holds: Holds,
+    /// Released chunks to unload at once: asked for after the next runtime tick took their
+    /// tickets' levels.
+    unloading: Vec<ChunkPos>,
     /// Wakes the world between ticks for queued requests and answered lookups.
     waker: Waker,
 }
@@ -103,7 +147,7 @@ impl std::fmt::Debug for Waker {
 }
 
 impl ChunkRequests {
-    /// Whether no request is open or unreported.
+    /// Whether no request is open or unreported (holds do not count).
     pub fn is_empty(&self) -> bool {
         self.chunks.is_empty() && self.finished.is_empty() && self.releasing.is_empty()
     }
@@ -111,17 +155,13 @@ impl ChunkRequests {
     /// Requests a chunk for `plugin`: it is reported with [`ChunkRequests::take_finished`]
     /// once loaded (generated first when `generate` and it never was), or at once without the
     /// chunk when too many requests are open.
-    fn request(
-        &mut self,
-        chunks: &Chunks,
-        plugin: &str,
-        pos: ChunkPos,
-        generate: bool,
-        token: u64,
-    ) {
+    fn request(&mut self, chunks: &mut Chunks, r: ChunkRequest<'_>) {
+        let (plugin, generate, token) = (r.plugin, r.generate, r.token);
+        let pos = ChunkPos::new(r.x, r.z);
         let waiter = Waiter {
             plugin: plugin.into(),
             token,
+            hold: r.hold,
         };
         if self.waiting >= MAX_WAITING {
             log::warn!(
@@ -130,6 +170,7 @@ impl ChunkRequests {
             self.finished.push(Finished {
                 plugin: waiter.plugin,
                 token,
+                held: false,
             });
             return;
         }
@@ -145,9 +186,13 @@ impl ChunkRequests {
             return;
         }
         if chunks.is_full(pos) {
+            if waiter.hold {
+                self.holds.add(chunks, pos, token);
+            }
             self.finished.push(Finished {
                 plugin: waiter.plugin,
                 token,
+                held: waiter.hold,
             });
             return;
         }
@@ -203,7 +248,7 @@ impl ChunkRequests {
         if self.chunks.is_empty() {
             return false;
         }
-        self.apply_lookups();
+        self.apply_lookups(chunks);
         let mut gave = false;
         while self.admitted.len() < MAX_ADMITTED
             && let Some(pos) = self.queue.pop_front()
@@ -227,7 +272,7 @@ impl ChunkRequests {
             .is_some_and(|r| matches!(r.stage, Stage::Admitted(_)))
     }
 
-    fn apply_lookups(&mut self) {
+    fn apply_lookups(&mut self, chunks: &mut Chunks) {
         let Some(lookups) = &mut self.lookups else {
             return;
         };
@@ -257,14 +302,14 @@ impl ChunkRequests {
                         self.queue.push_back(pos);
                     }
                 }
-                Ok(_) => self.finish(pos),
+                Ok(_) => self.finish(chunks, pos),
                 Err(e) => {
                     log::warn!(
                         "A plugin's chunk request of {}, {} could not read the chunk: {e}",
                         pos.x,
                         pos.z
                     );
-                    self.finish(pos);
+                    self.finish(chunks, pos);
                 }
             }
         }
@@ -274,12 +319,12 @@ impl ChunkRequests {
     /// finished. Their tickets stay until [`ChunkRequests::release`], so the plugins find them
     /// loaded when they are told. A chunk that cannot become full (it or a chunk it needs was
     /// refused on load) is finished without the chunk, like a record that cannot be read.
-    pub fn collect(&mut self, chunks: &Chunks) {
+    pub fn collect(&mut self, chunks: &mut Chunks) {
         let mut i = 0;
         while let Some(&pos) = self.admitted.get(i) {
             if chunks.is_full(pos) {
                 // Takes it out of `admitted`: the next one moved to `i`.
-                self.finish(pos);
+                self.finish(chunks, pos);
             } else if chunks.blocked_by_refusal(pos) {
                 log::warn!(
                     "A plugin's chunk request of {}, {} ends without the chunk: it or a chunk it \
@@ -287,7 +332,7 @@ impl ChunkRequests {
                     pos.x,
                     pos.z
                 );
-                self.finish(pos);
+                self.finish(chunks, pos);
             } else {
                 i += 1;
             }
@@ -295,17 +340,17 @@ impl ChunkRequests {
     }
 
     /// Finishes the requests of those of `promoted` that went live between ticks.
-    fn finish_promoted(&mut self, chunks: &Chunks, promoted: &[ChunkPos]) {
+    fn finish_promoted(&mut self, chunks: &mut Chunks, promoted: &[ChunkPos]) {
         for &pos in promoted {
             if self.wants(pos) && chunks.is_full(pos) {
-                self.finish(pos);
+                self.finish(chunks, pos);
             }
         }
     }
 
     /// Ends a chunk's requests: they are reported, its ticket waits for
-    /// [`ChunkRequests::release`].
-    fn finish(&mut self, pos: ChunkPos) {
+    /// [`ChunkRequests::release`]. Those that hold it do from here on, if it is loaded.
+    fn finish(&mut self, chunks: &mut Chunks, pos: ChunkPos) {
         let Some(requested) = self.chunks.remove(&pos) else {
             return;
         };
@@ -314,11 +359,47 @@ impl ChunkRequests {
             self.releasing.push(ticket);
         }
         self.waiting -= requested.waiters.len();
-        self.finished
-            .extend(requested.waiters.into_iter().map(|w| Finished {
+        let loaded = chunks.is_full(pos);
+        for w in requested.waiters {
+            let held = w.hold && loaded;
+            if held {
+                self.holds.add(chunks, pos, w.token);
+            }
+            self.finished.push(Finished {
                 plugin: w.plugin,
                 token: w.token,
-            }));
+                held,
+            });
+        }
+    }
+
+    /// Ends the holds of the requests `tokens`, also of those still open: these go on without
+    /// one. With `unload` a chunk nothing else keeps unloads in the next ticks.
+    fn release_holds(&mut self, chunks: &mut Chunks, tokens: &[u64], unload: bool) {
+        let mut open: FxHashSet<u64> = FxHashSet::default();
+        for &token in tokens {
+            match self.holds.release(chunks, token) {
+                Some(pos) if unload => self.unloading.push(pos),
+                Some(_) => {}
+                None => {
+                    open.insert(token);
+                }
+            }
+        }
+        if open.is_empty() {
+            return;
+        }
+        for waiter in self.chunks.values_mut().flat_map(|r| &mut r.waiters) {
+            waiter.hold &= !open.contains(&waiter.token);
+        }
+    }
+
+    /// Unloads the chunks released to unload at once that nothing else keeps, after the world's
+    /// chunk runtime ticked.
+    fn unload_released(&mut self, chunks: &mut Chunks) {
+        for pos in self.unloading.drain(..) {
+            chunks.request_unload(pos, true);
+        }
     }
 
     fn unadmit(&mut self, pos: ChunkPos) {
@@ -379,6 +460,11 @@ pub fn tick_chunk_runtime(world: &mut dyn PluginPorts, global: &dyn PluginFrame)
     } else {
         world.level_mut().tick_chunk_runtime();
     }
+    if !world.plugin_tickets().requests.unloading.is_empty() {
+        let mut requests = std::mem::take(&mut world.plugin_tickets().requests);
+        requests.unload_released(&mut world.level_mut().chunks);
+        world.plugin_tickets().requests = requests;
+    }
 }
 
 fn tick_with_requests(world: &mut dyn PluginPorts, global: &dyn PluginFrame) {
@@ -393,7 +479,7 @@ fn tick_with_requests(world: &mut dyn PluginPorts, global: &dyn PluginFrame) {
     requests.release(&mut level.chunks);
     requests.admit(&mut level.chunks);
     level.tick_chunk_runtime();
-    requests.collect(&level.chunks);
+    requests.collect(&mut level.chunks);
     world.plugin_tickets().requests = requests;
 }
 
@@ -405,7 +491,10 @@ fn report_finished(world: &mut dyn PluginPorts, global: &dyn PluginFrame) {
     }
     let done: Vec<ChunkRequestDone> = finished
         .into_iter()
-        .map(|f| ChunkRequestDone { token: f.token })
+        .map(|f| ChunkRequestDone {
+            token: f.token,
+            held: f.held,
+        })
         .collect();
     global
         .plugin()
@@ -427,7 +516,7 @@ pub fn between_ticks(
         return false;
     }
     let mut requests = std::mem::take(&mut world.plugin_tickets().requests);
-    requests.finish_promoted(&world.level_mut().chunks, promoted);
+    requests.finish_promoted(&mut world.level_mut().chunks, promoted);
     world.plugin_tickets().requests = requests;
     report_finished(world, global);
     let mut requests = std::mem::take(&mut world.plugin_tickets().requests);
@@ -442,14 +531,10 @@ pub fn between_ticks(
 /// which takes it between its ticks.
 pub(super) fn queue(
     global: &std::sync::Arc<dyn PluginFrame>,
-    world: u32,
-    plugin: &str,
-    (x, z): (i32, i32),
-    generate: bool,
-    token: u64,
+    request: ChunkRequest<'_>,
 ) -> Result<(), Status> {
-    super::bounds::valid_chunk(x, z).map_err(|e| e.code)?;
-    let world = u16::try_from(world)
+    super::bounds::valid_chunk(request.x, request.z).map_err(|e| e.code)?;
+    let world = u16::try_from(request.world)
         .ok()
         .map(WorldId)
         .filter(|&w| global.parts().world.dimensions.worlds().any(|l| l == w))
@@ -458,21 +543,56 @@ pub(super) fn queue(
         .plugin()
         .plugin_chunk_work
         .store(true, Ordering::Relaxed);
-    let plugin = plugin.to_owned();
+    let plugin = request.plugin.to_owned();
+    let ChunkRequest {
+        world: index,
+        x,
+        z,
+        generate,
+        hold,
+        token,
+        ..
+    } = request;
     global
         .run_in_world(world, move |w| {
             let mut requests = std::mem::take(&mut w.plugin_tickets().requests);
-            requests.request(
-                &w.level_mut().chunks,
-                &plugin,
-                ChunkPos::new(x, z),
+            let request = ChunkRequest {
+                world: index,
+                plugin: &plugin,
+                x,
+                z,
                 generate,
+                hold,
                 token,
-            );
+            };
+            requests.request(&mut w.level_mut().chunks, request);
             w.plugin_tickets().requests = requests;
         })
         .then_some(())
         .ok_or(status::NOT_FOUND)
+}
+
+/// Queues the end of holds (`ServerHost::release_chunks`, any thread) to their world, behind the
+/// requests queued before. The holds of an unloaded world went with it.
+pub(super) fn queue_release(
+    global: &std::sync::Arc<dyn PluginFrame>,
+    world: u32,
+    tokens: Vec<u64>,
+    unload: bool,
+) {
+    let Some(world) = u16::try_from(world).ok().map(WorldId) else {
+        return;
+    };
+    // A paused server ticks again, so the chunks can unload.
+    global
+        .plugin()
+        .plugin_chunk_work
+        .store(true, Ordering::Relaxed);
+    global.run_in_world(world, move |w| {
+        let mut requests = std::mem::take(&mut w.plugin_tickets().requests);
+        requests.release_holds(&mut w.level_mut().chunks, &tokens, unload);
+        w.plugin_tickets().requests = requests;
+    });
 }
 
 #[cfg(test)]
@@ -502,6 +622,91 @@ mod tests {
         }
     }
 
+    fn request(pos: ChunkPos, generate: bool, token: u64) -> ChunkRequest<'static> {
+        ChunkRequest {
+            world: 0,
+            plugin: "test",
+            x: pos.x,
+            z: pos.z,
+            generate,
+            hold: false,
+            token,
+        }
+    }
+
+    /// Ticks until the requests ended: whether each holds its chunk, by token.
+    fn finish(requests: &mut ChunkRequests, chunks: &mut Chunks, pool: &Held) -> Vec<(u64, bool)> {
+        for _ in 0..64 {
+            requests.release(chunks);
+            requests.admit(chunks);
+            pool.run_all();
+            chunks.tick();
+            requests.collect(chunks);
+            if requests.chunks.is_empty() {
+                break;
+            }
+        }
+        let mut ended: Vec<_> = requests
+            .take_finished()
+            .iter()
+            .map(|f| (f.token, f.held))
+            .collect();
+        ended.sort_unstable();
+        requests.release(chunks);
+        ended
+    }
+
+    fn settle(chunks: &mut Chunks, pool: &Held) {
+        for _ in 0..200 {
+            pool.run_all();
+            chunks.tick();
+        }
+    }
+
+    /// Without any player a held chunk stays loaded and does not tick until its last hold is
+    /// released: one of an open request, one of a chunk that is loaded already. A hold released
+    /// before its request ended holds nothing, nor does one whose chunk never was.
+    #[test]
+    fn held_chunks_stay_until_the_last_release() {
+        let pool = Arc::new(Held::default());
+        let mut chunks = crate::test_level::flat_chunks(pool.clone());
+        let chunks = &mut chunks;
+        let mut requests = ChunkRequests::default();
+        let [held, given_up, missing] = [0, 20, 40].map(|x| ChunkPos::new(x, 5));
+        let hold = |pos, generate, token| ChunkRequest {
+            hold: true,
+            ..request(pos, generate, token)
+        };
+        requests.request(chunks, hold(held, true, 1));
+        requests.request(chunks, hold(given_up, true, 2));
+        requests.request(chunks, hold(missing, false, 3));
+        requests.release_holds(chunks, &[2], false);
+        assert_eq!(
+            finish(&mut requests, chunks, &pool),
+            [(1, true), (2, false), (3, false)]
+        );
+        assert!(requests.is_empty(), "a hold is no open request");
+        settle(chunks, &pool);
+        assert!(chunks.is_full(held) && !chunks.is_loaded_full(given_up));
+        assert_eq!(chunks.level(held), FULL_LEVEL, "loaded, not ticking");
+        assert_eq!(chunks.full(), 1, "no neighbour is loaded in full");
+
+        requests.request(chunks, hold(held, false, 4));
+        assert_eq!(finish(&mut requests, chunks, &pool), [(4, true)]);
+        requests.release_holds(chunks, &[1, 1, 99], true);
+        settle(chunks, &pool);
+        assert!(chunks.is_full(held), "the other hold keeps it");
+        requests.release_holds(chunks, &[4], true);
+        chunks.tick();
+        requests.unload_released(chunks);
+        for _ in 0..3 {
+            pool.run_all();
+            chunks.tick();
+        }
+        assert!(!chunks.is_loaded_full(held), "unloaded at once");
+        assert!(requests.holds.chunks.is_empty() && requests.holds.tokens.is_empty());
+    }
+
     /// A plugin's request gets its ticket between ticks, and once its last job finishes
     /// between ticks, its chunk goes live, the request finishes and the ticket goes before the
     /// next tick, so the workers need not wait for it.
@@ -512,7 +717,7 @@ mod tests {
         let chunks = &mut chunks;
         let pos = ChunkPos::new(12, -9);
         let mut requests = ChunkRequests::default();
-        requests.request(chunks, "test", pos, true, 7);
+        requests.request(chunks, request(pos, true, 7));
         assert!(
             requests.admit(chunks),
             "the request gets its ticket between ticks"
@@ -576,7 +781,7 @@ mod tests {
             store.submit(Token(0), put, Priority::View(0), to);
         }
         for (token, x) in (0..3).zip(0..) {
-            requests.request(&chunks, "test", ChunkPos::new(x, 0), false, token);
+            requests.request(&mut chunks, request(ChunkPos::new(x, 0), false, token));
         }
         for _ in 0..4 {
             requests.admit(&mut chunks);

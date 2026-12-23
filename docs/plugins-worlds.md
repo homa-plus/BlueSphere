@@ -67,6 +67,55 @@ world's parallel chunk pipeline loads it (with `generate` also generates and lat
 never was, as Vanilla does) after the chunks its players need, and `f` runs once on the chunk's
 owner while the chunk is held loaded (`chunk_state` tells whether it could be loaded).
 
+### Keeping a chunk loaded
+
+A chunk that no player is near unloads soon after `request_chunk` called `f`. An edit that reads a
+chunk, computes on other threads and writes some ticks later keeps it with
+`World::hold_chunk(x, z, generate, f)` (since `soulshale.chunks` 1.7). It works like
+`request_chunk` and returns a `ChunkHold`: the chunk stays loaded until the hold is dropped.
+
+```rust
+// From any thread. `edits` is the plugin's own list.
+let hold = world.hold_chunk(x, z, false, move |ctx| {
+    // Read the chunk here and give the content to your threads.
+    read(ctx, world, x, z)
+})?;
+edits.insert((x, z), hold);
+
+// Some ticks later, in a task on the world:
+write(ctx, world, x, z)?;
+if let Some(hold) = edits.remove(&(x, z)) {
+    hold.unload()?; // or drop it: the chunk then unloads after the usual delay
+}
+```
+
+| | `hold_chunk` | `set_ticket` |
+|---|---|---|
+| Blocks and entities tick | No | Yes |
+| Chunks around it | Only as far as its light needs them; none ticks | Two rings are loaded |
+| Ends | The hold is dropped | `set_ticket` with `false` |
+
+- **A hold never makes a chunk tick.** Near players, or with a ticket or `/forceload`, the chunk ticks
+  as it would without the hold.
+- **Every call is a hold of its own.** A chunk with several holds, of one plugin or of many, stays
+  until the last one is dropped.
+- **No chunk, no hold.** When the request ends without the chunk (it was never generated, or it cannot
+  be read), nothing is held. `chunk_state` in `f` tells. Dropping the hold then does nothing.
+- **Dropped early:** when the hold is dropped before `f` ran, the request goes on and `f` runs, but
+  the chunk does not stay.
+- **At most 512 holds per plugin**, in all worlds together (`chunk_limits::MAX_HOLDS`). Beyond that
+  the call fails with `ErrorCode::Limit`: drop some holds first. Held chunks take memory like any
+  loaded chunk, so hold only what you work on. 512 chunks next to each other take about 35 MiB; far
+  apart they take up to 230 MiB, because each brings the chunks around it.
+- **Saving:** autosave, `/save-all` and backups save held chunks like all others.
+- **Nothing waits for a hold.** The server stops, an empty server pauses and a world unloads as without
+  it. The hold ends with the world.
+- **Disabling or reloading the plugin** ends its holds.
+- `raw::chunks::unload` answers `false` for a held chunk: use `ChunkHold::unload`.
+
+Other languages set `chunk_request_flag::HOLD` in `chunks.request` and end the hold with
+`chunks.release` and the id that `request` wrote.
+
 ### Large edits
 
 Which call fits depends on how many blocks you change. The costs are a rough order, from one
@@ -181,7 +230,7 @@ let plains = names.iter().position(|n| n == "minecraft:plains");
 | The plugin's own thread | no `Ctx` there | runs between the world's ticks, the call waits |
 
 Between two queued calls the world ticks on: a chunk that nothing keeps loaded may be unloaded
-before the write, which then needs `load()` too.
+before the write, which then needs `load()` too. [`hold_chunk`](#keeping-a-chunk-loaded) keeps it.
 
 WebAssembly plugins have no threads of their own, so the queued calls are of no use to them.
 

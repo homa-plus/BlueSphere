@@ -88,6 +88,10 @@ version shows its section.
   cause `ENDER_CRYSTAL` (plugin ABI `soulshale.events` 1.68).
 - The work for the event of moved players (`PLAYERS_MOVED`) grows with the number of players, no
   longer with its square.
+- Plugins can keep a chunk loaded until they are done with it, without letting it tick
+  (`World::hold_chunk`, plugin ABI `soulshale.chunks` 1.7). Large edits of areas without players
+  load each chunk only once. More in
+  [Keeping a chunk loaded](docs/plugins-worlds.md#keeping-a-chunk-loaded).
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
   (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
   in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).

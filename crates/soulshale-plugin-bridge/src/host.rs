@@ -48,8 +48,13 @@ impl ServerHost for Services {
             .frame
             .upgrade()
             .ok_or(soulshale_abi::status::WRONG_PHASE)?;
-        let at = (r.x, r.z);
-        super::chunk_requests::queue(&frame, r.world, r.plugin, at, r.generate, r.token)
+        super::chunk_requests::queue(&frame, r)
+    }
+
+    fn release_chunks(&self, world: u32, tokens: Vec<u64>, unload: bool) {
+        if let Some(frame) = self.frame.upgrade() {
+            super::chunk_requests::queue_release(&frame, world, tokens, unload);
+        }
     }
 
     fn is_operator(&self, player: u128) -> bool {
