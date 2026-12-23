@@ -1198,6 +1198,7 @@ type pqMountResult struct {
 
 type mountedPQFS struct {
 	host       *fuse.FileSystemHost
+	filesystem *pqFS
 	mountpoint string
 	done       chan pqMountResult
 	once       sync.Once
@@ -1223,6 +1224,7 @@ func mountPQFS(buildDir string, pkgs []*bt.Package) (*mountedPQFS, error) {
 	host := fuse.NewFileSystemHost(filesystem)
 	mounted := &mountedPQFS{
 		host:       host,
+		filesystem: filesystem,
 		mountpoint: mountpoint,
 		done:       make(chan pqMountResult, 1),
 	}
@@ -1276,6 +1278,10 @@ func mountPQFS(buildDir string, pkgs []*bt.Package) (*mountedPQFS, error) {
 			return nil, fmt.Errorf("mount did not become ready in time")
 		}
 	}
+}
+
+func (m *mountedPQFS) pin(times map[string]time.Time) {
+	m.filesystem.pin(times)
 }
 
 func (m *mountedPQFS) Close() error {
