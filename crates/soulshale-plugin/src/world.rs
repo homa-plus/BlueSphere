@@ -75,7 +75,7 @@ impl World {
         self.text(|info| info.folder)
     }
 
-    fn text(&self, field: impl Fn(&WorldInfo) -> abi::Str) -> Result<String> {
+    fn text(self, field: impl Fn(&WorldInfo) -> abi::Str) -> Result<String> {
         let mut text = String::new();
         // SAFETY: the host's strings are valid during the push.
         self.info(|info| unsafe { str(field(info)) }.clone_into(&mut text))?;
