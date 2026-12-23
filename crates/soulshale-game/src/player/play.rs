@@ -277,14 +277,24 @@ impl<'a> PlayContext<'a> {
     /// `f` runs as it is.
     pub(crate) fn acting<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
         let hooks = self.hooks;
-        let wanted = self
-            .level
-            .level_mut()
-            .is_some_and(|level| super::acting::wanted(level, hooks));
-        let (true, Some(entity), Some(connection)) = (wanted, self.actor.entity, self.connection)
-        else {
+        self.acting_where(|level, id| super::acting::wanted(level, hooks, id), f)
+    }
+
+    fn acting_where<R>(
+        &mut self,
+        wanted: impl FnOnce(&crate::level::Level, soulshale_world::entity::EntityId) -> bool,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let (Some(entity), Some(connection)) = (self.actor.entity, self.connection) else {
             return f(self);
         };
+        if !self
+            .level
+            .level()
+            .is_some_and(|level| wanted(level, entity))
+        {
+            return f(self);
+        }
         let Some(survival) = self.survival.take() else {
             return f(self);
         };
@@ -316,16 +326,24 @@ impl<'a> PlayContext<'a> {
     /// [`Self::acting`] for what works on the level alone: its events' handlers read the
     /// player's inventory there too.
     pub(crate) fn lend_level<R>(&mut self, f: impl FnOnce(&mut dyn PlayLevel) -> R) -> R {
-        self.acting(|ctx| {
-            let lent = ctx.level.level_mut().is_some_and(|level| {
-                crate::hooks::acting::lend_inventory(ctx.inventory, level, false)
-            });
-            let result = f(ctx.level);
-            if lent && let Some(level) = ctx.level.level_mut() {
-                crate::hooks::acting::return_inventory(ctx.inventory, level);
-            }
-            result
-        })
+        self.acting(|ctx| ctx.with_inventory(f))
+    }
+
+    /// [`Self::lend_level`] while another player acts in a handler of this one's event: what
+    /// that fires is not known, so this player is there for any listener.
+    pub(crate) fn lend_level_to_other<R>(&mut self, f: impl FnOnce(&mut dyn PlayLevel) -> R) -> R {
+        self.acting_where(super::acting::vacant, |ctx| ctx.with_inventory(f))
+    }
+
+    fn with_inventory<R>(&mut self, f: impl FnOnce(&mut dyn PlayLevel) -> R) -> R {
+        let lent = self.level.level_mut().is_some_and(|level| {
+            crate::hooks::acting::lend_inventory(self.inventory, level, false)
+        });
+        let result = f(self.level);
+        if lent && let Some(level) = self.level.level_mut() {
+            crate::hooks::acting::return_inventory(self.inventory, level);
+        }
+        result
     }
 
     fn handlers_changed(&mut self, changed: super::acting::Changed) {
@@ -1013,6 +1031,7 @@ fn open_menu(
         spectator: ctx.actor.game_mode == GameMode::Spectator,
         infinite: ctx.actor.creative(),
         disconnected: false,
+        enchantment_seed: ctx.survival.as_deref().map_or(0, |s| s.xp.seed),
     };
     // Spectators open menus without using the block, so without its statistic.
     let stat = open_stat(request.block).filter(|_| !who.spectator);
@@ -1129,6 +1148,10 @@ fn is_double_plant(state: BlockState) -> bool {
 #[cfg(test)]
 #[path = "play_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "acting_tests.rs"]
+mod acting_tests;
 
 /// The Vanilla game event ids.
 fn events_ids() -> &'static crate::game_events::GameEvents {

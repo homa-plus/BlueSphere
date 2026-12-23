@@ -355,8 +355,17 @@ impl Entities {
         &self,
         player: u128,
     ) -> Option<&crate::state::inventory::PlayerInventory> {
-        let acting = self.acting.as_deref().filter(|a| a.uuid == player)?;
+        let acting = self.acting.as_deref()?.find(|a| a.uuid == player)?;
         acting.inventory.as_ref()
+    }
+
+    /// The living data of the acting player `player`.
+    pub fn acting_attributes(
+        &self,
+        player: u128,
+    ) -> Option<crate::state::hooks::LentAttributes<'_>> {
+        let acting = self.acting.as_deref()?.find(|a| a.uuid == player)?;
+        Some(acting.attributes())
     }
 
     /// [`Self::acting_inventory`], to change.
@@ -364,7 +373,7 @@ impl Entities {
         &mut self,
         player: u128,
     ) -> Option<&mut crate::state::inventory::PlayerInventory> {
-        let acting = self.acting.as_deref_mut().filter(|a| a.uuid == player)?;
+        let acting = self.acting.as_deref_mut()?.find_mut(|a| a.uuid == player)?;
         acting.inventory.as_mut()
     }
 }

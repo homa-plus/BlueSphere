@@ -65,6 +65,7 @@ impl CommandsGlobal for Services {
         out: &mut dyn FnMut(&ServerCommand),
     ) -> Result<()> {
         let global = self.frame.upgrade().ok_or_else(Error::wrong_phase)?;
+        let owners = global.plugin().plugins.command_owners();
         let commands = global.parts().systems.commands();
         let root = commands
             .node(soulshale_command_exec::CommandDispatcher::ROOT)
@@ -76,6 +77,7 @@ impl CommandsGlobal for Services {
                 permission: Str::new(node.requirement.permission.unwrap_or("")),
                 level: u32::from(node.requirement.level),
                 alias: u32::from(node.redirect.is_some()),
+                owner: Str::new(owners.get(node.name()).map_or("", String::as_str)),
             });
         }
         Ok(())

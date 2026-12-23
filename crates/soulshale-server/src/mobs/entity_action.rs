@@ -349,7 +349,7 @@ fn interact(
     let r = if cooling || spectator && (knot || ents.decor(target).is_some()) {
         mob::Interaction::Pass
     } else if knot {
-        mob::knot_interact(ents, env, &mut cx.discarded, player, target, hand, sneaking)
+        mob::knot_interact(ents, env, cx, player, target, hand, sneaking)
     } else if ents.decor(target).is_some() {
         soulshale_game::decoration::interact(level, ents, env, cx, player, target, hand, sneaking)
     } else if ents

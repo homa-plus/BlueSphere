@@ -25,7 +25,7 @@ use soulshale_nbt::{Budget, Compound, List, Tag};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::slots::{
     self, BlockEntityData, ChunkGenerator, ChunkStatus, FeatureSteps, GenerationState, Neighbours,
-    SavedTick, TerrainChunk, TerrainHook, TerrainSteps, WorldInfo,
+    Retrogen, SavedTick, TerrainChunk, TerrainHook, TerrainSteps, WorldInfo,
 };
 use soulshale_chunk::{Biomes, Chunk, Heightmap, HeightmapKind, PalettedContainer, Section};
 use soulshale_data::block::{BlockId, BlockState};
@@ -44,6 +44,7 @@ use crate::{NeighbourBiomes, ProtoChunk, TerrainGenerator, TerrainJob};
 
 mod in_flight;
 use in_flight::{InFlight, Job};
+mod retrogen;
 
 /// Chunks whose starts the generator keeps at most; beyond, it forgets them all and regenerates
 /// them when they are needed again.
@@ -822,7 +823,9 @@ impl VanillaChunkGenerator {
     /// [`take`] plus the starts and references of a chunk from storage.
     fn take(&self, chunk: &slots::ProtoChunk, job: &Job<'_>) -> ProtoChunk {
         let mut proto = take(chunk, job);
-        let stored = state(chunk).is_none() && chunk.status >= ChunkStatus::StructureStarts;
+        let upgrading = chunk.retrogen.is_some();
+        let stored =
+            state(chunk).is_none() && (chunk.status >= ChunkStatus::StructureStarts || upgrading);
         // [`Self::put`] writes the whole list again.
         if (stored || chunk.plugin_writes.entities)
             && let Some(Tag::List(List(entities))) = extra(chunk).remove("entities")
@@ -837,10 +840,11 @@ impl VanillaChunkGenerator {
             for (structure, start) in self.starts_of(chunk) {
                 proto.set_start_for_structure(structure, start);
             }
-            if chunk.status >= ChunkStatus::StructureReferences {
+            if chunk.status >= ChunkStatus::StructureReferences || upgrading {
                 self.read_references(chunk, &mut proto);
             }
         }
+        proto.set_upgrading(upgrading.then(|| self.old_structures(chunk)));
         proto
     }
 
@@ -859,10 +863,11 @@ impl VanillaChunkGenerator {
             return;
         }
         let mut tags = extra(chunk);
-        tags.insert(
-            "structures",
-            structure_data(self.terrain.get().structures(), &proto),
-        );
+        let mut structures = structure_data(self.terrain.get().structures(), &proto);
+        if chunk.blending.is_some() || chunk.retrogen.is_some() {
+            retrogen::keep_old_starts(&mut structures, tags.get("structures"));
+        }
+        tags.insert("structures", structures);
         if !proto.entities().is_empty() {
             let entities = proto
                 .entities()
@@ -954,6 +959,9 @@ impl VanillaChunkGenerator {
         let starts = if stored {
             let generator = self.terrain.get();
             let mut proto = generator.new_chunk(chunk.pos);
+            if retrogen::ends_at_zero(chunk) {
+                proto.set_upgrading(Some(self.old_structures(chunk)));
+            }
             generator.generate_structure_starts(std::slice::from_mut(&mut proto));
             proto.structure_starts().clone()
         } else {
@@ -1055,7 +1063,11 @@ impl ChunkGenerator for VanillaChunkGenerator {
                         center: target,
                         neighbours,
                     });
-                    terrain.generate_biomes_blended(&mut chunk, blender.as_deref());
+                    if target.retrogen.is_some() {
+                        terrain.generate_biomes_below(&mut chunk, blender.as_deref());
+                    } else {
+                        terrain.generate_biomes_blended(&mut chunk, blender.as_deref());
+                    }
                     target.noise_biomes = Some(Arc::from(chunk.take_noise_biomes()));
                     let sections = chunk.take_sections();
                     target.chunk = Chunk::from_sections(
@@ -1098,7 +1110,7 @@ impl ChunkGenerator for VanillaChunkGenerator {
                     self.terrain
                         .get()
                         .generate_structure_references(&mut proto, &starts);
-
+                    self.refer_to_old_starts(target, neighbours, &mut proto);
                     self.put(target, proto);
                 }
             }
@@ -1321,6 +1333,9 @@ impl VanillaChunkGenerator {
                 }
             })
             .collect();
+        let old: Vec<_> = (targets.iter().zip(&mut batch))
+            .map(|(target, job)| target.retrogen.is_some().then(|| terrain.split_below(job)))
+            .collect();
         match hook {
             None => self.terrain.get().generate_terrain(&mut batch),
             Some((steps, hook)) => {
@@ -1331,7 +1346,10 @@ impl VanillaChunkGenerator {
                     });
             }
         }
-        for (target, job) in targets.iter_mut().zip(batch) {
+        for ((target, mut job), old) in targets.iter_mut().zip(batch).zip(old) {
+            if let (Some(old), Some(retrogen)) = (old, &target.retrogen) {
+                terrain.join_below(&mut job, old, retrogen);
+            }
             self.put(target, job.chunk);
         }
     }
@@ -1438,6 +1456,7 @@ impl VanillaChunkGenerator {
                 hook: self.structure_hook.get().map(|h| &**h),
                 mobs: self.terrain.0.structure_mobs.get().map(|m| &**m),
                 finished,
+                heights: (target.retrogen.as_ref()).map(|_| (Retrogen::MIN_Y, Retrogen::MAX_Y)),
             },
         );
         if target.blending.is_some() {

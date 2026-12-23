@@ -138,7 +138,8 @@ impl<'a> GenChunkView<'a> {
     /// marked fence, wall or vine takes its shape from its neighbours. `positions` are absolute;
     /// those outside the area and marks of a failed call are dropped. Not in the biome step.
     pub fn mark_post_processing(&self, positions: &[abi::BlockPos]) -> Result<()> {
-        raw::slots::mark_post_processing(self.raw, positions)
+        // SAFETY: the record is the one the host passed to the running callback.
+        unsafe { raw::slots::mark_post_processing(self.raw, positions) }
     }
 
     /// Sets a block (coordinates relative to the area's lowest corner, `y` absolute).
@@ -445,7 +446,8 @@ impl<'a> Generator<'a> {
             create: Box::new(create),
             block_entities: self.flags & generator_flag::BLOCK_ENTITIES != 0,
         }));
-        raw::slots::generator(&self.spec(user.cast()))
+        // SAFETY: the functions match `user`, which is never freed.
+        unsafe { raw::slots::generator(&self.spec(user.cast())) }
     }
 
     /// The ABI record with the trampolines into a [`Factory`] at `user`.
@@ -996,7 +998,8 @@ pub fn density_function(
         destroy: destroy_density,
         sample: sample_density,
     };
-    raw::slots::density_function(&spec)
+    // SAFETY: the functions match `user`, which is never freed.
+    unsafe { raw::slots::density_function(&spec) }
 }
 
 type Populate = dyn Fn(&GenWorldView<'_>, &mut [GenChunkView<'_>]) -> Result<()> + Send + Sync;
@@ -1039,7 +1042,8 @@ pub fn populator(
         user: user.cast(),
         populate,
     };
-    raw::slots::populator(&spec)
+    // SAFETY: the functions match `user`, which is never freed.
+    unsafe { raw::slots::populator(&spec) }
 }
 
 /// A permission provider's answer.
@@ -1089,7 +1093,8 @@ pub fn permission_provider(
     let user: *mut Box<Provider> = Box::into_raw(Box::new(Box::new(f)));
     // SAFETY: the provider box is never freed: providers live as long as the process.
     let user = unsafe { raw::RawPtr::new(user.cast_const().cast()) };
-    raw::slots::permissions(provide, user)
+    // SAFETY: the functions match `user`, which is never freed.
+    unsafe { raw::slots::permissions(provide, user) }
 }
 
 type LocatedProvider = dyn Fn(Uuid, &str, Option<&Location>) -> Permission + Send + Sync;
@@ -1127,7 +1132,8 @@ pub fn permission_provider_at(
     let user: *mut Box<LocatedProvider> = Box::into_raw(Box::new(Box::new(f)));
     // SAFETY: the provider box is never freed: providers live as long as the process.
     let user = unsafe { raw::RawPtr::new(user.cast_const().cast()) };
-    raw::slots::permissions_with_location(provide, user)
+    // SAFETY: the functions match `user`, which is never freed.
+    unsafe { raw::slots::permissions_with_location(provide, user) }
 }
 
 /// The records of a player in a player data store.
@@ -1288,7 +1294,8 @@ pub fn player_data(store: impl PlayerDataStore) -> Result<()> {
         known,
         close: Some(close),
     };
-    raw::slots::player_data(&spec)
+    // SAFETY: the functions match `user`, which is never freed.
+    unsafe { raw::slots::player_data(&spec) }
 }
 
 #[cfg(test)]

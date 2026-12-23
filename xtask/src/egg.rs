@@ -474,8 +474,8 @@ pub fn render(root: &Path, kind: Egg) -> Result<String> {
         ),
         Egg::Simple => (
             "Soulshale (Simple)",
-            "Soulshale: a Minecraft Java Edition server that plays exactly like the official \
-             one, but is faster and needs less memory. This egg shows only the basic \
+            "Soulshale: a Minecraft Java Edition server that aims to play exactly like the \
+             official one, while being faster and needing less memory. This egg shows only the basic \
              settings; everything else uses the defaults of the chosen server type. A value \
              entered here wins over server.properties at every start; empty or \"default\" \
              lets the file decide. For every \

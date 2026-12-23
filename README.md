@@ -34,7 +34,7 @@
   <a href="https://soulshale.org/downloads">Downloads</a>
 </p>
 
-> **Beta.** Soulshale `0.1.0-beta.37` is a beta. Back up your worlds and report problems in the
+> **Beta.** Soulshale `0.1.0-beta.38` is a beta. Back up your worlds and report problems in the
 > [issues](https://github.com/hthoene/soulshale/issues) or on [Discord](https://discord.soulshale.org).
 
 > **Built with AI.** Soulshale is developed with AI. How we use it and how we keep the quality up:
@@ -75,7 +75,7 @@ The guide [Run your first server](https://docs.soulshale.org/guides/quick-start)
 | Linux or a 64-bit Raspberry Pi | The install script below: Soulshale runs as a service and starts with the system |
 | A host that only starts a jar | The [server jar](docs/server-jar.md) |
 | Pterodactyl or Pelican | The [panel guide](https://docs.soulshale.org/guides/pterodactyl-pelican) |
-| No computer for it | A free server from [our panel](https://panel.soulshale.org) or from [megapanel.cloud](https://megapanel.cloud) |
+| No computer for it | [megapanel.cloud](https://megapanel.cloud) offers free Soulshale servers for testing. Someone else runs this service, not us |
 | Only a browser | [play.soulshale.org](https://play.soulshale.org) runs a server in a tab: on a desktop computer, without plugins |
 
 **Docker.** `SOULSHALE_EULA=true` accepts the Minecraft EULA. Your world is kept in the volume `soulshale-data`.

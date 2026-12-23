@@ -52,6 +52,7 @@
 pub mod audio;
 mod block_entity;
 pub mod bossbar;
+pub mod chunk;
 mod color;
 mod command;
 mod container;
@@ -97,7 +98,10 @@ mod world;
 
 pub use block_entity::{BannerPattern, ProfileProperty, SignSide, SkullProfile, SpawnerSettings};
 pub use color::Color;
-pub use command::{ArgType, Command, Invocation, Sender, SuggestRequest, run_console, update};
+pub use command::{
+    ArgType, Command, Invocation, Sender, ServerCommand, SuggestRequest, TakenCommand, run_console,
+    server_commands, taken_commands, update,
+};
 pub use container::Container;
 pub use context_goal::{ContextGoal, MobGoal};
 pub use ctx::{Ctx, Owner};
@@ -119,7 +123,7 @@ pub use item::{
     ItemMeta, ItemStack, Operation, Potion, Profile, Rarity, SlotGroup, UseAnimation,
 };
 pub use key::Key;
-pub use load::{Load, On, PermissionDefault, Priority, Subscription};
+pub use load::{Load, On, PermissionDefault, Priority, Subscription, has_handlers};
 pub use map_canvas::{MapCanvas, MapCursor};
 pub use menu::{
     LockedSlots, Menu, MenuTarget, Offer, OpenMenu, merchant_offers, set_merchant_offers,

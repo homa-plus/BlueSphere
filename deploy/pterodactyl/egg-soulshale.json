@@ -1155,7 +1155,7 @@
     },
     {
       "name": "Performance: Simulation › Max Relights Per Tick",
-      "description": "Chunks whose light is updated together after block changes, in one background job that recomputes only the cells the changes reach; the rest follows in the next job. Lower values split bursts into smaller jobs. Applies to every world. Range: 1 to 65536. Empty: soulshale.toml decides, else the profile (balanced profile: 1024). soulshale.toml: performance.simulation.max-relights-per-tick.",
+      "description": "Chunks whose light is updated together after block changes, in one background job that recomputes only the cells the changes reach; the rest follows in the next job. After very large edits (more than 262144 changed blocks) several smaller jobs run at once. Lower values split bursts into smaller jobs. Applies to every world. Range: 1 to 65536. Empty: soulshale.toml decides, else the profile (balanced profile: 1024). soulshale.toml: performance.simulation.max-relights-per-tick.",
       "env_variable": "SOULSHALE_PERFORMANCE__SIMULATION__MAX_RELIGHTS_PER_TICK",
       "default_value": "",
       "user_viewable": true,
@@ -1905,7 +1905,7 @@
     },
     {
       "name": "Storage: Upgrade Old Worlds",
-      "description": "Upgrades a world last saved by Minecraft 1.12 to 1.19 at startup, before it loads, the way Vanilla's `--forceUpgrade` does. The world is upgraded into a copy; only when every chunk converted, the original folder is renamed into `<level>-before-upgrade-<data version>/` and the copy takes its place. What cannot be converted safely refuses the start with a list of the chunks and changes nothing. Off: such worlds are refused. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: storage.upgrade-old-worlds.",
+      "description": "Upgrades a world last saved by Minecraft 1.12 to 1.19 at startup, before it loads, the way Vanilla's `--forceUpgrade` does. The world is upgraded into a copy; only when every chunk converted, the original folder is renamed into `<level>-before-upgrade-<data version>/` and the copy takes its place. What cannot be converted safely refuses the start with a list of the chunks and changes nothing. Single chunks from before 1.20 in a newer world are upgraded when they load. Off: such worlds and chunks are refused. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: storage.upgrade-old-worlds.",
       "env_variable": "SOULSHALE_STORAGE__UPGRADE_OLD_WORLDS",
       "default_value": "default",
       "user_viewable": true,
@@ -2035,7 +2035,7 @@
     },
     {
       "name": "Backup: Interval",
-      "description": "Minutes between backups; disabled makes none. The first one is made one interval after the newest backup in the folder, at the latest one interval after the start. Range: 1 to 525600. Also accepts disabled. Empty: soulshale.toml decides, else the profile (balanced profile: disabled). soulshale.toml: backup.interval.",
+      "description": "Minutes between backups; disabled makes none. They count from the newest unnamed backup in the folder, without one from the first start with an interval, also while the server is off or asleep: an overdue backup is made at the start. An empty paused server makes one only if its worlds were used since the last one, and wakes from its sleep for it. Range: 1 to 525600. Also accepts disabled. Empty: soulshale.toml decides, else the profile (balanced profile: disabled). soulshale.toml: backup.interval.",
       "env_variable": "SOULSHALE_BACKUP__INTERVAL",
       "default_value": "",
       "user_viewable": true,

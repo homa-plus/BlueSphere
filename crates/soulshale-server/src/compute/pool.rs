@@ -19,11 +19,12 @@ use std::fmt;
 use std::io;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use soulshale_platform::thread::{Event, Inbox, Listener};
+use soulshale_platform::time::now;
 
 use super::{Job, Scheduler};
 use crate::budget::Budget;
@@ -39,7 +40,7 @@ pub struct ComputePool {
 /// The pool's threads, for the shutdown, and the last worker generation started.
 #[derive(Default)]
 struct Threads {
-    handles: Vec<JoinHandle<()>>,
+    handles: Vec<(Role, JoinHandle<()>)>,
     last_generation: u64,
 }
 
@@ -75,7 +76,7 @@ impl ComputePool {
             // They outlive the worker generations of `release_memory`.
             match spawn_thread(&self.shared, Role::Plugin, index, 0) {
                 Ok(handle) => {
-                    threads.handles.push(handle);
+                    threads.handles.push((Role::Plugin, handle));
                     started += 1;
                 }
                 Err(e) => {
@@ -172,7 +173,25 @@ impl Queue {
     }
 
     fn next(&self, budget: Option<&Budget>) -> Next {
-        let mut sorted = self.sorted.lock().unwrap_or_else(PoisonError::into_inner);
+        let sorted = self.sorted.lock().unwrap_or_else(PoisonError::into_inner);
+        self.next_of(sorted, budget)
+    }
+
+    /// The next job, whatever the budget; `None` while another thread holds the queue.
+    fn try_next(&self) -> Option<Next> {
+        let sorted = match self.sorted.try_lock() {
+            Ok(sorted) => sorted,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return None,
+        };
+        Some(self.next_of(sorted, None))
+    }
+
+    fn next_of(
+        &self,
+        mut sorted: MutexGuard<'_, BinaryHeap<BackgroundJob>>,
+        budget: Option<&Budget>,
+    ) -> Next {
         self.inbox.drain(|job| sorted.push(job));
         if sorted.is_empty() {
             return Next::Empty;
@@ -332,6 +351,9 @@ impl ComputePool {
     }
 }
 
+/// How long a shutdown waits for the jobs that workers at the lowered priority run.
+const WORKER_WAIT: Duration = Duration::from_secs(1);
+
 /// No plugin job came yet: the plugin threads are not started.
 const PLUGIN_THREADS_IDLE: u8 = 0;
 /// The plugin threads run.
@@ -362,12 +384,12 @@ fn spawn_threads(
     shared: &Arc<Shared>,
     workers: usize,
     generation: u64,
-) -> io::Result<Vec<JoinHandle<()>>> {
+) -> io::Result<Vec<(Role, JoinHandle<()>)>> {
     let roles = (0..workers)
         .map(|index| (Role::Worker, index))
         .chain((0..shared.helpers).map(|index| (Role::Helper, index)));
     roles
-        .map(|(role, index)| spawn_thread(shared, role, index, generation))
+        .map(|(role, index)| Ok((role, spawn_thread(shared, role, index, generation)?)))
         .collect()
 }
 
@@ -551,10 +573,10 @@ impl Scheduler for ComputePool {
         );
         match self.shared.urgent.try_lock() {
             Ok(mut urgent) => urgent.jobs.push_back(job),
-            Err(std::sync::TryLockError::Poisoned(poisoned)) => {
+            Err(TryLockError::Poisoned(poisoned)) => {
                 poisoned.into_inner().jobs.push_back(job);
             }
-            Err(std::sync::TryLockError::WouldBlock) => return Err(job),
+            Err(TryLockError::WouldBlock) => return Err(job),
         }
         self.shared.wake_urgent();
         Ok(())
@@ -643,7 +665,7 @@ impl Scheduler for ComputePool {
             Ok(fresh) => {
                 shared.jobs_taken.store(0, Ordering::Relaxed);
                 shared.generation.store(generation, Ordering::SeqCst);
-                threads.handles.retain(|thread| !thread.is_finished());
+                threads.handles.retain(|(_, thread)| !thread.is_finished());
                 threads.handles.extend(fresh);
             }
             Err(e) => {
@@ -666,8 +688,32 @@ impl Scheduler for ComputePool {
                 .unwrap_or_else(PoisonError::into_inner)
                 .handles,
         );
-        for handle in handles {
-            let _ = handle.join();
+        // Workers at the lowered priority may not get a core for minutes on a busy host: where
+        // the system lets them, they leave the idle class. Else this thread runs what is
+        // queued, and does not wait for ever for what they run. By now the worlds are saved;
+        // such a job ends with the process.
+        let lowered = (self.shared.budget.as_ref()).is_some_and(|budget| budget.lowers_workers());
+        for (_, worker) in handles
+            .iter()
+            .filter(|(role, _)| lowered && *role == Role::Worker)
+        {
+            soulshale_platform::thread::leave_idle(worker);
+        }
+        let deadline = now() + WORKER_WAIT;
+        while lowered && now() < deadline {
+            match self.shared.background.try_next() {
+                Some(Next::Job(job)) => run_job(job),
+                Some(_) => break,
+                None => soulshale_platform::thread::sleep(Duration::from_millis(1)),
+            }
+        }
+        for (role, handle) in handles {
+            while lowered && role == Role::Worker && !handle.is_finished() && now() < deadline {
+                soulshale_platform::thread::sleep(Duration::from_millis(1));
+            }
+            if !lowered || role != Role::Worker || handle.is_finished() {
+                let _ = handle.join();
+            }
         }
     }
 }

@@ -750,6 +750,8 @@ fn explode(t: &mut MissileTick<'_, '_>, d: &MissileData) {
         );
     }
     deal_explosion_damage(t, d);
+    t.cx.discard_causes
+        .insert(t.id, crate::gameplay_actions::remove_cause::EXPLODE);
     if let Some(m) = t.data() {
         m.removed = true;
     }

@@ -116,6 +116,12 @@ pub const HANDLE_SITES: &[HandleSite] = &[
     site(
         "container",
         "soulshale.inventories",
+        "set_container_max_stack",
+        "container",
+    ),
+    site(
+        "container",
+        "soulshale.inventories",
         "MenuSpec",
         "container",
     ),
@@ -143,6 +149,12 @@ pub const HANDLE_SITES: &[HandleSite] = &[
         "capture",
     )),
     site("chunk-capture", "soulshale.chunks", "capture_queued", "out"),
+    site(
+        "chunk-capture",
+        "soulshale.chunks",
+        "capture_read",
+        "capture",
+    ),
     consumed(site(
         "chunk-capture",
         "soulshale.chunks",
@@ -515,7 +527,10 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::TICK_END, "TickEvent"),
     record(event::PLUGIN_ENABLE, "PluginStateEvent"),
     record(event::PLUGIN_DISABLE, "PluginStateEvent"),
+    record(event::HANDLERS_CHANGED, "HandlersEvent"),
     record(event::RESOURCES_RELOADED, "ReloadEvent"),
+    record(event::PLUGIN_API_ADDED, "PluginApiEvent"),
+    record(event::PLUGIN_API_REMOVED, "PluginApiEvent"),
 ];
 
 const fn record(kind: u32, record: &'static str) -> EventRecord {

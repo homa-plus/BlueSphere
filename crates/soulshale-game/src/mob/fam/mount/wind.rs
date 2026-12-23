@@ -133,9 +133,11 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
         return;
     };
     // Above the build height plus 30: it bursts.
-    if pos.y > f64::from(t.level.max_y() + 30) {
+    if crate::mob::missile::too_high(t.level, pos) {
         burst(t, pos);
         discard(t);
+        t.cx.discard_causes
+            .insert(t.id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
         return;
     }
     // `getOwner`: never a removed entity (then the charge flies on without an owner; the
@@ -197,14 +199,14 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
         crate::mob::attack::aim_deflect(t.ents, target, owner, owner);
         on_hit_entity(t, target, owner, new_pos);
         crate::mob::missile::land_event(t.env.out, t.level, t.id, owner, None, hit);
-        discard(t);
+        discard_hit(t);
     } else if let Some((block, at)) = block_hit {
         // `onHitBlock`: `super.onHitBlock`, then the burst a quarter block out of the hit face.
         crate::mob::missile::hit_block(t.level, t.cx, t.id, block, at);
         let normal = face_normal(block, at);
         burst(t, at + normal * 0.25);
         crate::mob::missile::land_event(t.env.out, t.level, t.id, owner, Some(block), at);
-        discard(t);
+        discard_hit(t);
     }
 }
 
@@ -331,7 +333,7 @@ pub(crate) fn forced_hit(t: &mut MissileTick<'_, '_>, target: EntityId, at: Vec3
     crate::mob::attack::aim_deflect(t.ents, target, owner, owner);
     on_hit_entity(t, target, owner, at);
     crate::mob::missile::land_event(t.env.out, t.level, t.id, owner, None, at);
-    discard(t);
+    discard_hit(t);
     true
 }
 
@@ -384,7 +386,7 @@ pub fn explode_now(
         id,
     };
     burst(&mut t, pos);
-    t.cx.discarded.push(id);
+    t.cx.discard_for(id, crate::gameplay_actions::remove_cause::EXPLODE);
     true
 }
 
@@ -412,6 +414,13 @@ fn burst(t: &mut MissileTick<'_, '_>, pos: Vec3) {
         knockback,
         sound,
     }));
+}
+
+/// [`discard`] of a charge that hit something: plugins see the removal cause `HIT`.
+fn discard_hit(t: &mut MissileTick<'_, '_>) {
+    discard(t);
+    let hit = crate::gameplay_actions::remove_cause::HIT;
+    t.cx.discard_causes.insert(t.id, hit);
 }
 
 fn discard(t: &mut MissileTick<'_, '_>) {

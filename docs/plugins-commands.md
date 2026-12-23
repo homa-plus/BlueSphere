@@ -62,19 +62,53 @@ if this.short_names {
 - The command always names the plugin's type: `Command::<Self>::literal(..)`, in a concurrent
   plugin `Command::<Self, Concurrent>::literal(..)`. Another type is refused
   (`InvalidArgument`).
-- When the name is taken:
-
-  | Who has it | What happens |
-  |---|---|
-  | This plugin (also from `load.command`) | The new command replaces the old one. |
-  | The server | The plugin's command gets the name, the server's stays as `minecraft:<name>`. A WebAssembly plugin's becomes `<plugin id>:<name>` instead. |
-  | Another plugin | The other plugin keeps it, and `ctx.command` gives no error. This command takes the name once the other one is removed. |
-
+- A name may be [taken already](#when-a-name-is-taken).
 - `ctx.remove_command` removes only commands of this plugin. A server command it replaced comes
   back.
 - All commands of a plugin go away when it is turned off or reloaded. A removed command leaves
   nothing in memory, so a plugin may add and remove commands as often as it likes.
 - Functions of data packs are read before a later command exists: they know it after `/reload`.
+
+## When a name is taken
+
+The first word of a command belongs to one plugin, or to the server. `load.command` and
+`ctx.command` give no error for a name that somebody else has:
+
+| Who has it | What happens |
+|---|---|
+| This plugin (also from `load.command`) | `ctx.command` replaces the old command. In `load` the first one stays. |
+| The server | The plugin's command gets the name, and the server's stays as `minecraft:<name>`. |
+| The server, which also has `minecraft:<name>` | The server keeps both, and the plugin's command has no name. With `commands.bukkit-commands`, which most profiles turn on, this is so for every Vanilla command. |
+| The server, and the plugin is a WebAssembly plugin | The plugin's command becomes `<plugin id>:<name>`. |
+| Another plugin | The other plugin keeps it, and this command has no name. It gets the name once the other one is removed. |
+
+The plugin that loads first gets a name. `depends` and `soft-depends` in `plugin.toml` change the
+order.
+
+The console shows one line per plugin with the names it did not get, each name once:
+
+```text
+[edit] Command names that were taken already: /br (builder has it), /tool (warps has it)
+```
+
+A plugin can ask for them too, with `taken_commands` (commands 1.11), for example to tell the admin
+or to answer `event::TabComplete` only for its own commands:
+
+```rust
+for taken in soulshale_plugin::taken_commands()? {
+    let owner = taken.owner.as_deref().unwrap_or("the server");
+    // `taken.given`: the name the command has instead, such as `shop:tp`
+    this.missing.push(format!("/{} belongs to {owner}", taken.name));
+}
+```
+
+- It works everywhere, from any thread. In `load` it knows the server's commands and those of the
+  plugins loaded before. Ask in `enable` to hear of all.
+- `server_commands()` lists all commands of the server with the plugin each belongs to (`owner`,
+  commands 1.11; `None` for the server's own ones). It works once the server runs, so not in `load`.
+- The commands of Java plugins belong to `openbukkit`, the Open Bukkit Layer, because the layer adds
+  them. The server does not know which Java plugin is behind one. When the server keeps a name that
+  a Java plugin has too, the layer still runs the Java plugin's command, so there is no line.
 
 ## Permissions
 

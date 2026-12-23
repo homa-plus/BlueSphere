@@ -610,7 +610,7 @@ impl ServerHost for GlobalSnapshot {
         known
     }
 
-    fn plugin_disabled(&self, plugin: &str) {
+    fn plugin_disabled(&self, plugin: &str, _number: u32) {
         // Like the stop, never dropped at the limit.
         self.writes
             .lock()

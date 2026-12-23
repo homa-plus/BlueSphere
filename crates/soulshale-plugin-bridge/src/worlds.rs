@@ -17,6 +17,7 @@ use soulshale_abi::{
     Aabb, BlockPos as AbiPos, Key, Location, Str, Uuid, Value, Vec3, WorldHandle, status,
 };
 use soulshale_data::registry::qualify;
+use soulshale_game::block::PlanError;
 use soulshale_game::survival::{Rule, RuleType};
 use soulshale_plugin_host::WorldCreator;
 use soulshale_plugin_host::api::{
@@ -48,9 +49,7 @@ fn current(global: &dyn PluginFrame, world: WorldHandle) -> Result<WorldId> {
 
 /// Whether a position is finite and inside the world's coordinate limits.
 fn valid_pos(v: Vec3) -> bool {
-    [v.x, v.y, v.z]
-        .iter()
-        .all(|c| c.is_finite() && c.abs() < 3.0e7)
+    super::bounds::valid_position([v.x, v.y, v.z])
 }
 
 /// The world a plugin's record describes, checked.
@@ -169,7 +168,12 @@ impl WorldsGlobal for Services {
         let pos = |p: AbiPos| soulshale_base::BlockPos::new(p.x, p.y, p.z);
         let placed = trees
             .plan_feature(name, pos(spec.origin), spec.seed, pos(min), states)
-            .ok_or_else(|| Error::not_found("unknown feature or invalid population area"))?;
+            .map_err(|e| match e {
+                PlanError::UnknownFeature => Error::not_found("no such tree-like feature"),
+                PlanError::InvalidArea => {
+                    Error::invalid("invalid population area, or an origin outside its middle chunk")
+                }
+            })?;
         feature_blocks(placed, out);
         Ok(())
     }
@@ -496,7 +500,7 @@ fn distance_of(distance: i32) -> Result<u8> {
 fn area(b: Aabb) -> Result<[f64; 6]> {
     let a = [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
     let max = f64::from(query_limits::MAX_EXTENT);
-    let valid = a.iter().all(|v| v.is_finite() && v.abs() < 3.0e7)
+    let valid = super::bounds::valid_corners(&a)
         && (0..3).all(|i| a[i] <= a[i + 3] && a[i + 3] - a[i] <= max);
     valid
         .then_some(a)
@@ -917,11 +921,10 @@ impl WorldsWrite for PluginWorld<'_> {
     ) -> Result<()> {
         let known = feature_flag::SEEDED | feature_flag::CAPTURE;
         let o = spec.origin;
+        super::bounds::valid_block(o)?;
         let level = self.0.level_mut();
         if (spec.size as usize) < size_of::<FeatureSpec>()
             || spec.flags & !known != 0
-            || o.x.unsigned_abs() >= 30_000_000
-            || o.z.unsigned_abs() >= 30_000_000
             || o.y < level.min_y()
             || o.y > level.max_y()
         {

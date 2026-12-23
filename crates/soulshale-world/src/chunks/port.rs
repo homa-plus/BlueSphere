@@ -3,13 +3,13 @@
 
 use std::sync::Arc;
 
-use soulshale_base::hash::FxHashMap;
-use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_base::ChunkPos;
 use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::{ChunkStatus, ProtoChunk};
 
 use super::cold::Slot;
 use super::light_change::note_light;
+use super::relight_queue::RelightQueue;
 use super::system::{Adopted, LivePort};
 use super::{Chunks, Holder, LightChange, finished};
 
@@ -132,9 +132,7 @@ impl LivePort for Chunks {
         ) {
             holder.touch(pos, &mut self.changed);
         }
-        if !relight.is_empty() {
-            self.relight.entry(pos).or_default().extend(relight);
-        }
+        self.relight.add(pos, relight);
     }
 
     fn set_light(&mut self, pos: ChunkPos, light: ChunkLight, change: Option<&LightChange>) {
@@ -173,6 +171,10 @@ impl LivePort for Chunks {
         note_light(&mut self.light_changes, &mut self.light_stamp, pos, change);
     }
 
+    fn touch(&mut self, pos: ChunkPos) {
+        self.holders.touch(pos, &mut self.changed);
+    }
+
     fn note_changed(&mut self, pos: ChunkPos) {
         self.changed.push(pos);
     }
@@ -189,7 +191,7 @@ impl LivePort for Chunks {
         self.save.encoding(pos)
     }
 
-    fn relight_queue(&mut self) -> &mut FxHashMap<ChunkPos, Vec<BlockPos>> {
+    fn relight_queue(&mut self) -> &mut RelightQueue {
         &mut self.relight
     }
 

@@ -145,8 +145,8 @@ impl GameWorld {
             soulshale_game::mob::tick_leashes(level, ents, env, &mut discarded);
             discarded
         });
-        for d in discarded {
-            self.level.entities.despawn(d);
+        for (id, cause) in discarded {
+            self.level.entities.despawn_for(id, cause);
         }
         // No chunk tickets or other worlds here: every chunk of the scenario is forced.
         for request in std::mem::take(&mut self.mobs.travel) {
@@ -598,7 +598,7 @@ impl GameWorld {
                         // `ItemEntity.playerTouch`, as for the client players.
                         if let Some(item) = ents.item_mut(p) {
                             let target_ok = item.target.is_none_or(|t| Some(t) == uuid);
-                            if item.pickup_delay != 0 || !target_ok || item.stack.is_empty() {
+                            if item.pickup_delay > 0 || !target_ok || item.stack.is_empty() {
                                 continue;
                             }
                             if let Some(pickup) =

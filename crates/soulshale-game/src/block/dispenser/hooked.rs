@@ -23,23 +23,45 @@ pub(super) fn failed(level: &Level, pos: BlockPos, state: BlockState) {
     });
 }
 
-/// `BLOCK_PRE_DISPENSE` (Paper's `BlockPreDispenseEvent`): whether the dispense goes on.
+/// `BLOCK_PRE_DISPENSE` (Paper's `BlockPreDispenseEvent`): whether the dispense goes on. The
+/// handlers get the level writable, as on Paper: what they drop joins the world inside the event.
+/// When they wrote the world, the dispenser must still hold the stack it read ([`still_holds`]).
 pub(super) fn pre(
-    level: &Level,
+    level: &mut Level,
     pos: BlockPos,
     state: BlockState,
     stack: &ItemStack,
     slot: usize,
 ) -> bool {
-    hook_events::passes(level, EventKind::BlockPreDispense, |base| {
-        crate::hooks::Event {
-            pos,
-            state: Some(state),
-            item: crate::hooks::item_snbt(stack),
-            value: i64::try_from(slot).unwrap_or(0),
-            ..base
-        }
-    })
+    let Some(hooks) = level.hooks_for(EventKind::BlockPreDispense) else {
+        return true;
+    };
+    let mut ev = crate::hooks::Event {
+        pos,
+        state: Some(state),
+        item: crate::hooks::item_snbt(stack),
+        value: i64::try_from(slot).unwrap_or(0),
+        ..crate::hooks::Event::new(EventKind::BlockPreDispense)
+    };
+    let writes = level.plugin_writes();
+    hooks.event_level(&mut crate::hooks::LentLevel::with_entities(level), &mut ev);
+    !ev.cancelled && still_holds(level, writes, pos, state, stack, slot)
+}
+
+/// Whether the dispenser `state` at `pos` still holds the `stack` read from `slot` before an event,
+/// where [`Level::plugin_writes`] was `writes`: else nothing goes out this time (no stale copy is
+/// dispensed).
+pub(super) fn still_holds(
+    level: &Level,
+    writes: u64,
+    pos: BlockPos,
+    state: BlockState,
+    stack: &ItemStack,
+    slot: usize,
+) -> bool {
+    writes == level.plugin_writes()
+        || (level.block(pos) == state
+            && crate::block::ContainerRef::Block(pos).get(level, slot) == *stack)
 }
 
 /// `TNT_PRIME` of TNT at `target` lit by the dispenser at `dispenser`: whether it primes.

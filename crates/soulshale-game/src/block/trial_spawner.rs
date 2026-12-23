@@ -585,7 +585,7 @@ fn apply_ominous(level: &mut Level, pos: BlockPos) {
                 equipped.emit(level, id);
                 super::drops::spawn_item_moving(level, at, stack, None, 10, None);
             }
-            level.despawn(id);
+            level.despawn_for(id, crate::gameplay_actions::remove_cause::DESPAWN);
         }
     }
     mark_updated(level, pos);

@@ -442,11 +442,11 @@ interface! {
         /// Since 1.2. Adds answers for whole boxes to the plugin's protection provider;
         /// replaces its earlier ones. `may_area` then asks them instead of the provider's
         /// per-block check, at the provider's priority, for [`protection_action::PLACE`] and
-        /// [`protection_action::BREAK`], from any thread and several at once. They must not
-        /// allow a block the per-block check denies, and may be stricter (see `may_area`).
-        /// They go away with the provider, also when
-        /// `protection_register` replaces it. [`status::DENIED`] without a provider of the
-        /// plugin.
+        /// [`protection_action::BREAK`], from any thread and several at once. They may be
+        /// stricter than the per-block check (see `may_area`), never more lenient: they deny
+        /// every block it denies and allow only blocks it allows. They go away with the
+        /// provider, also when `protection_register` replaces it. [`status::DENIED`] without a
+        /// provider of the plugin.
         fn protection_area_register(plugin: PluginId, spec: In<ProtectionAreaSpec>) [host];
         /// Since 1.2. Whether the query's action is allowed in the whole box
         /// ([`protection_answer::ALLOW`]), nowhere in it ([`protection_answer::DENY`]) or in

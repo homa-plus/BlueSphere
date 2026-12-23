@@ -1,6 +1,7 @@
 //! The publish gate of the nightly series (#762): whether a finished run is normal enough to be
 //! published without anyone looking at it. Thresholds in `benchmarks/gate.toml`.
 
+use super::earlier::{Earlier, SpanLimits, keyed, method_change, step_value};
 use super::{
     BASE_RUNS, Better, RESULTS, SCENARIOS, baseline, comparison_base, metrics_of, storm_invalid,
 };
@@ -30,6 +31,8 @@ struct Limits {
     /// Chunk delivery of Soulshale's servers in [`CHUNK_SCENARIOS`]: per step metric (a path
     /// into the step, dots between the keys), how far it may rise beyond the band.
     chunk_slack: Vec<(String, f64)>,
+    /// The step metrics judged against the span of several earlier runs (`span`).
+    span: SpanLimits,
     /// Findings of single results that are known limits (`known_limit`): reported, not red.
     known: Vec<KnownLimit>,
 }
@@ -60,7 +63,7 @@ const EXCEPTED: &str = "known limit, excepted: ";
 const CHUNK_SCENARIOS: [&str; 2] = ["flight", "paths"];
 
 /// A threshold of the file: a float or a (small) integer.
-fn number(v: &toml::Value) -> Option<f64> {
+pub(super) fn number(v: &toml::Value) -> Option<f64> {
     v.as_float().or_else(|| {
         v.as_integer()
             .and_then(|i| i32::try_from(i).ok())
@@ -101,6 +104,7 @@ fn limits(root: &Path) -> Result<Limits> {
             .flatten()
             .filter_map(|(k, v)| Some((k.clone(), number(v)?)))
             .collect(),
+        span: SpanLimits::read(&table).map_err(|e| format!("{}: {e}", path.display()))?,
         known: known_limits(&table).map_err(|e| format!("{}: {e}", path.display()))?,
     })
 }
@@ -227,16 +231,19 @@ fn check_storm_history(path: &Path, history: &mut [Value], run: &Value) -> Resul
 }
 
 /// `cargo xtask bench gate <results.json> [--baseline <latest.json>] [--history <history.json>]
-/// [--steps <done.txt>] [--present-only | --scenarios <a,b,..>]`: checks a finished run against
+/// [--earlier <steps.json>] [--steps <done.txt>] [--present-only | --scenarios <a,b,..>]`: checks a finished run against
 /// the last published one (and Soulshale's MSPT against the published history, see
 /// [`regressions`]) and prints the verdict; fails when the run is not normal. `--scenarios`: the run measured
 /// only these (one night's sections of the series, #896); each of them must be in it and is
-/// judged against its own last published values, the others are not judged.
+/// judged against its own last published values, the others are not judged. `--earlier`: an array
+/// of result files of earlier steps of the series ([`Earlier`]); without it every value is judged
+/// against the published results alone.
 pub(super) fn gate(root: &Path, args: &[&str]) -> Result<()> {
     let mut run_path = None;
     let mut baseline_path = root.join(RESULTS).join("latest.json");
     let mut history_path = root.join(RESULTS).join("history.json");
     let mut steps_path = None;
+    let mut earlier_path = None;
     let mut present_only = false;
     let mut only: Option<Vec<&str>> = None;
     let mut it = args.iter();
@@ -245,6 +252,7 @@ pub(super) fn gate(root: &Path, args: &[&str]) -> Result<()> {
             "--baseline" => baseline_path = it.next().ok_or("--baseline needs a file")?.into(),
             "--history" => history_path = it.next().ok_or("--history needs a file")?.into(),
             "--steps" => steps_path = Some(*it.next().ok_or("--steps needs a file")?),
+            "--earlier" => earlier_path = Some(*it.next().ok_or("--earlier needs a file")?),
             "--present-only" => present_only = true,
             "--scenarios" => {
                 let list = it.next().ok_or("--scenarios needs a list")?;
@@ -262,6 +270,14 @@ pub(super) fn gate(root: &Path, args: &[&str]) -> Result<()> {
         Err(_) if !history_path.exists() => Vec::new(),
         Err(e) => return Err(e),
     };
+    let earlier = match earlier_path {
+        Some(p) => match crate::read_json(Path::new(p))? {
+            Value::Array(files) => files,
+            _ => return Err(format!("{p}: not a list of results")),
+        },
+        None => Vec::new(),
+    };
+    let earlier = Earlier::new(earlier, &run);
     let steps = match steps_path {
         Some(p) => std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?,
         None => String::new(),
@@ -278,6 +294,7 @@ pub(super) fn gate(root: &Path, args: &[&str]) -> Result<()> {
         &limits,
         &run,
         &baseline,
+        &earlier,
         &steps,
         present_only,
         only.as_deref(),
@@ -289,7 +306,13 @@ pub(super) fn gate(root: &Path, args: &[&str]) -> Result<()> {
     {
         check_storm_history(&history_path, &mut history, &run)?;
     }
-    regressions(&limits, &run, &history, only.as_deref(), &mut findings);
+    regressions(
+        &limits,
+        &run,
+        (&history, &earlier),
+        only.as_deref(),
+        &mut findings,
+    );
     let (excepted, findings): (Vec<_>, Vec<_>) =
         findings.into_iter().partition(|f| f.starts_with(EXCEPTED));
     for e in &excepted {
@@ -322,6 +345,7 @@ fn check(
     limits: &Limits,
     run: &Value,
     baseline: &Value,
+    earlier: &Earlier,
     steps: &str,
     present_only: bool,
     only: Option<&[&str]>,
@@ -378,13 +402,74 @@ fn check(
                 );
                 old = &Value::Null;
             }
-            match results.get(*server) {
-                Some(r) => result(limits, scenario, server, (r, old), bots, &mut findings),
-                None => findings.push(format!("{name}/{server}: not measured")),
+            let Some(r) = results.get(*server) else {
+                findings.push(format!("{name}/{server}: not measured"));
+                continue;
+            };
+            let date = run["date"].as_str().unwrap_or("");
+            let published = old["measured"]["date"]
+                .as_str()
+                .or(baseline["scenarios"][name]["date"].as_str())
+                .unwrap_or("");
+            let base = other_method(
+                (name, server),
+                (r, old),
+                (date, published),
+                earlier,
+                &mut findings,
+            );
+            let old = base.as_ref().unwrap_or(old);
+            result(limits, scenario, server, (r, old), bots, &mut findings);
+            if CHUNK_SCENARIOS.contains(&name) && server.starts_with("soulshale") {
+                chunk_steps(
+                    limits,
+                    (name, server),
+                    (r, old),
+                    (date, published, earlier),
+                    &mut findings,
+                );
             }
         }
     }
     findings
+}
+
+/// The base of a result whose published values (`old`) were measured with another method: `old`
+/// with the headline of the earlier runs with the method of this one, `None` when the method is
+/// the same. Without enough of them the first run of the method is decided by hand.
+fn other_method(
+    at: (&str, &str),
+    (r, old): (&Value, &Value),
+    (date, published): (&str, &str),
+    earlier: &Earlier,
+    findings: &mut Vec<String>,
+) -> Option<Value> {
+    if !old.is_object() {
+        return None;
+    }
+    let change = method_change(at.0, at.1, published, date)?;
+    let headline = earlier.base(at, &r["limits"]["profile"], date, |r| {
+        r["headline"].as_f64()
+    });
+    let why = format!(
+        "{}/{}: the measuring method changed on {}, not compared with the published run {published} \
+         from before it",
+        at.0, at.1, change.since
+    );
+    if headline.is_some() {
+        println!(
+            "gate: {why}; compared with the median of the last {BASE_RUNS} runs of the series \
+             with the new method"
+        );
+    } else {
+        findings.push(format!(
+            "{why}, and fewer than {BASE_RUNS} earlier runs have the new method: no regression, \
+             publish the first run of the new method by hand with a note"
+        ));
+    }
+    let mut base = old.clone();
+    base["headline"] = headline.into();
+    Some(base)
 }
 
 /// A published result of a Soulshale profile variant other than vanilla whose rule profile was
@@ -474,9 +559,6 @@ fn result(
     };
     if failed_bots(r) > 0 && failed_bots(old) == 0 && status != "failed" {
         findings.push(format!("{at}: {} bot logins failed", failed_bots(r)));
-    }
-    if CHUNK_SCENARIOS.contains(&name) && server.starts_with("soulshale") {
-        chunk_steps(limits, &at, r, old, findings);
     }
     let mut measured = r["steps"].as_array().map_or(&[][..], Vec::as_slice);
     if let Some(stopped) = stopped.or(known_stop.map(|(step, _)| step)) {
@@ -609,34 +691,62 @@ fn known_stop<'a>(
     Some((step, why))
 }
 
-/// Chunk delivery of every step the published result measured too (same players and movement):
-/// each metric of [`Limits::chunk_slack`] may rise by the band plus its slack (the values are
-/// small shares and times near zero, where the band alone would flag noise). Lower is better
-/// for all of them: holes, full view, wasted sends, work for nothing, reloads.
-fn chunk_steps(limits: &Limits, at: &str, r: &Value, old: &Value, findings: &mut Vec<String>) {
-    let band = limits.band(at.split('/').next().unwrap_or_default());
+/// Chunk delivery of every step (same players and movement). The metrics of [`SpanLimits`] are
+/// judged against the span of the earlier runs; without enough of them, and for every other
+/// metric of [`Limits::chunk_slack`], the published step counts: a value may rise by the band plus
+/// its slack (the values are small shares and times near zero, where the band alone would flag
+/// noise). Lower is better for all of them: holes, full view, wasted sends, work for nothing,
+/// reloads.
+fn chunk_steps(
+    limits: &Limits,
+    (name, server): (&str, &str),
+    (r, old): (&Value, &Value),
+    (date, published, earlier): (&str, &str, &Earlier),
+    findings: &mut Vec<String>,
+) {
+    let band = limits.band(name);
     let steps = |r: &Value| r["steps"].as_array().cloned().unwrap_or_default();
-    let get = |step: &Value, path: &str| -> Option<f64> {
-        path.split('.').try_fold(step, |v, k| Some(&v[k]))?.as_f64()
-    };
-    for new_step in steps(r) {
-        let Some(old_step) = steps(old)
-            .into_iter()
-            .find(|s| s["target"] == new_step["target"] && s["movement"] == new_step["movement"])
-        else {
-            continue;
-        };
+    let old_steps = steps(old);
+    for step in steps(r) {
+        let old_step = old_steps
+            .iter()
+            .find(|s| s["target"] == step["target"] && s["movement"] == step["movement"]);
         for (path, slack) in &limits.chunk_slack {
-            let (Some(was), Some(now)) = (get(&old_step, path), get(&new_step, path)) else {
+            let Some(now) = step_value(&step, path) else {
                 continue;
             };
-            let limit = was * (1.0 + band / 100.0) + slack;
+            let was = old_step.and_then(|s| step_value(s, path));
+            let span = if limits.span.metrics.contains(path) {
+                let profile = &r["limits"]["profile"];
+                let past = earlier.step_values((name, server), profile, date, &step, path);
+                limits.span.of(&past, was.map(|v| (published, v)))
+            } else {
+                None
+            };
+            let (limit, why) = match (span, was) {
+                (Some(s), _) => (
+                    s.limit,
+                    format!(
+                        "{now} (limit {:.2}: the last {} runs had a median of {} and at most {})",
+                        s.limit,
+                        s.runs,
+                        super::num(&s.median.into()),
+                        s.highest
+                    ),
+                ),
+                (None, Some(was)) => {
+                    let limit = was * (1.0 + band / 100.0) + slack;
+                    let text =
+                        format!("{was} -> {now} (limit {limit:.2}: band ±{band} % plus {slack})");
+                    (limit, text)
+                }
+                (None, None) => continue,
+            };
             if now > limit {
                 findings.push(format!(
-                    "{at}: {path} at {} players ({}) {was} -> {now} (limit {limit:.2}: band \
-                     ±{band} % plus {slack})",
-                    new_step["target"],
-                    new_step["movement"].as_str().unwrap_or("?"),
+                    "{name}/{server}: {path} at {} players ({}) {why}",
+                    step["target"],
+                    step["movement"].as_str().unwrap_or("?"),
                 ));
             }
         }
@@ -679,15 +789,17 @@ fn common_steps(
 /// of their last [`BASE_RUNS`] published runs on the same hardware (one outlying night does not
 /// move the base), one-sided, beyond `regression_percent` and the unit's noise floor. The band
 /// of [`result`] is two-sided against one run and wide enough for the reference servers'
-/// scatter; this catches a regression of Soulshale that stays inside it.
+/// scatter; this catches a regression of Soulshale that stays inside it. Published runs of another
+/// measuring method do not count; when no other is left, the `earlier` runs are the base.
 fn regressions(
     limits: &Limits,
     run: &Value,
-    history: &[Value],
+    (history, earlier): (&[Value], &Earlier),
     only: Option<&[&str]>,
     findings: &mut Vec<String>,
 ) {
     let hardware = run["hardware"]["baseline"].as_str().unwrap_or("");
+    let date = run["date"].as_str().unwrap_or("");
     let same_hardware: Vec<&Value> = history
         .iter()
         .rev()
@@ -705,6 +817,7 @@ fn regressions(
                     || limits.metric_regression(name, m.key).is_some()
             })
             .collect();
+        let all_metrics = metrics_of(name);
         let limit = limits.regression(name);
         for server in scenario
             .servers
@@ -735,13 +848,31 @@ fn regressions(
                         h["metrics"][name][*server][key].as_f64()
                     }
                 };
-                let past: Vec<f64> = same_hardware
+                let other = |h: &Value| {
+                    method_change(name, server, h["date"].as_str().unwrap_or(""), date).is_some()
+                };
+                let (other_method, same_method): (Vec<&Value>, Vec<&Value>) = same_hardware
                     .iter()
-                    .filter(|h| !unreliable(h, name, server))
-                    .filter_map(|h| value(h))
+                    .copied()
+                    .filter(|h| !unreliable(h, name, server) && value(h).is_some())
+                    .partition(|h| other(h));
+                let past: Vec<f64> = same_method
+                    .into_iter()
+                    .filter_map(value)
                     .take(BASE_RUNS)
                     .collect();
-                let (Some(now), Some(base)) = (now, comparison_base(&past)) else {
+                let (base, runs) = if past.is_empty() && !other_method.is_empty() {
+                    let base = earlier.base((name, server), &r["limits"]["profile"], date, |r| {
+                        keyed(r, key, &all_metrics)
+                    });
+                    (base, format!("{BASE_RUNS} runs with this measuring method"))
+                } else {
+                    (
+                        comparison_base(&past),
+                        format!("{} published runs", past.len()),
+                    )
+                };
+                let (Some(now), Some(base)) = (now, base) else {
                     continue;
                 };
                 let worse = match better {
@@ -756,9 +887,8 @@ fn regressions(
                 if percent > limit {
                     findings.push(format!(
                         "{name}/{server}: {label} {base} -> {now} {unit} ({percent:.0} % worse than \
-                         the median of its last {} published runs, limit {limit} %): publish by \
-                         hand with a note",
-                        past.len()
+                         the median of its last {runs}, limit {limit} %): publish by hand with a \
+                         note"
                     ));
                 }
             }
@@ -867,7 +997,8 @@ fn reference_servers_of_another_heap_series_are_not_compared() {
     let check = |run: &Value, baseline: &Value| {
         let mut baseline = baseline.clone();
         baseline["date"] = json!("20261208T134600Z");
-        check(&limits, run, &baseline, "", true, None)
+        let earlier = Earlier::new(Vec::new(), run);
+        check(&limits, run, &baseline, &earlier, "", true, None)
     };
     assert_eq!(check(&run, &baseline), Vec::<String>::new());
     // Soulshale's own values are still compared, and so are references of the same series.
@@ -971,4 +1102,69 @@ fn known_limits_are_reported_but_only_their_own_finding_is_excepted() {
     let mut slower = ramp(2500);
     slower["steps"][1]["mspt"]["p95"] = json!(20.0);
     assert_eq!(findings("dense", "soulshale", &slower, &ramp(2500)), (1, 1));
+}
+
+#[test]
+fn reloads_are_judged_by_the_span_and_other_methods_are_not_compared() {
+    use serde_json::json;
+
+    let limits = limits(&crate::repo_root()).unwrap();
+    let small = json!({"profile": "1c1g"});
+    let file = |date: &str, reloaded: f64, farm: f64| {
+        let ok = |mut r: Value| {
+            r["status"] = json!("ok");
+            r["limits"] = small.clone();
+            r
+        };
+        let step = |players: u64, movement: &str| {
+            json!({"target": players, "players": players, "movement": movement,
+                "chunk_work": {"reloaded_percent": reloaded, "wasted_percent": 1.0}})
+        };
+        let flight = ok(json!({"headline": 1.0, "steps": [step(50, "straight:21.6"),
+            step(50, "straight:elytra"), step(100, "straight:boat")]}));
+        let farm = ok(json!({"headline": farm, "mspt": {"p95": farm}}));
+        json!({"date": date, "scenarios": {
+            "flight": {"date": date, "results": {"soulshale": flight}},
+            "farm": {"date": date, "results": {"soulshale": farm}}
+        }})
+    };
+    let nights = |first: u32, reloads: &[f64]| -> Vec<Value> {
+        reloads
+            .iter()
+            .zip(first..)
+            .map(|(r, day)| file(&format!("202612{day}T020000Z"), *r, 30.0))
+            .collect()
+    };
+    let published = file("20261218T171640Z", 1.0, 20.0);
+    let history = [
+        json!({"date": "20261218T171640Z", "headline": {"farm": {"soulshale": 20.0}},
+        "metrics": {"farm": {"soulshale": {"mspt_p95": 20.0}}}}),
+    ];
+    let findings = |run: &Value, earlier: Vec<Value>| -> Vec<String> {
+        let earlier = Earlier::new(earlier, run);
+        let mut found = check(&limits, run, &published, &earlier, "", true, None);
+        regressions(&limits, run, (&history, &earlier), None, &mut found);
+        found.retain(|f| !f.ends_with("not measured"));
+        found
+    };
+    let six = nights(20, &[1.0, 20.0, 3.0, 9.0, 0.0, 2.0]);
+    // Scatter inside the span and the new method's level are normal.
+    let run = file("20261227T020000Z", 25.0, 30.5);
+    assert_eq!(findings(&run, six.clone()), Vec::<String>::new());
+    // More reloads than any run before and a slower farm are found.
+    let worse = findings(&file("20261227T020000Z", 60.0, 40.0), six);
+    let count = |text: &str| worse.iter().filter(|f| f.contains(text)).count();
+    assert_eq!(
+        (count("reloaded_percent"), count("farm/soulshale: ")),
+        (3, 3),
+        "{worse:?}"
+    );
+    // Too few earlier runs: reloads against the published run, the new method by hand.
+    let few = findings(&run, nights(21, &[1.0, 20.0]));
+    assert_eq!(few.len(), 4, "{few:?}");
+    assert!(
+        few.iter()
+            .any(|f| f.contains("the measuring method changed on")),
+        "{few:?}"
+    );
 }

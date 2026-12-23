@@ -50,7 +50,7 @@ fn err(code: i32) -> Error {
 
 /// Whether a position is finite and inside the world's coordinate limits.
 pub(super) fn valid_pos(p: [f64; 3]) -> bool {
-    p.iter().all(|v| v.is_finite() && v.abs() < 3.0e7)
+    super::bounds::valid_position(p)
 }
 
 pub(super) fn vec3(v: Vec3) -> [f64; 3] {
@@ -721,9 +721,7 @@ impl EntitiesWrite for PluginWorld<'_> {
 
     fn spawn(&mut self, _world: WorldHandle, spec: &SpawnSpec) -> Result<Uuid> {
         let (kind, pos, nbt) = spawn_data(spec)?;
-        entity_ops::spawn_entity(self, kind, pos, &nbt, !carries_data(&nbt))
-            .map(Uuid::from_u128)
-            .map_err(err)
+        entity_ops::spawn_entity(self, kind, pos, &nbt, !carries_data(&nbt)).map(Uuid::from_u128)
     }
 
     fn prepare_mob(&mut self, world: WorldHandle, kind: Key, pos: Vec3) -> Result<u64> {
@@ -763,6 +761,9 @@ impl EntitiesWrite for PluginWorld<'_> {
             return r.map_err(err);
         }
         if let Some(r) = super::mob_state_props::set(self, entity.to_u128(), p, value) {
+            return r.map_err(err);
+        }
+        if let Some(r) = super::object_state_props::set_in_level(self, entity.to_u128(), p, value) {
             return r.map_err(err);
         }
         // Paper's setLastDamage keeps any value, Infinity and NaN included.
@@ -952,7 +953,7 @@ fn spawn_in_play(
         ));
     }
     soulshale_command_exec::execute::summon_in_level(level, kind, pos, nbt)
-        .ok_or_else(|| Error::invalid("the spawn was refused"))
+        .map_err(|e| entity_ops::spawn_error(&e, "the spawn was refused"))
 }
 
 fn modifier_change(
@@ -982,6 +983,15 @@ impl EntitiesWrite for LevelView<'_> {
         }
         let level = self.world.level;
         let uuid = entity.to_u128();
+        // At an apply point of the level a lying item goes at once, so what the plugin wrote after
+        // the removal does not wait. Other entities may be in the middle of their step.
+        if self.behind.is_none()
+            && let Some(soulshale_game::hooks::DamageWorld::Level(level)) = &mut self.damage
+            && let Some(id) = level.entities.store.by_uuid(uuid)
+            && level.entities.item(id).is_some()
+        {
+            return entity_ops::remove_entity(level, uuid).map_err(err);
+        }
         let entities = self
             .lent_entities
             .as_deref()

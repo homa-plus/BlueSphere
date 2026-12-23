@@ -1,5 +1,6 @@
 //! The Markdown report with its charts.
 
+use super::earlier::{method_change, method_of};
 use super::{
     BASE_RUNS, Change, NOISE, RESULTS, SCENARIOS, baseline, changes, comparison_base,
     current_baseline, first_join, servers, unreliable, unreliable_result,
@@ -118,6 +119,14 @@ pub(super) fn markdown(latest: &Value, history: &[Value]) -> String {
             pretty_date(sc["date"].as_str().unwrap_or("?")),
             sc["commit"].as_str().unwrap_or("unknown"),
         );
+        if let Some(change) = method_of(name, sc["date"].as_str().unwrap_or("")) {
+            let _ = write!(
+                s,
+                "**The measuring method changed on {}.** {}.\n\n",
+                pretty_date(change.since).get(..10).unwrap_or("?"),
+                change.note
+            );
+        }
         s.push_str(&details(name, sc));
         s.push_str(&bar_chart(sc));
         s.push_str(&pair_lines(sc));
@@ -252,7 +261,11 @@ fn summary_table(s: &mut String, ordered: &[(&str, &Value)], columns: &[&str], c
             let past: Vec<f64> = current
                 .iter()
                 .rev()
-                .filter(|h| h["date"].as_str().is_some_and(|d| d < date))
+                .filter(|h| {
+                    h["date"]
+                        .as_str()
+                        .is_some_and(|d| d < date && method_change(name, c, d, date).is_none())
+                })
                 .filter(|h| !unreliable(h, name, c))
                 .filter_map(|h| h["headline"][*name][*c].as_f64())
                 .take(BASE_RUNS)
@@ -930,6 +943,10 @@ fn history_chart(name: &str, sc: &Value, history: &[Value]) -> String {
     let runs: Vec<&Value> = history
         .iter()
         .filter(|h| h["headline"][name][*first].is_number())
+        .filter(|h| {
+            let date = |v: &Value| v["date"].as_str().unwrap_or("").to_owned();
+            method_change(name, first, &date(h), &date(sc)).is_none()
+        })
         .collect();
     let runs = &runs[runs.len().saturating_sub(30)..];
     if runs.len() < 2 {

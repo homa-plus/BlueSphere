@@ -37,12 +37,14 @@ mod kinds;
 mod kinds_world;
 #[rustfmt::skip]
 mod records;
+mod structures;
 
 pub use chat::{ChatRender, ChatRenderFn};
 pub use kinds::*;
 pub use kinds_world::*;
 pub use packs::ResourcePack;
 pub use records::*;
+pub use structures::EntityChange;
 
 /// An event kind: its number and the view of its record.
 pub trait EventKind: 'static {

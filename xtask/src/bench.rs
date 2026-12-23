@@ -31,6 +31,7 @@ use crate::loadtest::{self, Session, Target, bench_cmd, bench_json, round};
 use servers::{WORLD_SERVERS, target_of};
 
 mod chunks;
+mod earlier;
 mod first_join;
 mod gate;
 mod pins;

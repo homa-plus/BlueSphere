@@ -1,5 +1,6 @@
 //! Publishing results and finding changes against the history.
 
+use super::earlier::method_change;
 use super::{
     Better, Ctx, HISTORY_MAX, REMOTE_RESULTS, RESULTS, SCENARIOS, Scenario, environment, median,
     num, report, servers, unreliable_result,
@@ -470,12 +471,13 @@ pub(super) fn noise_floor(unit: &str) -> f64 {
 /// Changes of the newest history entry against the runs before, beyond the noise: against
 /// the median of the last [`BASE_RUNS`] reliable runs, at least 10 % (and a small absolute step
 /// per unit), or 3 robust deviations of the last 10 runs where the metric is noisier than that.
-/// Only runs of the same baseline on a quiet host serve as the base.
+/// Only runs of the same baseline and measuring method on a quiet host serve as the base.
 pub(super) fn changes(latest: &Value, history: &[Value]) -> Vec<Change> {
     let Some((newest, before)) = current_baseline(history).split_last() else {
         return Vec::new();
     };
     let mut out = Vec::new();
+    let date = |h: &Value| h["date"].as_str().unwrap_or("").to_owned();
     for sc_def in SCENARIOS {
         let name = sc_def.name;
         let Some(sc) = latest["scenarios"].get(name) else {
@@ -510,6 +512,7 @@ pub(super) fn changes(latest: &Value, history: &[Value]) -> Vec<Change> {
                     .iter()
                     .rev()
                     .filter(|h| !unreliable(h, name, server))
+                    .filter(|h| method_change(name, server, &date(h), &date(newest)).is_none())
                     .filter_map(|h| value_in(h, key))
                     .take(10)
                     .collect();

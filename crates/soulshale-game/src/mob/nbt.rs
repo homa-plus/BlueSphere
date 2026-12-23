@@ -401,6 +401,7 @@ pub fn load_mob(tag: &Compound, seed: i64) -> Option<LoadedMob> {
     });
     let mut m = MobData::new(kind, seed);
     read_mob(&mut m, tag);
+    super::fam::undead::zombies::loaded_cure_effects(&mut m);
     // `setYBodyRot(getYRot())`: an armor stand's override (`snapToYRot`) turns its body too.
     m.y_body_rot = rot.y_head_rot;
     Some(LoadedMob {
@@ -979,12 +980,9 @@ pub fn apply_minecart(m: &mut crate::state::minecart::MinecartData, tag: &Compou
     m.custom_name = tag.get("CustomName").and_then(tag_component);
     m.fall_distance = double(tag, "fall_distance").unwrap_or(0.0);
     m.fire_ticks = int(tag, "Fire").unwrap_or(0);
-    if let Some(state) = tag
+    m.display_state = tag
         .get("DisplayState")
-        .and_then(crate::level::block_entity::read_state_codec)
-    {
-        m.display_state = Some(state);
-    }
+        .and_then(crate::level::block_entity::read_state_codec);
     m.display_offset = int(tag, "DisplayOffset").unwrap_or(kind.default_display_offset());
     m.flipped = tag.get_bool_or("FlippedRotation", false);
     m.first_tick = tag.get_bool_or("HasTicked", false);

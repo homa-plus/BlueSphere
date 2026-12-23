@@ -244,7 +244,12 @@ pub fn hurt_crystal(
         return false;
     };
     c.removed = true;
-    cx.discarded.push(id);
+    let cause = if explodes {
+        crate::gameplay_actions::remove_cause::EXPLODE
+    } else {
+        crate::gameplay_actions::remove_cause::DEATH
+    };
+    cx.discard_for(id, cause);
     if explodes {
         cx.actions.push(WorldAction::ExplodeWith {
             source: Some(id),
@@ -285,9 +290,7 @@ pub fn kill_crystal(ents: &mut Entities, env: &Env<'_>, cx: &mut MobContext, id:
         pos: BlockPos::containing(pos.x, pos.y, pos.z),
         source: DamageSource::of(env.types.generic),
     });
-    cx.discard_causes
-        .insert(id, crate::gameplay_actions::remove_cause::DEATH);
-    cx.discarded.push(id);
+    cx.discard_for(id, crate::gameplay_actions::remove_cause::DEATH);
     cx.actions.push(WorldAction::Level(
         crate::mob::boss::warden::LevelAction::GameEvent {
             event: crate::game_events::events().entity_die,
@@ -340,7 +343,12 @@ pub fn tick_fireball(t: &mut SpecialTick<'_, '_>) {
     let inertia = if f.fluids.in_water { 0.8_f32 } else { 0.95_f32 };
     v = (v + v.normalize() * power) * f64::from(inertia);
     if !t.level.is_loaded(BlockPos::containing(pos.x, pos.y, pos.z)) {
-        t.cx.discarded.push(id);
+        t.cx.discard_for(id, crate::gameplay_actions::remove_cause::DESPAWN);
+        return;
+    }
+    // `killIfTooHigh`.
+    if crate::mob::missile::too_high(t.level, pos) {
+        t.cx.discard_for(id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
         return;
     }
     let to = pos + v;
@@ -481,7 +489,7 @@ fn fireball_hit(t: &mut SpecialTick<'_, '_>, pos: Vec3) {
     let block = BlockPos::containing(pos.x, pos.y, pos.z);
     t.cx.actions.push(WorldAction::LevelEvent(2006, block, 1));
     spawn_cloud(t.level, t.ents, cloud_pos, fireball_cloud(owner));
-    t.cx.discarded.push(id);
+    t.cx.discard_hit(id);
 }
 
 /// The synched data of the specials: crystals (beam target 8, show bottom 9).

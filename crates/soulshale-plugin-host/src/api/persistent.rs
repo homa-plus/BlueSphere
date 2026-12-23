@@ -27,9 +27,8 @@ pub fn qualified_key(plugin: &str, key: &str) -> Option<String> {
 /// The full key of persistent data for the plugin whose owner-bound call runs: without a
 /// namespace its id.
 pub fn key(key: &str) -> Result<String> {
-    let id = crate::context::calling_plugin().ok_or_else(Error::wrong_phase)?;
-    let (_, plugin) = crate::Inner::resolve(id).ok_or_else(Error::wrong_phase)?;
-    qualified_key(plugin.id(), key)
+    let plugin = super::calling_build().ok_or_else(Error::wrong_phase)?;
+    qualified_key(&plugin.id, key)
         .ok_or_else(|| Error::invalid(format!("{key:?} is no valid persistent data key")))
 }
 

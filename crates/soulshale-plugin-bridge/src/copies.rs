@@ -17,7 +17,7 @@ use soulshale_data::item::ItemId;
 use soulshale_data::names;
 use soulshale_game::item::ItemStack as Stack;
 use soulshale_nbt::{Compound, Tag};
-use soulshale_plugin_host::api::write_behind::{Carried, Copies, Remains, WriteCall};
+use soulshale_plugin_host::api::write_behind::{Aspect, Carried, Copies, Remains, WriteCall};
 use soulshale_plugin_host::api::{self, EntitiesWrite, Error, Owned, Result, Subject};
 
 use super::ReadWorld;
@@ -239,6 +239,12 @@ impl Probe<'_> {
         }
     }
 
+    fn slots(&mut self, holder: &Holder, first: u32, count: usize) {
+        let slots = (first..).take(count);
+        let touched = slots.map(|slot| Aspect::HolderSlot(holder.into(), slot));
+        self.copies.touched.extend(touched);
+    }
+
     /// A spawn (of the prepared mob `draft`): it goes on without the copies its entity carries,
     /// unless the entity is one itself.
     fn spawned(&mut self, world: WorldHandle, draft: Option<u64>, spec: &SpawnSpec) {
@@ -320,7 +326,8 @@ impl api::EntitiesWrite for Probe<'_> {
 }
 
 impl api::BlocksWrite for Probe<'_> {
-    fn set(&mut self, _: WorldHandle, _: BlockPos, state: BlockState, _: u32) -> Result<bool> {
+    fn set(&mut self, _: WorldHandle, pos: BlockPos, state: BlockState, _: u32) -> Result<bool> {
+        self.copies.touched.push(Aspect::block(pos));
         self.block(state);
         self.refused()
     }
@@ -355,7 +362,9 @@ impl api::BlocksWrite for Probe<'_> {
 }
 
 impl api::InventoriesWrite for Probe<'_> {
-    fn set_slot(&mut self, _holder: Uuid, _slot: &str, stack: ItemStack) -> Result<()> {
+    fn set_slot(&mut self, holder: Uuid, slot: &str, stack: ItemStack) -> Result<()> {
+        let aspect = Aspect::Slot(holder.to_u128(), slot.to_owned());
+        self.copies.touched.push(aspect);
         self.stack(stack);
         self.refused()
     }
@@ -375,7 +384,8 @@ impl api::InventoriesWrite for Probe<'_> {
         self.refused()
     }
 
-    fn set_slots(&mut self, _holder: &Holder, _first: u32, stacks: &[ItemStack]) -> Result<()> {
+    fn set_slots(&mut self, holder: &Holder, first: u32, stacks: &[ItemStack]) -> Result<()> {
+        self.slots(holder, first, stacks.len());
         for &stack in stacks {
             self.stack(stack);
         }
@@ -384,10 +394,11 @@ impl api::InventoriesWrite for Probe<'_> {
 
     fn set_slot_contents(
         &mut self,
-        _holder: &Holder,
-        _first: u32,
+        holder: &Holder,
+        first: u32,
         contents: &[SlotContent],
     ) -> Result<()> {
+        self.slots(holder, first, contents.len());
         for content in contents {
             self.stack(content.stack);
             if content.count > 0

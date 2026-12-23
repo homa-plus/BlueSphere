@@ -330,6 +330,23 @@ decl! {
             pub level: u32,
             /// Non-zero for an alias that redirects to another command.
             pub alias: Bool,
+            /// Since 1.11 (a smaller record ends before it). The id of the plugin that added
+            /// it; empty for the server's own commands. The commands of Java plugins belong to
+            /// the Open Bukkit Layer (`openbukkit`), which adds them.
+            pub owner: Str,
+        }
+        /// Since 1.11. A top-level command name a plugin asked for and does not have.
+        pub struct TakenCommand {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The name the plugin asked for.
+            pub name: Str,
+            /// The id of the plugin that has it (`openbukkit` for a Java plugin's command);
+            /// empty for the server.
+            pub owner: Str,
+            /// The name the plugin's command has instead, `<plugin id>:<name>`; empty when it
+            /// has none.
+            pub given: Str,
         }
         /// A request for suggestions of a custom provider.
         pub struct SuggestRequest {
@@ -361,12 +378,14 @@ output_by_pointer!(CommandResult);
 
 interface! {
     /// Command trees, running commands and permissions.
-    pub interface Commands = "soulshale.commands" (1, 10), export soulshale_commands {
+    pub interface Commands = "soulshale.commands" (1, 11), export soulshale_commands {
         /// Adds a command tree, also after `load`: the server adds the trees registered during
         /// a tick at its next tick and sends every player its command tree again. A top-level
-        /// name of a server command replaces it (the server's stays as `minecraft:<name>`), one
-        /// of an earlier plugin is skipped. [`Commands::remove`] removes a tree; adding one of
-        /// the name again afterwards replaces it.
+        /// name of a server command replaces it (the server's stays as `minecraft:<name>`)
+        /// unless the server has `minecraft:<name>` as a name of its own; one of an earlier
+        /// plugin stays with that plugin. Neither is an error: [`Commands::taken_commands`]
+        /// lists the names the plugin did not get. [`Commands::remove`] removes a tree; adding
+        /// one of the name again afterwards replaces it.
         fn add(plugin: PluginId, spec: In<CommandSpec>) [host];
         /// Runs a command line (without `/`) as the console in the next global phase.
         fn run_console(plugin: PluginId, line: Str) [global];
@@ -452,6 +471,12 @@ interface! {
         /// `has_permission` denies): do not take that as `UNDEFINED`. An Open Bukkit Layer built
         /// before 1.10 reports the defaults of registered Bukkit permissions as set.
         fn permission_state(plugin: PluginId, player: Uuid, node: Str) -> u32 [host];
+        /// Since 1.11. The top-level names of the plugin's own commands that somebody else has,
+        /// in the order they were added; none when it got them all. In `load` it knows the
+        /// server's commands and those of the plugins loaded before, later every plugin's: ask
+        /// again in `enable`. A command added a moment ago counts already. A name that becomes
+        /// free goes to the first plugin that waits for it.
+        fn taken_commands(plugin: PluginId) -> Each<TakenCommand> [host];
     }
 }
 

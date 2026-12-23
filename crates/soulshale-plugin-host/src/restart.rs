@@ -113,35 +113,8 @@ struct Running {
 impl Inner {
     /// Drops what a restarted plugin registered; its generators and populators stay.
     fn drop_registrations(&self, local: u32) {
-        if let Some(plugin) = self.plugin(local) {
-            crate::hang_report::remove_plugin(plugin.abi_id);
-            if let Some(server) = self.server() {
-                server.plugin_disabled(plugin.id());
-            }
-        }
-        self.events.remove_plugin(self, local);
-        self.packets.forget_plugin(local);
+        self.drop_registered(local);
         self.translations_of_restarted(local);
-        self.tasks.drop_plugin(self, local);
-        self.clicks.drop_plugin(local);
-        self.services
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .retain(|s| s.plugin != local);
-        self.contracts.remove_plugin(self, local);
-        self.channels
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .retain(|(p, _)| *p != local);
-        self.set_hosted(local, Vec::new());
-        let mut permission = self
-            .permission
-            .write()
-            .unwrap_or_else(PoisonError::into_inner);
-        if permission.as_ref().is_some_and(|p| p.plugin == local) {
-            *permission = None;
-        }
-        drop(permission);
         self.commands.drop_plugin(local);
     }
 }

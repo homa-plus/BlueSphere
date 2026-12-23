@@ -165,12 +165,9 @@ impl ReadWorld for LevelView<'_> {
             .as_ref()
             .map_or(self.world, |p| p.world())
             .attributes
-            .or_else(|| {
-                // The acting player's, where its level has them.
-                let entities = ReadWorld::entities(self).ok()?;
-                soulshale_game::hooks::HookWorld::entities(entities).attributes
-            })
             .filter(|a| a.uuid == player)
+            // The acting players', where their level has them.
+            .or_else(|| ReadWorld::entities(self).ok()?.acting_attributes(player))
     }
 
     fn lent_inventory(&self, player: u128) -> Option<&soulshale_game::inventory::PlayerInventory> {
@@ -250,6 +247,10 @@ impl Owned for LevelView<'_> {
 
     fn copies(&self, write: &mut WriteCall<'_>, carried: &mut [Carried]) -> Copies {
         crate::copies::copies(self.stacks, write, carried)
+    }
+
+    fn taking(&self) -> Option<soulshale_abi::Uuid> {
+        self.taking.map(soulshale_abi::Uuid::from_u128)
     }
 
     fn lends_player(&self, player: soulshale_abi::Uuid) -> bool {

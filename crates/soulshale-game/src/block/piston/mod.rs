@@ -214,14 +214,22 @@ fn base_trigger_event(
         // Bukkit names the blocks the piston moves or breaks.
         let mut moved = Structure::default();
         let extending = b0 == TRIGGER_EXTEND;
-        if (extending || sticky)
-            && !Resolver::new(pos, direction, extending).resolve(level, &mut moved)
-        {
+        if extending {
             // Nothing extends, so nobody is asked.
-            if extending {
+            if !Resolver::new(pos, direction, true).resolve(level, &mut moved) {
                 return false;
             }
-            moved = Structure::default();
+        } else if sticky && b0 == TRIGGER_CONTRACT {
+            let two = offset(pos, direction, 2);
+            let arm = pos.relative(direction);
+            let left = moving::state_without_arm(level, arm);
+            if can_pull(level, level.block(two), two, direction)
+                && !Resolver::new(pos, direction, false)
+                    .with_block(arm, left)
+                    .resolve(level, &mut moved)
+            {
+                moved = Structure::default();
+            }
         }
         let mut ev = crate::hooks::Event {
             pos,
@@ -284,15 +292,10 @@ fn base_trigger_event(
                 piston_piece = true;
             }
             if !piston_piece {
-                if b0 != TRIGGER_CONTRACT
-                    || moving.is_air()
-                    || !is_pushable(moving, level, two, direction.opposite(), false, direction)
-                    || (push_reaction_of(moving) != PushReaction::PushPull
-                        && !is_piston_base(moving))
-                {
-                    remove_arm(level, arm);
-                } else {
+                if b0 == TRIGGER_CONTRACT && can_pull(level, moving, two, direction) {
                     move_blocks(level, pos, direction, false, sticky);
+                } else {
+                    remove_arm(level, arm);
                 }
             }
         } else {
@@ -305,6 +308,13 @@ fn base_trigger_event(
         level.game_event_block(events().block_deactivate, pos, context);
     }
     true
+}
+
+/// Whether a sticky piston facing `direction` pulls `state` at `pos`, two blocks in front of it.
+fn can_pull(level: &Level, state: BlockState, pos: BlockPos, direction: Direction) -> bool {
+    !state.is_air()
+        && is_pushable(state, level, pos, direction.opposite(), false, direction)
+        && (push_reaction_of(state) == PushReaction::PushPull || is_piston_base(state))
 }
 
 /// `level.removeBlock(pos.relative(direction), false)` of a retracting piston; with

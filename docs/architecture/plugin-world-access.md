@@ -141,6 +141,11 @@ flowchart TD
   slots, which lends only the player's inventory. That menu's tick applies both queues at once
   (`LentWorlds::tick_menus`). A taking write does not move: the later writes of its callback stay
   here and could not be dropped with it (no dupes).
+- **Whose write it is.** A write applies when no callback of its plugin runs, so it carries its
+  `context::Caller`: the plugin, its build and the callback. World functions ask for them with
+  `api::calling_plugin_id`, never for the plugin whose code the thread runs. What a write registers
+  for its plugin (a chunk ticket) it leaves out when `api::calling_build_stopped`: the plugin was
+  turned off, restarted or reloaded in between, and the server dropped its registrations.
 - **Why this is safe.** The step that fired the event finishes on the state it started with, as
   every entity's step does under Rule 1. No hook site needs re-validation code, and a write can
   never break the invariants of the code that is suspended in the event.
@@ -196,15 +201,16 @@ flowchart TD
   what is left of the entity (`Owned::remains`, noted by `Entities` with each removal until the
   next phase boundary).
   - *Nothing is left*: it hit something or exploded, a projectile went otherwise than by a pickup,
-    the landing was cancelled, or a plugin removed it. All later writes of the callback apply.
+    the landing was cancelled, or a plugin removed it. All writes of the callback apply.
   - *Something is elsewhere*: it was picked up, merged, landed, broke into its drops, or went for
-    any other reason. The later writes apply without copies of what the entity was or carried when
-    the plugin removed it (`Owned::carried`, containers included). An item is a copy when its data
-    is the same, and only as often as the entity had it; a block, a vehicle or its item counts by
-    name. `Owned::copies` finds them: it runs the write on a world that takes none and only notes
-    what it is asked to write. A spawn goes on with what is left of it (more items than the entity
-    had, a box without the copied stack), any other write with a copy is dropped whole. Each copy
-    logs an error line naming the plugin. Paper has both then; here it exists once.
+    any other reason. The callback's writes, those before the removal as well, apply without copies
+    of what the entity was or carried when the plugin removed it (`Owned::carried`, containers
+    included). `TooLate::note` therefore looks at every removal before the first write applies. An
+    item is a copy when its data is the same, and only as often as the entity had it; a block, a
+    vehicle or its item counts by name. `Owned::copies` finds them: it runs the write on a world that
+    takes none and only notes what it is asked to write. A spawn goes on with what is left of it (more
+    items than the entity had, a box without the copied stack), any other write with a copy is dropped
+    whole. Each copy logs an error line naming the plugin. Paper has both then; here it exists once.
   - *The entity stayed, but the game took a part of it* (an almost full hopper): the removal
     applies, and the part counts as elsewhere (`Taken::settle`).
   - *Removed at once, but taken all the same*: `EntityPickupItemEvent` lends the entities writable,
@@ -216,11 +222,16 @@ flowchart TD
 
   Every callback that removed the entity is checked, also at a later apply point. Where an event
   lends its level writable (`InventoryPickupItemEvent`), a removal waits but a drop could apply at
-  once. A write that would copy what a waiting removal of the same callback took waits as well
-  (`WriteBehind::holds_back`); every other write still applies at once. While the removal waits,
-  no hopper and no player picks the entity up and no pickup event fires for it again
-  (`GameHooks::removal_waits`): on Paper it is gone. Not covered: a drop made
-  before the removal, and writes to the acting player's own inventory, which the game reads next.
+  once. A write that would copy what a waiting removal of the same callback took waits as well, and so
+  does a copy of the item the hopper is about to take, as the callback may still remove it
+  (`Owned::taking`, `WriteBehind::holds_back`). A write over a slot or block such a write waits for
+  waits behind it; every other write still applies at once. The waiting writes apply right after the
+  event when no handler removed the item, else after the hopper took what fits, before it goes on to
+  the next item. The level's own apply point removes a lying item at once; the removal of any other
+  entity, and every write after it, waits for the phase boundary. While the removal waits, no hopper
+  and no player picks the entity up and no pickup event fires for it again
+  (`GameHooks::removal_waits`): on Paper it is gone. Not covered: writes to the acting player's own
+  inventory, which the game reads next.
 - **Known limits.** A write that needs the mob's tick (a piglin's dance, a sniffer's state) or a
   player's connection (view and simulation distance) waits for the phase boundary. Made in an
   event of the entity phase, it lands after the mob may have ticked once more; Paper applies it
@@ -362,7 +373,10 @@ flowchart TD
   the owner's step goes on and serves the holder's call at its next safe point. The handler's
   event state (taking the rest of the dispatch, its changes) goes along and back. A thread that
   would decline a request through such a lock wait, or through a thread running a handed call,
-  waits instead and wakes the lock waiter. Running the call on the holder rather than lending
+  waits instead and wakes the lock waiter. While a thread runs a handed call inside a wait for a
+  world, nobody lends that world to the wait, which could not take it before the call ends. A
+  thread that handed its own call over and is handed another one meanwhile takes its call back if
+  nobody runs it yet, and its worlds as soon as it ended. Running the call on the holder rather than lending
   the lock to the owner keeps the plugin's own monitors reentrant, as on Paper. Only with
   contention: an uncontended lock runs no new code.
   The same way out ends every other cycle through a plugin's lock: two threads that each hold
@@ -380,6 +394,14 @@ flowchart TD
   instance): then the wait ends as refused when nothing else can end the cycle
   (`owner_wait_or_refuse`), and the layer cancels the event instead of skipping its handler. A
   layer from before 1.4 waits on its own, unseen by the server: it can still hang.
+- **Calls between plugins.** A function of another plugin (`soulshale.interop` `call`) runs on the
+  caller's thread with what the caller's context owns, under the provider's lock when the provider
+  is serialized. The wait for that lock lends the caller's world like every other one. A function
+  that can run nested in its plugin (`NESTED`) is handed to the lock's holder as an event handler
+  is; any other ends with `BUSY` when the wait would close a cycle (`owner_wait_or_refuse`), and
+  so may other calls that are in the cycle at that moment. A call that ended with `BUSY` did not
+  run. `call_later` waits for nobody: it runs as a task of the provider, and its answer comes as
+  a task of the caller.
 - **Watchdog.** A wait over 1 ms is logged at debug level; a wait over 1 s logs the whole
   chain of waiting threads and the worlds they wait for, at debug level (a slow tick, which
   "Can't keep up!" shows, as on Paper) or as a warning if the chain is a cycle; a wait over
@@ -468,7 +490,7 @@ microseconds.
 | Hook kind (sweep rows) | Examples | Way |
 |---|---|---|
 | Block updates and redstone (1) | BlockRedstone, BlockPhysics | L (`LentLevel`): the site goes on with the state it read, as Vanilla does, but leaves a block alone that was dropped in the event (measured on Paper 26.4.1: a lamp broken with its drops in its own physics event is placed again, so there are two). BlockPhysics also comes for the changed block itself, between its neighbour updates and its neighbours' shape updates, and for a plant that cannot stay; W for the changed block when a different block is set without neighbour updates outside `/setblock` and `/fill` (a part of a larger change may hold blocks it read before). A batch of physics events ends after a handler's write, so the write's own updates run first. While stacks are between two places (`Level::while_moving_items`: comparator updates of a container that changes, a dispenser's behaviour, a placed container before its contents, the blocks a piston moves, a jumping dragon egg, a golem's or wither's pattern) and for entities W |
-| Scheduled ticks, pistons, explosions, game events (1, 2) | BlockPistonExtend, EntityExplode | W, applied after the scheduled tick or block event with its cascade; dispensing, pistons and explosions lend the level (L), and the blocks to move or destroy are read again after the event |
+| Scheduled ticks, pistons, explosions, game events (1, 2) | BlockPistonExtend, EntityExplode | W, applied after the scheduled tick or block event with its cascade; dispensing, pistons and explosions lend the level (L), and the blocks to move or destroy are read again after the event; the blocks an ender dragon flies through come as EntityExplode right after its tick, once the entities are back in the level |
 | Growth, spread, fade, fluid flow (3) | BlockGrow, BlockSpread, BlockFromTo | Leaf decay and burning blocks L, the block is read again after the event; the others chunk plugin data L and everything else W: the game writes the same block right after the event, as on Paper |
 | Chunk loads | ChunkLoad, ChunkPopulate | L (`LentWrites::World`) from the chunk runtime, between ticks and loads a plugin asks for (its task or a lent level), as on Paper; a synchronous load inside a running game action (block physics, fluids, travel) lends chunk plugin data only, everything else W |
 | Loot of a container | LootGenerate | L for its plugin data, the slots of that container and the inventory of the player who opens it (`LentWrites::Slots`), which are read again after the event; everything else W |

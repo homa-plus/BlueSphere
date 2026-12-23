@@ -274,7 +274,10 @@ impl OreFeature {
             (level.min_y(), level.max_y()),
         );
         let min_section = level.min_y() >> 4;
-        let plain = self.config.plain_table();
+        let (lowest, highest) = level.write_heights();
+        // `/place` and plugins: every block goes to the live world or a record.
+        let reported = level.reports_writes();
+        let plain = self.config.plain_table().filter(|_| !reported);
         let mut placed = 0;
         // The chunk of the last column as `(x, z, slot if writable)`: a blob touches few chunks.
         let mut chunk = (i32::MIN, i32::MIN, None);
@@ -286,9 +289,13 @@ impl OreFeature {
                 if y_min == i32::MAX {
                     continue;
                 }
+                let (y_min, y_max) = (y_min.max(lowest), y_max.min(highest));
+                if y_min > y_max {
+                    continue;
+                }
                 let z = start.1 + grid_z;
                 if (chunk.0, chunk.1) != (x >> 4, z >> 4) {
-                    // `ensureCanWrite(pos)`: per chunk.
+                    // `ensureCanWrite(pos)`: per chunk (the heights are clipped above).
                     chunk = (x >> 4, z >> 4, level.writable_chunk(x >> 4, z >> 4));
                 }
                 let Some(slot) = chunk.2 else {
@@ -316,12 +323,20 @@ impl OreFeature {
                     let block_getter = |p: BlockPos| shared.chunk(p).block(p.x, p.y, p.z);
                     let target = self.config.target_for(state, block_getter, *random, pos);
                     if let Some(replacement) = target.map(|target| target.state) {
-                        level
-                            .chunk_at_mut(slot)
-                            .set_section_block(section, x, y, z, replacement);
-                        // `getSection` of a read-only chunk is its own: the ore lands in it.
-                        if level.is_read_only_slot(slot) {
-                            level.note_read_only_write(pos, replacement);
+                        if reported {
+                            level.set_reported_section_block(pos, replacement);
+                        } else {
+                            level.chunk_at_mut(slot).set_section_block(
+                                section,
+                                x,
+                                y,
+                                z,
+                                replacement,
+                            );
+                            // `getSection` of a read-only chunk is its own: the ore lands in it.
+                            if level.is_read_only_slot(slot) {
+                                level.note_read_only_write(pos, replacement);
+                            }
                         }
                         placed += 1;
                     }

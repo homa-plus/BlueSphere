@@ -124,7 +124,7 @@ decl! {
 
 interface! {
     /// Chunks of a world.
-    pub interface Chunks = "soulshale.chunks" (1, 6), export soulshale_chunks {
+    pub interface Chunks = "soulshale.chunks" (1, 7), export soulshale_chunks {
         /// How far a chunk is loaded ([`chunk_state`]).
         fn state(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> u32 [read(world)];
         /// Loads a chunk now, generating it when it never was: the owner waits. It stays loaded
@@ -153,14 +153,17 @@ interface! {
         /// have to load first is [`status::WRONG_OWNER`] there.
         fn read(ctx: Ctx, world: WorldHandle, data: InOut<ChunkData>) [write(world)];
         /// Writes whole sections of a chunk ([`ChunkData`]): blocks, biomes and block entity
-        /// data. Light and heightmaps are recomputed; players get each changed section once.
+        /// data. Light and heightmaps are recomputed; players get each changed section once
+        /// (`refresh` after a write that replaces most of a chunk sends them less).
         /// [`status::NOT_LOADED`] for a chunk that is not loaded (see [`batch_flag::LOAD`]).
         /// [`status::INVALID_ARGUMENT`] for an unknown block state or biome id, a palette index
         /// out of range or a section outside the world's height; nothing is written then.
         fn write(ctx: Ctx, world: WorldHandle, data: InOut<ChunkData>) [write(world)];
         /// `read` from a thread that runs no plugin callback (the plugin's own threads): it is
-        /// queued to the world's owner, runs between the world's ticks and the call waits.
-        /// [`status::WRONG_OWNER`] from a callback (waiting there could deadlock).
+        /// queued to the world's owner, runs between the world's ticks and the call waits. The
+        /// owner takes new queued calls for at most 20 ms, then the world's next tick runs
+        /// first. [`status::WRONG_OWNER`] from a callback (waiting there could deadlock); a
+        /// task on [`owner::BACKGROUND`] is one too.
         fn read_queued(plugin: PluginId, world: WorldHandle, data: InOut<ChunkData>) [host];
         /// `write` from a thread that runs no plugin callback, as `read_queued`.
         fn write_queued(plugin: PluginId, world: WorldHandle, data: InOut<ChunkData>) [host];
@@ -183,7 +186,8 @@ interface! {
         /// the low 32 bits, z in the high ones.
         fn force_loaded(ctx: Ctx, world: WorldHandle) -> Each<i64> [read(world)];
         /// Since 1.2. Sends a chunk again to the players that see it (`World.refreshChunk`),
-        /// with their next chunk batch. Answers whether the chunk is loaded.
+        /// with their next chunk batch, instead of its large changes of this tick. Answers
+        /// whether the chunk is loaded.
         fn refresh(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Bool [write(world)];
         /// Since 1.3. The structures whose starts reach into a chunk (Bukkit's
         /// `Chunk.getStructures`: the chunk's structure references), each with the box of its
@@ -210,7 +214,7 @@ interface! {
         /// with `release_capture`. At most [`chunk_limits::MAX_CAPTURE_BATCH`] chunks
         /// ([`status::LIMIT`]); [`status::INVALID_ARGUMENT`] for a chunk outside the world's
         /// coordinate limits or `out` of another length; [`status::WRONG_OWNER`] from a
-        /// callback (waiting there could deadlock). Nothing is captured when it fails.
+        /// callback, as `read_queued`. Nothing is captured when it fails.
         fn capture_queued(plugin: PluginId, world: WorldHandle, chunks: Items<i64>, out: ItemsMut<u64>) [host];
         /// Since 1.4. Frees a capture without completing it; nothing for an unknown handle.
         fn release_capture(plugin: PluginId, capture: u64) [host];
@@ -222,6 +226,22 @@ interface! {
         /// `light`). They show every block, also those Anti-Xray hides from players.
         /// [`status::NOT_LOADED`] for a chunk that is not loaded.
         fn packet_data(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Bytes [read(world)];
+        /// Since 1.7. Reads whole sections of a capture as `read` reads a loaded chunk
+        /// (blocks, biomes and, with `block_entities_out`, the block entities as of the
+        /// capture) and keeps the capture: it can be read several times, also by several
+        /// threads at once. `data.x` and `data.z` are set to the captured chunk's position;
+        /// `data.flags` must be 0, no other flag has a meaning here.
+        ///
+        /// A capture of a chunk that was in memory reads on any thread, also in a callback.
+        /// Any other is read from storage at its first `capture_read` and kept until the
+        /// capture is freed; that first read may wait and is [`status::WRONG_OWNER`] in a
+        /// callback, background tasks excepted.
+        ///
+        /// [`status::NOT_FOUND`] for an unknown handle, one of another plugin and a chunk that
+        /// was never generated to the end; [`status::INVALID_ARGUMENT`] for a flag or a section
+        /// outside the world's height. Free the capture with `release_capture` or
+        /// `capture_nbt`; those a plugin still holds are freed when it is disabled.
+        fn capture_read(plugin: PluginId, capture: u64, data: InOut<ChunkData>) [global];
     }
 }
 

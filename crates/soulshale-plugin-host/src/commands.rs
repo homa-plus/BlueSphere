@@ -7,7 +7,10 @@
 //! removed command (in a command tree still in use, or in a function) finds nothing. A
 //! development reload keeps the trees of the same names and replaces their callbacks.
 
+mod names;
+
 use crate::lockcheck::{CheckedMutex, CheckedRwLock};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError};
 
@@ -170,6 +173,7 @@ pub(crate) struct Commands {
     rebuild: AtomicBool,
     /// Whether a tree has [`cmd::command_flag::ASYNC_SUGGEST`].
     async_suggest: AtomicBool,
+    known: names::Known,
 }
 
 /// The nodes of a spec.
@@ -395,10 +399,17 @@ impl Commands {
         self.rebuild.store(true, Ordering::Release);
     }
 
-    /// Removes the trees of a restarted or removed plugin: the next command tree the server
-    /// builds leaves them out.
+    /// Removes the trees of a restarted or removed plugin, or of one that failed to start: the
+    /// next command tree the server builds leaves them out, and their names are free.
     pub(crate) fn drop_plugin(&self, plugin: u32) {
         self.change(|trees| trees.retain(|t| t.plugin != plugin));
+        self.forget_losses(plugin);
+    }
+
+    /// [`Self::drop_plugin`] for one that runs no more: its commands leave the server's tree.
+    pub(crate) fn forget_plugin(&self, plugin: u32) {
+        self.drop_plugin(plugin);
+        self.request_rebuild();
     }
 
     /// The code behind tree `number`: nothing for one that was removed.
@@ -415,13 +426,12 @@ impl Commands {
 pub struct CommandTree {
     /// The id of the plugin that registered it.
     pub plugin: String,
-    /// Whether no tree registered before it has a top-level command of the same name: such a
-    /// tree takes the name of a built-in command (which stays reachable as
-    /// `minecraft:<name>`), a later one is skipped when the name is taken.
-    pub first_of_name: bool,
     /// Whether the plugin runs inside another one: it takes no name of a built-in command.
     pub hosted: bool,
-    /// The top-level command: always a literal.
+    /// The top-level command: always a literal, with the name it has on this server
+    /// ([`Settings::server_commands`](crate::Settings::server_commands) tells which names the
+    /// server has itself). A built-in command of that name becomes `minecraft:<name>`. Trees
+    /// whose name another plugin or the server keeps are left out.
     pub root: CommandNode,
 }
 
@@ -510,11 +520,23 @@ impl PluginHost {
         Some(out)
     }
 
-    /// All trees, or the late ones from the number `late` on.
+    /// The id of the plugin behind each plugin command of the server's command tree, by its
+    /// top-level name (`commands.server_commands`).
+    pub fn command_owners(&self) -> HashMap<String, String> {
+        self.inner.commands.owners()
+    }
+
+    /// All trees that have a name, or the late ones from the number `late` on; the log names
+    /// what the plugins did not get.
     fn export_trees(&self, trees: &[Tree], late: Option<u64>) -> Vec<CommandTree> {
         let mut out = Vec::new();
+        let commands = &self.inner.commands;
+        let places = names::places(&self.inner, trees);
+        for line in commands.new_losses(&self.inner, trees, &places) {
+            log::warn!("{line}");
+        }
         let from = late.map_or(0, |from| trees.partition_point(|t| t.number < from));
-        for (index, tree) in trees.iter().enumerate().skip(from) {
+        for (tree, place) in trees.iter().zip(places).skip(from) {
             let Some(root) = tree.nodes.first() else {
                 continue;
             };
@@ -536,14 +558,23 @@ impl PluginHost {
                 );
                 continue;
             }
-            let first_of_name = !trees.iter().take(index).any(|t| t.name() == root.name);
+            let mut root = export_node(tree, 0);
+            match place {
+                names::Place::Own => {}
+                names::Place::Prefixed(name) => root.name = name,
+                names::Place::Taken(_) => continue,
+            }
             out.push(CommandTree {
                 plugin: id,
-                first_of_name,
                 hosted,
-                root: export_node(tree, 0),
+                root,
             });
         }
+        let names = out
+            .iter()
+            .map(|t| (t.root.name.clone(), t.plugin.clone()))
+            .collect();
+        commands.note_owners(names, late.is_some());
         out
     }
 
@@ -904,11 +935,9 @@ mod tests {
             .late_command_trees()
             .expect("late trees are handed out");
         let names: Vec<_> = late.iter().map(|t| t.root.name.as_str()).collect();
-        assert_eq!(names, ["/set", "worldedit:/set", "early"]);
+        assert_eq!(names, ["/set", "worldedit:/set"], "`early` is taken");
         assert_eq!(late[0].root.executes, Some(1 << 16 | 1));
         assert_eq!(late[0].root.children[0].argument, Some(arg::WORD));
-        assert!(late[0].first_of_name);
-        assert!(!late[2].first_of_name, "an earlier tree has the name");
         assert!(host.late_command_trees().is_none());
     }
 

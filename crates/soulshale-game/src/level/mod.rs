@@ -53,6 +53,7 @@ pub use crate::random_sequences::RandomSequences;
 mod block_changes;
 mod block_level;
 mod travelled;
+mod upgrade_data;
 
 /// The loot random sequences the levels of a server share.
 pub type SharedRandomSequences = Arc<std::sync::Mutex<RandomSequences>>;
@@ -67,6 +68,8 @@ mod load_tests;
 mod physics_batch_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod upgrade_data_tests;
 
 use std::sync::Arc;
 
@@ -86,7 +89,7 @@ use crate::state::Entities;
 
 pub use crate::state::level::values::WorldValues;
 pub use crate::state::level::{EntitySession, OwnSpawn};
-pub use block_entity::{BlockEntities, BlockEntity};
+pub use block_entity::{BlockEntities, BlockEntity, stored_block_entity};
 pub use neighbors::NeighborUpdater;
 
 mod settings;
@@ -899,6 +902,11 @@ impl Level {
     /// Lowest block Y.
     pub fn min_y(&self) -> i32 {
         self.min_y
+    }
+
+    /// `Entity.checkBelowWorld`: whether an entity at height `y` is lost to the void.
+    pub fn below_world(&self, y: f64) -> bool {
+        self.settings.void_damage.reaches(y, self.min_y)
     }
 
     /// Highest block Y.

@@ -435,12 +435,12 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
         .and_then(|b| b.increased_fire_burnout)
         .unwrap_or(level.settings.increased_fire_burnout);
     let extra = if increased_burnout { -50 } else { 0 };
-    check_burn_out(level, pos.relative(Direction::East), 300 + extra, age);
-    check_burn_out(level, pos.relative(Direction::West), 300 + extra, age);
-    check_burn_out(level, pos.below(), 250 + extra, age);
-    check_burn_out(level, pos.above(), 250 + extra, age);
-    check_burn_out(level, pos.relative(Direction::North), 300 + extra, age);
-    check_burn_out(level, pos.relative(Direction::South), 300 + extra, age);
+    check_burn_out(level, pos, pos.relative(Direction::East), 300 + extra, age);
+    check_burn_out(level, pos, pos.relative(Direction::West), 300 + extra, age);
+    check_burn_out(level, pos, pos.below(), 250 + extra, age);
+    check_burn_out(level, pos, pos.above(), 250 + extra, age);
+    check_burn_out(level, pos, pos.relative(Direction::North), 300 + extra, age);
+    check_burn_out(level, pos, pos.relative(Direction::South), 300 + extra, age);
     let difficulty = level.settings.difficulty.id();
     for xx in -1..=1 {
         for zz in -1..=1 {
@@ -474,8 +474,9 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
     }
 }
 
-/// `FireBlock.checkBurnOut`: the block at `pos` burns away or catches fire; TNT primes.
-fn check_burn_out(level: &mut Level, pos: BlockPos, chance: i32, age: i32) {
+/// `FireBlock.checkBurnOut` of the fire at `fire`: the block at `pos` burns away or catches fire;
+/// TNT primes.
+fn check_burn_out(level: &mut Level, fire: BlockPos, pos: BlockPos, chance: i32, age: i32) {
     let old = level.block(pos);
     let odds = burn_odds(old);
     if level.random().next_int_bounded(chance) >= odds {
@@ -484,6 +485,7 @@ fn check_burn_out(level: &mut Level, pos: BlockPos, chance: i32, age: i32) {
     if let Some(hooks) = level.hooks_for(EventKind::BlockBurn) {
         let mut ev = crate::hooks::Event {
             pos,
+            from: crate::hooks::Place::at(crate::game_events::center(fire)),
             key: he::state_text(old),
             state: Some(old),
             ..crate::hooks::Event::new(EventKind::BlockBurn)

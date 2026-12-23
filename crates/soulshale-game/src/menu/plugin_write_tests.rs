@@ -14,7 +14,7 @@ use crate::hooks::{Event, EventKind, GameHooks, HookWorld, LentMenu};
 use crate::inventory::PlayerInventory;
 use crate::level::{Level, update};
 
-const CHEST: BlockPos = BlockPos::new(0, 0, 0);
+pub(super) const CHEST: BlockPos = BlockPos::new(0, 0, 0);
 
 /// A plugin that runs `write` on the lent level in the handler of `kind`, counting it as a
 /// plugin write (as the server's write path does).
@@ -33,7 +33,7 @@ impl GameHooks for Writes {
 }
 
 /// A chest at [`CHEST`] holding `items` in its first slots, opened by a new player.
-fn open_chest(items: &[(&str, i32)]) -> (Level, PlayerInventory) {
+pub(super) fn open_chest(items: &[(&str, i32)]) -> (Level, PlayerInventory) {
     install_data();
     let mut level = level_with(CHEST, blocks::CHEST.default_state());
     if let Some(slots) = items_mut(&mut level, CHEST) {
@@ -854,51 +854,6 @@ fn plugin_crafter_prepares_its_result_and_keeps_it() {
             .iter()
             .any(|s| s.item == stack("oak_planks", 1).item)
     );
-}
-
-/// A chest whose slot size a plugin set to 1 (Bukkit's `Inventory.setMaxStackSize`): a
-/// shift-click puts one diamond into each free slot and the rest stays in the source slot;
-/// nothing is created or lost.
-#[test]
-fn shift_click_into_a_chest_follows_its_plugin_max_stack() {
-    let installed = crate::menu::tests::install_data();
-    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
-    let mut level = level_with(CHEST, blocks::CHEST.default_state());
-    if let Some(items) = items_mut(&mut level, CHEST) {
-        for slot in items.iter_mut().skip(2) {
-            *slot = stack("stone", 64);
-        }
-    }
-    assert!(crate::block::ContainerRef::Block(CHEST).set_plugin_max_stack(&mut level, 1));
-    let mut inv = PlayerInventory::default();
-    inv.items[0] = stack("diamond", 5);
-    open(
-        &mut inv,
-        &mut level,
-        request(
-            MenuKind::Generic { rows: 3 },
-            Storage::Block(CHEST),
-            CHEST,
-            blocks::CHEST,
-        ),
-    );
-    let mut drops = Vec::new();
-    super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
-        let ctx = ClickContext { infinite: false };
-        super::container::click(
-            data,
-            view,
-            54,
-            0,
-            ContainerInput::QuickMove,
-            ctx,
-            &mut drops,
-        );
-    });
-    let chest = crate::block::container::items(&level, CHEST).expect("chest");
-    assert_eq!((chest[0].count, chest[1].count), (1, 1));
-    assert_eq!(inv.items[0].count, 3);
-    assert_eq!(drops, [] as [crate::state::inventory::Drop; 0]);
 }
 
 /// `PrepareAnvilEvent` lends the anvil's menu, as the other prepare events: its handlers read

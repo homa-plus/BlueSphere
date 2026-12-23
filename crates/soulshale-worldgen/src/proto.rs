@@ -22,6 +22,7 @@ use crate::structure::start::ChunkStarts;
 use crate::structure::{LongOpenHashSet, StructureId, StructureStart};
 
 mod plugin_writes;
+mod retrogen;
 
 /// A world generation heightmap (`Heightmap.Types.*_WG`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +152,8 @@ pub struct ProtoChunk {
     /// `entities`: entities added during generation (structure mobs, template entities), as
     /// their saved NBT (`id`, `Pos`, ...), in the order they were added.
     entities: Vec<Compound>,
+    /// Set for a chunk of an older version whose steps build only below its terrain.
+    upgrading: Option<Box<retrogen::Upgrading>>,
     /// The blocks while the terrain stage builds them ([`Self::begin_dense`] to
     /// [`Self::end_dense`] or [`Self::end_terrain`]); the sections' blocks are stale meanwhile.
     columns: Option<ColumnBlocks>,
@@ -345,6 +348,7 @@ impl ProtoChunk {
             structure_starts: Vec::new(),
             structure_references: Vec::new(),
             entities: Vec::new(),
+            upgrading: None,
             columns: None,
             dense: None,
         }
@@ -377,6 +381,7 @@ impl ProtoChunk {
             structure_starts: Vec::new(),
             structure_references: Vec::new(),
             entities: Vec::new(),
+            upgrading: None,
             columns: None,
             dense: None,
         };
@@ -1377,6 +1382,9 @@ impl ProtoChunk {
 
     /// `setStartForStructure(structure, start)`: replaces an earlier start of the structure.
     pub fn set_start_for_structure(&mut self, structure: StructureId, start: Arc<StructureStart>) {
+        if !self.may_hold(&start) {
+            return;
+        }
         match self
             .structure_starts
             .iter_mut()

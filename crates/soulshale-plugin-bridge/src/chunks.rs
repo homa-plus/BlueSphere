@@ -8,20 +8,8 @@ use soulshale_plugin_host::api::{
     Caller, ChunksGlobal, ChunksRead, ChunksWrite, Error, Result, chunks as host_chunks,
 };
 
+use super::bounds::valid_chunk;
 use super::{LevelView, PluginWorld, ReadWorld, Services, chunk_batch, chunk_state};
-
-/// The chunks of the blocks inside the world's coordinate limits, -30,000,000 to 29,999,999
-/// (Vanilla's `Level.isInWorldBounds`, as `/forceload` takes them).
-const WORLD_CHUNKS: std::ops::Range<i32> = -1_875_000..1_875_000;
-
-/// Whether chunk coordinates are inside the world's coordinate limits.
-pub(super) fn valid_chunk(x: i32, z: i32) -> Result<()> {
-    if WORLD_CHUNKS.contains(&x) && WORLD_CHUNKS.contains(&z) {
-        Ok(())
-    } else {
-        Err(Error::invalid("the chunk is outside the world"))
-    }
-}
 
 /// A loaded chunk of a level; [`status::NOT_LOADED`] otherwise.
 fn loaded_chunk(
@@ -122,23 +110,6 @@ mod tests {
     use super::*;
     use soulshale_base::{BlockPos, ChunkPos};
 
-    /// The first and last chunk of the world are valid, those beyond and the integer limits not.
-    #[test]
-    fn valid_chunks_are_those_of_the_world() {
-        for c in [-1_875_000, 0, 1_874_999] {
-            assert!(
-                valid_chunk(c, 0).is_ok() && valid_chunk(0, c).is_ok(),
-                "{c}"
-            );
-        }
-        for c in [i32::MIN, -1_875_001, 1_875_000, i32::MAX] {
-            for (x, z) in [(c, 0), (0, c)] {
-                let refused = valid_chunk(x, z).map_err(|e| e.code);
-                assert_eq!(refused, Err(status::INVALID_ARGUMENT), "{x} {z}");
-            }
-        }
-    }
-
     /// The layers hold what [`Level::light`](soulshale_game::level::Level::light) reads.
     #[test]
     fn light_layers_are_the_levels_of_each_block() {
@@ -195,6 +166,27 @@ impl ChunksGlobal for Services {
         capture
             .nbt()?
             .ok_or_else(|| Error::not_found("the chunk was never generated"))
+    }
+
+    fn capture_read(&self, caller: &Caller<'_>, capture: u64, data: &mut ChunkData) -> Result<()> {
+        if data.flags != 0 {
+            return Err(Error::invalid("a capture is read without flags"));
+        }
+        let capture = host_chunks::held_capture(caller.number(), capture)
+            .ok_or_else(|| Error::not_found("no such chunk capture of the plugin"))?;
+        let read = |read: &mut host_chunks::ChunkRead<'_>| {
+            capture
+                .read(read, caller.may_wait())
+                .map_err(|code| match code {
+                    status::NOT_FOUND => Error::not_found("the chunk was never generated"),
+                    status::WRONG_OWNER => {
+                        Error::new(code, "a stored chunk is not read inside a callback")
+                    }
+                    code => code.into(),
+                })
+        };
+        // SAFETY: the record comes from the plugin's call, its pointers valid for it.
+        unsafe { host_chunks::read_batch(data, read) }
     }
 }
 
@@ -326,9 +318,8 @@ impl ChunksWrite for PluginWorld<'_> {
 
     fn set_ticket(&mut self, _world: WorldHandle, x: i32, z: i32, held: bool) -> Result<()> {
         valid_chunk(x, z)?;
-        // The ticket is the calling plugin's: the one whose callback runs on this thread.
-        let plugin = soulshale_plugin_host::crash::current_plugin()
-            .ok_or_else(|| Error::new(status::WRONG_PHASE, "no plugin call"))?;
+        let plugin =
+            soulshale_plugin_host::api::calling_plugin_id().ok_or_else(Error::wrong_phase)?;
         chunk_state::chunk_ticket(self, &plugin, x, z, held);
         Ok(())
     }
@@ -349,6 +340,12 @@ impl ChunksWrite for PluginWorld<'_> {
 /// A read-only view writes nothing but reads chunks that are loaded: block
 /// entities in a chunk's load event.
 impl ChunksWrite for LevelView<'_> {
+    /// Checked at once, the ticket is taken at the end of the step.
+    fn set_ticket(&mut self, _world: WorldHandle, x: i32, z: i32, _held: bool) -> Result<()> {
+        valid_chunk(x, z)?;
+        Err(Error::wrong_owner())
+    }
+
     fn read(&mut self, _world: WorldHandle, data: &mut ChunkData) -> Result<()> {
         // SAFETY: the record comes from the plugin's call, its pointers valid for it.
         unsafe { host_chunks::read_batch(data, |read| Ok(chunk_batch::read_loaded(self, read)?)) }

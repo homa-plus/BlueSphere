@@ -148,8 +148,7 @@ pub(super) fn drop_slot(
     let slot = EntitySlot::Inventory(slot as usize);
     let source = items::slot_get(entities, id, slot);
     let drop = SlotDrop::prepare(source, expected, count, nbt)?;
-    let uuid = super::entity_ops::spawn_entity(w, names::entity_type::ITEM, pos, nbt, true)
-        .map_err(Error::code)?;
+    let uuid = super::entity_ops::spawn_entity(w, names::entity_type::ITEM, pos, nbt, true)?;
     let level = w.0.level_mut();
     drop.commit(level, uuid, |level, source, rest| {
         items::slot_get(&level.entities, id, slot) == *source
@@ -213,8 +212,8 @@ pub(super) fn take_into(
         .get(container_slot as usize)
         .ok_or_else(|| Error::invalid("the container has no such slot"))?;
     let source = items::slot_get(entities, id, a);
-    let n = movable(&source, cell, count);
-    if n == 0 {
+    let n = movable(&source, cell, count).min(shared.room_for(&source).saturating_sub(cell.count));
+    if n <= 0 {
         return Ok(0);
     }
     let (rest, target) = moved(&source, cell, n);

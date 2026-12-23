@@ -40,7 +40,7 @@
 //! cargo xtask loadtest weak [--minutes <n>] [--binary <file>] [--rule <key>=<value>]... [--small] [--expect-view-distance <n>] [--hold-view-distance <n>] [--max-owned-mib <n>]
 //! cargo xtask bench all|<scenario>... [--servers <a,b>] [--publish] [--no-deploy] [--repeat <n>]
 //! cargo xtask bench list | report | publish <time|latest|results.json>
-//! cargo xtask bench gate <results.json> [--baseline <latest.json>] [--history <history.json>] [--steps <done.txt>] [--present-only | --scenarios <a,b>]
+//! cargo xtask bench gate <results.json> [--baseline <latest.json>] [--history <history.json>] [--earlier <steps.json>] [--steps <done.txt>] [--present-only | --scenarios <a,b>]
 //! cargo xtask bench commands <scenario>
 //! cargo xtask bench pins [<minecraft version>]
 //! cargo xtask lints [--since <rev> | --target <triple> -p <package>...] | affected <rev> | unsafe-count | platform-check [--where <crate dir>]
@@ -585,7 +585,8 @@ pub const USAGE: &str = "usage:
       Prints the console commands of a command-built scenario (the observer's teleport first),
       to build it on a local server for profiling.
   cargo xtask bench gate <results.json> [--baseline <latest.json>] [--history <history.json>]
-                        [--steps <done.txt>] [--present-only | --scenarios <a,b>]
+                        [--earlier <steps.json>] [--steps <done.txt>]
+                        [--present-only | --scenarios <a,b>]
       Whether a finished run is normal enough to be published without review (#762): every
       scenario on every server measured, no crash or timeout (also no failed step in the
       series' done.txt), no new failure, no new failed bot logins, no overloaded host, repeated
@@ -593,8 +594,10 @@ pub const USAGE: &str = "usage:
       MSPT p95 of every step both measured) within band_percent of the published run (default
       baseline benchmarks/results/latest.json), and no Soulshale headline or MSPT more than
       regression_percent worse than the median of its last 3 runs in the history (default
-      benchmarks/results/history.json); thresholds in benchmarks/gate.toml. --present-only checks only the scenarios in the run (the 1c1g
-      runs); --scenarios only these, each of which must be in the run (a night measures a few
+      benchmarks/results/history.json); thresholds in benchmarks/gate.toml. --earlier: the
+      results of earlier steps of the series (a JSON array), whose span judges the metrics of
+      `[span]`; runs from before a change of the measuring method are never compared with runs
+      after it. --present-only checks only the scenarios in the run (the 1c1g runs); --scenarios only these, each of which must be in the run (a night measures a few
       sections of the series, #896). Prints the verdict and fails when the run is not normal.
   cargo xtask bench pins [<minecraft version>]
       Pins PaperMC, the benchmark's Paper reference, to the newest build (any channel; the

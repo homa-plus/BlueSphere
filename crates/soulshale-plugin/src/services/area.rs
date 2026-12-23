@@ -245,10 +245,11 @@ fn fill(bits: &mut [u64], mut from: usize, mut len: usize, on: bool) {
 /// faster than [`ProtectionProvider::check`] for each block, which stays the answer for one.
 pub trait AreaProtectionProvider: ProtectionProvider {
     /// Whether `player` (`None`: no player) may do `action`, always [`Action::Place`] or
-    /// [`Action::Break`], in `area`. The question comes from tools that change
-    /// many blocks at once for a player: it must not allow a block that
-    /// [`ProtectionProvider::check`] denies, but may be stricter. `blocks` takes the parts of a
-    /// mixed answer, `None` when nobody wants them.
+    /// [`Action::Break`], in `area`. The question comes from tools that change many blocks at
+    /// once for a player, so it may be stricter than [`ProtectionProvider::check`], never more
+    /// lenient: deny every block `check` denies (to abstain leaves it to the next provider, which
+    /// may allow it) and allow only blocks `check` allows. `blocks` takes the parts of a mixed
+    /// answer, `None` when nobody wants them.
     /// Called from any thread, also several at once.
     fn check_area(
         &self,
@@ -293,7 +294,8 @@ pub fn register_area_protection(
         drop: Some(drop_box::<AreaBox>),
         check,
     };
-    let result = raw::services::protection_area_register(&spec);
+    // SAFETY: `user` is the box `check` and `drop` expect, and it stays until the host drops it.
+    let result = unsafe { raw::services::protection_area_register(&spec) };
     if result.is_err() {
         // SAFETY: refused: the host never frees it, so it is still this call's.
         drop(unsafe { Box::from_raw(user) });

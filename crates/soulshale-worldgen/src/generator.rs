@@ -52,6 +52,7 @@ mod flat;
 mod memo;
 mod neighbours;
 pub mod regions;
+mod retrogen;
 pub use column::NoiseColumn;
 pub use flat::FlatSettings;
 use flat::FlatTerrain;
@@ -205,6 +206,8 @@ pub struct TerrainGenerator {
     uncarvable: BlockSet,
     /// The blocks world blending reads.
     blend_blocks: crate::blending::BlendBlocks,
+    /// `BiomeTags.GENERATED_IN_BELOW_ZERO_RETROGEN`.
+    below_zero_biomes: Vec<BiomeId>,
     /// The blending data of the old chunks around the chunks generated.
     old_chunks: crate::blending::OldChunkCache,
     features: FeatureSet,
@@ -446,7 +449,6 @@ impl TerrainGenerator {
             surface_levels: Arc::default(),
             material,
             biome_manager: BiomeManager::for_world_seed(seed),
-            biomes,
             biome_source,
             carvers,
             carver_plans: CarverPlans::default(),
@@ -469,6 +471,8 @@ impl TerrainGenerator {
             carver_climates: ClimateCache::new(),
             uncarvable: BlockSet::from_tag(packs, soulshale_data::tags::block::UNCARVABLE.name()),
             blend_blocks: crate::blending::BlendBlocks::new(packs),
+            below_zero_biomes: retrogen::below_zero_biomes(packs, &biomes),
+            biomes,
             old_chunks: crate::blending::OldChunkCache::default(),
             features,
             structures,
@@ -663,11 +667,7 @@ impl TerrainGenerator {
         let seed = state.level_seed();
         for &set_id in state.possible_structure_sets() {
             let set = self.structures.set(set_id);
-            if set
-                .structures
-                .iter()
-                .any(|(id, _)| chunk.start_for_structure(*id).is_some())
-            {
+            if set.structures.iter().any(|(id, _)| chunk.has_start(*id)) {
                 continue;
             }
             if !set.placement.is_structure_chunk(&state, pos.x, pos.z) {
@@ -985,7 +985,7 @@ impl TerrainGenerator {
             return;
         }
         let mut scratch = self.terrain_scratch.take_or(TerrainScratch::default);
-        scratch.ctx.share_corners(Some(Arc::clone(&self.corners)));
+        scratch.ctx.share_corners(self.corners_for(batch));
         for job in batch {
             let check = (self.verify_every > 0
                 && self
@@ -1034,7 +1034,7 @@ impl TerrainGenerator {
             return;
         }
         let mut scratch = self.terrain_scratch.take_or(TerrainScratch::default);
-        scratch.ctx.share_corners(Some(Arc::clone(&self.corners)));
+        scratch.ctx.share_corners(self.corners_for(batch));
         for job in batch {
             scratch.ctx.reset();
             self.bind_beardifier(&mut scratch.ctx, job.chunk.pos(), &job.structures);
@@ -1157,7 +1157,7 @@ impl TerrainGenerator {
         };
         // `NoiseSettings.clampToHeightAccessor`.
         let min_y = self.settings.min_y.max(chunk.min_y());
-        let height = (self.settings.min_y + self.settings.height).min(chunk.max_y() + 1) - min_y;
+        let height = (self.settings.min_y + self.settings.height).min(chunk.terrain_top()) - min_y;
         if height <= 0 {
             return;
         }

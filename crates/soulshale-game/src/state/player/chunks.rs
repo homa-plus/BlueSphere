@@ -31,6 +31,8 @@ pub struct PlayerChunks {
     pub(crate) sent_batches: u32,
     /// Chunks sent whole instead of their changes, until the client has all of them.
     pub(crate) whole: FxHashMap<ChunkPos, WholeChunk>,
+    /// The chunk of the sign the player edits ([`PlayerChunks::hold_for_editor`]).
+    pub(crate) editing: Option<ChunkPos>,
     /// The batch [`PlayerChunks::choose_next_chunks`] chose, until it is sent.
     pub(crate) scratch: Vec<ChunkPos>,
     /// [`PlayerChunks::sent_radius`] by centre, until `pending` changes.

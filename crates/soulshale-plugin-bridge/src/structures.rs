@@ -345,9 +345,7 @@ fn settings(spec: &PlaceSpec, template: &StructureTemplate) -> Result<(BlockPos,
         return Err(Error::invalid("unknown place flags"));
     }
     let p = spec.pos;
-    if p.x.unsigned_abs() >= 30_000_000 || p.z.unsigned_abs() >= 30_000_000 {
-        return Err(Error::invalid("the position is outside the world"));
-    }
+    super::bounds::valid_block(p)?;
     Ok((
         BlockPos::new(p.x, p.y, p.z),
         PlaceSettings {

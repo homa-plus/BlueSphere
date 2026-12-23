@@ -344,7 +344,7 @@ fn wait_loop<R>(
             Check::Done(result) => return Some(result),
             Check::Sleep(timeout) => timeout,
         };
-        if lend::run_helps(&bell)
+        if lend::run_helps(&bell, None)
             || lend::serve_holds(wait, waiting_for, jobs, matches!(by, Lock::Help(_)))
         {
             cycle = None;
@@ -381,8 +381,14 @@ fn wait_loop<R>(
 }
 
 /// [`wait_for`] without serving what this thread holds (they are lent with a call handed to
-/// a lock's holder, `lend`, help); it still runs the calls handed to this thread.
-pub(crate) fn wait_quiet<R>(watch: Watch, mut check: impl FnMut() -> Check<R>) -> R {
+/// a lock's holder, `lend`, help: `own`); it still runs the calls handed to this thread.
+pub(crate) fn wait_quiet<R>(
+    watch: Watch,
+    own: &lend::Handed,
+    mut check: impl FnMut() -> Check<R>,
+) -> R {
+    // Whether worlds of an earlier call it handed over came back.
+    let mut serves = false;
     let mut watch = watch;
     let bell = Arc::clone(&watch.bell);
     loop {
@@ -392,7 +398,11 @@ pub(crate) fn wait_quiet<R>(watch: Watch, mut check: impl FnMut() -> Check<R>) -
             Check::Done(result) => return result,
             Check::Sleep(timeout) => timeout,
         };
-        if lend::run_helps(&bell) {
+        if lend::run_helps(&bell, Some(own)) {
+            continue;
+        }
+        serves |= lend::reclaim();
+        if serves && lend::serve_holds(watch.wait, None, 0, true) {
             continue;
         }
         bell.checks.fetch_add(1, Ordering::Release);
@@ -431,7 +441,7 @@ impl PollingWait {
     /// itself, which may go on without a sleep for as long as it finds some.
     pub fn answer(&mut self) {
         let bell = Arc::clone(&self.0.bell);
-        lend::run_helps(&bell);
+        lend::run_helps(&bell, None);
         lend::serve_holds(self.0.wait, None, self.1, false);
     }
 }

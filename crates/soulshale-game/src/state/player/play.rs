@@ -54,4 +54,9 @@ pub struct Digging {
     pub(crate) plugin_denied: bool,
     /// The container that opens once its loot is searched.
     pub(crate) waiting_menu: Option<Box<crate::state::menu::container::WaitingMenu>>,
+    /// The sign whose editor the client was last told to open, until it answers with the text:
+    /// its chunk does not go out whole meanwhile ([`PlayerChunks::hold_for_editor`]).
+    ///
+    /// [`PlayerChunks::hold_for_editor`]: crate::player::PlayerChunks::hold_for_editor
+    pub sign_editor: Option<BlockPos>,
 }

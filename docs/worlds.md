@@ -82,11 +82,17 @@ Worlds and chunks from Minecraft 1.20 on are upgraded when they load. A world la
 older version (1.12 to 1.19) is upgraded once at start; with `storage.upgrade-old-worlds = false`
 it is refused instead, and nothing in it is changed (see
 [Worlds of older Minecraft versions](#worlds-of-older-minecraft-versions)). A newer world can
-still hold single chunks that no version since 1.20 has loaded. Such a chunk is refused when
-it would load: the log names the chunk, the world folder and the dimension, and the chunk stays
-unloaded. It is never generated again and never saved, so its data on disk stays as it is.
-Players see a gap there, and new chunks right next to it are not generated. For both cases,
-stop the server, open the world once with the matching Vanilla server
+still hold single chunks that nobody has visited since before 1.20. They are upgraded when they
+load, with their animals and everything in them, like in Vanilla.
+
+A few of them cannot be upgraded: chunks from before Minecraft 1.12, chunks with blocks or
+entities of a mod, and all chunks from before 1.20 while `storage.upgrade-old-worlds` is off.
+Such a chunk stays unloaded, and the log names the chunk, the world folder and the reason. It is
+never generated again and never saved, so its data on disk stays as it is. Players see a gap
+there. New chunks up to 8 chunks away from it are not generated, so old chunks beside it or at the
+edge of the explored area near it can stay unloaded too; nothing in them is changed either.
+
+For chunks from before 1.12, stop the server, open the world once with the matching Vanilla server
 (`java -jar server.jar --forceUpgrade`), and start Soulshale again.
 
 ## Worlds of older Minecraft versions
@@ -116,6 +122,12 @@ and the player data. It runs once, at the first start with the old world:
   region files are upgraded at the same time).
 - Not upgraded: statistics and advancements (they are kept), and [extra worlds](#extra-worlds);
   upgrade those once with Vanilla `--forceUpgrade`.
+
+The overworld of these versions before 1.18 ended at Y 0. When such a chunk loads for the first
+time, the server builds the part below it (Y -64 to -1) as Vanilla does: stone layers, caves, ores
+and structures that lie completely below Y 0. The old bedrock floor becomes deepslate. Everything
+above, with its chests, signs, animals and villagers, stays as it is. The same happens in a world
+that Vanilla upgraded with `--forceUpgrade`.
 
 Every night, worlds of every version from 1.12 to 1.19 are upgraded once by Vanilla and once by
 Soulshale and compared block by block, with block entities, entities and their items. The switch
@@ -367,8 +379,8 @@ at the start) stops the start.
   with the world format `anvil`. The console names the world that is not saved. Beta.37 and older
   could save the crashed world with parts missing.
 - **Damaged files** are never saved over without a copy: an unreadable chunk, entity or POI
-  record goes to `<dimension>/unreadable/` before the chunk is generated again (a chunk from
-  before 1.20 is not generated again at all, see [above](#worlds-from-before-120)), a damaged
+  record goes to `<dimension>/unreadable/` before the chunk is generated again (an old chunk that
+  cannot be upgraded is not generated again at all, see [above](#worlds-from-before-120)), a damaged
   own-format region file is kept as `<file>.damaged-<time>`, and a damaged `level.dat`, player,
   statistics, advancements or saved data file as `<file>.corrupted-<hash>`.
 - **Large records:** a chunk, its entities or a player may take up to 1 GiB uncompressed.
@@ -503,6 +515,12 @@ while the server runs: the server saves, then a background thread reads the file
 never wait. Region files are read while no chunk is written into them, so every chunk in a
 backup is complete. `/soulshale backup [<name>]` makes one at once; a backup with a name is
 never deleted by `backup.keep`, which limits the number of the others (the oldest go first).
+
+The interval counts from the newest backup without a name, also while the server is off or asleep;
+before the first one it counts from the first start with an interval (kept in
+`cache/backup.json`). An overdue backup is made at the start, so a server that is restarted often
+or runs only for short times gets its backups too. An empty server that is paused backs up only if
+someone used its worlds since the last backup, and a sleeping one wakes up for that backup.
 
 **Formats** (`backup.format`):
 

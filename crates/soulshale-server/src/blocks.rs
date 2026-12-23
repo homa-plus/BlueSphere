@@ -739,6 +739,7 @@ pub fn tick_item(
         on_ground: entity.flags().contains(EntityFlags::ON_GROUND),
         network_id: entity.network_id().0,
         min_y,
+        void: level.settings.void_damage,
         lifetime,
         fast_lava: level.settings.fast_lava,
         no_gravity: entity.flags().contains(EntityFlags::NO_GRAVITY),
@@ -778,7 +779,13 @@ pub fn tick_item(
         return burn;
     };
     if ticked.discard {
-        entities.despawn_in(Some(level), id, remove_cause::DISCARD);
+        let empty = entities.item(id).is_none_or(|d| d.stack.is_empty());
+        let cause = if empty {
+            remove_cause::DESPAWN
+        } else {
+            remove_cause::OUT_OF_WORLD
+        };
+        entities.despawn_in(Some(level), id, cause);
         return item_entity::Burn::default();
     }
     let (store, kinds) = entities.split_kinds();

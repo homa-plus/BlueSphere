@@ -30,7 +30,7 @@ impl Chunks {
         self.visibility_check.push(pos);
         let blocks = std::mem::take(&mut chunk.block_ticks);
         let fluids = std::mem::take(&mut chunk.fluid_ticks);
-        if !chunk.post_processing.is_empty() {
+        if !chunk.post_processing.is_empty() || chunk.upgrade_pending {
             self.post_process.push((pos, 0));
         }
         self.promoted.push(pos);
