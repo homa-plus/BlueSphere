@@ -495,7 +495,7 @@ fn detached_storage_follows_its_players_and_never_the_replacement() {
         assert!(binding.tick(&mut home, &mut target));
         assert_eq!(store.deposits(), [(0, 0xABCD, count)]);
     }
-    binding.end(&mut home);
+    binding.close_in(&mut home, false);
     binding.release(&mut target);
     assert_eq!(store.get(0), Some(stack("stone", 2)));
     assert_eq!(

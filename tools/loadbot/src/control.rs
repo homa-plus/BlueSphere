@@ -56,11 +56,25 @@ fn menu_click(
     })
 }
 
+/// The input of a menu click by its name.
+fn input_named(name: &str) -> Option<ContainerInput> {
+    Some(match name {
+        "pickup" => ContainerInput::Pickup,
+        "quick_move" => ContainerInput::QuickMove,
+        "swap" => ContainerInput::Swap,
+        "clone" => ContainerInput::Clone,
+        "throw" => ContainerInput::Throw,
+        "pickup_all" => ContainerInput::PickupAll,
+        _ => return None,
+    })
+}
+
 /// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`, `!pick <x> <y> <z>`: a
 /// middle click on the block), a click into the menu
 /// `screen` opened last (`!click <slot> [button]`, `!clicks <slot> ...` at once,
 /// `!button <id>`, `!shift <slot>`, `!number <slot> <key>`
-/// (the key's hotbar slot, 40 the off hand), `!drag <slot> ...` of the stack on the cursor, `!close`), a tab completion
+/// (the key's hotbar slot, 40 the off hand), `!press <input> <slot> <button>` (any click by its
+/// input, see [`input_named`]), `!drag <slot> ...` of the stack on the cursor, `!close`), a tab completion
 /// request (`!tab <line>`, the answer in the view's effects), a dialog's custom click
 /// (`!customclick <id> [key=value ...]`, see [`click_payload`]), a plugin message
 /// (`!payload <channel> [hex]`), the end of the connection (`!leave`), a player action
@@ -148,6 +162,15 @@ pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) 
                 num(2).and_then(|n| i8::try_from(n).ok()),
             ) {
                 menu_click(conn, screen, slot, key, ContainerInput::Swap)?;
+            }
+        }
+        Some("!press") => {
+            if let (Some(input), Some(slot), Some(button)) = (
+                words.get(1).and_then(|w| input_named(w)),
+                num(2).and_then(|n| i16::try_from(n).ok()),
+                num(3).and_then(|n| i8::try_from(n).ok()),
+            ) {
+                menu_click(conn, screen, slot, button, input)?;
             }
         }
         Some("!drag") => {
