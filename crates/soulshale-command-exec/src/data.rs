@@ -257,17 +257,16 @@ pub fn write(
         }
         DataTarget::Entity { uuid, id, world } => {
             let global = env.global;
-            let mut level = env
-                .level_of(*world)
-                .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))?;
-            let level = &mut *level;
-            apply_entity_nbt(
-                &level.seeds,
-                level_data.as_deref(),
-                &mut level.entities,
-                *id,
-                &data,
-            )?;
+            env.in_level(*world, |level| {
+                apply_entity_nbt(
+                    &level.seeds,
+                    level_data.as_deref(),
+                    &mut level.entities,
+                    *id,
+                    &data,
+                )
+            })
+            .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))??;
             join_team(global, *uuid, &data);
             Ok(())
         }

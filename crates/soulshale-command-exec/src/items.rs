@@ -88,10 +88,15 @@ pub fn on_player(
     target: &Target,
     f: impl FnOnce(&mut Level, EntityId) + Send + 'static,
 ) -> bool {
-    if let Some((mut level, id)) = env.target_level(target) {
-        f(&mut level, id);
+    let mut f = Some(f);
+    let now = env.in_target(target, |level, id| {
+        if let Some(f) = f.take() {
+            f(level, id);
+        }
+    });
+    let (None, Some(f)) = (now, f) else {
         return true;
-    }
+    };
     let uuid = target.uuid;
     env.frame.change_in_world(target.world, uuid, move |world| {
         let level = world.level_mut();

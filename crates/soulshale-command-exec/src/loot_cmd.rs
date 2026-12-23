@@ -678,27 +678,23 @@ fn output(
             // `Inventory.add` takes no empty stack.
             for drop in drops.iter().filter(|d| !d.is_empty()) {
                 for player in &players {
-                    let stack = drop.clone();
-                    let added = if let Some((mut level, id)) = env.target_level(player) {
+                    let add = |level: &mut soulshale_game::level::Level, id, mut stack: ItemStack| {
                         let Some(p) = level.entities.player_mut(id) else {
-                            continue;
+                            return false;
                         };
                         let infinite = p.game_mode == soulshale_config::GameMode::Creative;
-                        let mut s = stack;
-                        let added = p.inventory.add(None, &mut s, infinite);
+                        let added = p.inventory.add(None, &mut stack, infinite);
                         send_inventory(&mut level.entities, id);
                         added
-                    } else {
+                    };
+                    let here = env.in_target(player, |level, id| add(level, id, drop.clone()));
+                    let added = here.unwrap_or_else(|| {
+                        let stack = drop.clone();
                         items::on_player(env, player, move |level, id| {
-                            if let Some(p) = level.entities.player_mut(id) {
-                                let infinite = p.game_mode == soulshale_config::GameMode::Creative;
-                                let mut s = stack;
-                                p.inventory.add(None, &mut s, infinite);
-                                send_inventory(&mut level.entities, id);
-                            }
+                            add(level, id, stack);
                         });
                         true
-                    };
+                    });
                     if added {
                         used.track(drop, 1);
                     }

@@ -58,28 +58,30 @@ pub fn item(
     let mut tracker = Tracker::<Component>::default();
     for target in &targets {
         let display = target.display(env.global);
-        let Some((mut level, id)) = env.target_level(target) else {
+        let changed = env.in_target(target, |level, id| {
+            provider.index = 0;
+            let here: Vec<EntitySlot> = slots
+                .iter()
+                .filter_map(|&i| entity_slot(&level.entities, id, i))
+                .collect();
+            let mut changed = 0i32;
+            for slot in here {
+                if !provider.has_next() {
+                    break;
+                }
+                selected = selected.saturating_add(1);
+                if slot_set(level, id, slot, provider.next()) {
+                    changed = changed.saturating_add(1);
+                }
+            }
+            if changed > 0 {
+                sync_inventory(&mut level.entities, id);
+            }
+            changed
+        });
+        let Some(changed) = changed else {
             continue;
         };
-        let level = &mut *level;
-        provider.index = 0;
-        let here: Vec<EntitySlot> = slots
-            .iter()
-            .filter_map(|&i| entity_slot(&level.entities, id, i))
-            .collect();
-        let mut changed = 0i32;
-        for slot in here {
-            if !provider.has_next() {
-                break;
-            }
-            selected = selected.saturating_add(1);
-            if slot_set(level, id, slot, provider.next()) {
-                changed = changed.saturating_add(1);
-            }
-        }
-        if changed > 0 {
-            sync_inventory(&mut level.entities, id);
-        }
         tracker.track(&display, changed);
     }
     if selected == 0 {
@@ -305,68 +307,70 @@ pub fn enchant(
             continue;
         }
         // Only players of the worlds at hand hold items.
-        let Some((mut world, player_id)) = env.target_level(target) else {
-            continue;
-        };
-        let entities = &mut world.entities;
-        let Some(player) = entities.player_mut(player_id) else {
-            if single {
-                return Err(error(
-                    "commands.enchant.failed.itemless",
-                    vec![ErrArg::Str(display.plain())],
-                ));
+        let enchanted = env.in_target(target, |world, player_id| {
+            let entities = &mut world.entities;
+            let Some(player) = entities.player_mut(player_id) else {
+                if single {
+                    return Err(error(
+                        "commands.enchant.failed.itemless",
+                        vec![ErrArg::Str(display.plain())],
+                    ));
+                }
+                return Ok(false);
+            };
+            let Some(stack) = player
+                .inventory
+                .selected_item_mut()
+                .filter(|s| !s.is_empty())
+            else {
+                if single {
+                    return Err(error(
+                        "commands.enchant.failed.itemless",
+                        vec![ErrArg::Str(display.plain())],
+                    ));
+                }
+                return Ok(false);
+            };
+            let component = if Some(stack.item) == book {
+                stored.unwrap_or(component_ids::ENCHANTMENTS)
+            } else {
+                component_ids::ENCHANTMENTS
+            };
+            let existing = stack
+                .component(component)
+                .map(read_enchantments)
+                .unwrap_or_default();
+            // `EnchantmentHelper.isEnchantmentCompatible` and `canEnchant`.
+            let compatible = existing
+                .iter()
+                .all(|&(other, _)| game.enchanting.compatible(other, id));
+            if !game.enchanting.can_enchant(id, stack) || !compatible {
+                if single {
+                    return Err(error(
+                        "commands.enchant.failed.incompatible",
+                        vec![ErrArg::Str(hover_name(stack).plain())],
+                    ));
+                }
+                return Ok(false);
             }
-            continue;
-        };
-        let Some(stack) = player
-            .inventory
-            .selected_item_mut()
-            .filter(|s| !s.is_empty())
-        else {
-            if single {
-                return Err(error(
-                    "commands.enchant.failed.itemless",
-                    vec![ErrArg::Str(display.plain())],
-                ));
+            let removed = stack.patch().is_some_and(|p| p.is_removed(component));
+            if level > 0 && !removed {
+                let mut levels = existing;
+                levels.push((id, level.min(255)));
+                let mut bytes = Vec::new();
+                write_varint(&mut bytes, count_int(levels.len()));
+                for (e, l) in levels {
+                    write_varint(&mut bytes, i32::try_from(e).unwrap_or(0));
+                    write_varint(&mut bytes, l);
+                }
+                stack.set_component(component, bytes.into());
             }
-            continue;
-        };
-        let component = if Some(stack.item) == book {
-            stored.unwrap_or(component_ids::ENCHANTMENTS)
-        } else {
-            component_ids::ENCHANTMENTS
-        };
-        let existing = stack
-            .component(component)
-            .map(read_enchantments)
-            .unwrap_or_default();
-        // `EnchantmentHelper.isEnchantmentCompatible` and `canEnchant`.
-        let compatible = existing
-            .iter()
-            .all(|&(other, _)| game.enchanting.compatible(other, id));
-        if !game.enchanting.can_enchant(id, stack) || !compatible {
-            if single {
-                return Err(error(
-                    "commands.enchant.failed.incompatible",
-                    vec![ErrArg::Str(hover_name(stack).plain())],
-                ));
-            }
-            continue;
+            sync_inventory(entities, player_id);
+            Ok(true)
+        });
+        if enchanted.transpose()?.unwrap_or(false) {
+            tracker.track(&display, 1);
         }
-        let removed = stack.patch().is_some_and(|p| p.is_removed(component));
-        if level > 0 && !removed {
-            let mut levels = existing;
-            levels.push((id, level.min(255)));
-            let mut bytes = Vec::new();
-            write_varint(&mut bytes, count_int(levels.len()));
-            for (e, l) in levels {
-                write_varint(&mut bytes, i32::try_from(e).unwrap_or(0));
-                write_varint(&mut bytes, l);
-            }
-            stack.set_component(component, bytes.into());
-        }
-        sync_inventory(entities, player_id);
-        tracker.track(&display, 1);
     }
     let description = info
         .description
