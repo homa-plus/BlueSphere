@@ -287,6 +287,65 @@ pub fn shoot_bow_of(
     left
 }
 
+/// Paper's `EntityLoadCrossbowEvent` of `entity` about to load its drawn `crossbow` (in the off
+/// hand if `off`): whether the load uses up its ammunition, `None` when cancelled. Handlers may
+/// change what the entity holds.
+pub fn load_crossbow(
+    ents: &mut crate::state::Entities,
+    level: Option<&crate::state::Level>,
+    entity: EntityId,
+    crossbow: &ItemStack,
+    off: bool,
+) -> Option<bool> {
+    let Some(hooks) = ents.hooks_for(EventKind::EntityLoadCrossbow) else {
+        return Some(true);
+    };
+    let (uuid, kind) = ents
+        .store
+        .get(entity)
+        .map(|e| (e.uuid(), e.kind().name()))?;
+    let mut ev = Event {
+        entity: uuid,
+        entity_type: kind.to_owned(),
+        item: item_snbt(crossbow),
+        cause: if off {
+            crate::hooks::codes::hand::OFF
+        } else {
+            crate::hooks::codes::hand::MAIN
+        },
+        flags: 1,
+        ..Event::new(EventKind::EntityLoadCrossbow)
+    };
+    hooks.event_entities(level, ents, &mut ev);
+    (!ev.cancelled).then_some(ev.flags & 1 != 0)
+}
+
+/// Paper's `CompostItemEvent` of `stack` about to raise the composter at `pos` by `levels`: by
+/// how many it does, `None` when cancelled. `source` is the entity putting it in, none for a
+/// hopper; `entities` are those of `level`, which a tick may have lent out.
+pub fn compost(
+    level: &crate::state::Level,
+    entities: &crate::state::Entities,
+    source: Option<EntityId>,
+    pos: BlockPos,
+    stack: &ItemStack,
+    levels: i32,
+) -> Option<i32> {
+    let Some(hooks) = entities.hooks_for(EventKind::CompostItem) else {
+        return Some(levels);
+    };
+    let entity = source.and_then(|id| entities.store.get(id));
+    let mut ev = Event {
+        entity: entity.map_or(0, |e| e.uuid()),
+        pos,
+        item: item_snbt(stack),
+        value: i64::from(levels),
+        ..Event::new(EventKind::CompostItem)
+    };
+    hooks.event(HookWorld::split(level, entities), &mut ev);
+    (!ev.cancelled).then(|| i32::try_from(ev.value).unwrap_or(0))
+}
+
 /// Whether a plugin listens to `ENTITY_CHANGE_BLOCK`.
 pub fn wants_change_block(hooks: &dyn GameHooks) -> bool {
     hooks.wants(EventKind::EntityChangeBlock)

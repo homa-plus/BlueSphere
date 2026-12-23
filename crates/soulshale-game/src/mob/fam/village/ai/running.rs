@@ -234,14 +234,13 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
             }
         }
     }
-    let original = state;
     let events = crate::game_events::events();
     let center = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    if state.get(LEVEL).unwrap_or(0) == 8 {
+    if state.get(LEVEL).unwrap_or(0) == 8 && t.may_change_block(pos, state.set(LEVEL, 0)) {
         // `ComposterBlock.extractProduce(body, ...)`:
         // `atLowerCornerWithOffset(pos, 0.5, 1.01, 0.5).offsetRandomXZ(random, 0.7F)`.
         let r = &mut *t.env.random;
@@ -262,6 +261,7 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
         crate::mob::living::post_game_event(t, events.block_change, center, Some(state));
         play_block_sound(t, pos, names::sound_event::BLOCK_COMPOSTER_EMPTY, false);
     }
+    let original = state;
     let mut total = 20;
     let mut seen = [0i32; 2];
     let mut temp = state;
@@ -301,13 +301,27 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
                     temp,
                     &mut *t.env.random,
                 );
+                // Cancelled, the villager keeps the item and tries the next one, as on Paper.
+                let who = Some(t.id);
+                let Some(layers) =
+                    crate::hook_events::compost(t.level, t.ents, who, pos, &held, layers)
+                else {
+                    continue;
+                };
                 if layers > 0 {
-                    temp = temp.set(LEVEL, (level + layers).clamp(0, 7));
+                    let next = temp.set(LEVEL, level.saturating_add(layers).clamp(0, 7));
+                    if !t.may_change_block(pos, next) {
+                        continue;
+                    }
+                    temp = next;
                     t.cx.actions
                         .push(WorldAction::SetBlock(pos, temp, crate::level::update::ALL));
                     crate::mob::living::post_game_event(t, events.block_change, center, Some(temp));
                 }
-                state_mut(t.mob()).merchant.inventory[i].shrink(1);
+                let left = &mut state_mut(t.mob()).merchant.inventory[i];
+                if left.item == held.item {
+                    left.shrink(1);
+                }
             }
             if temp.get(LEVEL).unwrap_or(0) == 7 {
                 done = true;
@@ -719,3 +733,6 @@ fn give_birth(t: &mut Tick<'_, '_>, partner: EntityId) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

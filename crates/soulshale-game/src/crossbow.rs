@@ -180,7 +180,8 @@ fn use_ammo(
 }
 
 /// `ProjectileWeaponItem.draw`: the projectiles one load takes from `projectile`; the first
-/// costs ammo (unless the holder has infinite materials), Multishot's extra ones are free.
+/// costs ammo (unless it is `infinite`: the holder has infinite materials or a plugin lets the
+/// load cost nothing), Multishot's extra ones are free.
 pub fn draw(
     data: Option<&soulshale_gamedata::GameData>,
     weapon: &ItemStack,
@@ -558,7 +559,7 @@ pub fn mob_use_tick(t: &mut crate::mob::Tick<'_, '_>, flags: &mut UseFlags, used
     }
     if stage.full
         && !is_charged(&weapon)
-        && mob_load(t, slot, weapon)
+        && mob_load(t, slot, &weapon)
         && let Some(sound) = sounds.end.as_deref()
     {
         // `level.getRandom()`.
@@ -572,14 +573,28 @@ pub fn mob_use_tick(t: &mut crate::mob::Tick<'_, '_>, flags: &mut UseFlags, used
 }
 
 /// `tryLoadProjectiles` of a mob: `Monster.getProjectile` (a held arrow or rocket, else a new
-/// arrow) drawn into the crossbow.
+/// arrow) drawn into the crossbow. Plugins may cancel it or let it cost nothing, which is not
+/// heard either, as on Paper: whether the end sound plays.
 fn mob_load(
     t: &mut crate::mob::Tick<'_, '_>,
     slot: item::EquipmentSlot,
-    weapon: ItemStack,
+    weapon: &ItemStack,
 ) -> bool {
     use item::EquipmentSlot as S;
+    let off = slot == S::OffHand;
+    let level = Some(t.level);
+    let Some(consume) = crate::hook_events::load_crossbow(t.ents, level, t.id, weapon, off) else {
+        return false;
+    };
+    if !t.exists() {
+        return false;
+    }
     let m = t.mob_ref();
+    // The handlers may have changed what the mob holds.
+    let mut weapon = m.equipment.get(slot).clone();
+    if !is_crossbow(&weapon) {
+        return false;
+    }
     let (main, off) = (m.equipment.get(S::MainHand), m.equipment.get(S::OffHand));
     let from = if is_held_projectile(t.level.game_data(), off) {
         Some(S::OffHand)
@@ -589,12 +604,11 @@ fn mob_load(
         None
     };
     let mut projectile = mob_projectile(t.level.game_data(), main, off);
-    let mut weapon = weapon;
     let drawn = draw(
         t.level.game_data(),
         &weapon,
         &mut projectile,
-        false,
+        !consume,
         &mut *t.env.random,
     );
     if let Some(from) = from {
@@ -606,7 +620,7 @@ fn mob_load(
     set_charged(&mut weapon, &drawn);
     t.mob().equipment.set(slot, weapon);
     crate::mob::equipment::broadcast(t);
-    true
+    consume
 }
 
 /// `CrossbowAttackMob.performCrossbowAttack(body, power)`: a loaded crossbow fires at the

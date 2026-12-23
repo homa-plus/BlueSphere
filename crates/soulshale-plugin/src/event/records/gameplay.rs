@@ -873,3 +873,65 @@ impl<'a> EntityDyingEvent<'a> {
         self.raw.revive_health = value;
     }
 }
+
+///  `ENTITY_LOAD_CROSSBOW`. Since 1.52.
+///
+/// The record of [`EntityLoadCrossbow`](super::super::EntityLoadCrossbow).
+#[derive(Debug)]
+pub struct LoadCrossbowEvent<'a> {
+    raw: &'a mut abi::events::LoadCrossbowEvent,
+}
+
+impl<'a> Event<'a> for LoadCrossbowEvent<'a> {
+    type Raw = abi::events::LoadCrossbowEvent;
+
+    fn wrap(raw: &'a mut abi::events::LoadCrossbowEvent, _lent: crate::event::Lent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> LoadCrossbowEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::LoadCrossbowEvent {
+        self.raw
+    }
+
+    ///  Who loads it.
+    pub fn entity(&self) -> abi::Uuid {
+        self.raw.entity
+    }
+
+    ///  Its type.
+    pub fn kind(&self) -> abi::Key {
+        self.raw.kind
+    }
+
+    ///  The crossbow, not loaded yet.
+    pub fn crossbow(&self) -> crate::event::ItemRef<'a> {
+        crate::event::ItemRef::new(self.raw.crossbow)
+    }
+
+    ///  The hand holding it (`hand`).
+    pub fn hand(&self) -> u32 {
+        self.raw.hand
+    }
+
+    ///  Whether the load uses up the arrow or rocket; changeable. A projectile that cost
+    ///  nothing cannot be picked up, except in creative mode.
+    pub fn consume(&self) -> bool {
+        self.raw.consume != 0
+    }
+
+    /// Changes `consume`.
+    pub fn set_consume(&mut self, value: bool) {
+        self.raw.consume = abi::Bool::from(value);
+    }
+}

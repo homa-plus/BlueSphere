@@ -885,10 +885,16 @@ fn block_items(
                     pos: at,
                     entity: u(e.entity),
                     item,
-                    raise: flag(e.flags, 1)
+                    raise: Bool::from(e.value > 0),
+                    levels: int(e.value)
                 }
             );
-            set_flag(&mut e.flags, 1, r.raise);
+            // `raise` alone says no, or one level where none was due.
+            e.value = i64::from(match (e.value > 0, r.raise != 0) {
+                (true, false) => 0,
+                (false, true) => r.levels.max(1),
+                _ => r.levels,
+            });
         }
         _ => return false,
     }

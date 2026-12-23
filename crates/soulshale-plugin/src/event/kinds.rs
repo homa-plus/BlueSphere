@@ -1131,6 +1131,17 @@ impl EventKind for EntityDying {
     type Event<'a> = EntityDyingEvent<'a>;
 }
 
+///  Since 1.52. A player or mob drew its crossbow fully and is about to load it
+///  (`LoadCrossbowEvent`); cancellable: it stays
+///  empty and nothing is used up. Asked again every tick while it stays drawn.
+#[derive(Debug)]
+pub enum EntityLoadCrossbow {}
+
+impl EventKind for EntityLoadCrossbow {
+    const KIND: u32 = abi::events::event::ENTITY_LOAD_CROSSBOW;
+    type Event<'a> = LoadCrossbowEvent<'a>;
+}
+
 ///  A projectile is launched (`ProjectileLaunchEvent`); cancellable: it is removed.
 #[derive(Debug)]
 pub enum ProjectileLaunch {}

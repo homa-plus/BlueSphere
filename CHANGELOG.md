@@ -137,6 +137,12 @@ version shows its section.
   the level and experience after the respawn, apart from the inventory, and the text of the death
   screen (plugin ABI `soulshale.events` 1.50). Bukkit plugins get this with the next Open Bukkit
   Layer.
+- Plugins are asked before a player or mob loads a crossbow (`ENTITY_LOAD_CROSSBOW`, plugin ABI
+  `soulshale.events` 1.52): they can cancel it, or let it cost no arrow or rocket. Bukkit plugins get
+  `EntityLoadCrossbowEvent` with the next Open Bukkit Layer.
+- Plugins can stop players and villagers from filling a composter, and villagers from taking its bone
+  meal, like on Paper: `COMPOST_ITEM` and `ENTITY_CHANGE_BLOCK` come for them too, and
+  `CompostEvent.levels` has by how many levels the item raises it (`soulshale.events` 1.52).
 - What a plugin writes into the inventory of a dying piglin or allay in the death event no longer
   ends in an error line in the console.
 - Plugins can read, change and replace the projectile of a bow or crossbow while it is shot: it is

@@ -1042,10 +1042,24 @@ fn crossbow_use_tick(
     }
 }
 
-/// `CrossbowItem.tryLoadProjectiles`: draws the projectiles into `charged_projectiles`.
+/// `CrossbowItem.tryLoadProjectiles`: draws the projectiles into `charged_projectiles`. Plugins
+/// may cancel it or let it cost nothing, which is not heard either, as on Paper: whether the end
+/// sound plays.
 fn crossbow_load(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, hand: Hand) -> bool {
     let i = hand_index(ents, player, hand);
-    let mut weapon = held(ents, player, hand);
+    let weapon = held(ents, player, hand);
+    let (level, off) = (env.hook_world.level, hand == Hand::OffHand);
+    let Some(consume) = crate::hook_events::load_crossbow(ents, level, player, &weapon, off) else {
+        return false;
+    };
+    // The handlers may have changed the inventory.
+    let mut weapon = match ents.player(player) {
+        Some(p) => p.inventory.get(i).clone(),
+        None => return false,
+    };
+    if !crate::crossbow::is_crossbow(&weapon) {
+        return false;
+    }
     let creative = ents
         .player(player)
         .is_some_and(|p| p.game_mode == GameMode::Creative);
@@ -1059,7 +1073,8 @@ fn crossbow_load(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, hand:
         Some(Ammo::Free(s)) => (s, None),
         None => return false,
     };
-    let drawn = crate::crossbow::draw(env.data, &weapon, &mut projectile, creative, env.random);
+    let free = creative || !consume;
+    let drawn = crate::crossbow::draw(env.data, &weapon, &mut projectile, free, env.random);
     let Some(p) = ents.player_mut(player) else {
         return false;
     };
@@ -1071,7 +1086,7 @@ fn crossbow_load(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, hand:
     }
     crate::crossbow::set_charged(&mut weapon, &drawn);
     p.inventory.set(i, weapon);
-    true
+    consume
 }
 
 /// `CrossbowItem.performShooting` of a player (`use` with a loaded crossbow): critical arrows
