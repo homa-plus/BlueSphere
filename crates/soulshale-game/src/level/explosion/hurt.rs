@@ -37,7 +37,9 @@ struct Target {
 
 impl Level {
     /// `hurtEntities`: queues the damage of the living entities in range and pushes the
-    /// entities away; players get their knockback with the explosion packet instead.
+    /// entities away; players get their knockback with the explosion packet instead. Entities
+    /// made after `spared` are left alone.
+    #[allow(clippy::too_many_arguments, reason = "Vanilla's explosion parameters")]
     pub(super) fn hurt_entities(
         &mut self,
         source: Option<EntityId>,
@@ -46,6 +48,7 @@ impl Level {
         radius: f32,
         style: ExplosionStyle,
         destroys: bool,
+        spared: Option<soulshale_world::entity::NetworkId>,
     ) -> Vec<(EntityId, EntityId, Vec3)> {
         let mut hit_players: Vec<(EntityId, EntityId, Vec3)> = Vec::new();
         let source_kind = source
@@ -72,6 +75,10 @@ impl Level {
                 found.push(id);
             }
         });
+        if let Some(last) = spared {
+            let store = &self.entities.store;
+            found.retain(|&id| store.get(id).is_none_or(|e| !e.network_id().is_after(last)));
+        }
         // `Level.getEntities` adds the dragon parts in the area last (`dragonParts()`).
         let mut parts = Vec::new();
         if style.damages_entities {

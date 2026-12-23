@@ -1,4 +1,4 @@
-abi 1.64
+abi 1.65
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -220,6 +220,7 @@ const event::LECTERN_PAGE: u32 = 1575
 const event::TRADE_RESULT_UPDATE: u32 = 1576
 const event::MENU_LOCK: u32 = 1577
 const event::ITEM_CRAFTED: u32 = 1578
+const event::BLOCK_EXP: u32 = 1579
 const event::CHUNK_LOAD: u32 = 1793
 const event::CHUNK_UNLOAD: u32 = 1794
 const event::WORLD_SAVE: u32 = 1795
@@ -1587,6 +1588,12 @@ struct FurnaceExtractEvent size=64 align=8
   pos: BlockPos @32
   item: ItemStack @48
   experience: i32 @56
+struct BlockExpEvent size=56 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  player: Uuid @32
+  experience: i32 @48
 struct ItemMoveEvent size=96 align=8
   header: EventHeader @0
   world: WorldHandle @12

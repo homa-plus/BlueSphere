@@ -653,6 +653,16 @@ pub fn equipment_changed(
     hooks.event(world, &mut ev);
 }
 
+/// The event of [`recipe_discover`].
+pub(crate) fn recipe_discover_event(player: u128, recipe: &str, notify: bool) -> Event {
+    Event {
+        entity: player,
+        key: recipe.to_owned(),
+        flags: u32::from(notify),
+        ..Event::new(EventKind::RecipeDiscover)
+    }
+}
+
 /// `PlayerRecipeDiscoverEvent`: `player` is about to unlock `recipe`. Whether the client shows
 /// a toast, `None` when cancelled (it stays locked).
 pub fn recipe_discover(
@@ -665,12 +675,7 @@ pub fn recipe_discover(
     if !hooks.wants(EventKind::RecipeDiscover) {
         return Some(notify);
     }
-    let mut ev = Event {
-        entity: player,
-        key: recipe.to_owned(),
-        flags: u32::from(notify),
-        ..Event::new(EventKind::RecipeDiscover)
-    };
+    let mut ev = recipe_discover_event(player, recipe, notify);
     hooks.event(world, &mut ev);
     (!ev.cancelled).then_some(ev.flags & 1 != 0)
 }

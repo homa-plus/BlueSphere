@@ -519,6 +519,8 @@ event_kinds! {
     MenuLock = 0x629,
     /// Since 1.63. A player crafted a stack in a crafting table or its own grid.
     ItemCrafted = 0x62A,
+    /// Since 1.65. A furnace or grindstone is about to drop experience.
+    BlockExp = 0x62B,
     /// A chunk was loaded.
     ChunkLoad = 0x701,
     /// A chunk is about to be unloaded.
