@@ -79,6 +79,11 @@ fn refused_parts_of_a_click() {
 }
 
 /// The look from the player's eyes at the middle of the block's top.
+#[allow(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "angles in degrees, as a client sends them"
+)]
 fn look_at(ctx: &PlayContext<'_>, pos: BlockPos) -> (f32, f32) {
     let eye = ctx.actor.eye();
     let (x, y, z) = (
