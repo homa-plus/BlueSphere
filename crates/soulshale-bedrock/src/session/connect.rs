@@ -1,10 +1,11 @@
 //! Login, the Java connection and the player input.
 
 use super::{EYE, JavaState, Link, Phase, Session, vehicle};
+use crate::budget::Budget;
 use crate::login::{self, field};
 use crate::packets::{self as bp, id, input, status};
 use crate::skin::Skin;
-use soulshale_platform::time::Duration;
+use soulshale_platform::time::{Duration, Instant};
 use soulshale_protocol::packets::common::ClientInfo;
 use soulshale_protocol::packets::handshake::{Intent, Intention};
 use soulshale_protocol::packets::login::Hello;
@@ -17,6 +18,29 @@ const JOINS_PER_WINDOW: u8 = 5;
 const JOIN_WINDOW: Duration = Duration::from_secs(60);
 /// Players whose recent logins are counted before old windows are pruned.
 const MAX_JOINS_TRACKED: usize = 4096;
+/// Every other Bedrock player gets a player's skin at each of its joins. Skins up to this many
+/// image bytes (128 x 128, all classic ones) always go out ...
+const SMALL_SKIN: usize = 128 * 128 * 4;
+/// ... of larger ones a player brings this many bytes per [`JOIN_WINDOW`] ...
+const LARGE_SKINS_PER_PLAYER: usize = 512 * 512 * 4;
+/// ... and all players together this many at once and per second.
+const LARGE_SKINS: (usize, usize) = (32 << 20, 128 << 10);
+
+/// Recent logins of a player.
+#[derive(Debug)]
+pub(crate) struct Joins {
+    start: Instant,
+    count: u8,
+    /// Bytes of large skins brought.
+    skins: usize,
+}
+
+/// The large skins all players may bring ([`Shared::skin_bytes`]).
+///
+/// [`Shared::skin_bytes`]: super::Shared::skin_bytes
+pub(crate) fn skin_budget() -> Budget {
+    Budget::new(LARGE_SKINS, soulshale_platform::time::now())
+}
 
 impl Session {
     pub(super) fn login(&mut self, request: &[u8]) {
@@ -60,6 +84,7 @@ impl Session {
             verified.identity.xuid.clear();
         }
         let (uuid, name) = login::java_profile(&verified.identity, &self.shared.config.name_prefix);
+        verified.identity.keep_proven();
         if !self.join_allowed(uuid) {
             log::info!(
                 "Bedrock login from {} refused: {name} reconnects too often",
@@ -163,17 +188,41 @@ impl Session {
             return true;
         };
         if joins.len() >= MAX_JOINS_TRACKED {
-            joins.retain(|_, (start, _)| now.saturating_duration_since(*start) < JOIN_WINDOW);
+            joins.retain(|_, j| now.saturating_duration_since(j.start) < JOIN_WINDOW);
             if joins.len() >= MAX_JOINS_TRACKED && !joins.contains_key(&uuid) {
                 return true;
             }
         }
-        let entry = joins.entry(uuid).or_insert((now, 0));
-        if now.saturating_duration_since(entry.0) >= JOIN_WINDOW {
-            *entry = (now, 0);
+        let fresh = || Joins {
+            start: now,
+            count: 0,
+            skins: 0,
+        };
+        let entry = joins.entry(uuid).or_insert_with(fresh);
+        if now.saturating_duration_since(entry.start) >= JOIN_WINDOW {
+            *entry = fresh();
         }
-        entry.1 = entry.1.saturating_add(1);
-        entry.1 <= JOINS_PER_WINDOW
+        entry.count = entry.count.saturating_add(1);
+        entry.count <= JOINS_PER_WINDOW
+    }
+
+    /// Whether the others get the skin the player brings now, or the default one of its UUID
+    /// because it or all players brought too many large ones lately.
+    fn skin_allowed(&self) -> bool {
+        let bytes = self.skin.data.len();
+        if bytes <= SMALL_SKIN {
+            return true;
+        }
+        let own = self.shared.joins.lock().is_ok_and(|mut joins| {
+            joins.get_mut(&self.uuid).is_none_or(|j| {
+                j.skins = j.skins.saturating_add(bytes);
+                j.skins <= LARGE_SKINS_PER_PLAYER
+            })
+        });
+        own && self.shared.skin_bytes.lock().is_ok_and(|mut all| {
+            all.refill(soulshale_platform::time::now());
+            all.take(bytes)
+        })
     }
 
     fn log_login(&self, gamertag: &str) {
@@ -225,7 +274,9 @@ impl Session {
         self.java_rx = Some(conn.from_server);
         self.java = JavaState::Login;
         self.phase = Phase::Joining;
-        if let Ok(mut skins) = self.shared.skins.lock() {
+        if self.skin_allowed()
+            && let Ok(mut skins) = self.shared.skins.lock()
+        {
             skins.insert(self.uuid, Arc::clone(&self.skin));
         }
         if let Ok(mut forms) = self.shared.forms.sessions.lock() {
@@ -444,6 +495,51 @@ mod tests {
         assert_eq!(unnamed.uuid, Uuid::offline(".Tag").0);
         assert_eq!(unnamed.xuid, "");
         assert!(unnamed.closing.is_none());
+    }
+
+    #[test]
+    fn the_address_is_the_one_of_the_login() {
+        let mut s = session();
+        s.link = Link::Net(Box::new(crate::nethernet::tests::connection(None)));
+        let [first, second] = ["203.0.113.1:1000", "203.0.113.2:1000"].map(|a| a.parse().unwrap());
+        for phase in [Phase::NetworkSettings, Phase::Login] {
+            for from in [first, second] {
+                s.phase = phase;
+                assert!(s.plays_from(from));
+                assert_eq!(s.peer, from);
+            }
+        }
+        // Playing, the connection may move; the login may not.
+        s.phase = Phase::Playing;
+        assert!(s.plays_from(first));
+        assert_eq!(s.peer, second);
+        s.phase = Phase::Packs;
+        assert!(s.plays_from(second));
+        assert!(!s.plays_from(first));
+        assert!(s.closing.is_some());
+    }
+
+    #[test]
+    fn large_skins_have_a_budget() {
+        let mut s = session();
+        assert!((0..9).all(|_| s.skin_allowed()), "small ones always go out");
+        s.skin = std::sync::Arc::new(crate::skin::Skin {
+            data: vec![0; 512 * 512 * 4],
+            ..crate::skin::Skin::plain()
+        });
+        assert!(s.join_allowed(s.uuid));
+        assert!(s.skin_allowed());
+        assert!(!s.skin_allowed(), "once a minute");
+        let mut others = 1;
+        while others < 99 {
+            s.uuid = 1000 + others;
+            assert!(s.join_allowed(s.uuid));
+            if !s.skin_allowed() {
+                break;
+            }
+            others += 1;
+        }
+        assert_eq!(others, 32, "all players together");
     }
 
     #[test]

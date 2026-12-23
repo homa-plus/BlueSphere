@@ -552,7 +552,7 @@ impl NetState {
             ..NetConfig::default()
         };
         warn_unprotected_bungee(&net);
-        if net.forwarding_secret.is_some() && net.allow_direct_connections && !net.online_mode {
+        if direct_players_unverified(&net) {
             log::warn!(
                 "proxy.allow-direct-connections is on while online-mode=false: players who \
                  connect directly can join under any name"
@@ -786,6 +786,14 @@ fn trusted_proxies(list: &[String]) -> Vec<soulshale_net::IpNet> {
             net
         })
         .collect()
+}
+
+/// Whether players who bypass the proxy can join under any name: forwarding is on, direct
+/// connections are allowed and `online-mode` does not check them.
+fn direct_players_unverified(net: &NetConfig) -> bool {
+    (net.forwarding_secret.is_some() || net.bungee_forwarding)
+        && net.allow_direct_connections
+        && !net.online_mode
 }
 
 /// `BungeeCord` forwarding without a token or a trusted-proxy list takes any player's identity

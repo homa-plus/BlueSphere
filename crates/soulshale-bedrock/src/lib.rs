@@ -69,7 +69,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use rustc_hash::FxHashMap;
-use soulshale_net::{VirtualConnection, logged_addr};
+use soulshale_net::{ConnectionGuard, ConnectionLimiter, VirtualConnection, logged_addr};
 use soulshale_platform::net::{TcpListener, UdpSocket};
 use soulshale_protocol::types::GameProfile;
 use tokio::sync::mpsc;
@@ -389,6 +389,11 @@ impl Frontend {
         let forms = Arc::new(forms::FormRegistry::default());
         let shared = Arc::new(session::Shared {
             cache: chunk::ChunkCache::new(config.chunk_cache_sections),
+            pending: places(config.max_pending_logins, config.max_connections_per_ip),
+            offered: places(
+                MAX_OFFERED,
+                MAX_OFFERED_PER_IP.min(config.max_connections_per_ip),
+            ),
             config,
             connector,
             keys,
@@ -401,8 +406,8 @@ impl Frontend {
             forms: Arc::clone(&forms),
             tags: Mutex::default(),
             names: names::Names::default(),
-            pending: Arc::new(AtomicU32::new(0)),
             joins: Mutex::default(),
+            skin_bytes: Mutex::new(session::skin_budget()),
             restarting: std::sync::atomic::AtomicBool::new(false),
         });
         let socket = Arc::new(socket);
@@ -522,26 +527,15 @@ pub(crate) fn entity_types() -> rustc_hash::FxHashSet<String> {
     set
 }
 
-/// A connection's slot among those that are not playing yet; freed when dropped.
-#[derive(Debug)]
-pub(crate) struct PendingSlot(Arc<AtomicU32>);
+/// Sessions from LAN discovery offers whose client has not sent a datagram yet, in total and
+/// per address (the address of an offer is not verified).
+const MAX_OFFERED: u32 = 16;
+const MAX_OFFERED_PER_IP: u32 = 4;
 
-impl PendingSlot {
-    /// A slot if fewer than `max` are taken.
-    pub(crate) fn take(count: &Arc<AtomicU32>, max: u32) -> Option<Self> {
-        count
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                (n < max).then(|| n.saturating_add(1))
-            })
-            .ok()?;
-        Some(Self(Arc::clone(count)))
-    }
-}
-
-impl Drop for PendingSlot {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
-    }
+/// Places of connections that are not playing yet: `max` in total, `per_ip` for one address
+/// group, fewer when most are taken.
+pub(crate) fn places(max: u32, per_ip: u32) -> Arc<ConnectionLimiter> {
+    ConnectionLimiter::new(usize::try_from(max).unwrap_or(usize::MAX), per_ip)
 }
 
 /// Runs its closure when dropped, also when the task that holds it panics.
@@ -557,11 +551,11 @@ impl<F: FnOnce()> Drop for Defer<F> {
 
 /// Unconnected requests (pings, handshake starts) answered per network and second.
 const UNCONNECTED_PER_NETWORK: u32 = 50;
-/// Pongs sent per second in total (bounds what spoofed pings make the server send) ...
-const MAX_PONGS: u32 = 2000;
-/// ... except the first ping of each network in a second, up to this many in total: a flood
-/// from many networks cannot hide the server from everyone else.
-const MAX_RESERVED_PONGS: u32 = 4 * MAX_PONGS;
+/// Pongs at once and per second in total (bounds what spoofed pings make the server send) ...
+const PONGS: (usize, usize) = (500, 2000);
+/// ... except the first ping of each network in a second, which has these as well. They come
+/// back all the time, so many networks share them instead of the first ones taking all of a second.
+const RESERVED_PONGS: (usize, usize) = (1500, 6000);
 
 /// A connected peer as the listener sees it: its session's datagram queue.
 enum Peer {
@@ -590,7 +584,9 @@ async fn listen(
     let mut cookies = raknet::Cookies::new(soulshale_platform::time::now());
     let guid = shared.guid;
     let port = socket.local_addr().map_or(0, |a| a.port());
-    let mut pongs = (soulshale_platform::time::now(), 0u32);
+    let start = soulshale_platform::time::now();
+    let mut pongs = budget::Budget::new(PONGS, start);
+    let mut reserved_pongs = budget::Budget::new(RESERVED_PONGS, start);
     // Refused handshakes are logged at most every few seconds (spoofed floods cannot spam).
     let mut refusal_logged: Option<Instant> = None;
     let mut log_refusal = |now: Instant, message: std::fmt::Arguments<'_>| {
@@ -675,11 +671,9 @@ async fn listen(
         }
         match kind {
             raknet::id::UNCONNECTED_PING | raknet::id::UNCONNECTED_PING_OPEN => {
-                if now.saturating_duration_since(pongs.0) >= Duration::from_secs(1) {
-                    pongs = (now, 0);
-                }
-                pongs.1 = pongs.1.saturating_add(1);
-                if pongs.1 > MAX_PONGS && (network_count > 1 || pongs.1 > MAX_RESERVED_PONGS) {
+                pongs.refill(now);
+                reserved_pongs.refill(now);
+                if !(pongs.take(1) || network_count <= 1 && reserved_pongs.take(1)) {
                     continue;
                 }
                 if let Some(pong) = raknet::pong(data, guid, &shared.status.pong_text(guid, port)) {
@@ -749,12 +743,14 @@ fn admit_rak(
     hub: &nethernet::Hub,
     rak_sessions: u32,
     from: SocketAddr,
-) -> Result<PendingSlot, &'static str> {
+) -> Result<ConnectionGuard, &'static str> {
     let config = &shared.config;
     if rak_sessions >= config.max_connections {
         return Err("too many connections");
     }
-    let pending = PendingSlot::take(&shared.pending, config.max_pending_logins)
+    let pending = shared
+        .pending
+        .admit(from.ip())
         .ok_or("too many logins in progress")?;
     if !hub.admit_ip(from.ip(), config.max_connections_per_ip) {
         return Err("too many connections from this address");
@@ -770,7 +766,7 @@ fn spawn_rak(
     closed: &mpsc::UnboundedSender<Option<SocketAddr>>,
     from: SocketAddr,
     mtu: u16,
-    pending: PendingSlot,
+    pending: ConnectionGuard,
 ) -> nethernet::Inbox {
     let (tx, rx) = mpsc::channel(512);
     let (shared, socket, closed) = (Arc::clone(shared), Arc::clone(socket), closed.clone());

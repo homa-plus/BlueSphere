@@ -221,6 +221,7 @@ impl Tunnel {
                 ticket: ticket.unwrap_or_else(|| hex(&crate::rand_bytes::<16>())),
                 shown: String::new(),
             }),
+            passes: Arc::default(),
         };
         acceptor
             .runtime()
@@ -359,6 +360,51 @@ fn store_pass(dir: &Path, relay: &str, pass: &str, expires: u64) -> std::io::Res
     soulshale_platform::fs::rename(&tmp, &path)
 }
 
+/// The passes on their way to [`PASS_FILE`]: only the newest one waits.
+#[derive(Debug, Default)]
+struct Passes(Mutex<PassQueue>);
+
+#[derive(Debug, Default)]
+struct PassQueue {
+    /// Pass and expiry offered last.
+    newest: Option<(String, u64)>,
+    /// The newest one is not written yet.
+    waiting: bool,
+    /// A writer runs.
+    writing: bool,
+}
+
+impl Passes {
+    /// Takes a pass to write; whether the caller has to start a writer ([`Passes::write`]).
+    fn offer(&self, pass: String, expires: u64) -> bool {
+        let mut q = lock(&self.0);
+        let new = Some((pass, expires));
+        if q.newest == new {
+            return false;
+        }
+        q.newest = new;
+        q.waiting = true;
+        !std::mem::replace(&mut q.writing, true)
+    }
+
+    /// Writes with `store` until nothing waits.
+    fn write(&self, mut store: impl FnMut(&str, u64)) {
+        loop {
+            let next = {
+                let mut q = lock(&self.0);
+                if !std::mem::take(&mut q.waiting) {
+                    q.writing = false;
+                    return;
+                }
+                q.newest.clone()
+            };
+            if let Some((pass, expires)) = next {
+                store(&pass, expires);
+            }
+        }
+    }
+}
+
 /// The link in a captcha refusal: the first word that is an http(s) URL.
 fn captcha_link(message: &str) -> String {
     message
@@ -457,6 +503,8 @@ struct Task {
     handoff: Arc<Mutex<Option<Handoff>>>,
     /// Pass and ticket for relays with a captcha.
     captcha: Mutex<Captcha>,
+    /// Writes of [`PASS_FILE`].
+    passes: Arc<Passes>,
     /// Hears every state change ([`Tunnel::start_observed`]).
     observer: Option<StateObserver>,
 }
@@ -586,14 +634,24 @@ impl Task {
         true
     }
 
-    /// Keeps a pass the relay sent.
+    /// Keeps a pass the relay sent. The file is written on a blocking thread, one write at a
+    /// time and only for a pass that is not the stored one.
     fn keep_pass(&self, pass: String, expires: u64) {
-        if let Err(e) = store_pass(&self.settings.dir, &self.settings.relay, &pass, expires) {
-            log::warn!("Tunnel: cannot keep the relay's pass in {PASS_FILE}: {e}");
+        {
+            let mut captcha = self.captcha.lock().unwrap_or_else(PoisonError::into_inner);
+            captcha.known = true;
+            captcha.pass.clone_from(&pass);
         }
-        let mut captcha = self.captcha.lock().unwrap_or_else(PoisonError::into_inner);
-        captcha.known = true;
-        captcha.pass = pass;
+        if self.passes.offer(pass, expires) {
+            let (passes, settings) = (Arc::clone(&self.passes), self.settings.clone());
+            tokio::task::spawn_blocking(move || {
+                passes.write(|pass, expires| {
+                    if let Err(e) = store_pass(&settings.dir, &settings.relay, pass, expires) {
+                        log::warn!("Tunnel: cannot keep the relay's pass in {PASS_FILE}: {e}");
+                    }
+                });
+            });
+        }
     }
 
     /// One connection to the best relay that takes it, from connecting to its end. `moving`:
@@ -1237,6 +1295,26 @@ mod tests {
         store_pass(&dir, "relay:25580", "00bb", 200).unwrap();
         assert_eq!(load_pass(&dir, "relay:25580", 150).as_deref(), Some("00bb"));
         soulshale_platform::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A pass sent again is not written again, and of several that come during a write only the
+    /// newest one is.
+    #[test]
+    fn a_pass_is_written_once() {
+        let passes = Passes::default();
+        assert!(passes.offer("a".into(), 1));
+        assert!(!passes.offer("b".into(), 1), "the writer takes it");
+        let mut written = Vec::new();
+        passes.write(|pass, expires| {
+            if written.is_empty() {
+                assert!(!passes.offer("c".into(), 2));
+                assert!(!passes.offer("d".into(), 3));
+            }
+            written.push((pass.to_owned(), expires));
+        });
+        assert_eq!(written, [("b".to_owned(), 1), ("d".to_owned(), 3)]);
+        assert!(!passes.offer("d".into(), 3), "written already");
+        assert!(passes.offer("d".into(), 4), "a new expiry");
     }
 
     #[test]

@@ -121,6 +121,34 @@ fn split_messages_before_the_login_are_smaller() {
     assert!((4 << 20..=9 << 20).contains(&after), "{after}");
 }
 
+/// Datagrams in the peer's name that name no sequence the connection uses are dropped: the
+/// connection goes on and nothing of them reaches the game.
+#[test]
+fn foreign_datagrams_do_not_end_the_connection() {
+    let (mut c, now) = conn();
+    let mut frame = |head: &[u8]| {
+        let mut d = vec![FLAG_VALID, 9, 0, 0];
+        d.extend_from_slice(head);
+        c.receive(&d, now).map(|r| r.game.len())
+    };
+    // A cut frame, an order channel that does not exist, split parts without a count and
+    // unreliable, and a game batch out of order.
+    assert_eq!(frame(&[0x60]), Ok(0));
+    assert_eq!(frame(&[0x60, 0, 8, 0, 0, 0, 0, 0, 0, 32, 1]), Ok(0));
+    let count_zero = [0x50, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    assert_eq!(frame(&count_zero), Ok(0));
+    let unreliable = [0x10, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1];
+    assert_eq!(frame(&unreliable), Ok(0));
+    for flag in [FLAG_ACK, FLAG_NAK] {
+        let d = [FLAG_VALID | flag, 0, 1, 0, 0, 0, 0, 0xff, 0xff, 0];
+        assert!(c.receive(&d, now).is_ok());
+    }
+    assert!(c.acks.is_empty() && c.splits.is_empty());
+    // An unordered game batch is read and left out.
+    let game = [FLAG_VALID, 9, 0, 0, 0, 0, 16, id::GAME, 1];
+    assert_eq!(c.receive(&game, now).map(|r| r.game.len()), Ok(0));
+}
+
 /// A link that loses packets, delays them and goes away for a while.
 struct Link {
     delay: Duration,

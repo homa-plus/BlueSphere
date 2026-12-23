@@ -29,6 +29,7 @@ use crate::table::{Remap, Tables};
 use soulshale_base::jcast;
 use soulshale_protocol::Error;
 use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::components::{MAX_LIST, registry_refs_in};
 
 /// The components clients older than 26.2 get (each from the version on that has it), sorted.
 pub(crate) const PORTABLE: &[&str] = &[
@@ -86,6 +87,8 @@ const RESHAPED: &[&str] = &[
 const MAX_NESTING: u8 = 4;
 /// The same for stacks of 26.2 and 26.3 clients, which see every level.
 const MAX_NESTING_FULL: u8 = 32;
+/// Hidden effects under one effect (`soulshale_protocol::components::MAX_HIDDEN_EFFECTS`).
+pub(crate) const MAX_EFFECT_DEPTH: u8 = 32;
 
 /// Most bytes of a stack from an older client, with room for forms longer than the server's.
 const MAX_CLIENT_STACK: usize = 2 * soulshale_protocol::item::MAX_PATCH_BYTES;
@@ -155,11 +158,9 @@ impl Items<'_> {
 
     /// The direction for the stacks inside a component of this one, up to the most levels.
     pub(crate) fn nested(&self) -> Result<Self> {
-        let max = if self.from() >= V26_2 {
-            MAX_NESTING_FULL
-        } else {
-            MAX_NESTING
-        };
+        // The steps after this one stop at the lower limit: drop deeper stacks here already.
+        let full = self.from() >= V26_2 && !(self.clientbound && self.to() < V26_2);
+        let max = if full { MAX_NESTING_FULL } else { MAX_NESTING };
         if self.depth >= max {
             return Err(Error::Invalid("item nesting"));
         }
@@ -393,6 +394,9 @@ impl Items<'_> {
         let mut values = Vec::new();
         let mut kept = 0usize;
         let mut tooltip = Tooltip::new(self);
+        // A value of the server that this code cannot convert is left out: its packet has more
+        // than this one component.
+        let skips = self.clientbound && self.from() >= V26_2 && matches!(read, Form::Trusted);
         for _ in 0..n {
             let t = r.varint()?;
             let mut own;
@@ -405,23 +409,29 @@ impl Items<'_> {
                 }
             };
             let start = value.rest();
+            let at = value.clone();
             let mut v = Vec::new();
             let name = self.component_name(t);
             // Clients of 26.2 and 26.3 have every component the newer version has.
             let full = self.from() >= V26_2 && self.component_type(t).is_some();
             let keep = match name {
-                Some(name) if tooltip.read(self, name, value)? => false,
+                Some(name) if tooltip.read(self, name, value)? => Ok(false),
                 Some(name) if full && !RESHAPED.contains(&name) => {
-                    self.other(t, name, value, &mut v)?;
-                    true
+                    self.other(t, name, value, &mut v).map(|()| true)
                 }
-                Some(name) if full || self.reads(name) => self.component(name, value, &mut v)?,
+                Some(name) if full || self.reads(name) => self.component(name, value, &mut v),
                 _ if matches!(read, Form::Delimited) => continue,
-                _ => {
-                    return Err(Error::Invalid(
-                        "data component an older version cannot read",
-                    ));
+                _ => Err(Error::Invalid(
+                    "data component an older version cannot read",
+                )),
+            };
+            let keep = match keep {
+                Err(_) if skips => {
+                    *value = at;
+                    self.skip(t, value)?;
+                    false
                 }
+                keep => keep?,
             };
             if matches!(read, Form::Delimited) && value.remaining() != 0 {
                 return Err(Error::Invalid("data component length"));
@@ -439,6 +449,18 @@ impl Items<'_> {
         }
         kept = kept.saturating_add(tooltip.finish(self, &mut values, write)?);
         Ok((kept, values))
+    }
+
+    /// Skips a value of component type `t` of the source version, 26.2 or newer: its codecs are
+    /// the server's.
+    fn skip(&self, t: i32, r: &mut Reader<'_>) -> Result<()> {
+        let codec = |t: u16| {
+            let newest = crate::step::to_newest;
+            newest("minecraft:data_component_type", self.from(), i32::from(t))
+        };
+        let t = u16::try_from(t).map_err(|_| Error::Invalid("component type"))?;
+        let len = registry_refs_in(t, r.rest(), &mut Vec::new(), &codec)?;
+        r.skip(len)
     }
 
     /// Whether [`Self::component`] reads a component of the source version.
@@ -525,7 +547,7 @@ impl Items<'_> {
         if io::boolean(r, out)? {
             io::bytes(r, out, 4)?;
         }
-        let n = io::len(r, 256, 2)?;
+        let n = io::len(r, MAX_LIST, 7)?;
         let mut list = Vec::new();
         let mut kept = 0usize;
         for _ in 0..n {
@@ -565,7 +587,7 @@ impl Items<'_> {
     ) -> Result<bool> {
         if from >= V1_21_4 {
             let mut value = Vec::new();
-            let floats = io::len(r, 1024, 4)?;
+            let floats = io::len(r, MAX_LIST, 4)?;
             let mut first = None;
             io::write_len(&mut value, floats);
             for _ in 0..floats {
@@ -573,15 +595,15 @@ impl Items<'_> {
                 first.get_or_insert(f);
                 value.extend_from_slice(&f.to_be_bytes());
             }
-            let flags = io::len(r, 1024, 1)?;
+            let flags = io::len(r, MAX_LIST, 1)?;
             io::write_len(&mut value, flags);
             io::bytes(r, &mut value, flags)?;
-            let strings = io::len(r, 1024, 1)?;
+            let strings = io::len(r, MAX_LIST, 1)?;
             io::write_len(&mut value, strings);
             for _ in 0..strings {
                 io::string(r, &mut value)?;
             }
-            let colors = io::len(r, 1024, 4)?;
+            let colors = io::len(r, MAX_LIST, 4)?;
             io::write_len(&mut value, colors);
             io::bytes(r, &mut value, colors.saturating_mul(4))?;
             if to >= V1_21_4 {
@@ -687,7 +709,7 @@ impl Items<'_> {
                 write_show(out, show);
             }
             "enchantments" | "stored_enchantments" => {
-                let n = io::len(r, 1024, 2)?;
+                let n = io::len(r, MAX_LIST, 2)?;
                 let mut list = Vec::new();
                 let mut kept = 0usize;
                 for _ in 0..n {
@@ -709,14 +731,14 @@ impl Items<'_> {
             "container" => self.container(from, to, r, out)?,
             "bundle_contents" | "charged_projectiles" => {
                 let nested = self.nested()?;
-                let n = io::len(r, 1024, 3)?;
+                let n = io::len(r, MAX_LIST, 3)?;
                 io::write_len(out, n);
                 for _ in 0..n {
                     nested.particle_item(r, out)?;
                 }
             }
             "writable_book_content" => {
-                let n = io::len(r, 1024, 2)?;
+                let n = io::len(r, MAX_LIST, 2)?;
                 io::write_len(out, n);
                 for _ in 0..n {
                     io::string(r, out)?;
@@ -734,7 +756,7 @@ impl Items<'_> {
                 }
                 io::string(r, out)?;
                 io::varint(r, out)?;
-                let n = io::len(r, 1024, 2)?;
+                let n = io::len(r, MAX_LIST, 2)?;
                 io::write_len(out, n);
                 // Pages may hold click events (1.21.5 changed their shape).
                 let old_events = self.clientbound
@@ -801,7 +823,7 @@ impl Maps for ToNewer<'_> {
 /// `MobEffectInstance.Details`: amplifier, duration, ambient, particles, icon, and optionally
 /// the hidden effect underneath (recursive; the same in every version).
 fn effect_details(r: &mut Reader<'_>, out: &mut Vec<u8>, depth: u8) -> Result<()> {
-    if depth > 16 {
+    if depth > MAX_EFFECT_DEPTH {
         return Err(Error::Invalid("effect details too deep"));
     }
     io::varint(r, out)?;

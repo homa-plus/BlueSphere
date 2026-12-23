@@ -297,7 +297,8 @@ impl From<Error> for RakError {
 pub struct Received {
     /// Game batches (payloads after the `0xfe` id).
     pub game: Vec<Vec<u8>>,
-    /// The peer completed the connection handshake.
+    /// The peer completed the connection handshake (`NetherNet`: the first datagram for an
+    /// offer whose address was not proven).
     pub connected: bool,
     /// The peer disconnected.
     pub disconnected: bool,
@@ -428,25 +429,41 @@ impl RakConn {
         !self.in_flight.is_empty() && now.saturating_duration_since(self.last_ack) > STALL_TIMEOUT
     }
 
-    /// Handles one datagram from the peer.
+    /// Handles one datagram from the peer. A malformed one is dropped and not acknowledged;
+    /// its sender is not verified.
     pub fn receive(
         &mut self,
         data: &[u8],
         now: Instant,
     ) -> std::result::Result<Received, RakError> {
         let mut out = Received::default();
+        match self.read_datagram(data, &mut out, now) {
+            Err(RakError::Malformed(e)) => {
+                log::debug!("Malformed RakNet datagram dropped: {e}");
+                Ok(out)
+            }
+            read => read.map(|()| out),
+        }
+    }
+
+    fn read_datagram(
+        &mut self,
+        data: &[u8],
+        out: &mut Received,
+        now: Instant,
+    ) -> std::result::Result<(), RakError> {
         let Some(&flags) = data.first() else {
-            return Ok(out);
+            return Ok(());
         };
         if flags & FLAG_VALID == 0 {
-            return Ok(out);
+            return Ok(());
         }
         if now.saturating_duration_since(self.datagrams.0) >= Duration::from_secs(1) {
             self.datagrams = (now, 0);
         }
         self.datagrams.1 = self.datagrams.1.saturating_add(1);
         if self.datagrams.1 > self.limits.max_datagrams_per_second {
-            return Ok(out);
+            return Ok(());
         }
         self.last_receive = now;
         let mut r = Reader::new(data.get(1..).unwrap_or_default());
@@ -469,26 +486,26 @@ impl RakConn {
                     .checked_div(8)
                     .unwrap_or(self.srtt);
             }
-            return Ok(out);
+            return Ok(());
         }
         if flags & FLAG_NAK != 0 {
             let ranges = read_ranges(&mut r, self.next_datagram)?;
             let lost = self.named_in_flight(&ranges);
             self.send_again(lost, now);
-            return Ok(out);
+            return Ok(());
         }
         let seq = read_u24(&mut r)?;
         self.track_datagram(seq);
         let mut kept = true;
         while r.remaining() > 0 {
-            kept &= self.read_frame(&mut r, &mut out, now)?;
+            kept &= self.read_frame(&mut r, out, now)?;
         }
         // An acknowledged datagram never comes again: one with a frame there is no room for yet
         // stays unconfirmed. The frames of it that were taken are duplicates the next time.
         if kept && self.acks.len() < 8192 {
             self.acks.push(seq);
         }
-        Ok(out)
+        Ok(())
     }
 
     /// The datagrams in flight that `ranges` (from [`read_ranges`]) name. The work is the
@@ -596,11 +613,17 @@ impl RakConn {
             (0, 0)
         };
         let split = if flags & FRAME_SPLIT != 0 {
-            Some((
-                u32::from_be_bytes(r.array()?),
-                u16::from_be_bytes(r.array()?),
-                u32::from_be_bytes(r.array()?),
-            ))
+            // Parts are always sent reliable: others would take the place of real messages.
+            if reliable_index.is_none() {
+                return Err(RakError::Malformed(Error::Invalid("unreliable split")));
+            }
+            let count = u32::from_be_bytes(r.array()?);
+            let id = u16::from_be_bytes(r.array()?);
+            let index = u32::from_be_bytes(r.array()?);
+            if index >= count {
+                return Err(RakError::Malformed(Error::Invalid("split index")));
+            }
+            Some((count, id, index))
         } else {
             None
         };
@@ -714,7 +737,7 @@ impl RakConn {
             channel: delivery.3,
         });
         if split.parts.len() != slots {
-            return Err(RakError::Malformed(Error::Invalid("split count")));
+            return Err(RakError::Limit("parts of another split count"));
         }
         let slot = split
             .parts
@@ -815,8 +838,8 @@ impl RakConn {
     }
 
     /// Handles a complete message: connection control here, game batches for the session.
-    /// `ordered`: it came reliable and in order (only such a message may end the connection: a
-    /// spoofed unreliable datagram cannot).
+    /// `ordered`: it came reliable and in order (only such a message may end the connection or
+    /// reach the game: a spoofed unreliable datagram does neither).
     fn handle_message(
         &mut self,
         body: Vec<u8>,
@@ -829,7 +852,8 @@ impl RakConn {
         };
         let mut r = Reader::new(body.get(1..).unwrap_or_default());
         match kind {
-            id::GAME => {
+            // The game sends its batches ordered.
+            id::GAME if ordered => {
                 if body.len() > self.limits.max_message {
                     return Err(RakError::Limit("message size"));
                 }
@@ -838,9 +862,9 @@ impl RakConn {
                 out.game.push(body);
             }
             id::CONNECTION_REQUEST if !self.accepted => {
-                self.accepted = true;
                 let _client_guid = r.i64()?;
                 let time = i64::from_be_bytes(r.array()?);
+                self.accepted = true;
                 let mut reply = vec![id::CONNECTION_REQUEST_ACCEPTED];
                 write_address(&mut reply, self.peer);
                 reply.extend_from_slice(&0u16.to_be_bytes());
@@ -1051,7 +1075,7 @@ fn read_ranges(r: &mut Reader<'_>, next: u32) -> std::result::Result<Vec<(u32, u
         let end = if single { start } else { read_u24(r)? };
         let span = diff24(end, start);
         if span >= 8192 {
-            return Err(RakError::Limit("acknowledgement ranges"));
+            return Err(RakError::Malformed(Error::Invalid("acknowledgement range")));
         }
         let oldest = diff24(next, start);
         if oldest == 0 || oldest >= U24 / 2 {

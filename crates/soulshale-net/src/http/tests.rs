@@ -8,6 +8,8 @@ use crate::{ConfigurationData, HttpSender, NetConfig, Network, StatusInfo};
 
 const PLUGIN: u32 = 3;
 const HEAD: &[u8] = b"GET /pack.zip HTTP/1.1\r\nHost: localhost\r\n\r\n";
+/// A handshake for the status and the status request.
+const STATUS: &[u8] = &[7, 0, 1, 1, b'a', 0x63, 0xdd, 1, 1, 0];
 const ANSWER: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
 
 /// A handler that takes or declines every request, answering it while it is asked.
@@ -77,13 +79,26 @@ fn start(
     nethernet: Option<HttpSender>,
 ) -> (Network, Arc<HttpPlugins>) {
     let plugins = Arc::new(HttpPlugins::default());
-    let _ = recorder.plugins.set(Arc::downgrade(&plugins));
-    plugins.install(Arc::<Recorder>::clone(recorder));
+    let network = start_with(recorder, &plugins, nethernet, 1024);
     plugins.set_wanted(wanted);
+    (network, plugins)
+}
+
+/// Starts a network of `max` Java connections with `plugins`, which look for HTTP requests.
+fn start_with(
+    recorder: &Arc<Recorder>,
+    plugins: &Arc<HttpPlugins>,
+    nethernet: Option<HttpSender>,
+    max: usize,
+) -> Network {
+    let _ = recorder.plugins.set(Arc::downgrade(plugins));
+    plugins.install(Arc::<Recorder>::clone(recorder));
+    plugins.set_wanted(true);
     let config = NetConfig {
         bind: ([127, 0, 0, 1], 0).into(),
         http: nethernet,
-        http_plugins: Some(Arc::clone(&plugins)),
+        http_plugins: Some(Arc::clone(plugins)),
+        max_connections: max,
         status_timeout: Duration::from_millis(500),
         ..NetConfig::default()
     };
@@ -93,7 +108,7 @@ fn start(
     let configuration = ConfigurationData::new(Vec::new(), Vec::new(), &[], &[], &tags);
     let (network, _arrivals) =
         Network::start(config, &StatusInfo::default(), configuration, None).expect("start");
-    (network, plugins)
+    network
 }
 
 /// Connects, sends `bytes` and reads until the server closes.
@@ -123,9 +138,7 @@ fn without_a_handler_http_is_read_as_minecraft() {
     client
         .set_read_timeout(Some(Duration::from_secs(10)))
         .expect("timeout");
-    client
-        .write_all(&[7, 0, 1, 1, b'a', 0x63, 0xdd, 1, 1, 0])
-        .expect("send");
+    client.write_all(STATUS).expect("send");
     let mut status = [0u8; 256];
     let n = client.read(&mut status).expect("status");
     assert!(
@@ -273,6 +286,80 @@ fn unloading_the_plugin_closes_its_connections() {
     assert_eq!(plugins.open(), 0);
     assert_eq!(recorder.seen().len(), 1, "no event after the unload");
     network.shutdown();
+}
+
+/// Taken connections leave the Java connections' limits and have a pool of their own.
+#[test]
+fn taken_connections_leave_room_for_players() {
+    let recorder = Arc::new(Recorder {
+        take: true,
+        ..Recorder::default()
+    });
+    let plugins = Arc::new(HttpPlugins::with_room(3));
+    let network = start_with(&recorder, &plugins, None, 2);
+    let mut held = Vec::new();
+    for n in 1..=3 {
+        let mut client = std::net::TcpStream::connect(network.local_addr()).expect("connect");
+        client.write_all(HEAD).expect("send");
+        assert_eq!(wait_for(&recorder, n).len(), n);
+        held.push(client);
+    }
+    // One more finds the pool full; a player still gets in.
+    assert_eq!(exchange(&network, HEAD), b"");
+    assert_eq!(recorder.seen().len(), 3);
+    let mut client = std::net::TcpStream::connect(network.local_addr()).expect("connect");
+    client
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .expect("timeout");
+    client.write_all(STATUS).expect("send");
+    assert!(client.read(&mut [0u8; 256]).expect("status") > 0);
+    network.shutdown();
+}
+
+/// A connection that sends nothing, or only the first byte of a request, is closed at the
+/// handshake timeout, not at twice that.
+#[test]
+fn a_silent_connection_has_one_deadline() {
+    let recorder = Arc::new(Recorder::default());
+    let (network, _plugins) = start(&recorder, true, None);
+    for bytes in [&b""[..], b"G"] {
+        let started = std::time::Instant::now();
+        assert_eq!(exchange(&network, bytes), b"");
+        let took = started.elapsed();
+        assert!(took < Duration::from_millis(950), "{took:?}");
+    }
+    network.shutdown();
+}
+
+/// A client that takes an answer only byte by byte is closed.
+#[tokio::test]
+async fn a_client_that_hardly_reads_is_closed() {
+    use tokio::io::AsyncReadExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let address = listener.local_addr().expect("address");
+    let connected = tokio::net::TcpStream::connect(address)
+        .await
+        .expect("connect");
+    let (server, _) = listener.accept().await.expect("accept");
+    let idle = Duration::from_millis(300);
+    let conn = super::HttpConn::new();
+    conn.out().queue.push_back(vec![0; MAX_BUFFERED * 8]);
+    let reader = async {
+        let (mut client, mut byte) = (connected, [0u8; 1]);
+        loop {
+            tokio::time::sleep(idle / 4).await;
+            if client.read(&mut byte).await.is_err() {
+                break;
+            }
+        }
+    };
+    tokio::select! {
+        dropped = super::run(&conn, server, b"", idle, &|_, _| {}) => assert!(!dropped),
+        () = reader => panic!("the reader ends only with the connection"),
+        () = tokio::time::sleep(Duration::from_secs(10)) => panic!("the connection stays open"),
+    }
 }
 
 /// The events seen once there are `n`.
