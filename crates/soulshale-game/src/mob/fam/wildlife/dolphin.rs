@@ -42,7 +42,13 @@ pub(super) fn register_goals(m: &mut MobData) {
     let g = &mut m.goals;
     g.add(0, fam(Goal::BreathAir));
     g.add(0, fam(Goal::TryFindWater));
-    g.add(1, fam(Goal::DolphinSwimToTreasure { stuck: false }));
+    g.add(
+        1,
+        fam(Goal::DolphinSwimToTreasure {
+            stuck: false,
+            searching: None,
+        }),
+    );
     g.add(
         2,
         fam(Goal::DolphinSwimWithPlayer {
@@ -545,7 +551,10 @@ fn dolphins_grace(t: &mut Tick<'_, '_>, player: EntityId) {
 
 pub(super) fn can_continue(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
     match g {
-        Goal::DolphinSwimToTreasure { stuck } => {
+        Goal::DolphinSwimToTreasure { stuck, searching } => {
+            if searching.is_some() {
+                return t.mob_ref().air >= 100;
+            }
             let Some(pos) = st(t.mob_ref()).treasure_pos else {
                 return false;
             };
@@ -603,33 +612,11 @@ pub(super) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 t.move_ctl().set_wanted_position(at, 1.0);
             }
         }
-        Goal::DolphinSwimToTreasure { stuck } => {
+        Goal::DolphinSwimToTreasure { stuck, searching } => {
             *stuck = false;
+            *searching = None;
             t.nav().stop();
-            // `findNearestMapStructure(#dolphin_located, pos, 50, false)`; switched off
-            // (`performance.structure-searches.dolphin-treasure-search`) as if none were found.
-            let found = t
-                .level
-                .settings
-                .structure_searches
-                .dolphin_treasure
-                .then(|| {
-                    crate::level::locate::nearest_named(
-                        t.level,
-                        crate::hooks::HookWorld::split(t.level, t.ents),
-                        DOLPHIN_LOCATED,
-                        t.block_pos(),
-                        50,
-                    )
-                })
-                .flatten();
-            if let Some(pos) = found {
-                st_mut(t.mob()).treasure_pos = Some(pos);
-                let id = t.id;
-                living::entity_event(t, id, 38);
-            } else {
-                *stuck = true;
-            }
+            search_treasure(t, stuck, searching);
         }
         Goal::DolphinSwimWithPlayer {
             player: Some(p), ..
@@ -667,7 +654,11 @@ pub(super) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
 
 pub(super) fn stop(t: &mut Tick<'_, '_>, g: &mut Goal) {
     match g {
-        Goal::DolphinSwimToTreasure { stuck } => {
+        Goal::DolphinSwimToTreasure { stuck, searching } => {
+            if searching.take().is_some() {
+                // It keeps its fish and searches again.
+                return;
+            }
             let p = t.pos();
             let reached = st(t.mob_ref()).treasure_pos.is_some_and(|pos| {
                 let at = BlockPos::containing(f64::from(pos.x), p.y, f64::from(pos.z));
@@ -752,7 +743,13 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
         Goal::DolphinPlayWithItems { .. } => {
             drop_item(t);
         }
-        Goal::DolphinSwimToTreasure { stuck } => swim_to_treasure(t, stuck),
+        Goal::DolphinSwimToTreasure { stuck, searching } => {
+            if searching.is_some() {
+                search_treasure(t, stuck, searching);
+            } else {
+                swim_to_treasure(t, stuck);
+            }
+        }
         Goal::FollowRidden {
             following,
             recalc,
@@ -760,6 +757,40 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             ..
         } => follow_ridden_tick(t, *following, recalc, in_direction),
         _ => {}
+    }
+}
+
+/// The search of `DolphinSwimToTreasureGoal.start`: `searching` while it runs beside the tick.
+fn search_treasure(t: &mut Tick<'_, '_>, stuck: &mut bool, searching: &mut Option<BlockPos>) {
+    use crate::map::search::{Nearest, nearest};
+    // `findNearestMapStructure(#dolphin_located, pos, 50, false)`; switched off
+    // (`performance.structure-searches.dolphin-treasure-search`) as if none were found.
+    let at = searching.unwrap_or_else(|| t.block_pos());
+    let found = if t.level.settings.structure_searches.dolphin_treasure {
+        match nearest(t.level, t.id, DOLPHIN_LOCATED, at, 50) {
+            Nearest::Searching => {
+                *searching = Some(at);
+                return;
+            }
+            Nearest::Found(found) => found,
+            Nearest::InTick => crate::level::locate::nearest_named(
+                t.level,
+                crate::hooks::HookWorld::split(t.level, t.ents),
+                DOLPHIN_LOCATED,
+                at,
+                50,
+            ),
+        }
+    } else {
+        None
+    };
+    *searching = None;
+    if let Some(pos) = found {
+        st_mut(t.mob()).treasure_pos = Some(pos);
+        let id = t.id;
+        living::entity_event(t, id, 38);
+    } else {
+        *stuck = true;
     }
 }
 

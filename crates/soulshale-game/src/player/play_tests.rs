@@ -1418,3 +1418,48 @@ fn packets_that_change_stacks_wait_for_a_queued_write_to_the_player() {
     assert_eq!(dropped(false), 3);
     assert_eq!(dropped(true), 1, "the other two come in the next ticks");
 }
+
+/// A container whose loot needs a structure search opens once the map is there, for a player
+/// who could still open it then; until then its loot stays rolled up.
+#[test]
+fn a_container_opens_when_its_map_is_searched() {
+    use crate::block::chest_loot::has_loot;
+    use crate::map::search::tests::{map_barrel, world};
+    let pos = BlockPos::new(1, 0, 0);
+    for leaves in [false, true] {
+        let mut world = world(true);
+        map_barrel(&mut world, pos, 1);
+        let start = Vec3::new(0.5, 0.0, 0.5);
+        let player = crate::block::spawner_tests::add_player(&mut world, start, GameMode::Survival);
+        let mut level = TestLevel {
+            world: Some(Box::new(world)),
+            ..TestLevel::default()
+        };
+        let sink = Sink::default();
+        let mut digging = Digging::default();
+        with_ctx(
+            None,
+            &mut level,
+            GameMode::Survival,
+            ItemStack::EMPTY,
+            |ctx| {
+                ctx.actor.entity = Some(player);
+                digging.use_item_on(ctx, &use_on(pos, 1.0), &sink);
+                assert!(digging.is_digging(), "it does not wait");
+                assert!(ctx.inventory.container.is_none(), "it opened too early");
+                assert!(has_loot(ctx.level.level().unwrap(), pos));
+                if leaves {
+                    ctx.actor.pos.x += 100.0;
+                }
+                let started = std::time::Instant::now();
+                while digging.is_digging() {
+                    assert!(started.elapsed().as_secs() < 120, "it never opens");
+                    digging.tick(ctx, &sink);
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                assert_eq!(ctx.inventory.container.is_none(), leaves);
+                assert_eq!(has_loot(ctx.level.level().unwrap(), pos), leaves);
+            },
+        );
+    }
+}

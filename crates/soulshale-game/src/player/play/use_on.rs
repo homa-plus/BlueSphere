@@ -4,8 +4,8 @@ use super::super::sink::PacketSink;
 use super::{
     Digging, LevelReader, PlayContext, Swing, after_item_use, any_block_use, block_effects,
     block_update, build_limit_message, can_light, dig_events, direction_wrapped, events_ids,
-    hand_index, has_use_action, is_game_master_block, item_use, open_menu, relative, use_ender_eye,
-    was_block_placement_attempt, wear,
+    hand_index, has_use_action, is_game_master_block, item_use, menu_loot_ready, open_menu,
+    relative, use_ender_eye, was_block_placement_attempt, wear,
 };
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::block::bed::PlayerBlockUse;
@@ -14,6 +14,7 @@ use crate::inventory::Drop;
 use crate::item::{self, ItemStack};
 use crate::level::update;
 use crate::player::world::SoundSource;
+use crate::state::menu::container::{MenuRequest, WaitingMenu};
 use crate::stats::{Stat, StatType};
 use block_effects::apply_player_effects;
 use dig_events::spawn_protection_message;
@@ -851,11 +852,59 @@ impl Digging {
         Some(result == Placed::Success)
     }
 
+    /// Opens the menu, or keeps it in [`Self::waiting_menu`] while a structure search its loot
+    /// needs runs ([`crate::map::search`]).
+    fn open_or_wait(
+        &mut self,
+        ctx: &mut PlayContext<'_>,
+        request: MenuRequest,
+        sink: &dyn PacketSink,
+    ) {
+        self.waiting_menu = None;
+        // Spectators open no container with a loot table.
+        let ready = ctx.actor.game_mode == GameMode::Spectator || menu_loot_ready(ctx, &request);
+        if let Some(level) = ctx.level.level_mut()
+            && !ready
+        {
+            self.waiting_menu = Some(Box::new(WaitingMenu {
+                world: level.settings.uid,
+                opened_on: crate::menu::container::identities(level, request.storage),
+                request,
+            }));
+            return;
+        }
+        open_menu(ctx, request, sink);
+    }
+
+    /// Opens a menu that waited, if its loot is ready and the player could still use the
+    /// container: it is the same one, within reach, and no other menu opened.
+    pub(super) fn open_waiting(
+        &mut self,
+        ctx: &mut PlayContext<'_>,
+        waiting: Box<WaitingMenu>,
+        sink: &dyn PacketSink,
+    ) {
+        let request = &waiting.request;
+        let there = ctx.level.level_mut().is_some_and(|level| {
+            level.settings.uid == waiting.world
+                && crate::menu::container::identities(level, request.storage) == waiting.opened_on
+        });
+        let gone = !there
+            || ctx.inventory.container.is_some()
+            || ctx.actor.game_mode == GameMode::Spectator
+            || !ctx.actor.within_block_range(request.pos, 4.0)
+            || ctx.actor.dead;
+        if gone {
+            return;
+        }
+        if menu_loot_ready(ctx, request) {
+            open_menu(ctx, waiting.request, sink);
+        } else {
+            self.waiting_menu = Some(waiting);
+        }
+    }
+
     /// Opens the menus and sign editors blocks asked for during a use.
-    #[allow(
-        clippy::unused_self,
-        reason = "Vanilla instance method, kept as a method of its type like in Java"
-    )]
     fn open_requested(&mut self, ctx: &mut PlayContext<'_>, sink: &dyn PacketSink) {
         let Some(level) = ctx.level.level_mut() else {
             return;
@@ -864,7 +913,7 @@ impl Digging {
         let editors = level.take_sign_editors();
         let gives = level.take_player_gives();
         for request in requests {
-            open_menu(ctx, request, sink);
+            self.open_or_wait(ctx, request, sink);
         }
         for (player, mut stack) in gives {
             if Some(player) == ctx.actor.entity {

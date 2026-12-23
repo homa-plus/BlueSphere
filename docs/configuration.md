@@ -435,6 +435,7 @@ view-distance = 8
 | `trade-maps-find-discovered` | performance |  | `false` | `false` | `false` | `false` | `false` | Cartographer maps may lead to structures other maps already lead to, so the search ends at the nearest one instead of searching on (Paper's `find-already-discovered.villager-trade`). Environment: `SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__TRADE_MAPS_FIND_DISCOVERED`. |
 | `loot-maps-find-discovered` | performance |  | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | `"vanilla"` | The same for maps of loot tables; "vanilla" follows the table's `skip_existing_chunks` (Paper's `find-already-discovered.loot-tables`). Also accepts `"vanilla"`. Environment: `SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__LOOT_MAPS_FIND_DISCOVERED`. |
 | `dolphin-treasure-search` | setting |  | `true` | `true` | `true` | `true` | `true` | Dolphins fed with fish search the nearest treasure structure; `false` skips it. Environment: `SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__DOLPHIN_TREASURE_SEARCH`. |
+| `in-background` | performance |  | `false` | `true` | `true` | `true` | `true` | The searches run beside the world tick, which they can otherwise stop for a moment. Deviation: a container whose loot has a map opens, or gives items to a hopper, once the search is done, and a fed dolphin sets off then. The structures found are Vanilla's. `false` searches in the tick like Vanilla. Environment: `SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__IN_BACKGROUND`. |
 
 #### `[performance.distances]`
 

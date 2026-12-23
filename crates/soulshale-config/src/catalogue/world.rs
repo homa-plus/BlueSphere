@@ -51,7 +51,7 @@ rules! {
             sign_line_max_length: u32 = "sign-line-max-length", Security, range = [0, 384],
                 vanilla = 0, balanced = 80, spigot = 80;
         }
-        /// Structure searches that run in the world tick, like Paper's treasure map switches.
+        /// Structure searches of maps and dolphins, like Paper's treasure map switches.
         structure_searches: StructureSearchRules = "performance.structure-searches" {
             /// Exploration maps of loot tables and cartographers search their structure; `false`
             /// skips the search and the maps stay as when no structure is found.
@@ -67,6 +67,12 @@ rules! {
                 Performance, vanilla = VanillaOr::Vanilla;
             /// Dolphins fed with fish search the nearest treasure structure; `false` skips it.
             dolphin_treasure: bool = "dolphin-treasure-search", Setting, vanilla = true;
+            /// The searches run beside the world tick, which they can otherwise stop for a
+            /// moment. Deviation: a container whose loot has a map opens, or gives items to a
+            /// hopper, once the search is done, and a fed dolphin sets off then. The structures
+            /// found are Vanilla's. `false` searches in the tick like Vanilla.
+            in_background: bool = "in-background", Performance, vanilla = false,
+                balanced = true, spigot = true;
         }
         /// View and simulation distance of this world.
         distances: DistanceRules = "performance.distances" {

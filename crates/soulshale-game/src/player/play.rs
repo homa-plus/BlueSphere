@@ -964,6 +964,19 @@ fn open_stat(block: soulshale_data::block::BlockId) -> Option<Stat> {
     })
 }
 
+/// Whether the menu a block asked for can roll its loot now.
+fn menu_loot_ready(
+    ctx: &mut PlayContext<'_>,
+    request: &crate::state::menu::container::MenuRequest,
+) -> bool {
+    // With the player in its level, as [`open_menu`] rolls it.
+    ctx.acting(|ctx| {
+        ctx.level.level_mut().is_none_or(|level| {
+            crate::menu::container::loot_ready(level, request.storage, request.player)
+        })
+    })
+}
+
 /// `ServerPlayer.openMenu` for a menu a block asked for.
 fn open_menu(
     ctx: &mut PlayContext<'_>,
