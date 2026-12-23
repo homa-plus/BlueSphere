@@ -86,6 +86,9 @@ fn collect(level: &mut Level, hooks: Option<&(dyn GameHooks + Send)>) {
         );
     }
     level.entities.restore_players(players);
+    for (item, picker, amount) in lists.shown_pickups {
+        show_pickup(&level.entities, item, picker, amount);
+    }
     for take in lists.taken {
         take.deliver(level);
     }
@@ -300,6 +303,52 @@ fn pickup_handler_that_removes_the_item_still_gets_its_stack() {
     }
 }
 
+/// Paper's `setFlyAtPlayer`: a handler shows the item flying to the player though the pickup is
+/// cancelled, or hides it though the item is taken; the item is there exactly once either way.
+#[test]
+fn a_pickup_handler_decides_whether_the_item_flies_to_the_player() {
+    struct Fly(bool, u32);
+    impl GameHooks for Fly {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::EntityPickupItem
+        }
+        fn event(&self, _: HookWorld<'_>, event: &mut Event) {
+            event.cancelled = self.0;
+            event.extra = i64::from(self.1);
+        }
+    }
+    use pickup_animation::{ALWAYS, NEVER, WITH_PICKUP};
+    for (cancel, animation, shown) in [
+        (false, WITH_PICKUP, true),
+        (false, ALWAYS, true),
+        (false, NEVER, false),
+        (true, WITH_PICKUP, false),
+        (true, ALWAYS, true),
+        (true, NEVER, false),
+    ] {
+        let hooks: Arc<dyn GameHooks + Send> = Arc::new(Fly(cancel, animation));
+        let (mut level, player, item) = player_at_item(&hooks);
+        let sink = Arc::new(Recorder::default());
+        level.entities.player_mut(player).unwrap().connection.sink = sink.clone();
+        let rules = WorldRules::for_profile(Profile::Balanced);
+        let mut tracker = ChunkTracker::new(TrackerSettings::new(4, 100, &rules.tracking));
+        let viewers = [Viewer {
+            entity: player,
+            view_center: ChunkPos::new(0, 0),
+            view_distance: 4,
+            sent_radius: 4,
+        }];
+        track(&mut tracker, &mut level, &viewers);
+        collect(&mut level, Some(&*hooks));
+        let name = format!("cancelled {cancel}, animation {animation}");
+        let sent = sink.0.lock().unwrap().clone();
+        assert_eq!(sent.contains(&packet(2, 1, 6)), shown, "{name}");
+        let held = level.entities.player(player).unwrap().inventory.items[0].count;
+        let lies = level.entities.item(item).map_or(0, |i| i.stack.count);
+        assert_eq!((held, lies), if cancel { (0, 6) } else { (6, 0) }, "{name}");
+    }
+}
+
 /// Paper's `playerTouch` discards the item a pickup handler removed once more when it took
 /// it all: a second `EntityRemoveEvent`, of the cause `PICKUP`, after the plugin's.
 #[test]
@@ -352,6 +401,14 @@ fn check_removed_pickup(hooks: &Arc<dyn GameHooks + Send>, expected: i32) {
 /// A player and an item of six logs at the same place in a level with `hooks`, the player's
 /// items collected once: the level and the player.
 fn removed_pickup(hooks: &Arc<dyn GameHooks + Send>) -> (Level, EntityId) {
+    let (mut level, player, item) = player_at_item(hooks);
+    collect(&mut level, Some(&**hooks));
+    assert!(level.entities.item(item).is_none());
+    (level, player)
+}
+
+/// A player (network id 1) and an item (2) of six logs at the same place in a level with `hooks`.
+fn player_at_item(hooks: &Arc<dyn GameHooks + Send>) -> (Level, EntityId, EntityId) {
     let mut level = Level::new(
         crate::anti_xray::tests::flat_chunks(),
         LevelSettings::default(),
@@ -377,7 +434,5 @@ fn removed_pickup(hooks: &Arc<dyn GameHooks + Send>) -> (Level, EntityId) {
         ItemData::new(logs(6), 0, None, 0),
     );
     level.set_hooks(Arc::clone(hooks));
-    collect(&mut level, Some(&**hooks));
-    assert!(level.entities.item(item).is_none());
-    (level, player)
+    (level, player, item)
 }

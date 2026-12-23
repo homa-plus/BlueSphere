@@ -125,7 +125,8 @@ dependency (`~/.cargo/git/checkouts/soulshale-*/`).
 
 ## 4. Project layout and `plugin.toml`
 
-Start from [`examples/hello`](../examples/hello) (native) or `examples/hello` of soulshale-wasm.
+Start a Rust plugin with `soulshale-wasm new my-plugin` (section 5): the project builds as a native
+and as a WASM plugin. Small complete plugins: [`examples/`](../examples).
 A layout that stays easy to extend:
 
 ```
@@ -133,8 +134,9 @@ my-plugin/
   AGENTS.md            from the template
   README.md            what it does, commands, permissions, config, compatibility
   CHANGELOG.md
-  Cargo.toml           crate-type = ["cdylib"]; soulshale-plugin pinned to a release tag
-  plugin.toml          native; WASM: wasm-plugin.toml
+  Cargo.toml           crate-type = ["cdylib"]; soulshale-plugin pinned; soulshale-wasm-guest for wasm32 only
+  plugin.toml          id, name, version, authors, description: for native and WASM
+  wasm-plugin.toml     optional: only what is special to the WASM plugin
   config.toml          the defaults, with a comment per key
   src/
     lib.rs             the Plugin type and the wiring in load: no logic
@@ -151,15 +153,40 @@ my-plugin/
   checked values; handlers use the struct, never raw keys.
 - **Pure logic apart from SDK calls**, so it can be tested without a server (section 8).
 
-`plugin.toml` (native): `id`, `name`, `version`, `api` and `library` are required; `threading`,
+`plugin.toml`: `id`, `name`, `version` and `api` are required; `library`, `threading`,
 `sleep-safe`, `depends`, `soft-depends`, `uses`, `provides` and the descriptive keys are optional
-([table](plugins.md#packages-and-plugintoml)). WASM plugins put the same identity into
-`wasm-plugin.toml` with `permissions`, `memory`, `deadline` and `threading` ([The
+([table](plugins.md#packages-and-plugintoml)). `soulshale-wasm build` gives the WASM plugin the id,
+name, version, authors, description and website of `plugin.toml`; `wasm-plugin.toml` adds
+`permissions`, `memory`, `deadline` and `threading` when needed. Plugins packed with
+`soulshale-wasm pack` (C, Go, C#, Java) have everything in `wasm-plugin.toml` ([The
 manifest](https://github.com/hthoene/soulshale-wasm/blob/main/docs/wasm-plugins.md#the-manifest)).
 
 ## 5. Build, run and test
 
-Native (Rust):
+Rust, native and WASM from one project (the default for a new plugin):
+
+```sh
+cargo install --locked --git https://github.com/hthoene/soulshale-wasm soulshale-wasm-pack   # the soulshale-wasm tool
+soulshale-wasm new my-plugin                  # once; the folder's name is the id
+cd my-plugin
+soulshale-wasm build                          # dist/my-plugin.soul and dist/my-plugin.wasm
+cp dist/my-plugin.soul <server>/plugins/      # or dist/my-plugin.wasm into plugins/wasm/, never both
+```
+
+- `build --native` and `build --wasm` build one of them; `-- <arguments>` go to Cargo.
+- The local `.soul` holds the library of this system only (`build` prints which). The project's
+  GitHub workflow makes one `.soul` for all five systems; release that one.
+- Read what `build` prints after the WASM plugin: it lists uses of what WASM plugins do not have
+  with file and line, and names a crate that does not build for WASM. It matches names in the
+  plugin's own source, so a clean result is no proof: test the `.wasm` on a server.
+- Native-only code: `#[cfg(not(target_arch = "wasm32"))]`; native-only crates:
+  `[target.'cfg(not(target_arch = "wasm32"))'.dependencies]`.
+- The versions of `soulshale-plugin` and `soulshale-wasm-guest` belong together. Never change one
+  alone: `soulshale-wasm versions [--server <tag>]` prints both lines for a Soulshale release.
+- An existing native plugin: [Convert an existing native
+  plugin](https://github.com/hthoene/soulshale-wasm/blob/main/docs/wasm-plugins.md#convert-an-existing-native-plugin).
+
+Native only, with Cargo:
 
 ```sh
 cargo build --release                         # target/release/libmy_plugin.so (.dll, .dylib)
@@ -172,16 +199,6 @@ platform in a `.soul` zip ([Packages](plugins.md#packages-and-plugintoml)). Buil
 `panic = "unwind"` (the default); the server refuses other builds. While developing, set
 `plugins.development = true` and run `soulshale plugin reload <id>` in the console to load a new
 build without a restart ([Development and operation](plugins.md#development-and-operation)).
-
-WASM (Rust):
-
-```sh
-rustup target add wasm32-wasip2
-cargo install --git https://github.com/hthoene/soulshale-wasm soulshale-wasm-pack   # the soulshale-wasm tool
-cargo build --release --target wasm32-wasip2
-soulshale-wasm pack target/wasm32-wasip2/release/my_plugin.wasm --manifest wasm-plugin.toml
-cp my_plugin.wasm <server>/plugins/wasm/
-```
 
 `/wasm reload <id>` loads a new file, `/wasm info <id>` shows its memory, calls and time. C, Go,
 C# and Java: see [For plugin authors](https://github.com/hthoene/soulshale-wasm/blob/main/docs/wasm-plugins.md#for-plugin-authors).
@@ -420,8 +437,9 @@ for the interface versions it was built against, and an older server refuses the
 `this server lacks the plugin interface <name>`. Build against the SDK of the oldest Soulshale
 release you support (`soulshale-plugin` pinned to its release tag) and say which in the README.
 An optional newer function can be called anyway; an older server answers it `UNSUPPORTED`, so
-handle that answer. For WASM plugins in Rust, take the `soulshale-plugin` revision that
-soulshale-wasm's `Cargo.toml` pins, so the SDK and the guest adapter agree.
+handle that answer. A project that also builds for WASM takes both dependency lines from
+`soulshale-wasm versions --server <tag>` instead: the SDK of the release tag itself can be newer
+than the release's WASM layer, and the `.wasm` would not load.
 
 **Documentation in the plugin's repository.** README with what it does, install steps, commands
 with their permissions, every config key, the Soulshale versions it needs, its events and
@@ -461,7 +479,7 @@ services for addons; `AGENTS.md` from the [template](plugin-agents-template.md);
 
 ## 10. Before publishing
 
-- [ ] Builds for every platform you offer (native) or packs with `soulshale-wasm pack` (WASM);
+- [ ] Builds for every platform you offer (native) and with `soulshale-wasm build` or `pack` (WASM);
   `panic = "unwind"`.
 - [ ] No `unwrap`, `expect` or panics on input; every handler returns `Result`.
 - [ ] No blocking in callbacks, no lock held across server calls, no allocations or lookups in

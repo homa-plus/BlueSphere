@@ -1,4 +1,4 @@
-abi 1.60
+abi 1.61
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -327,6 +327,9 @@ const chat_format::CHAT_LINE: u32 = 2
 const level_fate::WITH_INVENTORY: u32 = 0
 const level_fate::KEEP: u32 = 1
 const level_fate::RESET: u32 = 2
+const pickup_animation::WITH_PICKUP: u32 = 0
+const pickup_animation::ALWAYS: u32 = 1
+const pickup_animation::NEVER: u32 = 2
 const potion_water::EXTINGUISH: u32 = 1
 const potion_water::REHYDRATE: u32 = 2
 const spawn_reason::DEFAULT: u32 = 0
@@ -1026,6 +1029,7 @@ struct PickupEvent size=64 align=8
   item_entity: Uuid @32
   item: ItemStack @48
   count: u32 @56
+  animation: u32 @60
 struct TameEvent size=48 align=8
   header: EventHeader @0
   entity: Uuid @16

@@ -495,6 +495,16 @@ impl<'a> PickupEvent<'a> {
     pub fn count(&self) -> u32 {
         self.raw.count
     }
+
+    ///  Since 1.61. One of `pickup_animation`; changeable, read for a player only.
+    pub fn animation(&self) -> u32 {
+        self.raw.animation
+    }
+
+    /// Changes `animation`.
+    pub fn set_animation(&mut self, value: u32) {
+        self.raw.animation = value;
+    }
 }
 
 ///  `ENTITY_TAME`.
