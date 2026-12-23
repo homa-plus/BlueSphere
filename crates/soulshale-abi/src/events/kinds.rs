@@ -681,6 +681,11 @@ decl! {
             /// ([`MenuLockEvent`](crate::events::MenuLockEvent)): once for each half of a
             /// chest, the second only when the first may open.
             MENU_LOCK = 0x629,
+            /// Since 1.63. A player crafted a stack in a crafting table or its own grid
+            /// ([`PlayerItemEvent`](crate::events::PlayerItemEvent): the stack, to read): during
+            /// the click `CRAFT_ITEM` asked about, once per craft of a shift-click, once more
+            /// for the part of a stack that found no room.
+            ITEM_CRAFTED = 0x62A,
             /// A chunk was loaded ([`ChunkEvent`](crate::events::ChunkEvent)).
             CHUNK_LOAD = 0x701,
             /// A chunk is about to be unloaded ([`ChunkEvent`](crate::events::ChunkEvent)).

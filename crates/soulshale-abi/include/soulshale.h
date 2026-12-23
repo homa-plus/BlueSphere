@@ -2385,11 +2385,11 @@ struct SoulInteractEntityEvent {
 };
 
 /**
- * `PLAYER_DROP_ITEM` and `PLAYER_ITEM_CONSUME`.
+ * `PLAYER_DROP_ITEM`, `PLAYER_ITEM_CONSUME` and `ITEM_CRAFTED`.
  */
 struct SoulPlayerItemEvent {
     /**
-     * Header; cancellable.
+     * Header; cancellable (not for `ITEM_CRAFTED`).
      */
     SoulEventHeader header;
     /**
@@ -13238,7 +13238,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 62
+#define SOUL_EVENTS_MINOR 63
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -17478,6 +17478,7 @@ struct SoulTranslations {
 #define SOUL_EVENT_LECTERN_PAGE 1575u
 #define SOUL_EVENT_TRADE_RESULT_UPDATE 1576u
 #define SOUL_EVENT_MENU_LOCK 1577u
+#define SOUL_EVENT_ITEM_CRAFTED 1578u
 #define SOUL_EVENT_CHUNK_LOAD 1793u
 #define SOUL_EVENT_CHUNK_UNLOAD 1794u
 #define SOUL_EVENT_WORLD_SAVE 1795u

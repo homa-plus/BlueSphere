@@ -105,6 +105,14 @@ version shows its section.
   the level and experience after the respawn, apart from the inventory, and the text of the death
   screen (plugin ABI `soulshale.events` 1.50). Bukkit plugins get this with the next Open Bukkit
   Layer.
+- Plugins hear of every craft of a shift-click or Ctrl+Q on a crafting result, with its amount and in
+  the order of the statistics (`ITEM_CRAFTED`, plugin ABI `soulshale.events` 1.63). In the player's own
+  2x2 grid the result is prepared again after each craft, so one that a plugin refuses is not taken.
+  Bukkit plugins get every `ItemCraftedEvent` with the next Open Bukkit Layer.
+- What a plugin puts on the cursor, into the hotbar or into the grid during a craft stays: the click no
+  longer brings the old stack back or adds to the new one.
+- The statistic of crafted items counts like Vanilla when a result is thrown with Q or taken with a
+  right-click, and no longer counts results a number key takes out of a furnace.
 - Plugins are asked before a player or mob loads a crossbow (`ENTITY_LOAD_CROSSBOW`, plugin ABI
   `soulshale.events` 1.52): they can cancel it, or let it cost no arrow or rocket. Bukkit plugins get
   `EntityLoadCrossbowEvent` with the next Open Bukkit Layer.

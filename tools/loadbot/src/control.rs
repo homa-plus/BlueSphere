@@ -79,7 +79,14 @@ fn input_named(name: &str) -> Option<ContainerInput> {
 /// (`!customclick <id> [key=value ...]`, see [`click_payload`]), a plugin message
 /// (`!payload <channel> [hex]`), the end of the connection (`!leave`), a player action
 /// (see [`player_action`]), a command or chat.
-pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) -> BotResult<()> {
+pub(crate) fn say(
+    conn: &mut Conn,
+    text: &str,
+    sequence: &mut i32,
+    screen: &mut i32,
+) -> BotResult<()> {
+    let open = screen;
+    let screen = *open;
     let words: Vec<&str> = text.split_whitespace().collect();
     let num = |i: usize| words.get(i).and_then(|w| w.parse::<i32>().ok());
     if player_action(conn, &words, sequence)? {
@@ -185,9 +192,13 @@ pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) 
             id: 1,
             command: text.strip_prefix("!tab ").unwrap_or_default().to_owned(),
         })?,
-        Some("!close") => conn.queue(&ContainerClose {
-            container_id: screen,
-        })?,
+        Some("!close") => {
+            // The player's own inventory is its menu again.
+            *open = 0;
+            conn.queue(&ContainerClose {
+                container_id: screen,
+            })?;
+        }
         Some("!leave") => return Err("left as told".to_owned()),
         Some("!customclick") => {
             if let Some(id) = words.get(1).and_then(|id| Identifier::new(id).ok()) {

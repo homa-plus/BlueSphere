@@ -7,6 +7,7 @@
 //! [`broadcast_changes`] and [`send_all`] are its synchronisation with the client.
 
 pub(crate) mod container;
+pub(crate) mod crafting;
 pub(crate) mod merchant;
 pub(crate) mod mount;
 pub(crate) mod recipe_place;
@@ -24,6 +25,8 @@ pub use crate::slots::{
     set_by_player_from, try_remove,
 };
 
+#[cfg(test)]
+mod crafting_tests;
 #[cfg(test)]
 mod event_change_tests;
 #[cfg(test)]

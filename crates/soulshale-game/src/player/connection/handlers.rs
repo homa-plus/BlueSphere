@@ -455,6 +455,39 @@ impl Connection {
         });
     }
 
+    /// The click `p` on the player's own menu; the events of its crafts fire while it runs.
+    fn own_click(
+        &self,
+        p: &soulshale_protocol::packets::play::serverbound::ContainerClick,
+        ctx: ClickContext,
+        play: &mut PlayContext<'_>,
+    ) {
+        use crate::player::own_click::OwnClick;
+        let hooks = play.hooks;
+        if !OwnClick::wanted(hooks) {
+            play.inventory
+                .click(Some(play.data), p.slot, p.button, p.input, ctx, play.drops);
+            return;
+        }
+        play.acting(|play| {
+            let data = Some(play.data);
+            let Some(level) = play.level.level_mut() else {
+                play.inventory
+                    .click(data, p.slot, p.button, p.input, ctx, play.drops);
+                play.craft_prepare_event();
+                return;
+            };
+            let menu = crate::player::acting::OwnMenu {
+                inventory: &mut *play.inventory,
+                level,
+            };
+            let mut click = OwnClick::new(menu, hooks, play.actor.uuid);
+            crate::menu::click(data, &mut click, p.slot, p.button, p.input, ctx, play.drops);
+            // A result a plugin's earlier change of the grid made.
+            click.prepare(data);
+        });
+    }
+
     /// `handleContainerClick`: clicks go to the open menu with that id.
     pub(super) fn container_click(
         &mut self,
@@ -513,12 +546,10 @@ impl Connection {
             infinite: play.actor.game_mode == soulshale_config::GameMode::Creative,
         };
         play.inventory.menu.suppress_remote = true;
-        play.inventory
-            .click(Some(play.data), p.slot, p.button, p.input, ctx, play.drops);
+        self.own_click(p, ctx, play);
         super::super::play::flush_equips(play);
         let sounds = std::mem::take(&mut play.inventory.menu.sounds);
         play_bundle_sounds(play, sounds);
-        play.craft_prepare_event();
         play.inventory.flush_result_updates(sink);
         play.inventory.receive_predictions(&p.changed, &p.carried);
         play.inventory.menu.suppress_remote = false;

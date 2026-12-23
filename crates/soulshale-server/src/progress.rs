@@ -24,7 +24,7 @@ use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
 use soulshale_game::mob::StructureIndex;
 use soulshale_game::player::{PlayerData, display_name, with_recipe_events};
-use soulshale_game::stats::{Stat, StatType, StatsCounter};
+use soulshale_game::stats::StatsCounter;
 use soulshale_game::survival::{Rule, Survival};
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityRef, Pose};
@@ -698,7 +698,7 @@ fn inventory_checks_in(
     soulshale_game::player::check_inventory_in(level, id);
 }
 
-/// One craft of [`inventory_checks`]: its statistic, `recipe_crafted`, then the recipe unlocked
+/// One craft of [`inventory_checks`]: `recipe_crafted`, then the recipe unlocked
 /// (special ones stay out of the book), `found`: what its discover event decided.
 fn crafted_checks(
     data: Option<&soulshale_gamedata::GameData>,
@@ -706,10 +706,6 @@ fn crafted_checks(
     crafted: soulshale_game::inventory::Crafted,
     found: Option<&soulshale_game::player::Discoveries>,
 ) {
-    if !crafted.stack.is_empty() {
-        let stat = Stat::of(StatType::Crafted, crafted.stack.item);
-        player.stats.award(stat, crafted.stack.count);
-    }
     // `awardUsedRecipes`.
     if let Some(recipe) = crafted.recipe {
         let event = Event::RecipeCrafted(recipe.clone(), crafted.ingredients);

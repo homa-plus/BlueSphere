@@ -989,6 +989,18 @@ impl EventKind for MenuLock {
     type Event<'a> = MenuLockEvent<'a>;
 }
 
+///  Since 1.63. A player crafted a stack in a crafting table or its own grid
+///  (`PlayerItemEvent`: the stack, to read): during
+///  the click `CRAFT_ITEM` asked about, once per craft of a shift-click, once more
+///  for the part of a stack that found no room.
+#[derive(Debug)]
+pub enum ItemCrafted {}
+
+impl EventKind for ItemCrafted {
+    const KIND: u32 = abi::events::event::ITEM_CRAFTED;
+    type Event<'a> = PlayerItemEvent<'a>;
+}
+
 ///  A chunk was loaded (`ChunkEvent`).
 #[derive(Debug)]
 pub enum ChunkLoad {}
