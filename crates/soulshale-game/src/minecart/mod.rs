@@ -335,7 +335,7 @@ pub fn tick(
     }
     // `checkBelowWorld`.
     let y = ents.store.get(id).map_or(0.0, |e| e.pos().y);
-    if y < f64::from(env.min_y - 64) {
+    if env.void_damage.reaches(y, env.min_y) {
         // `onBelowWorld` → `discard`: `AbstractMinecartContainer.remove(DISCARDED)` drops the
         // contents, every slot (empty ones draw their position too).
         if let Some(m) = ents.minecart_mut(id)
@@ -346,6 +346,8 @@ pub fn tick(
             let pos = ents.store.get(id).map_or(Vec3::ZERO, |e| e.pos());
             drop_contents(env, pos, &items);
         }
+        cx.discard_causes
+            .insert(id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
         discard(cx, id);
         return;
     }
@@ -569,6 +571,8 @@ pub(crate) fn explode(
                 resistance,
                 fire,
             }));
+        cx.discard_causes
+            .insert(id, crate::gameplay_actions::remove_cause::EXPLODE);
         discard(cx, id);
     } else if m.fuse > -1 {
         discard(cx, id);

@@ -891,7 +891,11 @@ fn load_summoned(
     loaded.remove("BatFlags");
     loaded.merge(nbt);
     loaded.remove("Pos");
-    data::apply_entity_nbt(seeds, game_data, entities, id, &loaded)
+    data::apply_entity_nbt(seeds, game_data, entities, id, &loaded)?;
+    if let Some(m) = entities.mob_mut(id) {
+        soulshale_game::mob::loaded_cure_effects(m);
+    }
+    Ok(())
 }
 
 /// [`summon_one`] of an armor stand or mannequin; `uuid` is the given one, else the entity

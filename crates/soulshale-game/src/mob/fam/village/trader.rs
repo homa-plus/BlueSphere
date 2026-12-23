@@ -320,7 +320,8 @@ impl FamilyHooks for Hooks {
         if tr.despawn_delay > 0 && !busy {
             tr.despawn_delay -= 1;
             if tr.despawn_delay == 0 {
-                t.mob().removed = true;
+                t.mob()
+                    .remove_for(crate::gameplay_actions::remove_cause::DESPAWN);
             }
         }
     }

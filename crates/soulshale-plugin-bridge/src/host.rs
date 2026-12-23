@@ -21,7 +21,7 @@ impl ServerHost for Services {
         self.batches.run(&self.frame, world, task)
     }
 
-    fn plugin_disabled(&self, plugin: &str) {
+    fn plugin_disabled(&self, plugin: &str, number: u32) {
         if let (Some(global), Some(frame)) = (self.frame.upgrade(), self.frame.upgrade()) {
             chunk_state::plugin_disabled(&*global, &frame, plugin);
             crate::client_views::plugin_disabled(&*global, plugin);
@@ -29,13 +29,12 @@ impl ServerHost for Services {
             super::structures::plugin_disabled(self, plugin);
             global.parts().systems.answers.plugin_disabled(plugin);
             self.stacks.drafts.plugin_disabled(plugin);
-            if global
-                .parts()
-                .systems
-                .packs
-                .plugin_recipes
-                .remove_namespace(plugin)
-            {
+            let parts = global.parts();
+            parts.ticking.tick_rate().set_pause_allowed(plugin, true);
+            if let Ok(connections) = self.connections() {
+                connections.release_configurations(number);
+            }
+            if parts.systems.packs.plugin_recipes.plugin_disabled(plugin) {
                 global.recipes_changed();
             }
         }

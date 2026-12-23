@@ -401,6 +401,7 @@ pub fn load_mob(tag: &Compound, seed: i64) -> Option<LoadedMob> {
     });
     let mut m = MobData::new(kind, seed);
     read_mob(&mut m, tag);
+    super::fam::undead::zombies::loaded_cure_effects(&mut m);
     // `setYBodyRot(getYRot())`: an armor stand's override (`snapToYRot`) turns its body too.
     m.y_body_rot = rot.y_head_rot;
     Some(LoadedMob {

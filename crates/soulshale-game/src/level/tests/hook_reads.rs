@@ -10,11 +10,13 @@ use crate::hooks::{Event, GameHooks, HookWorld, NewText};
 use crate::level::explosion::BlockInteraction;
 
 /// Records per event the block at the event's position as read through the lent level
-/// and the event text; empties the block list of explosions when `keep_blocks`.
+/// and the event text; empties the block list of explosions when `keep_blocks`, cancels
+/// retracting pistons when `keep_extended`.
 #[derive(Default)]
 pub(super) struct Reads {
-    seen: Mutex<Vec<(crate::hooks::EventKind, Option<BlockState>, String)>>,
+    pub(super) seen: Mutex<Vec<(crate::hooks::EventKind, Option<BlockState>, String)>>,
     pub(super) keep_blocks: bool,
+    pub(super) keep_extended: bool,
 }
 
 impl Reads {
@@ -47,6 +49,9 @@ impl GameHooks for Reads {
             .push((event.kind, state, event.text.clone()));
         if event.kind == crate::hooks::EventKind::EntityExplode && self.keep_blocks {
             event.text_out = Some(NewText::Plain(String::new()));
+        }
+        if event.kind == crate::hooks::EventKind::BlockPiston && event.cause == 0 {
+            event.cancelled = self.keep_extended;
         }
     }
 }

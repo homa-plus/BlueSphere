@@ -7,7 +7,7 @@ use soulshale_protocol::packets::play::serverbound::{ContainerClick, ContainerIn
 use super::Connection;
 use crate::hooks::{EventKind, GameHooks};
 use crate::inventory::ClickContext;
-use crate::player::play::{PlayContext, Swing, throw_item, throw_item_event};
+use crate::player::play::{PlayContext, Swing, throw_item_event, throw_motion};
 use crate::slots::throw_on;
 use crate::stats::{Stat, StatType, custom};
 
@@ -69,8 +69,20 @@ impl Connection {
                 );
                 stats.award(custom::DROP, 1);
             }
-            if let Some(survival) = &mut play.survival {
-                throw_item(play.level, &actor, drop, &mut survival.random);
+            if !drop.stack.is_empty()
+                && let Some(survival) = &mut play.survival
+            {
+                let (from, velocity) = throw_motion(
+                    actor.pos,
+                    actor.eye_height,
+                    actor.y_rot,
+                    actor.x_rot,
+                    &mut survival.random,
+                );
+                let thrower = drop.thrown.then_some(actor.uuid);
+                play.lend_level(|level| {
+                    level.spawn_item(from, drop.stack, velocity, 40, thrower);
+                });
             }
         }
         self.drop_poses.clear();

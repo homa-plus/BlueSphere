@@ -97,8 +97,17 @@ impl Connection {
             // The apply point after the packet: what plugins wrote in its events; writes to
             // this player wait, its data is out of the level while its packets are handled.
             let held = play.actor.uuid;
-            if let Some(level) = play.level.level_mut() {
-                level.plugin_safe_point_holding(Some(held));
+            // The events of those writes read this player.
+            if play
+                .level
+                .level()
+                .is_some_and(crate::level::Level::plugin_safe_point_due)
+            {
+                play.lend_level(|level| {
+                    if let Some(level) = level.level_mut() {
+                        level.plugin_safe_point_holding(Some(held));
+                    }
+                });
             }
             writes_wait |= play.hooks.writes_wait(held);
             #[cfg(feature = "test-support")]

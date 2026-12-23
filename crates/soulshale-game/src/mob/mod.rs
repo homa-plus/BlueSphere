@@ -63,7 +63,9 @@ use crate::survival::blocks::FluidContact;
 
 pub use fam::Family;
 pub use fam::undead::cubes::Archetypes as SulfurArchetypes;
-pub use fam::undead::zombies::is_zombie;
+pub use fam::undead::zombies::{
+    cure_effects, cure_time, is_zombie, loaded_cure_effects, start_curing, stop_curing,
+};
 pub use kinds::Kind;
 pub use soulshale_world::entity::Dimensions;
 
@@ -116,6 +118,7 @@ pub use fam::classic::{creeper, creeper_mut, enderman};
 pub use fam::companion::llama::leave_caravan;
 pub use fam::companion::panda::{PandaState, is_scared as panda_is_scared};
 pub use fam::companion::{st as companion_st, st_mut as companion_st_mut};
+pub use fam::illager::missiles::aim_bullet;
 pub use fam::illager::patrol::{PatrolInput, PatrolSpawner, patrol_spawner_tick};
 pub use fam::illager::witch::drink as witch_drink;
 pub use fam::illager::{is_raider, st as illager_st, st_mut as illager_st_mut};
@@ -333,7 +336,17 @@ pub fn constructor_y_rot(seed: i64) -> f32 {
     LegacyRandom::new(seed).next_float() * CONSTRUCTOR_YAW_SCALE
 }
 
+/// `remove_cause::DISCARD` as a mob keeps it.
+#[allow(clippy::cast_possible_truncation, reason = "the codes are below 256")]
+const DISCARDED: u8 = crate::gameplay_actions::remove_cause::DISCARD as u8;
+
 impl MobData {
+    /// `discard(cause)` (`remove_cause`): the world takes the mob out after its tick.
+    pub fn remove_for(&mut self, cause: u32) {
+        self.removed = true;
+        self.removed_for = u8::try_from(cause).unwrap_or(DISCARDED);
+    }
+
     /// A fresh mob of `kind` (`EntityType.create` without `finalizeSpawn`).
     pub fn new(kind: Kind, seed: i64) -> MobData {
         let attrs = Attrs::of(kind.type_id());
@@ -353,7 +366,7 @@ impl MobData {
             death_time: 0,
             dead: false,
             removed: false,
-            despawned: false,
+            removed_for: DISCARDED,
             killed: false,
             no_action_time: 0,
             fall_distance: 0.0,
@@ -664,12 +677,16 @@ impl Default for MobSettings {
 }
 
 impl MobContext {
+    /// `discard(cause)` (`remove_cause`): plugins see the entity go for it, as on Paper.
+    pub fn discard_for(&mut self, id: EntityId, cause: u32) {
+        self.discarded.push(id);
+        self.discard_causes.insert(id, cause);
+    }
+
     /// `discard` of a projectile that hit something (`onHit`, `onHitEntity`): plugins see the
     /// removal cause `HIT`, as on Paper.
     pub fn discard_hit(&mut self, id: EntityId) {
-        self.discarded.push(id);
-        self.discard_causes
-            .insert(id, crate::gameplay_actions::remove_cause::HIT);
+        self.discard_for(id, crate::gameplay_actions::remove_cause::HIT);
     }
 
     /// Despawns the entities the tick discarded.
@@ -683,6 +700,7 @@ impl MobContext {
             let cause = self
                 .discard_causes
                 .remove(&d)
+                .or_else(|| ents.mob(d).map(|m| u32::from(m.removed_for)))
                 .unwrap_or(crate::gameplay_actions::remove_cause::DISCARD);
             let killed = ents.store.get(d).filter(|_| self.killed.contains(&d));
             let died = killed.map(|e| LeftBehind::Event {

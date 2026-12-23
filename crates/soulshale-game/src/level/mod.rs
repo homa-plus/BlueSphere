@@ -921,6 +921,11 @@ impl Level {
         self.min_y
     }
 
+    /// `Entity.checkBelowWorld`: whether an entity at height `y` is lost to the void.
+    pub fn below_world(&self, y: f64) -> bool {
+        self.settings.void_damage.reaches(y, self.min_y)
+    }
+
     /// Highest block Y.
     pub fn max_y(&self) -> i32 {
         self.max_y

@@ -1,6 +1,6 @@
 //! The entity properties of entities 1.12 that belong to no mob: a thrown trident's loyalty and
-//! glint, a lightning bolt's flashes, life and whether it only shows, and the entity a firework
-//! rocket is attached to (attaching and detaching it).
+//! glint, a lightning bolt's flashes, life and whether it only shows, the entity a firework
+//! rocket is attached to (attaching and detaching it), and what a shulker bullet flies to.
 
 use soulshale_abi::Value;
 use soulshale_abi::entities::prop;
@@ -9,14 +9,14 @@ use soulshale_game::entities::Entities;
 use soulshale_game::mob::{MissileData, MissileKind};
 use soulshale_world::entity::EntityId;
 
-use super::ReadWorld;
-use super::entity_gaps::{boolean, flag, int, uuid_of, whole};
+use super::entity_gaps::{boolean, flag, int, uuid, uuid_of, whole};
 use super::player_props::any_entity;
+use super::{PluginWorld, ReadWorld};
 
 type Result<T> = std::result::Result<T, i32>;
 
 fn ours(p: u32) -> bool {
-    (prop::TRIDENT_LOYALTY..=prop::FIREWORK_ATTACHED).contains(&p)
+    (prop::TRIDENT_LOYALTY..=prop::FIREWORK_ATTACHED).contains(&p) || p == prop::BULLET_TARGET
 }
 
 fn missile(ents: &Entities, id: EntityId, kind: MissileKind) -> Result<&MissileData> {
@@ -35,6 +35,10 @@ fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
     Ok(match p {
         prop::TRIDENT_LOYALTY => int(i64::from(missile(ents, id, MissileKind::Trident)?.ints[3])),
         prop::TRIDENT_GLINT => flag(missile(ents, id, MissileKind::Trident)?.foil),
+        prop::BULLET_TARGET => {
+            let d = missile(ents, id, MissileKind::ShulkerBullet)?;
+            uuid(d.target_uuid.unwrap_or(0))
+        }
         prop::FIREWORK_ATTACHED => {
             uuid_of(ents, missile(ents, id, MissileKind::FireworkRocket)?.target)
         }
@@ -49,9 +53,44 @@ fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
     })
 }
 
+/// Whether `p` is one of this module's properties that need the blocks around the entity.
+pub(super) fn needs_level(p: u32) -> bool {
+    p == prop::BULLET_TARGET
+}
+
+/// Sets one of this module's properties that need the level, `None` for the others.
+pub(super) fn set_in_level(
+    w: &mut PluginWorld<'_>,
+    entity: u128,
+    p: u32,
+    v: &Value,
+) -> Option<Result<()>> {
+    needs_level(p).then(|| {
+        let ents = w.0.entities();
+        let id = any_entity(ents, entity)?;
+        missile(ents, id, MissileKind::ShulkerBullet)?;
+        if v.tag != soulshale_abi::value_tag::UUID {
+            return Err(status::INVALID_ARGUMENT);
+        }
+        let target = (!v.uuid.is_nil())
+            .then(|| {
+                ents.store
+                    .by_uuid(v.uuid.to_u128())
+                    .ok_or(status::NOT_FOUND)
+            })
+            .transpose()?;
+        let dimension = w.0.dimension().to_owned();
+        let (level, frame) = w.0.level_and_frame();
+        frame.with_entities(level, &dimension, |level, ents, _, _| {
+            soulshale_game::mob::aim_bullet(level, ents, id, target);
+        });
+        Ok(())
+    })
+}
+
 /// Sets one of this module's properties, `None` for the others.
 pub(super) fn set(ents: &mut Entities, entity: u128, p: u32, v: &Value) -> Option<Result<()>> {
-    ours(p).then(|| write(ents, entity, p, v))
+    (ours(p) && !needs_level(p)).then(|| write(ents, entity, p, v))
 }
 
 fn write(ents: &mut Entities, entity: u128, p: u32, v: &Value) -> Result<()> {
