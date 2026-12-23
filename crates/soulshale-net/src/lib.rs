@@ -626,9 +626,9 @@ impl Network {
     pub fn start_rcon(
         &self,
         config: rcon::RconConfig,
-        runner: rcon::RconRunner,
+        connect: rcon::RconConnect,
     ) -> std::io::Result<SocketAddr> {
-        self.runtime.block_on(rcon::bind(config, runner))
+        self.runtime.block_on(rcon::bind(config, connect))
     }
 
     /// Starts the Query listener (`enable-query`); returns the bound address.

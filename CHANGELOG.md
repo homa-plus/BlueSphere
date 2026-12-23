@@ -307,6 +307,10 @@ version shows its section.
   was used on Paper goes to Vanilla.
 - A player who had to wait at a Nether portal until the other side was generated is no longer sent
   back a few seconds after arriving when they stay in the portal.
+- RCON clients and the control socket get the answers of plugin commands, for example `/list` of
+  EssentialsX. Before, they appeared only in the server console. As on Paper, output a plugin sends
+  after its command ended is not sent. Native plugins: `Invocation::reply` answers over RCON too;
+  the plugin ABI has `answer`, `hold_answer` and `release_answer` in `soulshale.commands` 1.9.
 
 ## 0.1.0-beta.36
 

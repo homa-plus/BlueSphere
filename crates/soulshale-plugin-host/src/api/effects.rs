@@ -250,6 +250,9 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "has_permission",
             "storage",
             "storage_keys",
+            "answer",
+            "hold_answer",
+            "release_answer",
         ],
     ),
     (

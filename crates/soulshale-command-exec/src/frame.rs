@@ -171,11 +171,12 @@ pub trait CommandFrame: Send + Sync + 'static {
     ) -> UnknownCommand;
 
     /// Bukkit's `ServerCommandEvent`/`RemoteServerCommandEvent` (`sender`:
-    /// `soulshale_abi::events::command_sender`): the line that runs, `None` when cancelled.
+    /// `soulshale_abi::events::command_sender`; `from`: the RCON client's address and the id
+    /// of its answer): the line that runs, `None` when cancelled.
     fn server_command<'a>(
         &self,
         sender: u32,
-        address: &str,
+        from: (&str, u64),
         command: &'a str,
     ) -> Option<Cow<'a, str>>;
 
