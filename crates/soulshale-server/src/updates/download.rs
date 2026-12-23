@@ -1,7 +1,8 @@
 //! `updates.auto-update` and `/soulshale update`: downloads a release (or development build)
 //! for this platform, verifies it against the release's signed `SHA256SUMS`
-//! ([`soulshale_release`]) before anything of it runs, and puts it next to the server program as `<name>.new`, where the next start or restart picks it up (`soulshale`
-//! swaps it in, keeping `<name>.old`). A single program gets the release's bare binary (on
+//! ([`soulshale_release`]) before anything of it runs, and puts it next to the server program
+//! as `<name>.new`, where the next start or restart picks it up (`soulshale` swaps it in,
+//! keeping `<name>.old`). A single program gets the release's bare binary (on
 //! Linux with the bare `soulshale-gnu` when one lies next to it; a development build has only
 //! archives, from which the same programs are taken); a Linux archive install (`soulshale`,
 //! `soulshale-gnu`, `soulshale-x86-64-v3`) gets every build of the release archive.
@@ -320,10 +321,15 @@ fn signed_sums(release: &Release, source: &Source) -> Result<Sums, String> {
             .and_then(|r| r.read_to_string(soulshale_release::MAX_SIZE))
             .map_err(|e| format!("{name}: {e}"))
     };
-    let sums = read(SUMS)?;
     let Some(authority) = &source.authority else {
-        return Ok(Sums::unchecked(sums));
+        return Ok(Sums::unchecked(read(SUMS)?));
     };
+    if release.asset(SIGNATURE).is_none() {
+        return Err(format!(
+            "it is not signed (it has no {SIGNATURE}), so it cannot be checked"
+        ));
+    }
+    let sums = read(SUMS)?;
     let signer = match release.dev {
         Some(_) => soulshale_release::dev_build_signer(),
         None => soulshale_release::release_signer(&format!(

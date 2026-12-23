@@ -252,7 +252,8 @@ download_release() {
     step "Downloading $ASSET"
     fetch "$SUMS_URL" "$TMP/SHA256SUMS" || die "cannot download SHA256SUMS"
     if have cosign; then
-        [ -n "$BUNDLE_URL" ] || die "release $TAG has no signature"
+        [ -n "$BUNDLE_URL" ] ||
+            die "$TAG is not signed (it has no SHA256SUMS.sigstore.json), so it cannot be checked; choose a newer release"
         fetch "$BUNDLE_URL" "$TMP/SHA256SUMS.sigstore.json" || die "cannot download the signature"
         # Signed by the release workflow for exactly this tag.
         cosign verify-blob --bundle "$TMP/SHA256SUMS.sigstore.json" \

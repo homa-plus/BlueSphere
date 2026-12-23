@@ -256,10 +256,7 @@ fn a_release_that_is_not_the_published_one_leaves_nothing_behind() {
     let assets = [(name.as_str(), body)];
     for (flaw, says) in [
         (Flaw::Sums, "does not match its checksum"),
-        (
-            Flaw::Unsigned,
-            "the release has no SHA256SUMS.sigstore.json",
-        ),
+        (Flaw::Unsigned, "it is not signed"),
         (Flaw::OtherTag, "signed by"),
     ] {
         let source = release_list(&release_tag(NEWER), "", &assets, flaw);
