@@ -99,6 +99,45 @@ pub fn may_ignite(level: &Level, pos: BlockPos, cause: u32, entity: u128, player
     }
 }
 
+/// [`may_ignite`] of a fire the projectile `id` lights: the shooter causes it, the kind of the
+/// projectile gives the cause. `entities` are those of `level`, which a tick may have lent out.
+#[inline]
+pub fn may_projectile_ignite(
+    level: &Level,
+    entities: &crate::state::Entities,
+    pos: BlockPos,
+    id: soulshale_world::entity::EntityId,
+    shooter: Option<soulshale_world::entity::EntityId>,
+) -> bool {
+    use crate::hooks::codes::ignite_cause;
+    use soulshale_data::entity::ids;
+    let Some(hooks) = level.hooks_for(EventKind::BlockIgnite) else {
+        return true;
+    };
+    let cause = match entities.store.get(id).map(|e| e.kind()) {
+        Some(ids::SMALL_FIREBALL | ids::FIREBALL) => ignite_cause::FIREBALL,
+        Some(ids::ARROW) => ignite_cause::ARROW,
+        _ => ignite_cause::FLINT_AND_STEEL,
+    };
+    let igniter = shooter.and_then(|s| entities.store.get(s));
+    let player = igniter
+        .as_ref()
+        .filter(|e| e.kind() == ids::PLAYER)
+        .map_or(0, |e| e.uuid());
+    let mut ev = Event {
+        pos,
+        cause,
+        entity: igniter
+            .or_else(|| entities.store.get(id))
+            .map_or(0, |e| e.uuid()),
+        player,
+        state: Some(level.block(pos)),
+        ..Event::new(EventKind::BlockIgnite)
+    };
+    hooks.event(crate::hooks::HookWorld::split(level, entities), &mut ev);
+    !ev.cancelled
+}
+
 /// Fires the event `build` makes of an empty event of `kind` (filling what the kind documents)
 /// when a plugin listens to `kind`: the event with the handlers' changes, `None` when no plugin
 /// listens.

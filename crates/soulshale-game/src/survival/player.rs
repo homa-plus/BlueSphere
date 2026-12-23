@@ -859,6 +859,11 @@ impl Survival {
         }
     }
 
+    /// `sendHealthUpdate`: the next [`Self::sync`] sends health and food even if unchanged.
+    pub fn resend_health(&mut self) {
+        self.sent.saturation_zero = self.food.saturation != 0.0;
+    }
+
     /// `doTick`'s packets: `set_health` and `set_experience` when they changed.
     pub fn sync(&mut self, sink: &dyn crate::sink::PacketSink) {
         let saturation_zero = self.food.saturation == 0.0;

@@ -1004,7 +1004,8 @@ fn can_light(state: BlockState) -> bool {
 }
 
 /// `EnderEyeItem.useOn`: an eye into an empty End portal frame.
-fn use_ender_eye(ctx: &mut PlayContext<'_>, hand: Hand, pos: BlockPos) -> bool {
+/// `denied`: a plugin cancelled the change.
+fn use_ender_eye(ctx: &mut PlayContext<'_>, hand: Hand, pos: BlockPos, denied: &mut bool) -> bool {
     let state = ctx.level.block(pos);
     if state.block() != soulshale_data::block::ids::END_PORTAL_FRAME
         || state.get(EYE) != Some(false)
@@ -1012,6 +1013,10 @@ fn use_ender_eye(ctx: &mut PlayContext<'_>, hand: Hand, pos: BlockPos) -> bool {
         return false;
     }
     let filled = state.with(EYE, true).unwrap_or(state);
+    if !item_use::may_change(ctx, pos, filled) {
+        *denied = true;
+        return false;
+    }
     // `Block.pushEntitiesUp`: entities on the frame move onto the eye.
     if let Some(level) = ctx.level.level_mut() {
         let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));

@@ -359,6 +359,15 @@ pub fn change_block_in(
     change_block(&*hooks, HookWorld::of(level), (uuid, kind), pos, state)
 }
 
+/// [`change_block_in`] of the entity `id` breaking the block at `pos`: its fluid stays.
+pub fn break_block_in(
+    level: &crate::state::Level,
+    id: soulshale_world::entity::EntityId,
+    pos: BlockPos,
+) -> bool {
+    change_block_in(level, id, pos, level.block(pos).fluid_state().block_state())
+}
+
 /// Whether a plugin listens to `POTION_SPLASH`.
 pub fn wants_potion_splash(hooks: &dyn GameHooks) -> bool {
     hooks.wants(EventKind::PotionSplash)
