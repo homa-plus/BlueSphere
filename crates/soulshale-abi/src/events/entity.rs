@@ -5,6 +5,16 @@ use crate::prelude::*;
 decl! {
     types {}
     consts {
+        /// Since 1.61. When the clients show an item flying to the player that picks it up
+        /// ([`PickupEvent::animation`]).
+        pub mod pickup_animation: u32 {
+            /// When the player takes it, not when the event is cancelled.
+            WITH_PICKUP = 0,
+            /// Also when the event is cancelled: the clients then hide the item, which stays.
+            ALWAYS = 1,
+            /// Never: a taken item just disappears.
+            NEVER = 2,
+        }
         /// Since 1.59. What the water of a breaking potion does to an entity besides hurting it
         /// (bits of [`PotionSplashEvent::water`]).
         pub mod potion_water: u32 {
@@ -332,6 +342,8 @@ decl! {
             pub item: ItemStack,
             /// How many it takes.
             pub count: u32,
+            /// Since 1.61. One of [`pickup_animation`]; changeable, read for a player only.
+            pub animation: u32,
         }
         /// `ENTITY_TAME`.
         pub struct TameEvent {

@@ -976,6 +976,16 @@ codes! {
         UNKNOWN = 4,
     }
 
+    /// When clients show a player picking an item up (`PickupEvent::animation`).
+    pub mod pickup_animation {
+        /// When it takes the item.
+        WITH_PICKUP = 0,
+        /// Also when the event is cancelled.
+        ALWAYS = 1,
+        /// Never.
+        NEVER = 2,
+    }
+
     /// Flags of `VehicleCollisionEvent::flags`.
     pub mod vehicle_collision {
         /// The vehicle does not pick the entity up; changeable.

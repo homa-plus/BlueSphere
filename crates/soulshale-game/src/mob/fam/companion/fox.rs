@@ -692,7 +692,11 @@ pub fn pick_up(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
     let m = t.mob();
     m.equipment.set_guaranteed_drop(EquipmentSlot::MainHand);
     st_mut(m).ticks_since_eaten = 0;
-    crate::mob::equipment::take(t, item, count);
+    // Vanilla splits the last one off before `take(entity, itemStack.getCount())`: always 0.
+    crate::mob::equipment::take(t, item, 0);
+    if let Some(d) = t.ents.item_mut(item) {
+        d.stack.shrink(count);
+    }
     t.cx.discarded.push(item);
     crate::mob::equipment::broadcast(t);
     true

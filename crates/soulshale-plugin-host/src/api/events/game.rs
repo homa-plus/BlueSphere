@@ -364,7 +364,7 @@ fn entity(
         k::ENTITY_EXPLODE => explode(e, text, c, conv, h),
         k::ENTITY_PICKUP_ITEM => {
             let item = conv.item(e.item);
-            record!(
+            let r = record!(
                 h,
                 c,
                 event::ENTITY_PICKUP_ITEM,
@@ -372,9 +372,11 @@ fn entity(
                     entity,
                     item_entity: u(e.other),
                     item,
-                    count: count(e.value)
+                    count: count(e.value),
+                    animation: count(e.extra),
                 }
             );
+            e.extra = i64::from(r.animation);
         }
         k::ENTITY_TAME => {
             record!(
