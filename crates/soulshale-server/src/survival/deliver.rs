@@ -15,7 +15,7 @@ use soulshale_game::entities::Entities;
 use soulshale_game::player::PacketSink;
 use soulshale_game::survival::Effect;
 use soulshale_protocol::tap::BatchMark;
-use soulshale_world::entity::{EntityFlags, EntityId};
+use soulshale_world::entity::EntityId;
 use std::sync::Arc;
 
 impl WorldSurvival {
@@ -388,7 +388,6 @@ impl WorldSurvival {
             return;
         }
         let range = match entities.store.get(entity) {
-            Some(e) if e.flags().contains(EntityFlags::HIDDEN_BY_DEFAULT) => return,
             Some(e) => self.tracker.range(e.kind()),
             None => self.player_range,
         };
@@ -405,6 +404,7 @@ impl WorldSurvival {
                 let d = at - pos;
                 r.view.entity != entity
                     && r.view.sees_chunk(chunk)
+                    && entities.may_see(r.view.entity, entity)
                     && d.x * d.x + d.z * d.z <= range * range
             })
         });

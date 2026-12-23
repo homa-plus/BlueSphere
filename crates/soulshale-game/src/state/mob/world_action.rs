@@ -139,6 +139,7 @@ pub enum WorldAction {
     /// turtle eggs; `can_destroy` is `canDestroyEgg`.
     TrampleTurtleEgg {
         pos: BlockPos,
+        by: EntityId,
         can_destroy: bool,
         randomness: i32,
     },

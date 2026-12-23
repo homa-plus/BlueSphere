@@ -71,7 +71,10 @@ fn use_item_on(
         return ItemInteraction::TryWithEmptyHand;
     };
     if fill_level < 7 {
-        let new_state = add_layer(level, Some(ctx.player), state, pos, &provider);
+        let Some(new_state) = add_layer(level, Some(ctx.player), state, pos, &provider) else {
+            level.player_effect(ctx.player, super::PlayerEffect::Denied);
+            return ItemInteraction::Pass;
+        };
         level.level_event(None, 1500, pos, i32::from(new_state != state));
         level.award_stat(ctx.player, Stat::of(StatType::Used, stack.item), 1);
         stack.shrink(1);
@@ -146,22 +149,25 @@ pub fn empty(
     new_state
 }
 
-/// `ComposterBlock.addLayer`.
+/// `ComposterBlock.addLayer`; `None` when a plugin cancels the change by `source`.
 pub(super) fn add_layer(
     level: &mut Level,
     source: Option<EntityId>,
     state: BlockState,
     pos: BlockPos,
     provider: &IntProvider,
-) -> BlockState {
+) -> Option<BlockState> {
     let mut random = level.lend_random();
     let layers = provider_at(provider, level, pos, source, state, &mut random);
     level.restore_random(random);
     if layers <= 0 {
-        return state;
+        return Some(state);
     }
     let new_level = (state.get(LEVEL).unwrap_or(0) + layers).clamp(0, 7);
     let new_state = state.set(LEVEL, new_level);
+    if source.is_some_and(|s| !crate::hook_events::change_block_in(level, s, pos, new_state)) {
+        return None;
+    }
     level.set_block_and_update(pos, new_state);
     level.game_event_block(
         events().block_change,
@@ -175,7 +181,7 @@ pub(super) fn add_layer(
     if new_level == 7 {
         level.schedule_block_tick(pos, state.block(), 20);
     }
-    new_state
+    Some(new_state)
 }
 
 /// A hopper puts `stack` into a composter below level 7 (`InputContainer.setItem` →
@@ -200,7 +206,7 @@ pub(super) fn hopper_insert(
     let new_state = match ev {
         Some(ev) if ev.cancelled => return,
         Some(ev) if ev.flags & 1 == 0 => state,
-        _ => add_layer(level, None, state, pos, &provider),
+        _ => add_layer(level, None, state, pos, &provider).unwrap_or(state),
     };
     level.level_event(None, 1500, pos, i32::from(new_state != state));
 }

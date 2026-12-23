@@ -195,9 +195,10 @@ impl WorldAction {
             }
             WorldAction::TrampleTurtleEgg {
                 pos,
+                by,
                 can_destroy,
                 randomness,
-            } => crate::block::eggs::trample_turtle_egg(level, pos, can_destroy, randomness),
+            } => crate::block::eggs::trample_turtle_egg(level, pos, by, can_destroy, randomness),
             WorldAction::SetDoorOpen(pos, open, source) => {
                 crate::block::redstone::set_door_open(level, pos, open, source);
             }

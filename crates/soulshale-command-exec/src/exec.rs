@@ -967,9 +967,12 @@ pub fn format_list(items: Vec<Component>) -> Component {
     out
 }
 
-/// `ListPlayersCommand`.
+/// `ListPlayersCommand`; a player gets those it may see, as on Paper.
 pub fn list(source: &CommandSource, global: &Parts<'_>, uuids: bool) -> i32 {
-    let players = global.roster.players.snapshot();
+    let players = match source.uuid() {
+        Some(viewer) => global.roster.players.visible_to(Uuid(viewer)),
+        None => global.roster.players.snapshot(),
+    };
     let names: Vec<Component> = players
         .iter()
         .map(|p| {

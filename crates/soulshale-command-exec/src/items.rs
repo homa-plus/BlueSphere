@@ -401,9 +401,14 @@ pub fn drop_for(level: &mut Level, id: EntityId, stack: ItemStack) {
     let Some(uuid) = level.entities.store.get(id).map(|e| e.uuid()) else {
         return;
     };
-    if let Some(item) = spawn_drop(level, id, stack)
+    let drop = soulshale_game::inventory::Drop {
+        stack,
+        thrown: false,
+    };
+    if let Some(item) = soulshale_game::player::drop_in_level(level, id, drop)
         && let Some(data) = level.entities.item_mut(item)
     {
+        data.pickup_delay = 0;
         data.target = Some(uuid);
     }
 }

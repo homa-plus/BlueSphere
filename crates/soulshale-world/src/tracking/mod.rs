@@ -95,9 +95,27 @@ pub trait EntityTracker: Send + Sync {
     /// the server removes them first (`ChunkMap.removeEntity` → `TrackedEntity.removePlayer`).
     fn seen_of(&self, viewer: EntityId, out: &mut Vec<NetworkId>);
 
+    /// Ends the pair of `entity` and `viewer` at once (Bukkit's `hideEntity`); its network id
+    /// when the viewer saw it, for the `Remove` the caller sends. The next update pairs them
+    /// again when the viewer may see it then.
+    fn unpair(
+        &mut self,
+        seen: &mut SeenBy,
+        entity: EntityId,
+        viewer: EntityId,
+    ) -> Option<NetworkId>;
+
     /// Gives back what the tracker keeps for its capacity (the world has been empty for a
     /// while); the next update must work as before.
     fn release_memory(&mut self) {}
+}
+
+/// Who may see whom (Bukkit's `Player.canSee`): what plugins told the viewer about the entity
+/// (`showEntity`, `hideEntity`), else the entity's default (`setVisibleByDefault`). The tracker,
+/// the tab list, the locator bar and the commands all ask this one rule.
+#[inline]
+pub fn may_see(told: Option<bool>, hidden_by_default: bool) -> bool {
+    told.unwrap_or(!hidden_by_default)
 }
 
 /// The players each tracked entity is shown to (Vanilla's `TrackedEntity.seenBy`), by entity

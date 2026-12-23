@@ -424,7 +424,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes, PlayerPosition);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (1, 24), export soulshale_players {
+    pub interface Players = "soulshale.players" (1, 25), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -484,8 +484,11 @@ interface! {
         /// Since 1.1. Hides an entity from the player (non-zero) or shows it again
         /// (`Player.hideEntity` / `showEntity`), in any world, also one whose
         /// [`super::entities::prop::VISIBLE_BY_DEFAULT`] is off. Kept with the player while it
-        /// is online; the entity leaves or enters the player's view with the next tick. Since
-        /// 1.4 a hidden player also leaves the viewer's player list, also when it joins later.
+        /// is online, and since 1.25 no longer than the entity: it ends when a hidden player
+        /// quits and when another entity leaves its world (unloaded and moved to another world
+        /// included). Hidden, the entity leaves the player's view at once (before 1.25 with the
+        /// next tick); shown, it enters it with the next tick. Since 1.4 a hidden player also
+        /// leaves the viewer's player list.
         fn set_entity_hidden(ctx: Ctx, player: Uuid, entity: Uuid, hidden: Bool) [write(player)];
         /// Since 1.2. Shows the player a dialog, as `/dialog show`: a registered dialog's id
         /// (e.g. `minecraft:server_links`) or an inline dialog definition as SNBT (a compound,

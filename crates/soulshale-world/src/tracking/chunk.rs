@@ -671,6 +671,29 @@ impl EntityTracker for ChunkTracker {
         );
     }
 
+    fn unpair(
+        &mut self,
+        seen: &mut SeenBy,
+        entity: EntityId,
+        viewer: EntityId,
+    ) -> Option<NetworkId> {
+        let i = index(entity);
+        let slot = viewer_of(&self.viewer_slot, &self.viewers, viewer)?;
+        let entry = self.tracked.get_mut(i as usize)?.as_mut();
+        let entry = entry.filter(|t| t.id == entity && t.seen_slots.contains(slot))?;
+        entry.seen_slots.remove(slot);
+        if let Some(Some(state)) = self.viewers.get_mut(slot as usize) {
+            state.viewing.remove(i);
+        }
+        if let Some(list) = seen.list_mut(entity) {
+            remove_unordered(list, viewer);
+        }
+        if let Some(crowd) = self.crowd.as_deref_mut() {
+            crowd.pair_changed(i, slot, entry.kind, false);
+        }
+        Some(entry.network_id)
+    }
+
     fn send_changes(&mut self, input: &TrackerInput<'_>, seen: &SeenBy, out: &mut TrackerOutput) {
         let core = input.entities.columns();
         let scale = input.update_scale;

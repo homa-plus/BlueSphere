@@ -4,7 +4,7 @@ use crate::mob_kind::Kind;
 use crate::physics::Blocks;
 use crate::state::context::{Env, MobContext};
 use crate::state::hooks::{GameHooks, HookWorld};
-use crate::state::inventory::PlayerInventory;
+use crate::state::inventory::{Drop, PlayerInventory};
 use crate::state::{Entities, Level};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -34,6 +34,7 @@ pub(crate) trait PlayerActions {
         stack: ItemStack,
         thrown: bool,
     );
+    fn drop_in_level(level: &mut Level, player: EntityId, drop: Drop) -> Option<EntityId>;
     fn translate(key: &str) -> Option<String>;
     fn teleport_event(
         hooks: Option<&dyn GameHooks>,

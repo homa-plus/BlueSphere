@@ -20,7 +20,7 @@ use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::TakeItemEntity;
 use soulshale_world::entity::EntityId;
 
-use super::{MobData, Tick};
+use super::{Kind, MobData, Tick};
 use crate::item::{self, EquipmentSlot, ItemStack};
 use crate::output::Effect;
 use crate::rules::{Difficulty, Rule};
@@ -574,6 +574,21 @@ pub fn pickup_event(t: &mut Tick<'_, '_>, id: EntityId, amount: i32) -> PickupAn
     }
 }
 
+/// How many of `stack` the mob takes, as its `pickUpItem` tells the event: a villager what fits
+/// its inventory, a fox and a piglin one (of gold nuggets all), others the whole stack.
+fn takes(m: &MobData, stack: &ItemStack) -> i32 {
+    match m.kind {
+        Kind::Villager => {
+            let mut inventory = super::inventory(m).unwrap_or_default().to_vec();
+            let rest = super::fam::village::merchant::container_add(&mut inventory, stack.clone());
+            stack.count.saturating_sub(rest.count)
+        }
+        Kind::Fox => 1,
+        Kind::Piglin if item::item_id(stack).name() != names::item::GOLD_NUGGET => 1,
+        _ => stack.count,
+    }
+}
+
 /// `Mob.aiStep`'s looting: picks up the items in reach (`ITEM_PICKUP_REACH` 1, 0, 1) when the
 /// mob can pick up loot and mob griefing is on. `pick_up` is the kind's `pickUpItem`
 /// (`None`: equip it).
@@ -608,7 +623,12 @@ pub fn pick_up_items(
         if !(rules.wants)(t.level.game_data(), t.mob_ref(), &data.stack) {
             continue;
         }
-        let count = data.stack.count;
+        let listening = (t.level.hooks_for(crate::hooks::EventKind::EntityPickupItem)).is_some();
+        let count = if listening {
+            takes(t.mob_ref(), &data.stack)
+        } else {
+            data.stack.count
+        };
         match pickup_event(t, id, count) {
             PickupAnswer::Take => {}
             PickupAnswer::Leave => continue,

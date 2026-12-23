@@ -1,12 +1,13 @@
 //! Menus spanning two worlds. The viewer keeps the cursor and payments. Only the common
 //! phase, with both levels lent, installs the live target for a click or broadcast.
 use super::{ContainerView, MenuKind, MenuRequest, Storage};
+use crate::actions::{Game, PlayerActions};
 use crate::hooks::codes::menu_flag;
 use crate::inventory::Drop;
 use crate::menu::MenuSlots;
 use crate::mob::fam::village::{self, merchant};
 use crate::state::Level;
-use soulshale_base::{BlockPos, Vec3};
+use soulshale_base::BlockPos;
 use soulshale_protocol::sets::ServerboundPlay as Packet;
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
@@ -326,7 +327,7 @@ impl Binding {
             menu.remote = Some(Vec::new());
         }
         for drop in drops {
-            crate::block::drops::spawn_item(home, pos, drop.stack, Vec3::default(), 40, None);
+            Game::drop_in_level(home, player, drop);
         }
         if keep {
             Ticked::Open

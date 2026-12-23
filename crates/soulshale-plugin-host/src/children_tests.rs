@@ -212,6 +212,7 @@ fn a_child_config_is_a_file_of_its_folder() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "fills tables of thousands of entries")]
 fn a_child_has_a_share_of_the_tables() {
     let hosted = Hosted::new("quota");
     let guest = hosted.child("many");
