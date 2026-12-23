@@ -15,7 +15,7 @@ use super::{
     unregister_protection,
 };
 use crate::entry::guard;
-use crate::error::{ErrorCode, Result};
+use crate::error::Result;
 use crate::raw;
 use crate::world::World;
 
@@ -120,8 +120,8 @@ fn index(area: BlockBox, pos: BlockPos) -> Option<usize> {
 /// provider without area answers is asked for each block. Without it such a provider is asked
 /// for boxes of up to 4096 blocks; above, the answer is [`AreaAnswer::Mixed`].
 ///
-/// An error with [`ErrorCode::Unsupported`] on a server before `soulshale.services` 1.2: ask
-/// [`may`](super::may).
+/// An error with [`ErrorCode::Unsupported`](crate::ErrorCode::Unsupported) on a server without
+/// `soulshale.services` 1.2.
 pub fn may_area(
     player: Option<Uuid>,
     action: AreaAction,
@@ -279,8 +279,7 @@ impl ProtectionProvider for PerBlock {
 }
 
 /// Becomes a protection provider with answers for whole boxes; replaces this plugin's earlier
-/// provider. [`unregister_protection`] removes both. On a server before `soulshale.services`
-/// 1.2, which never asks for boxes, it only answers per block.
+/// provider. [`unregister_protection`] removes both.
 pub fn register_area_protection(
     priority: ServicePriority,
     provider: impl AreaProtectionProvider,
@@ -299,15 +298,9 @@ pub fn register_area_protection(
     if result.is_err() {
         // SAFETY: refused: the host never frees it, so it is still this call's.
         drop(unsafe { Box::from_raw(user) });
+        let _ = unregister_protection();
     }
-    match result {
-        Err(e) if e.code() == ErrorCode::Unsupported => Ok(()),
-        Err(e) => {
-            let _ = unregister_protection();
-            Err(e)
-        }
-        Ok(()) => Ok(()),
-    }
+    result
 }
 
 unsafe extern "C" fn check(
