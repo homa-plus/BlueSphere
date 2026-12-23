@@ -102,8 +102,15 @@ doc = false
 bench = false
 
 [[bin]]
-name = "multiversion"
-path = "fuzz_targets/multiversion.rs"
+name = "multiversion_serverbound"
+path = "fuzz_targets/multiversion_serverbound.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "multiversion_clientbound"
+path = "fuzz_targets/multiversion_clientbound.rs"
 test = false
 doc = false
 bench = false
