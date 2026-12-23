@@ -119,7 +119,8 @@ impl Digging {
             // Paper reverts the placed block to the replaced one (`CraftBlockState.update(true,
             // false)`), over what the handlers wrote there.
             if ctx.level.block(target) != existing {
-                ctx.level.set_block(target, existing, update::CLIENTS);
+                ctx.level
+                    .set_block(target, existing, update::CLIENTS | update::NO_OWN_EVENT);
             }
             self.plugin_denied = true;
             return false;
@@ -128,14 +129,14 @@ impl Digging {
         // the target (the placed block again, turned or replaced) stays, and the item is used.
         let written = ctx.level.block(target);
         if written != existing {
+            if let Some(level) = ctx.level.level_mut() {
+                level.finish_placement(target, existing);
+            }
             if written.block() != state.block() {
                 consume(ctx, hand, stack, false);
                 return true;
             }
             state = written;
-            if let Some(level) = ctx.level.level_mut() {
-                level.update_neighbors_at(target, existing.block());
-            }
         } else if !ctx.lend_level(|level| {
             let flags = update::ALL_IMMEDIATE;
             match level.level_mut() {

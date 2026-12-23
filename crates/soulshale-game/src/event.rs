@@ -447,6 +447,8 @@ pub struct PhysicsEntry {
     pub pos: BlockPos,
     /// Its state.
     pub state: BlockState,
+    /// The block that changed next to it.
+    pub source: BlockPos,
     /// Out: a plugin cancelled it (the block keeps its state).
     pub cancelled: bool,
 }

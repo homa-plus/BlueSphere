@@ -968,7 +968,23 @@ fn will_destroy_effects(
             && state.has(block_flags::REQUIRES_CORRECT_TOOL)
             && !ctx.data.tools.is_correct_for_drops(tool, state);
     let mut extra = Vec::new();
-    place::destroy_extra(state, pos, &LevelReader(&*ctx.level), prevents, &mut extra);
+    let plant = matches!(
+        state.block().info().kind,
+        BlockKind::DoublePlantBlock
+            | BlockKind::TallFlowerBlock
+            | BlockKind::TallSeagrassBlock
+            | BlockKind::SmallDripleafBlock
+            | BlockKind::PitcherCropBlock
+    );
+    let kept = prevents
+        && (door || plant)
+        && ctx
+            .level
+            .level_mut()
+            .is_some_and(|level| !crate::block::hook_events::plant_goes(level, pos));
+    if !kept {
+        place::destroy_extra(state, pos, &LevelReader(&*ctx.level), prevents, &mut extra);
+    }
     for (p, s) in extra {
         let old = ctx.level.block(p);
         if ctx

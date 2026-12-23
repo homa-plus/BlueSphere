@@ -256,14 +256,17 @@ fn copper_chest_of(block: BlockId) -> Option<BlockId> {
 fn spawn_golem(level: &mut Level, m: &Match, golem: MobData, spawn: BlockPos) -> EntityId {
     let level_data = level.game_data_arc().cloned();
     // `clearPatternBlocks`.
-    for x in 0..m.width {
-        for y in 0..m.height {
-            let p = m.block(x, y);
-            let state = level.block(p);
-            level.set_block(p, BlockState::AIR, update::CLIENTS);
-            level.level_event(None, 2001, p, i32::from(state.0));
+    // Plugin writes in the events of it wait: the golem already stands for all its blocks.
+    level.while_moving_items(|level| {
+        for x in 0..m.width {
+            for y in 0..m.height {
+                let p = m.block(x, y);
+                let state = level.block(p);
+                level.set_block(p, BlockState::AIR, update::CLIENTS);
+                level.level_event(None, 2001, p, i32::from(state.0));
+            }
         }
-    }
+    });
     let uuid = crate::seeds::new_uuid(&level.seeds);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     // `snapTo(x, y, z, 0, 0)` keeps the constructor's head yaw.

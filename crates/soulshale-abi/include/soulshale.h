@@ -5123,11 +5123,14 @@ struct SoulPhysicsEvent {
      */
     SoulBlockState state;
     /**
-     * The block that changed next to it.
+     * The block that changed next to it; before 1.62 always `pos`. Since 1.62 it is `pos`
+     * for the update of a single block and for the event about the block itself: it
+     * changed (`source_state` is then `state`; cancelled, its neighbours keep their
+     * shapes) or it is a plant that cannot stay (cancelled, it stays).
      */
     SoulBlockPos source;
     /**
-     * That block's state.
+     * The default state of that block's type before the change.
      */
     SoulBlockState source_state;
 };
@@ -5186,7 +5189,7 @@ struct SoulPhysicsEntry {
      */
     SoulBlockState state;
     /**
-     * The block that changed next to it.
+     * The block that changed next to it; before 1.62 always `pos`.
      */
     SoulBlockPos source;
     /**
@@ -13235,7 +13238,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 61
+#define SOUL_EVENTS_MINOR 62
 struct SoulEvents {
     uint32_t size;
     uint16_t major;

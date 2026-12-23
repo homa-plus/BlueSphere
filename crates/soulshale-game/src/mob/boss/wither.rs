@@ -278,14 +278,17 @@ pub fn check_spawn(
     let found = find_pattern(level, pos)?;
     let mut m = MobData::new(Kind::Wither, seed);
     // `CarvedPumpkinBlock.clearPatternBlocks`.
-    for x in 0..3 {
-        for y in 0..3 {
-            let p = found.block(x, y);
-            let state = level.block(p);
-            level.set_block(p, BlockState::AIR, update::CLIENTS);
-            level.level_event(None, event::BLOCK_DESTROY, p, i32::from(state.0));
+    // Plugin writes in the events of it wait: the wither already stands for all its blocks.
+    level.while_moving_items(|level| {
+        for x in 0..3 {
+            for y in 0..3 {
+                let p = found.block(x, y);
+                let state = level.block(p);
+                level.set_block(p, BlockState::AIR, update::CLIENTS);
+                level.level_event(None, event::BLOCK_DESTROY, p, i32::from(state.0));
+            }
         }
-    }
+    });
     let spawn = found.block(1, 2);
     let yaw = if matches!(found.forwards, Direction::East | Direction::West) {
         0.0

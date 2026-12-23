@@ -89,10 +89,10 @@ pub(crate) fn update_shape(
         | Class::NetherSprouts
         | Class::NetherWart
         | Class::Stem
-        | Class::WitherRose
-        | Class::Carpet
-        | Class::Frogspawn
-        | Class::SnowLayer => break_unless_survives(level, state, pos),
+        | Class::WitherRose => break_plant(level, state, pos),
+        Class::Carpet | Class::Frogspawn | Class::SnowLayer => {
+            break_unless_survives(level, state, pos)
+        }
 
         // Break when the block they hang on or stand on (in a fixed direction) goes away.
         Class::Banner
@@ -160,6 +160,15 @@ fn water_tick_if_waterlogged(level: &mut impl BlockLevel, state: BlockState, pos
 /// `!state.canSurvive(level, pos) ? AIR : state`.
 fn break_unless_survives(level: &impl BlockLevel, state: BlockState, pos: BlockPos) -> BlockState {
     if can_survive(level, state, pos) {
+        state
+    } else {
+        AIR
+    }
+}
+
+/// [`break_unless_survives`] of `VegetationBlock.updateShape`, which plugins may prevent.
+fn break_plant(level: &mut impl BlockLevel, state: BlockState, pos: BlockPos) -> BlockState {
+    if can_survive(level, state, pos) || !level.plant_goes(pos) {
         state
     } else {
         AIR
@@ -319,7 +328,7 @@ fn door(
 
 /// `DoublePlantBlock.updateShape`.
 fn double_plant(
-    level: &impl BlockLevel,
+    level: &mut impl BlockLevel,
     state: BlockState,
     pos: BlockPos,
     dir: Direction,
@@ -334,7 +343,7 @@ fn double_plant(
         if lower && dir == Direction::Down && !can_survive(level, state, pos) {
             AIR
         } else {
-            break_unless_survives(level, state, pos)
+            break_plant(level, state, pos)
         }
     } else {
         AIR
