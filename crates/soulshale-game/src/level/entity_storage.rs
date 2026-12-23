@@ -772,7 +772,7 @@ impl Level {
 
     /// `Entity.saveWithoutId` with `Tags` and `Passengers`: the entity and the entities riding
     /// it; players and kinds that are not saved are left out.
-    pub(crate) fn save_with_passengers(&self, id: EntityId) -> Option<Compound> {
+    pub fn save_with_passengers(&self, id: EntityId) -> Option<Compound> {
         // A plugin's NPC is never saved: the plugin spawns it again; nor is an entity a plugin
         // made not persistent (`Entity.setPersistent(false)`).
         if self.entities.npc(id).is_some() || !self.entities.saved(id) {

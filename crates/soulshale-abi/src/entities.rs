@@ -999,6 +999,40 @@ decl! {
         pub mod entity_limits: u32 {
             /// The longest side of a box `in_box` takes, in blocks.
             MAX_BOX_SIDE = 2048,
+            /// Since 1.30. The most entities of a list (`read_box`, `spawn_list`, `remove_list`),
+            /// passengers included.
+            MAX_LIST_ENTITIES = 4096,
+            /// Since 1.30. The largest list of `read_box` and `spawn_list` in bytes.
+            MAX_LIST_BYTES = 1 << 24,
+            /// Since 1.30. The most memory the list of `spawn_list` may take when it is read, in
+            /// bytes, estimated as Vanilla does (`NbtAccounter`).
+            MAX_LIST_MEMORY = 1 << 28,
+        }
+        /// Flags of `spawn_list`. Since 1.30.
+        pub mod spawn_list_flag: u32 {
+            /// The entities get the UUIDs of the list, else new ones.
+            KEEP_UUIDS = 1,
+        }
+        /// Flags of `remove_list`. Since 1.30.
+        pub mod remove_list_flag: u32 {
+            /// Chest and hopper minecarts and chest boats go with what they hold, and a loot table
+            /// they still have is not rolled. Else they drop it, as with `remove`.
+            DISCARD_CONTENTS = 1,
+        }
+        /// What became of an entity of `spawn_list` ([`SpawnedEntity::result`]). Since 1.30.
+        pub mod spawn_result: u32 {
+            /// It was added. A handler of a later spawn may have removed it since.
+            SPAWNED = 0,
+            /// An entity of this world has its UUID.
+            EXISTS = 1,
+            /// A plugin cancelled its spawn.
+            CANCELLED = 2,
+            /// The chunk it goes to, or that chunk's entities, are not loaded.
+            NOT_LOADED = 3,
+            /// Anything else: a type that is not there or cannot be spawned, a monster in a
+            /// peaceful world, a position outside the world's limits, an item entity without an
+            /// item, a vehicle that is gone.
+            REFUSED = 4,
         }
     }
     structs {
@@ -1044,6 +1078,15 @@ decl! {
             pub pitch: f32,
             /// Its type.
             pub kind: Key,
+        }
+        /// Since 1.30. What became of an entity of `spawn_list`.
+        pub struct SpawnedEntity {
+            /// The position of its entry in the list; a passenger has that of its lowest vehicle.
+            pub entry: u32,
+            /// One of [`spawn_result`].
+            pub result: u32,
+            /// Its UUID, also when it was not spawned.
+            pub uuid: Uuid,
         }
         /// An attribute's base and its value with modifiers.
         pub struct AttributeValue {
@@ -1097,7 +1140,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (1, 29), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (1, 30), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
@@ -1260,6 +1303,51 @@ interface! {
         /// Not players. [`status::INVALID_ARGUMENT`] for the `id` of another type, nothing
         /// changes then.
         fn load_nbt_bytes(ctx: Ctx, entity: Uuid, nbt: Bytes) [write(entity)];
+        /// Since 1.30. The entities of a box with their whole data, as a chunk saves them: binary
+        /// NBT (an uncompressed compound with an empty name) with `DataVersion` and the list
+        /// `entities`, each with its `id`, `Pos`, `UUID`, plugin data and `Passengers`.
+        ///
+        /// An entity belongs to the box when the position of its lowest vehicle lies in it, `min`
+        /// included and `max` excluded, so boxes side by side give every entity once. Left out is
+        /// what no chunk saves: players, leash knots, fishing hooks, NPCs and entities a plugin
+        /// made not persistent. A vehicle with a player on it is listed without the player.
+        ///
+        /// [`status::NOT_LOADED`]: a chunk of the box, or its entities, are not loaded (entities
+        /// come up to two ticks after the blocks). [`status::LIMIT`]: more than `max` entities
+        /// with passengers (at most [`entity_limits::MAX_LIST_ENTITIES`]), more than
+        /// [`entity_limits::MAX_LIST_BYTES`], or data nested deeper than 512 levels. A list is
+        /// never cut short. [`status::WRONG_OWNER`] in an event while the world ticks, as for
+        /// `spawn_list` and `remove_list`: run a task of the world.
+        fn read_box(ctx: Ctx, world: WorldHandle, area: Aabb, max: u32) -> Bytes [read(world)];
+        /// Since 1.30. Spawns the entities of a list in the form of `read_box`, moved by `offset`,
+        /// and tells of each what became of it: an entity before its passengers, in the order of
+        /// the list. Their data is taken as complete, mobs are not finalized. Flags:
+        /// [`spawn_list_flag`].
+        ///
+        /// The whole list is checked first. Nothing is spawned with
+        /// [`status::INVALID_ARGUMENT`]: broken NBT, an entity without `id`, an entry without
+        /// `Pos`, a `DataVersion` that is not the server's (without one it counts as the
+        /// server's); or [`status::LIMIT`]: above [`entity_limits::MAX_LIST_ENTITIES`],
+        /// [`entity_limits::MAX_LIST_BYTES`], [`entity_limits::MAX_LIST_MEMORY`] or 512 levels.
+        /// When a vehicle is not spawned, its passengers are not either and have its result.
+        ///
+        /// `offset` moves `Pos`, the `block_pos` of item frames, paintings and cushions, and the
+        /// position of a leash knot. Every other position in the data stays (homes, hives,
+        /// memories of villagers). With new UUIDs a leash to another entity of the list holds on
+        /// to its copy, and every other leash to an entity or player is removed.
+        ///
+        /// [`spawn_list_flag::KEEP_UUIDS`] leaves leashes as they are and finds a UUID in use only
+        /// among the loaded entities of this world: if the entity walked into a chunk that is not
+        /// loaded, or into another world, it is there twice afterwards, with all it carries. Bring
+        /// back only what the plugin removed itself.
+        ///
+        /// The entities may hold commands (command block minecarts).
+        fn spawn_list(ctx: Ctx, world: WorldHandle, entities: Bytes, offset: BlockPos, flags: u32) -> Each<SpawnedEntity> [write(world)];
+        /// Since 1.30. Removes entities as `remove` does and writes how many it removed: a UUID
+        /// that is not in this world, or a player's, is passed over. A passenger that is not in
+        /// the list stays. Flags: [`remove_list_flag`]. [`status::LIMIT`] above
+        /// [`entity_limits::MAX_LIST_ENTITIES`], nothing is removed then.
+        fn remove_list(ctx: Ctx, world: WorldHandle, entities: Items<Uuid>, flags: u32) -> u32 [write(world)];
     }
 }
 
