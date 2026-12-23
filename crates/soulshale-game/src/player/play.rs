@@ -23,10 +23,12 @@ use crate::player::world::PlayLevel;
 use crate::stats::{Stat, custom};
 
 mod block_effects;
+mod click;
 mod creative;
 mod dig_events;
 pub(crate) mod item_use;
 
+pub(crate) use click::{RefusedItem, resync};
 pub(crate) use item_use::{flush_equips, on_equip_item};
 mod wear;
 use wear::hurt_and_break;
@@ -37,7 +39,7 @@ mod placing;
 mod use_on;
 pub use drops::*;
 
-use crate::hooks::stat_events;
+use crate::hooks::{Click, stat_events};
 pub use soulshale_gamedata::GameData;
 
 /// The acting player.
@@ -445,8 +447,8 @@ impl<'a> PlayContext<'a> {
         );
     }
 
-    /// `PLAYER_INTERACT` of this player's action with the item in `hand`: `false` when a
-    /// plugin cancelled it. The level is lent writable to the handlers
+    /// `PLAYER_INTERACT` of this player's action with the item in `hand`: what plugins refused
+    /// of it. The level is lent writable to the handlers
     /// ([`crate::hooks::LentPlay`]), so their block writes apply at once and they read them
     /// back; the action after it reads the world live.
     pub fn interact_event(
@@ -454,8 +456,9 @@ impl<'a> PlayContext<'a> {
         action: u32,
         hand: Hand,
         block: Option<crate::hooks::InteractBlock>,
-    ) -> bool {
-        self.interact_in_packet(action, hand, block, None)
+        click: Click,
+    ) -> Click {
+        self.interact_in_packet(action, hand, block, None, click)
     }
 
     pub(super) fn interact_in_packet(
@@ -464,9 +467,10 @@ impl<'a> PlayContext<'a> {
         hand: Hand,
         block: Option<crate::hooks::InteractBlock>,
         motion: Option<PacketMotion<'_>>,
-    ) -> bool {
+        click: Click,
+    ) -> Click {
         if !self.hooks.wants(crate::hooks::EventKind::PlayerInteract) {
-            return true;
+            return click;
         }
         let item = match hand {
             Hand::MainHand => self.inventory.selected_item(),
@@ -486,6 +490,7 @@ impl<'a> PlayContext<'a> {
             hand_index(hand),
             &item,
             block,
+            click,
         )
     }
 

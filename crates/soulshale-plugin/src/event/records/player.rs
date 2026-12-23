@@ -458,6 +458,22 @@ impl<'a> InteractEvent<'a> {
     pub fn has_cursor(&self) -> bool {
         self.raw.has_cursor != 0
     }
+
+    ///  Since 1.67. `USE_ON_BLOCK`, `LEFT_CLICK_BLOCK`: what of the click is refused, a
+    ///  set of `click_part`; changeable. Later handlers see what earlier ones refused.
+    ///  The client is corrected for what is refused. A cancelled event refuses all of
+    ///  it, whatever is set here. `ITEM` is set before the first handler while the item
+    ///  is on cooldown, `BLOCK` when a spectator clicks a block without a menu: taking
+    ///  these back changes nothing. 64 bits wide, so that a server without it is known by
+    ///  the record's size.
+    pub fn refused(&self) -> u64 {
+        self.raw.refused
+    }
+
+    /// Changes `refused`.
+    pub fn set_refused(&mut self, value: u64) {
+        self.raw.refused = value;
+    }
 }
 
 ///  `PLAYER_INTERACT_ENTITY` and `PLAYER_ATTACK_ENTITY`.

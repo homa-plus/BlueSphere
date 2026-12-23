@@ -224,6 +224,13 @@ impl<P: Send + 'static, M: Mode<P>, E: EventKind> On<'_, P, M, E> {
         self
     }
 
+    /// Starts the handler at rest: the server builds no event for it until
+    /// [`Subscription::set_armed`] arms it. A server before events 1.67 refuses such a handler.
+    pub fn rested(mut self) -> Self {
+        self.flags |= abi::events::subscribe_flag::RESTED;
+        self
+    }
+
     /// Registers the handler. An error it returns is logged under the plugin's name; a panic
     /// cancels the event if it can be cancelled.
     pub fn handle<F>(self, handler: F) -> Result<Subscription>

@@ -52,6 +52,8 @@ pub struct Digging {
     /// A plugin cancelled the use or the placement the client already predicted: the
     /// inventory is sent again so the client shows the stack the use left untouched.
     pub(crate) plugin_denied: bool,
+    /// The last click on a block, if a plugin refused only its item.
+    pub(crate) refused_item: Option<crate::player::play::RefusedItem>,
     /// The container that opens once its loot is searched.
     pub(crate) waiting_menu: Option<Box<crate::state::menu::container::WaitingMenu>>,
     /// The sign whose editor the client was last told to open, until it answers with the text:

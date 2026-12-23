@@ -783,7 +783,9 @@ impl Connection {
                         Hand::MainHand => play.inventory.selected_item(),
                         Hand::OffHand => &play.inventory.offhand,
                     };
-                    if handled && (denied || !crate::item::matches(&before, after)) {
+                    if handled && denied {
+                        super::play::resync(play, self.sink.as_ref());
+                    } else if handled && !crate::item::matches(&before, after) {
                         play.inventory.send_all(self.sink.as_ref());
                     }
                     if !handled && self.entity_actions.len() < 16 {
@@ -801,8 +803,8 @@ impl Connection {
             ServerboundPlay::Punch(_) => {
                 // Bukkit's `PlayerInteractEvent` `LEFT_CLICK_AIR`: cancelled, nobody sees the
                 // swing.
-                let swing = !play.hooks.wants(crate::hooks::EventKind::PlayerInteract)
-                    || play.interact_in_packet(
+                let swing = !play
+                    .interact_in_packet(
                         crate::hooks::codes::interact::LEFT_CLICK_AIR,
                         Hand::MainHand,
                         None,
@@ -811,7 +813,9 @@ impl Connection {
                             body: &mut state.body,
                             sink: self.sink.as_ref(),
                         }),
-                    );
+                        crate::hooks::Click::default(),
+                    )
+                    .cancelled;
                 let motion = super::play::PacketMotion {
                     movement: &mut self.movement,
                     body: &mut state.body,

@@ -64,6 +64,15 @@ version shows its section.
 
 ### Plugins
 
+- Plugins can refuse the block a player right-clicks without refusing the item in the hand, and the
+  other way round: a door stays shut but the player may still eat, or the door opens but no block is
+  placed (`InteractEvent.refused`, plugin ABI `soulshale.events` 1.67; `refuse_block` and `refuse_item`
+  in the Rust SDK). The next Open Bukkit Layer uses it for `setUseInteractedBlock` and
+  `setUseItemInHand`, which so far refused the whole click.
+- When a plugin refuses a click, the player's client stops the eating or drawing it had begun, closes
+  the editor of a command block and shows the right hunger after a click on a cake.
+- A plugin can register an event handler at rest (`rested()` in the Rust SDK, `RESTED` in plugin ABI
+  `soulshale.events` 1.67), so that it costs nothing until it is needed.
 - A menu a plugin opens over another player's inventory or ender chest stays open when that player
   dies and respawns, also in another world, as on Paper. Items put into the inventory on the death
   screen are kept.

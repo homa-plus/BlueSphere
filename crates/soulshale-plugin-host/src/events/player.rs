@@ -295,8 +295,9 @@ impl PluginHost {
 
     /// A player uses `item` in `hand` (from [`abi::hand`]) on a block or in the air, hits a
     /// block or the air, or steps on a block; `action` is one of [`abi::interact`]. `stack` is
-    /// the whole stack as SNBT (empty: one of `item`). Returns `false` when a plugin cancelled
-    /// it.
+    /// the whole stack as SNBT (empty: one of `item`). `refused` is whether it is cancelled and
+    /// what of it is refused ([`abi::click_part`]) before the first handler; returns both after
+    /// the last.
     #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     pub fn player_interact(
         &self,
@@ -308,49 +309,56 @@ impl PluginHost {
         item: &str,
         stack: &str,
         block: Option<InteractTarget<'_>>,
-    ) -> bool {
+        refused: (bool, u32),
+    ) -> (bool, u32) {
         let kind = event::PLAYER_INTERACT;
         if !self.wants(kind) {
-            return true;
+            return refused;
         }
+        let (cancelled, mut refused) = refused;
         let pos = block_pos(block.map_or([0; 3], |b| b.pos));
         let face = block.map_or(0, |b| b.face);
         let state = block.map_or("", |b| b.state);
         let cursor = block.and_then(|b| b.cursor);
         let [cx, cy, cz] = cursor.unwrap_or([0.0; 3]);
-        !self.inner.fire_kind(
-            kind,
-            access,
-            false,
-            &mut |c: &mut bool, conv: &mut Conv, h: bus::Handlers<'_>| {
-                let item = if stack.is_empty() {
-                    conv.item_of(item)
-                } else {
-                    conv.item(stack)
-                };
-                record!(
-                    h,
-                    c,
-                    event::PLAYER_INTERACT,
-                    ev::InteractEvent {
-                        world: conv.world(world),
-                        player: id(player),
-                        action,
-                        hand,
-                        item,
-                        pos,
-                        face,
-                        state: conv.state(state),
-                        cursor: soulshale_abi::Vec3 {
-                            x: cx,
-                            y: cy,
-                            z: cz
-                        },
-                        has_cursor: u32::from(cursor.is_some())
-                    }
-                );
-            },
-        )
+        let cancelled =
+            self.inner.fire_kind(
+                kind,
+                access,
+                cancelled,
+                &mut |c: &mut bool, conv: &mut Conv, h: bus::Handlers<'_>| {
+                    let item = if stack.is_empty() {
+                        conv.item_of(item)
+                    } else {
+                        conv.item(stack)
+                    };
+                    let record = record!(
+                        h,
+                        c,
+                        event::PLAYER_INTERACT,
+                        ev::InteractEvent {
+                            world: conv.world(world),
+                            player: id(player),
+                            action,
+                            hand,
+                            item,
+                            pos,
+                            face,
+                            state: conv.state(state),
+                            cursor: soulshale_abi::Vec3 {
+                                x: cx,
+                                y: cy,
+                                z: cz
+                            },
+                            has_cursor: u32::from(cursor.is_some()),
+                            refused: u64::from(refused),
+                        }
+                    );
+                    // The parts are the low bits.
+                    refused = u32::try_from(record.refused & u64::from(u32::MAX)).unwrap_or(0);
+                },
+            );
+        (cancelled, refused)
     }
 }
 

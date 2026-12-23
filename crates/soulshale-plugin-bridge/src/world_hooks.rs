@@ -333,9 +333,10 @@ impl GameHooks for WorldHooks {
         hand: u32,
         item: &soulshale_game::item::ItemStack,
         block: Option<soulshale_game::hooks::InteractBlock>,
-    ) -> bool {
+        click: soulshale_game::hooks::Click,
+    ) -> soulshale_game::hooks::Click {
         self.hooks()
-            .player_interact(world, player, action, hand, item, block)
+            .player_interact(world, player, action, hand, item, block, click)
     }
 
     fn player_interact_level(
@@ -346,9 +347,10 @@ impl GameHooks for WorldHooks {
         hand: u32,
         item: &soulshale_game::item::ItemStack,
         block: Option<soulshale_game::hooks::InteractBlock>,
-    ) -> bool {
+        click: soulshale_game::hooks::Click,
+    ) -> soulshale_game::hooks::Click {
         self.hooks()
-            .player_interact_level(lent, player, action, hand, item, block)
+            .player_interact_level(lent, player, action, hand, item, block, click)
     }
 
     fn structures_locate(
