@@ -26,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/klauspost/compress/dict"
 	"github.com/klauspost/compress/zstd"
@@ -61,9 +62,10 @@ type PackQ struct {
 
 // MetaData — метаданные архива. Любое поле может быть пустым.
 type MetaData struct {
-	Name     string
-	Owner    string
-	Priority uint
+	Name      string
+	Owner     string
+	Priority  uint
+	Timestamp int64 // время создания пакета, Unix nanoseconds; 0 только для старых архивов
 	// CompressionDict — zstd-словарь, которым сжаты файлы. Генерируется WritePQ из файлов;
 	// значение из аргумента игнорируется. nil — словаря нет.
 	CompressionDict *[]byte
@@ -227,6 +229,9 @@ func buildDictionary(files []WFileEntry) (d *[]byte, err error) {
 // Сжатые файлы пишутся во временный файл рядом с целью, затем собирается итоговый файл
 // (заголовок, структура, блок данных) и атомарно переименовывается в path.
 func WritePQ(path string, meta MetaData, files []WFileEntry) (err error) {
+	if meta.Timestamp == 0 {
+		meta.Timestamp = time.Now().UnixNano()
+	}
 	dir := filepath.Dir(path)
 
 	// Словарь никогда не приходит аргументом: строим его по данным и только потом пишем.
@@ -408,7 +413,8 @@ const (
 	fMetaPriority protowire.Number = 3
 	fMetaDict     protowire.Number = 4
 	fMetaDictSum  protowire.Number = 5
-	fMetaTags     protowire.Number = 6
+	fMetaTags      protowire.Number = 6
+	fMetaTimestamp protowire.Number = 7
 
 	fMapKey   protowire.Number = 1
 	fMapValue protowire.Number = 2
@@ -444,6 +450,7 @@ func marshalMeta(m *MetaData) []byte {
 	b = appendString(b, fMetaName, m.Name)
 	b = appendString(b, fMetaOwner, m.Owner)
 	b = appendVarint(b, fMetaPriority, uint64(m.Priority))
+	b = appendVarint(b, fMetaTimestamp, uint64(m.Timestamp))
 	if m.CompressionDict != nil {
 		b = appendBytesField(b, fMetaDict, *m.CompressionDict)
 	}
@@ -595,6 +602,8 @@ func unmarshalMeta(b []byte, m *MetaData) error {
 			switch num {
 			case fMetaPriority:
 				m.Priority = uint(v)
+			case fMetaTimestamp:
+				m.Timestamp = int64(v)
 			case fMetaDictSum:
 				if v > math.MaxUint32 {
 					return ErrCorrupt
