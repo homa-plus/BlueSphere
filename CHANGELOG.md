@@ -158,6 +158,9 @@ version shows its section.
 
 ### Fixes
 
+- The server no longer stands still for up to many seconds when a tick needs a chunk while many
+  players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
+  loaded area. That chunk is generated first now, before the players' views.
 - Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
   client that clicks, digs or picks a block with no open side gets no answer about it. Blocks a
   player can see, and those around a mined block, are sent as before.
