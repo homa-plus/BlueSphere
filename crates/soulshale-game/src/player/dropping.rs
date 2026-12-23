@@ -1,19 +1,18 @@
 //! `LivingEntity.drop` of a player: every stack it drops alive (thrown, or what no longer fits
 //! its inventory) asks Bukkit's `PlayerDropItemEvent` first. The item entity is made and the
 //! handlers see it before it joins the world. Cancelled, it never joins and the stack goes back
-//! into the inventory as on Paper ([`take_back`]). What a dead player leaves behind is no drop
+//! into the inventory as on Paper ([`take_back_drop`]). What a dead player leaves behind is no drop
 //! of this kind.
 
 use soulshale_base::Vec3;
 use soulshale_data::names;
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
 use crate::hooks::{Event, EventKind, LentLevel};
 use crate::inventory::{Drop, PlayerInventory};
 use crate::item::{self, ItemStack};
 use crate::item_entity::ItemData;
-use crate::level::Level;
+use crate::state::{Entities, Level};
 
 /// The event of `player` dropping `stack` as the item entity `item`.
 pub fn drop_event(player: u128, item: u128, stack: &ItemStack) -> Event {
@@ -40,7 +39,12 @@ pub enum Dropped {
 
 /// Reads the item entity `id` (`uuid`) after its event. The handlers may have changed its
 /// stack: that one falls or goes back, never the one it was made with.
-pub fn after_event(entities: &mut Entities, id: EntityId, uuid: u128, cancelled: bool) -> Dropped {
+pub fn after_drop_event(
+    entities: &mut Entities,
+    id: EntityId,
+    uuid: u128,
+    cancelled: bool,
+) -> Dropped {
     if (entities.store.get(id)).is_none_or(|e| e.uuid() != uuid) {
         return Dropped::Gone;
     }
@@ -57,7 +61,7 @@ pub fn after_event(entities: &mut Entities, id: EntityId, uuid: u128, cancelled:
 /// The stack of a cancelled drop goes back as on Paper: one thrown from the hand into the empty
 /// hand or onto the one stack left there, else to wherever the inventory has room. What finds
 /// no room is lost (Bukkit's `addItem`), it must not fall against the plugin's word.
-pub fn take_back(inventory: &mut PlayerInventory, mut stack: ItemStack, thrown: bool) {
+pub fn take_back_drop(inventory: &mut PlayerInventory, mut stack: ItemStack, thrown: bool) {
     let selected = inventory.selected;
     let held = inventory.selected_item();
     if thrown && held.is_empty() {
@@ -95,14 +99,14 @@ pub fn drop_in_level(level: &mut Level, player: EntityId, drop: Drop) -> Option<
     let (id, uuid) = make_item(level, from, velocity, drop.stack.clone(), thrower);
     let mut ev = drop_event(owner, uuid, &drop.stack);
     hooks.event_level(&mut LentLevel::with_entities(level), &mut ev);
-    match after_event(&mut level.entities, id, uuid, ev.cancelled) {
+    match after_drop_event(&mut level.entities, id, uuid, ev.cancelled) {
         Dropped::Falls(_) => {
             level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0);
             Some(id)
         }
         Dropped::Back(stack) => {
             if let Some(p) = level.entities.player_mut(player) {
-                take_back(&mut p.inventory, stack, drop.thrown);
+                take_back_drop(&mut p.inventory, stack, drop.thrown);
             }
             None
         }

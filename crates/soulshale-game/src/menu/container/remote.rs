@@ -1,6 +1,7 @@
 //! Menus spanning two worlds. The viewer keeps the cursor and payments. Only the common
 //! phase, with both levels lent, installs the live target for a click or broadcast.
 use super::{ContainerView, MenuKind, MenuRequest, Storage};
+use crate::actions::{Game, PlayerActions};
 use crate::hooks::codes::menu_flag;
 use crate::inventory::Drop;
 use crate::menu::MenuSlots;
@@ -326,7 +327,7 @@ impl Binding {
             menu.remote = Some(Vec::new());
         }
         for drop in drops {
-            crate::player::dropping::drop_in_level(home, player, drop);
+            Game::drop_in_level(home, player, drop);
         }
         if keep {
             Ticked::Open

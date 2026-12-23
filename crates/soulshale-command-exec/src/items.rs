@@ -405,7 +405,7 @@ pub fn drop_for(level: &mut Level, id: EntityId, stack: ItemStack) {
         stack,
         thrown: false,
     };
-    if let Some(item) = soulshale_game::player::dropping::drop_in_level(level, id, drop)
+    if let Some(item) = soulshale_game::player::drop_in_level(level, id, drop)
         && let Some(data) = level.entities.item_mut(item)
     {
         data.pickup_delay = 0;

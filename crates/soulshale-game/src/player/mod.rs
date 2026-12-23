@@ -19,7 +19,7 @@ pub(crate) mod chorus;
 pub(crate) mod chunks;
 pub(crate) mod connection;
 pub(crate) mod data_sync;
-pub mod dropping;
+pub(crate) mod dropping;
 pub(crate) use crate::edge;
 pub(crate) mod encode;
 pub(crate) mod floating;
@@ -44,6 +44,7 @@ pub use chat::{
 pub use chorus::apply_pending_teleports;
 pub use connection::RESUME_ROUNDS;
 pub use data_sync::{DataSync, SentData};
+pub use dropping::{Dropped, after_drop_event, drop_event, drop_in_level, take_back_drop};
 pub use encode::{EQUIPMENT_SLOTS, all_entity_data, encode_update, encode_update_with, pose_id};
 pub use floating::{float_tick, may_fly};
 pub use item_use::{

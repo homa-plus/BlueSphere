@@ -213,19 +213,19 @@ fn player_drop_event(
     player: u128,
     stack: &soulshale_game::item::ItemStack,
 ) -> bool {
-    use soulshale_game::player::dropping::{self, Dropped};
+    use soulshale_game::player::{Dropped, after_drop_event, drop_event, take_back_drop};
     let Some(hooks) = entities.hooks_for(soulshale_game::hooks::EventKind::PlayerDropItem) else {
         return true;
     };
-    let mut ev = dropping::drop_event(player, uuid, stack);
+    let mut ev = drop_event(player, uuid, stack);
     hooks.event_entities(level, entities, &mut ev);
-    match dropping::after_event(entities, id, uuid, ev.cancelled) {
+    match after_drop_event(entities, id, uuid, ev.cancelled) {
         Dropped::Falls(_) => true,
         Dropped::Back(stack) => {
             if let Some(id) = crate::commands::find_uuid(entities, player)
                 && let Some(p) = entities.player_mut(id)
             {
-                dropping::take_back(&mut p.inventory, stack, false);
+                take_back_drop(&mut p.inventory, stack, false);
             }
             false
         }

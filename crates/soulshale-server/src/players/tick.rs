@@ -134,7 +134,7 @@ impl WorldPlayers {
                 // The handlers of the drop event read and change the player in the level.
                 level.entities.restore_players(std::mem::take(&mut players));
                 for drop in drops {
-                    player::dropping::drop_in_level(level, id, drop);
+                    player::drop_in_level(level, id, drop);
                 }
                 players = level.entities.lend_players();
             }

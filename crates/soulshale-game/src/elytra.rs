@@ -8,7 +8,7 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
-use crate::actions::{FireworkActions, Game};
+use crate::actions::{FireworkActions, Game, PlayerActions};
 use soulshale_data::names;
 
 use soulshale_base::Vec3;
@@ -390,7 +390,7 @@ pub fn swap_with_equipment(
         }
         p.inventory.set(index, one);
         if !back.is_empty() && !p.inventory.add(None, &mut back, false) {
-            crate::player::items::drop_from_player(ents, env, player, back, false);
+            Game::drop_from_player(ents, env, player, back, false);
         }
     }
     // `onEquipItem`: the equip sound.

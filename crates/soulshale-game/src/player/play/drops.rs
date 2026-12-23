@@ -186,13 +186,13 @@ pub fn throw_item_event(
     let Some(level) = play.level.level_mut() else {
         return Ok(ItemStack::EMPTY);
     };
-    match dropping::after_event(&mut level.entities, id, uuid, ev.cancelled) {
+    match dropping::after_drop_event(&mut level.entities, id, uuid, ev.cancelled) {
         Dropped::Falls(stack) => {
             level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0);
             Ok(stack)
         }
         Dropped::Back(stack) => {
-            dropping::take_back(play.inventory, stack, drop.thrown);
+            dropping::take_back_drop(play.inventory, stack, drop.thrown);
             Ok(ItemStack::EMPTY)
         }
         Dropped::Gone => Ok(ItemStack::EMPTY),

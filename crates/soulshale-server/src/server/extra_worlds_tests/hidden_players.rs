@@ -154,7 +154,10 @@ fn a_mob_hidden_as_it_enters_never_shows() {
     let _viewer = server.join_unread("Viewer", VIEWER, Some(Arc::clone(&client) as _), 2);
     server.step_until_held(WorldId(0), VIEWER);
     let summon = |uuid: u128| {
-        let [a, b, c, d] = [96, 64, 32, 0].map(|s| (uuid >> s) as u32 as i32);
+        let [a, b, c, d]: [i32; 4] = std::array::from_fn(|i| {
+            let wire = uuid.to_be_bytes();
+            i32::from_be_bytes(wire[i * 4..][..4].try_into().unwrap())
+        });
         format!("execute at Viewer run summon zombie ~ ~ ~ {{NoAI:1b,UUID:[I;{a},{b},{c},{d}]}}")
     };
     // One that shows, to know that the check sees it.

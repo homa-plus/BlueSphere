@@ -190,6 +190,20 @@ impl Entities {
             .map_or(&[], |p| p.pairing.viewers.as_slice())
     }
 
+    /// Whether the player `viewer` may see `entity`, both in this world (`Player.canSee`;
+    /// [`soulshale_world::tracking::may_see`]). Two flag checks while no plugin hides anything.
+    pub fn may_see(&self, viewer: EntityId, entity: EntityId) -> bool {
+        let Some(e) = self.store.get(entity) else {
+            return true;
+        };
+        let told = (self.player(viewer)).and_then(|p| p.connection.presence.told(e.uuid()));
+        viewer == entity
+            || soulshale_world::tracking::may_see(
+                told,
+                e.flags().contains(EntityFlags::HIDDEN_BY_DEFAULT),
+            )
+    }
+
     /// Takes `viewer` off the players paired at entry with `id`; its network id when that
     /// player already has the spawn, for the removal the caller sends.
     pub fn unpair_at_entry(

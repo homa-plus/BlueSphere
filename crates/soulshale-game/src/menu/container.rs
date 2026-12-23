@@ -1012,7 +1012,7 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
         }
     }
     for (player, drop) in drops {
-        crate::player::dropping::drop_in_level(level, player, drop);
+        Game::drop_in_level(level, player, drop);
     }
 }
 
@@ -1050,7 +1050,7 @@ fn with_player_target<R>(
     });
     level.entities.restore_players(players);
     for drop in drops {
-        crate::player::dropping::drop_in_level(level, player, drop);
+        Game::drop_in_level(level, player, drop);
     }
     result
 }

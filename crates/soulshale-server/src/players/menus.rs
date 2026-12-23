@@ -31,6 +31,6 @@ pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
 /// `player.drop(stack, false)` for each of `drops`.
 fn throw(level: &mut Level, id: EntityId, drops: Vec<soulshale_game::inventory::Drop>) {
     for drop in drops {
-        soulshale_game::player::dropping::drop_in_level(level, id, drop);
+        soulshale_game::player::drop_in_level(level, id, drop);
     }
 }

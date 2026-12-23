@@ -123,7 +123,7 @@ pub fn may_projectile_ignite(
     let player = igniter
         .as_ref()
         .filter(|e| e.kind() == ids::PLAYER)
-        .map_or(0, |e| e.uuid());
+        .map_or(0, soulshale_world::entity::EntityRef::uuid);
     let mut ev = Event {
         pos,
         cause,

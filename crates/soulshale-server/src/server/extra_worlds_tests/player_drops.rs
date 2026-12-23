@@ -4,7 +4,7 @@ use soulshale_game::hooks::{Event, EventKind, GameHooks, HookWorld, LentLevel};
 use soulshale_game::inventory::Drop;
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
-use soulshale_game::player::dropping;
+use soulshale_game::player::drop_in_level;
 use soulshale_plugin_host::GlobalWorlds as _;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,7 +101,7 @@ fn a_cancelled_drop_never_falls() {
                 let listener = Arc::new(Listener(answer, Mutex::new(0)));
                 level.set_hooks(listener.clone());
                 let stack = ItemStack::new(STONE.0, 5);
-                let fell = dropping::drop_in_level(level, id, Drop { stack, thrown });
+                let fell = drop_in_level(level, id, Drop { stack, thrown });
                 let what = format!("{answer:?} room {room} thrown {thrown}");
                 assert_eq!(*listener.1.lock().unwrap(), 1, "{what}");
                 assert_eq!(fell.is_some(), answer == Answer::Pass, "{what}");
