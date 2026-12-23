@@ -210,7 +210,7 @@ impl Chunks {
         holder.touch(chunk_pos, &mut self.changed);
         self.block_changes.push(pos);
         if self.slots.light.changes_light(old, state) {
-            self.relight.entry(chunk_pos).or_default().push(pos);
+            self.relight.push(chunk_pos, pos);
         }
         Some(old)
     }
@@ -262,9 +262,7 @@ impl Chunks {
         if any {
             holder.touch(pos, &mut self.changed);
         }
-        if !relight.is_empty() {
-            self.relight.entry(pos).or_default().append(&mut relight);
-        }
+        self.relight.add(pos, relight);
         true
     }
 

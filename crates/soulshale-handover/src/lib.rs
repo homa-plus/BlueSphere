@@ -153,7 +153,7 @@ impl Wait {
             Wait::Lent => "its lent world to come back",
             Wait::PluginLock => "a plugin's lock",
             Wait::Join => "the parts of a parallel phase",
-            Wait::ChunkLoad => "a synchronous chunk load",
+            Wait::ChunkLoad => "the chunk jobs of a synchronous load or save",
             Wait::ChunkRequest => "a chunk it requested",
             Wait::Barrier => "the other worlds at a phase barrier",
             Wait::Receive => "a message",

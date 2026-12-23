@@ -527,7 +527,7 @@ view-distance = 8
 |---|---|---|---|---|---|---|---|---|
 | `max-block-ticks` | performance |  | `65536` | `65536` | `65536` | `65536` | `65536` | Scheduled block ticks run per tick. Integer from 1 to 1000000. Environment: `SOULSHALE_PERFORMANCE__SIMULATION__MAX_BLOCK_TICKS`. |
 | `max-fluid-ticks` | performance |  | `65536` | `65536` | `65536` | `65536` | `65536` | Scheduled fluid ticks run per tick. Integer from 1 to 1000000. Environment: `SOULSHALE_PERFORMANCE__SIMULATION__MAX_FLUID_TICKS`. |
-| `max-relights-per-tick` | performance |  | `1024` | `1024` | `1024` | `1024` | `1024` | Chunks whose light is updated together after block changes, in one background job that recomputes only the cells the changes reach; the rest follows in the next job. Lower values split bursts into smaller jobs. Integer from 1 to 65536. Environment: `SOULSHALE_PERFORMANCE__SIMULATION__MAX_RELIGHTS_PER_TICK`. |
+| `max-relights-per-tick` | performance |  | `1024` | `1024` | `1024` | `1024` | `1024` | Chunks whose light is updated together after block changes, in one background job that recomputes only the cells the changes reach; the rest follows in the next job. After very large edits (more than 262144 changed blocks) several smaller jobs run at once. Lower values split bursts into smaller jobs. Integer from 1 to 65536. Environment: `SOULSHALE_PERFORMANCE__SIMULATION__MAX_RELIGHTS_PER_TICK`. |
 
 #### `[performance.collisions]`
 
