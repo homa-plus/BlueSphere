@@ -356,7 +356,7 @@ pub fn use_on(
     if in_fire(level, &aabb) {
         // `destroyIfInFire` right away: killed by `inFire`, dropped without a cause.
         let name = level.entities.decor(id).and_then(|d| d.name.clone());
-        level.despawn(id);
+        level.despawn_for(id, crate::gameplay_actions::remove_cause::DEATH);
         level.play_sound(
             None,
             entity_pos.x,

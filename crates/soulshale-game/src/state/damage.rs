@@ -41,7 +41,8 @@ pub struct DamageSource {
     /// `Invulnerable` tag does not stop. Set by the callers that have the entities.
     pub cause_creative_player: bool,
     /// Paper's `eventEntityDamager`: the entity the plugins' damage event shows where Vanilla's
-    /// source has no direct entity (a wither skull or evoker fangs without an owner).
+    /// source has no direct entity (lightning, an ender pearl, a wither skull or evoker fangs
+    /// without an owner). Nothing else reads it.
     pub event_damager: Option<EntityId>,
 }
 
@@ -81,6 +82,19 @@ impl DamageSource {
             cause_creative_player: false,
             event_damager: None,
         }
+    }
+
+    /// A source without entities for the game, whose damage event shows `damager`.
+    pub fn shown_by(kind: DamageKind, damager: EntityId) -> DamageSource {
+        DamageSource {
+            event_damager: Some(damager),
+            ..DamageSource::of(kind)
+        }
+    }
+
+    /// The direct entity as the plugins' damage event shows it.
+    pub fn event_direct(&self) -> Option<EntityId> {
+        self.event_damager.or(self.direct)
     }
 
     /// `isDirect`: the causing entity is the direct one; also without any entity.

@@ -42,7 +42,10 @@ pub struct State {
     /// The owner entity once found (checked against `owner`).
     pub owner_id: Option<EntityId>,
     pub bound_origin: Option<BlockPos>,
-    pub life_ticks: Option<i32>,
+    /// `hasLimitedLife`: whether `life_ticks` run.
+    pub limited_life: bool,
+    /// `limitedLifeTicks`: kept while the limited life is off.
+    pub life_ticks: i32,
     pub vex_flags: u8,
     // Ravager.
     pub attack_tick: i32,

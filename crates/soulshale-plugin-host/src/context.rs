@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use soulshale_abi as abi;
 
+use crate::crash::Tag;
 use crate::{GlobalWorlds, Plugin};
 
 /// What a callback may touch: when the call runs on a world's owner, that world; when it runs
@@ -257,10 +258,10 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
     /// The contexts host functions of this thread hold right now ([`ctx`]), with the plugin
     /// and the callback each belongs to.
-    static IN_USE: RefCell<Vec<(usize, abi::PluginId, u64)>> = const { RefCell::new(Vec::new()) };
+    static IN_USE: RefCell<Vec<(usize, Option<Caller>)>> = const { RefCell::new(Vec::new()) };
     /// The caller of the host call this thread makes through its own context
     /// ([`calling_from_thread`]), as `IN_USE` has a callback's.
-    static THREAD_CALLER: std::cell::Cell<Option<(abi::PluginId, u64)>> =
+    static THREAD_CALLER: std::cell::Cell<Option<Caller>> =
         const { std::cell::Cell::new(None) };
     /// The contexts of this thread outside every callback ([`thread_ctx`]), one per plugin.
     #[allow(clippy::vec_box, reason = "plugins hold their addresses, which must not move")]
@@ -286,14 +287,53 @@ pub(crate) fn callback_world() -> Option<abi::WorldHandle> {
 /// The plugin whose context the innermost host function of this thread holds: the caller of
 /// an owner-bound function.
 pub(crate) fn calling_plugin() -> Option<abi::PluginId> {
-    calling_callback().map(|(plugin, _)| plugin)
+    calling_callback().map(|caller| caller.plugin)
 }
 
-/// The plugin and the callback of the innermost host function of this thread: who made a
-/// write that waits for its world ([`crate::api::write_behind`]).
-pub(crate) fn calling_callback() -> Option<(abi::PluginId, u64)> {
+/// Who calls a host function. It travels with a write that waits for its world
+/// ([`crate::api::write_behind`]), which runs when no callback of the plugin does.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Caller {
+    pub(crate) plugin: abi::PluginId,
+    /// The callback that made the call.
+    pub(crate) callback: u64,
+    /// The build of the plugin.
+    pub(crate) tag: &'static Tag,
+    /// For a queued write: how often the build had stopped when it was made.
+    queued: Option<u32>,
+}
+
+impl Caller {
+    fn of(plugin: &Plugin, callback: u64) -> Caller {
+        Caller {
+            plugin: plugin.abi_id,
+            callback,
+            tag: plugin.tag,
+            queued: None,
+        }
+    }
+
+    /// The caller of the write it queues now.
+    pub(crate) fn queued(mut self) -> Caller {
+        self.queued = self.queued.or_else(|| Some(self.tag.stops()));
+        self
+    }
+
+    /// Whether this is a queued write's.
+    pub(crate) fn is_queued(&self) -> bool {
+        self.queued.is_some()
+    }
+
+    /// Whether the build stopped after it queued this write.
+    pub(crate) fn stopped_since(&self) -> bool {
+        self.queued.is_some_and(|stops| stops != self.tag.stops())
+    }
+}
+
+/// The caller of the innermost host function of this thread.
+pub(crate) fn calling_callback() -> Option<Caller> {
     IN_USE
-        .with_borrow(|held| held.last().map(|&(_, plugin, serial)| (plugin, serial)))
+        .with_borrow(|held| held.last().and_then(|&(_, caller)| caller))
         .or_else(|| THREAD_CALLER.get())
 }
 
@@ -303,14 +343,14 @@ pub(crate) fn calling_from_thread<R>(
     plugin: &Plugin,
     f: impl FnOnce(&mut CallCtx<'_, '_>) -> R,
 ) -> R {
-    struct Restore(Option<(abi::PluginId, u64)>);
+    struct Restore(Option<Caller>);
     impl Drop for Restore {
         fn drop(&mut self) {
             THREAD_CALLER.set(self.0);
         }
     }
     let mut ctx = CallCtx::thread(plugin);
-    let _restore = Restore(THREAD_CALLER.replace(Some((plugin.abi_id, ctx.serial))));
+    let _restore = Restore(THREAD_CALLER.replace(Some(Caller::of(plugin, ctx.serial))));
     f(&mut ctx)
 }
 
@@ -319,9 +359,9 @@ pub(crate) fn calling_from_thread<R>(
 pub(crate) struct Calling(());
 
 impl Calling {
-    pub(crate) fn new(plugin: abi::PluginId, callback: u64) -> Calling {
+    pub(crate) fn new(caller: Option<Caller>) -> Calling {
         // Address 0 is no context, so `ctx` never takes it for one.
-        IN_USE.with_borrow_mut(|held| held.push((0, plugin, callback)));
+        IN_USE.with_borrow_mut(|held| held.push((0, caller)));
         Calling(())
     }
 }
@@ -329,7 +369,7 @@ impl Calling {
 impl Drop for Calling {
     fn drop(&mut self) {
         IN_USE.with_borrow_mut(|held| {
-            if let Some(i) = held.iter().rposition(|&(a, _, _)| a == 0) {
+            if let Some(i) = held.iter().rposition(|&(a, _)| a == 0) {
                 held.remove(i);
             }
         });
@@ -361,7 +401,7 @@ impl Drop for CtxRef<'_> {
     fn drop(&mut self) {
         let addr = std::ptr::from_mut(&mut *self.ctx).addr();
         IN_USE.with_borrow_mut(|held| {
-            if let Some(i) = held.iter().rposition(|&(a, _, _)| a == addr) {
+            if let Some(i) = held.iter().rposition(|&(a, _)| a == addr) {
                 held.remove(i);
             }
         });
@@ -380,13 +420,13 @@ pub(crate) unsafe fn ctx<'a>(raw: *mut abi::Context) -> Option<CtxRef<'a>> {
     let addr = raw.addr();
     if raw.is_null()
         || !LIVE.with_borrow(|live| live.iter().any(|&(a, _)| a == addr))
-        || IN_USE.with_borrow(|held| held.iter().any(|&(a, _, _)| a == addr))
+        || IN_USE.with_borrow(|held| held.iter().any(|&(a, _)| a == addr))
     {
         return None;
     }
     // SAFETY: guaranteed by the caller; no host function of this thread holds it.
     let ctx = unsafe { raw.cast::<CallCtx<'a, 'a>>().as_mut() }?;
-    IN_USE.with_borrow_mut(|held| held.push((addr, ctx.plugin.abi_id, ctx.serial)));
+    IN_USE.with_borrow_mut(|held| held.push((addr, Some(Caller::of(ctx.plugin, ctx.serial)))));
     Some(CtxRef {
         ctx,
         _back: soulshale_handover::back(),

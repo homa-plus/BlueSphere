@@ -267,7 +267,8 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
             s.life += 1;
         }
         if s.life >= 2400 {
-            t.mob().removed = true;
+            t.mob()
+                .remove_for(crate::gameplay_actions::remove_cause::DESPAWN);
         }
     }
 }
@@ -473,7 +474,8 @@ pub fn goal_start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             }
             let id = t.id;
             crate::mob::living::entity_event(t, id, crate::mob::living::event::SPAWN_POOF);
-            t.mob().removed = true;
+            t.mob()
+                .remove_for(crate::gameplay_actions::remove_cause::ENTER_BLOCK);
         }
         _ => {}
     }

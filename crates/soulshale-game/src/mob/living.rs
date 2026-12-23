@@ -1326,8 +1326,7 @@ fn despawn(
         && nearest > soft * soft
         && far_away_ok
     {
-        m.removed = true;
-        m.despawned = true;
+        m.remove_for(crate::gameplay_actions::remove_cause::DESPAWN);
     } else if nearest < soft * soft {
         m.no_action_time = 0;
     }
@@ -1335,8 +1334,7 @@ fn despawn(
 
 fn remove_despawned(ents: &mut crate::state::Entities, id: EntityId) {
     if let Some(m) = ents.mob_mut(id) {
-        m.removed = true;
-        m.despawned = true;
+        m.remove_for(crate::gameplay_actions::remove_cause::DESPAWN);
     }
 }
 

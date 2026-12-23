@@ -18,9 +18,3 @@ release = "*"
 path = "(\"overworld\", *) [4, 200, 0]: {CustomName:\"Books\",*"
 cause = "One chest of the fixtures: Vanilla leaves an empty `attribute_modifiers` on a sword whose old modifiers it cannot read and drops the profile of a player head, we leave out the first and keep the second. The other items are the same."
 owner = "world-storage-developer (world upgrade)"
-
-[[gap]]
-release = "*"
-path = "depth: * blocks differ"
-cause = "Open, cause not found: in the new depth below Y 0 of the old overworld chunks, 34 to 1481 of 1048576 blocks differ from Vanilla. This is not Vanilla's own spread, two runs of Vanilla differ in 2 blocks there. Nothing of the old world is affected. The test fails above 3000 blocks."
-owner = "world-storage-developer (world generation)"

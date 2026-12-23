@@ -335,7 +335,7 @@ pub fn tick(
     }
     // `checkBelowWorld`.
     let y = ents.store.get(id).map_or(0.0, |e| e.pos().y);
-    if y < f64::from(env.min_y - 64) {
+    if env.void_damage.reaches(y, env.min_y) {
         // `onBelowWorld` → `discard`: `AbstractMinecartContainer.remove(DISCARDED)` drops the
         // contents, every slot (empty ones draw their position too).
         if let Some(m) = ents.minecart_mut(id)
@@ -346,6 +346,8 @@ pub fn tick(
             let pos = ents.store.get(id).map_or(Vec3::ZERO, |e| e.pos());
             drop_contents(env, pos, &items);
         }
+        cx.discard_causes
+            .insert(id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
         discard(cx, id);
         return;
     }
@@ -569,6 +571,8 @@ pub(crate) fn explode(
                 resistance,
                 fire,
             }));
+        cx.discard_causes
+            .insert(id, crate::gameplay_actions::remove_cause::EXPLODE);
         discard(cx, id);
     } else if m.fuse > -1 {
         discard(cx, id);
@@ -1145,16 +1149,13 @@ pub fn use_item_on(
     true
 }
 
-/// `MinecartDispenseItemBehavior.execute`: a dispenser puts a minecart onto the rail in front
-/// of it (or one below the block in front), one of `stack` used up. Returns whether there was
-/// a rail for it; a minecart the plugins cancel uses nothing up.
-pub fn dispense(
-    level: &mut Level,
-    kind: MinecartKind,
+/// Where `MinecartDispenseItemBehavior.execute` puts a minecart: on the rail in front of the
+/// dispenser or one below the block in front; `None` without a rail.
+pub fn dispense_place(
+    level: &Level,
     dispenser: BlockPos,
     facing: soulshale_base::Direction,
-    stack: &mut ItemStack,
-) -> bool {
+) -> Option<Vec3> {
     use soulshale_base::Direction;
     let [fx, fy, fz] = facing.normal();
     let x = f64::from(dispenser.x) + 0.5 + f64::from(fx) * 1.125;
@@ -1171,7 +1172,7 @@ pub fn dispense(
     } else {
         let below_state = level.block(front.below());
         if !front_state.is_air() || !crate::block::is_rail(below_state.block()) {
-            return false;
+            return None;
         }
         if facing != Direction::Down && crate::block::rail::RailShape::of(below_state).is_slope() {
             -0.4
@@ -1179,7 +1180,12 @@ pub fn dispense(
             -0.9
         }
     };
-    let at = Vec3::new(x, y + offset, z);
+    Some(Vec3::new(x, y + offset, z))
+}
+
+/// `MinecartDispenseItemBehavior.execute`: a dispenser puts a minecart at `at`
+/// ([`dispense_place`]), one of `stack` used up; a minecart the plugins cancel uses nothing up.
+pub fn dispense(level: &mut Level, kind: MinecartKind, at: Vec3, stack: &mut ItemStack) {
     let mut data = MinecartData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
     data.custom_name = stack
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
@@ -1202,7 +1208,6 @@ pub fn dispense(
     if level.spawned(id, crate::hooks::codes::spawn_reason::DISPENSER, 0) {
         stack.shrink(1);
     }
-    true
 }
 
 /// `getPassengerAttachmentPoint`: villagers and wandering traders sit lower.

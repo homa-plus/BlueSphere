@@ -15,12 +15,12 @@ pub mod path;
 pub mod phase;
 #[cfg(test)]
 pub(crate) mod sim_tests;
+pub(crate) mod walls;
 
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_chunk::HeightmapKind;
-use soulshale_data::block::BlockState;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
@@ -487,11 +487,10 @@ fn move_parts(t: &mut Tick<'_, '_>) {
             f64::from((cc1 * 1.5 + cc * dd) * cc_tilt),
         );
     }
-    let mut removed = Vec::new();
     let mut in_wall = false;
     for part in [HEAD, NECK, BODY] {
         let b = st_ref(t).part_box(part);
-        in_wall |= check_walls(t, b, &mut removed);
+        in_wall |= walls::check_walls(t, b);
     }
     st(t).in_wall = in_wall;
     if st_ref(t).in_fight {
@@ -657,67 +656,6 @@ fn hurt_touching(t: &mut Tick<'_, '_>, area: Aabb) {
     }
 }
 
-/// `checkWalls(box)`: breaks what is not dragon-immune (with `mobGriefing`), else reports the
-/// wall. `removed` holds the blocks this tick already broke (they count as air).
-fn check_walls(t: &mut Tick<'_, '_>, b: Aabb, removed: &mut Vec<BlockPos>) -> bool {
-    let (x0, y0, z0) = (
-        soulshale_base::math::floor(b.min_x),
-        soulshale_base::math::floor(b.min_y),
-        soulshale_base::math::floor(b.min_z),
-    );
-    let (x1, y1, z1) = (
-        soulshale_base::math::floor(b.max_x),
-        soulshale_base::math::floor(b.max_y),
-        soulshale_base::math::floor(b.max_z),
-    );
-    let tags = crate::block::block_tags();
-    let griefing = t.env.rules.bool(Rule::MOB_GRIEFING);
-    let mut hit_wall = false;
-    let mut destroyed = false;
-    for x in x0..=x1 {
-        for y in y0..=y1 {
-            for z in z0..=z1 {
-                let pos = BlockPos::new(x, y, z);
-                if removed.contains(&pos) {
-                    continue;
-                }
-                let state = t.level.block(pos);
-                if state.is_air() || tags.dragon_transparent.contains(state) {
-                    continue;
-                }
-                if griefing && !tags.dragon_immune.contains(state) {
-                    // `removeBlock(pos, false)`: the block becomes the fluid it holds; it
-                    // only counts as destroyed when that changes the block (a water source
-                    // stays water).
-                    let fluid: BlockState = state.fluid_state().block_state();
-                    if fluid != state {
-                        t.cx.actions.push(WorldAction::SetBlock(
-                            pos,
-                            fluid,
-                            crate::level::update::ALL,
-                        ));
-                        removed.push(pos);
-                        destroyed = true;
-                    }
-                } else {
-                    hit_wall = true;
-                }
-            }
-        }
-    }
-    if destroyed {
-        let r = &mut t.mob().random;
-        let random_pos = BlockPos::new(
-            x0 + r.next_int_bounded(x1 - x0 + 1),
-            y0 + r.next_int_bounded(y1 - y0 + 1),
-            z0 + r.next_int_bounded(z1 - z0 + 1),
-        );
-        t.cx.actions
-            .push(WorldAction::LevelEvent(2008, random_pos, 0));
-    }
-    hit_wall
-}
-
 /// `EnderDragon.tickDeath`: rises for 200 ticks, drops its experience, then the fight learns
 /// of the kill and it is gone.
 pub fn tick_death(t: &mut Tick<'_, '_>) -> bool {
@@ -832,7 +770,7 @@ pub fn kill(
     let Some(in_fight) = m.boss.dragon().map(|s| s.in_fight) else {
         return false;
     };
-    m.removed = true;
+    m.remove_for(crate::gameplay_actions::remove_cause::DEATH);
     cx.discarded.push(id);
     cx.actions
         .push(WorldAction::Level(super::warden::LevelAction::GameEvent {

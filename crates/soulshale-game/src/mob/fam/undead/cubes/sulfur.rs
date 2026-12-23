@@ -50,7 +50,8 @@ pub(super) fn sulfur_tick(t: &mut Tick<'_, '_>) {
                 },
             ));
         }
-        t.mob().removed = true;
+        t.mob()
+            .remove_for(crate::gameplay_actions::remove_cause::EXPLODE);
         return;
     }
     if can_explode(t.mob_ref()) {
@@ -383,7 +384,7 @@ pub fn contact_damage(
         let source = if damage.attribute_to_source || ents.player(other).is_some() {
             crate::mob::combat::entity_source(ents, kind, cube, cube)
         } else {
-            crate::state::damage::DamageSource::of(kind)
+            crate::state::damage::DamageSource::shown_by(kind, cube)
         };
         let Some(m) = ents.mob_mut(cube) else {
             return;

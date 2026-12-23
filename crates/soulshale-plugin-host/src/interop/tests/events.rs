@@ -100,3 +100,19 @@ fn others_hear_of_an_api_once_when_it_comes_and_when_it_goes() {
     assert_eq!(taken(&removed), ["shop 1.0 shop"]);
     assert_eq!(taken(&added), [] as [String; 0]);
 }
+
+#[test]
+fn others_hear_once_that_a_plugin_that_panicked_no_longer_answers() {
+    let host = running();
+    let shop = plugin_named(&host, "shop", None);
+    let gui = plugin_named(&host, "gui", None);
+    let removed = listen(&host, &gui, event::PLUGIN_API_REMOVED, 0);
+    offer(&host, &shop, &[open("run")], |_, _| ok(b""));
+    for _ in 0..2 {
+        shop.call("a task", || status::PANICKED);
+    }
+    assert_eq!(taken(&removed), ["shop 1.0 shop"]);
+    // Its removal is no second change.
+    host.inner.drop_interop(shop.local);
+    assert_eq!(taken(&removed), [] as [String; 0]);
+}

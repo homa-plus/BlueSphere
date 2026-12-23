@@ -94,8 +94,8 @@ mod totem;
 pub mod velocity;
 use hurt::{HurtStage, HurtTail, is_invulnerable_to};
 pub use hurt::{
-    KillCredit, PlayerHurt, hurt, hurt_with, kill_credit, kill_credit_at, kill_credit_name,
-    wants_attackers,
+    KillCredit, PlayerHurt, hurt, hurt_shown_by, hurt_with, kill_credit, kill_credit_at,
+    kill_credit_name, wants_attackers,
 };
 mod death;
 use death::{DeathDrops, combat_packets, die_drops, die_end, die_start, revive};

@@ -265,7 +265,7 @@ fn recipe_json(r: &Recipe, result: &ItemStack) -> Result<Value> {
 
 /// `Bukkit.addRecipe`: checks the recipe with the recipe manager and adds it; the recipes are
 /// rebuilt at the next tick.
-pub(super) fn add(global: &dyn PluginFrame, id: String, json: Value) -> Result<bool> {
+pub(super) fn add(global: &dyn PluginFrame, owner: &str, id: String, json: Value) -> Result<bool> {
     let game = global.parts().world.game();
     let plugin = &global.parts().systems.packs.plugin_recipes;
     // The loaded recipes keep a plugin recipe that was just removed until the rebuild: adding
@@ -277,7 +277,7 @@ pub(super) fn add(global: &dyn PluginFrame, id: String, json: Value) -> Result<b
         game.tag_entries(names::registry::ITEM, tag)
     })
     .map_err(|e| Error::invalid(format!("the recipe manager rejects the recipe: {e}")))?;
-    if !global.parts().systems.packs.plugin_recipes.insert(id, json) {
+    if !plugin.insert(owner, id, json) {
         return Ok(false);
     }
     global.recipes_changed();
@@ -538,7 +538,12 @@ impl RecipesGlobal for Services {
         // SAFETY: the plugin's key is valid for the call.
         let id = qualified(unsafe { generate::str_arg(recipe.key) }?, caller.id())?;
         let result = self.stacks.get(recipe.result)?;
-        add(&*self.live()?, id, recipe_json(recipe, &result)?)
+        add(
+            &*self.live()?,
+            caller.id(),
+            id,
+            recipe_json(recipe, &result)?,
+        )
     }
 
     fn remove(&self, caller: &Caller<'_>, key: &str) -> Result<bool> {
@@ -766,9 +771,10 @@ mod tests {
         let listed = || recipes.visible(std::iter::once(&id));
         assert!(recipes.remove_data_pack(&id));
         assert_eq!(listed(), Vec::<&String>::new());
-        assert!(recipes.insert(id.clone(), serde_json::json!({})));
+        assert!(recipes.insert("shop", id.clone(), serde_json::json!({})));
         assert_eq!(listed(), [&id]);
-        assert!(recipes.remove(&id));
+        assert!(!recipes.plugin_disabled("test"), "another plugin's");
+        assert!(recipes.plugin_disabled("shop"));
         assert!(recipes.is_removed(&id));
         recipes.clear();
         assert!(!recipes.remove_data_pack(&id));

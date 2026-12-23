@@ -851,7 +851,7 @@ impl FamilyHooks for Hooks {
             }
             Kind::Turtle => {
                 // `Turtle.thunderHit`: the strike kills it.
-                let source = DamageSource::of(h.env.types.lightning_bolt);
+                let source = h.source;
                 crate::mob::combat::hurt(h.level, h.ents, h.env, h.cx, h.target, source, f32::MAX);
                 true
             }
