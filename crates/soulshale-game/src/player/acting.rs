@@ -314,21 +314,17 @@ impl<T: ActingMenu> crate::hooks::LentPlay for T {
         true
     }
 
-    fn teleport(&mut self, to: Place) -> bool {
+    fn teleport(&mut self, to: Place) -> Option<bool> {
         let world = crate::hooks::LentPlay::world(self);
-        let (Some(level), Some(attributes)) = (world.level, world.attributes) else {
-            return false;
-        };
-        let Some(id) = level.entities.player_by_uuid(attributes.uuid) else {
-            return false;
-        };
+        let (level, attributes) = (world.level?, world.attributes?);
+        let id = level.entities.player_by_uuid(attributes.uuid)?;
         let hooks = level.hooks_for(EventKind::PlayerTeleport);
         let hooks = hooks.as_deref().map(|h| -> &dyn GameHooks { h });
         let cause = crate::hooks::codes::teleport_cause::PLUGIN;
         let Some(place) = super::teleport_event(hooks, world, id, cause, to) else {
-            return false;
+            return Some(false);
         };
-        place.world.is_none() && self.world_mut().0.move_acting(id, &place)
+        Some(place.world.is_none() && self.world_mut().0.move_acting(id, &place))
     }
 
     fn sets_game_mode(&self) -> bool {
