@@ -1272,12 +1272,13 @@ fn click_handler_reads_and_changes_the_clicking_player() {
             play.survival_mut().expect("survival data").health = 7.0;
             assert!(play.set_game_mode(GameMode::Creative, &super::tests::NullSink, &mut || {}));
             assert_eq!(health(play), Some((7.0, GameMode::Creative)));
-            assert!(play.teleport(crate::hooks::Place {
+            let to = crate::hooks::Place {
                 world: None,
                 pos: [0.5, 0.0, 2.5],
                 yaw: 90.0,
                 pitch: 0.0,
-            }));
+            };
+            assert_eq!(play.teleport(to), Some(true));
         }
     }
     let data = install_data();
