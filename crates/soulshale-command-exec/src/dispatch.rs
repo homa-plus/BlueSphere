@@ -922,7 +922,7 @@ fn plugin_command(
     env: &mut Env<'_>,
     source: &CommandSource,
     parsed: &Parsed<CommandId>,
-    command: u32,
+    command: u64,
 ) -> Result<i32, CommandError> {
     let args = plugin_args(Some(env), source, &parsed.args, &parsed.input)?;
     let sender = source.plugin_sender();
