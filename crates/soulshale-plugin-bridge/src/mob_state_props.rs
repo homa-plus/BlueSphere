@@ -33,9 +33,15 @@ const HORSE_STANDING: u8 = 32;
 const SNIFFER_LAST_STATE: i32 = 6;
 
 fn ours(p: u32) -> bool {
-    matches!(p, prop::CREEPER_IGNITER | prop::SITTING)
-        || (prop::FOX_INTERESTED..=prop::VEX_OWNER).contains(&p)
-            && !(prop::TRIDENT_LOYALTY..=prop::FIREWORK_ATTACHED).contains(&p)
+    matches!(
+        p,
+        prop::CREEPER_IGNITER
+            | prop::SITTING
+            | prop::VEX_LIMITED_LIFE
+            | prop::VEX_LIFE_TICKS
+            | prop::VILLAGER_CURE_TICKS
+    ) || (prop::FOX_INTERESTED..=prop::VEX_OWNER).contains(&p)
+        && !(prop::TRIDENT_LOYALTY..=prop::FIREWORK_ATTACHED).contains(&p)
 }
 
 /// The kinds a property belongs to.
@@ -70,7 +76,8 @@ fn kind_has(p: u32, k: Kind) -> bool {
         }
         prop::DRAGON_DEATH_TICKS => k == Kind::EnderDragon,
         prop::CREEPER_IGNITER => k == Kind::Creeper,
-        prop::VEX_OWNER => k == Kind::Vex,
+        prop::VEX_OWNER | prop::VEX_LIMITED_LIFE | prop::VEX_LIFE_TICKS => k == Kind::Vex,
+        prop::VILLAGER_CURE_TICKS => k == Kind::ZombieVillager,
         _ => false,
     }
 }
@@ -143,6 +150,9 @@ fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
         }
         prop::SITTING => flag(mob::plugin_state::sitting(m).unwrap_or(false)),
         prop::CREEPER_IGNITER => uuid(mob::creeper(m).igniter()),
+        prop::VEX_LIMITED_LIFE => flag(ill.limited_life),
+        prop::VEX_LIFE_TICKS => int(i64::from(ill.life_ticks)),
+        prop::VILLAGER_CURE_TICKS => int(i64::from(mob::cure_time(m).unwrap_or(-1))),
         prop::HORSE_EATING => flag(comp.horse_flags & HORSE_EATING != 0),
         prop::HORSE_REARING => flag(comp.horse_flags & HORSE_STANDING != 0),
         prop::COPPER_GOLEM_STATE => int(golem_state_id(mob::golem(m).state)),
@@ -224,13 +234,31 @@ pub(super) fn set(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> O
     match p {
         prop::SNIFFER_STATE => Some(sniff(w, entity, p, v)),
         prop::SITTING => Some(sit(w, entity, p, v)),
+        prop::VILLAGER_CURE_TICKS => Some(cure(w, entity, p, v)),
         _ => None,
     }
 }
 
 /// Whether `p` is one of this module's properties that need the mob's tick.
 pub(super) fn needs_tick(p: u32) -> bool {
-    matches!(p, prop::SNIFFER_STATE | prop::SITTING)
+    matches!(
+        p,
+        prop::SNIFFER_STATE | prop::SITTING | prop::VILLAGER_CURE_TICKS
+    )
+}
+
+fn cure(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()> {
+    mob_of(w.0.entities(), entity, p)?;
+    let time = whole(v)?;
+    super::goals::with_mob(w, entity, |t| {
+        if time < 0 {
+            let id = t.id;
+            mob::stop_curing(t.ents, id);
+        } else {
+            mob::start_curing(t, None, time);
+        }
+        Ok(())
+    })
 }
 
 fn sit(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()> {
@@ -357,6 +385,8 @@ fn write_simple(m: &mut MobData, p: u32, v: &Value) -> Result<()> {
             let on = boolean(v)?;
             set_bit(&mut mob::companion_st_mut(m).fox_flags, fox_bit(p), on);
         }
+        prop::VEX_LIMITED_LIFE => mob::illager_st_mut(m).limited_life = boolean(v)?,
+        prop::VEX_LIFE_TICKS => mob::illager_st_mut(m).life_ticks = whole(v)?,
         prop::PANDA_UNHAPPY_TICKS => mob::companion_st_mut(m).unhappy = whole(v)?,
         prop::PANDA_SNEEZE_TICKS => mob::companion_st_mut(m).sneeze = whole(v)?,
         prop::PANDA_EAT_TICKS => mob::companion_st_mut(m).eat = whole(v)?,

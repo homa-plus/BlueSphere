@@ -219,9 +219,9 @@ pub fn tick(
     if ents
         .store
         .get(id)
-        .is_some_and(|e| e.pos().y < f64::from(env.min_y - 64))
+        .is_some_and(|e| env.void_damage.reaches(e.pos().y, env.min_y))
     {
-        cx.discarded.push(id);
+        cx.discard_for(id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
         return;
     }
     if matches!(ents.decor(id).map(|d| &d.data), Some(DecorData::Frame(_))) && (tick - 1) % 10 == 0
@@ -245,6 +245,8 @@ pub fn tick(
     }
     if !survives(level, ents, id) && physics_break(level, ents, env, id) {
         kill(level, ents, env, cx, id);
+        cx.discard_causes
+            .insert(id, crate::gameplay_actions::remove_cause::DROP);
         drop_item(level, ents, env, cx, id, None);
     }
 }
@@ -321,7 +323,7 @@ pub fn kill(
             },
         ));
     }
-    cx.discarded.push(id);
+    cx.discard_for(id, crate::gameplay_actions::remove_cause::DEATH);
 }
 
 /// `dropItem(level, causedBy)` of a block-attached entity.
@@ -1012,7 +1014,7 @@ pub fn break_in_level(level: &mut Level, id: EntityId) {
         pos,
         crate::level::game_event::GameEventContext::of(Some(id)),
     );
-    level.despawn(id);
+    level.despawn_for(id, crate::gameplay_actions::remove_cause::DEATH);
     if !(silent || kind == ids::PAINTING && !drops) {
         level.play_sound(
             None,

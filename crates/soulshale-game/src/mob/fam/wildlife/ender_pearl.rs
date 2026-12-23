@@ -415,6 +415,8 @@ fn on_hit(t: &mut MissileTick<'_, '_>, owner: Owner) {
         d.random_state = random.state();
         d.removed = true;
     }
+    t.cx.discard_causes
+        .insert(t.id, crate::gameplay_actions::remove_cause::HIT);
 }
 
 /// The plugins' teleport event of the owner landing at `to` in the pearl's world: `None`

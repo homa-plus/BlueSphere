@@ -16,6 +16,7 @@ use soulshale_world::entity::{Dimensions, EntityFlags, EntityId};
 
 use super::{Goal, HurtBy, Melee, State, goal, sound, state, state_mut};
 use crate::effect as effects;
+use crate::hooks::codes::effect_cause;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::animal::Interaction;
 use crate::mob::common::{self, CommonGoal, MoveToBlock};
@@ -25,7 +26,7 @@ use crate::mob::goals::{self, MeleeKind};
 use crate::mob::nav::{self, MoveKind, NavKind};
 use crate::mob::{Environment, Kind, MobData, Tick, kinds, randompos};
 use crate::rules::{Difficulty, Rule};
-use crate::state::Level;
+use crate::state::{Entities, Level};
 
 mod conversion;
 mod finalize;
@@ -984,40 +985,94 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     }
     crate::mob::animal::use_item(ix.ents, ix.player, ix.hand);
     let starter = ix.ents.store.get(ix.player).map(|e| e.uuid());
-    let difficulty = ix.env.difficulty;
     let Some(m) = ix.ents.mob_mut(ix.target) else {
         return Interaction::Success;
     };
     let time = m.random.next_int_bounded(2401) + 3600;
-    start_curing(ix.level.game_data(), m, starter, time, difficulty);
-    crate::mob::animal::entity_event(ix.ents, ix.env, ix.target, 16);
-    if let Some(mut e) = ix.ents.store.get_mut(ix.target) {
-        e.mark_data_dirty();
-    }
+    let mut t = Tick {
+        level: ix.level,
+        ents: ix.ents,
+        env: ix.env,
+        cx: ix.cx,
+        id: ix.target,
+    };
+    start_curing(&mut t, starter, time);
     Interaction::Success
 }
 
-/// `startConverting`: weakness goes, strength for the cure time.
-fn start_curing(
-    data: Option<&soulshale_gamedata::GameData>,
-    m: &mut MobData,
-    starter: Option<u128>,
-    time: i32,
-    difficulty: Difficulty,
-) {
+/// `ZombieVillager.startConverting`: weakness goes, strength for the cure time (Bukkit's
+/// `EntityPotionEffectEvent` with the cause `CONVERSION` for each), and the clients hear it.
+pub fn start_curing(t: &mut Tick<'_, '_>, starter: Option<u128>, time: i32) {
+    let Some(m) = t
+        .ents
+        .mob_mut(t.id)
+        .filter(|m| m.kind == Kind::ZombieVillager)
+    else {
+        return;
+    };
+    set_curing(m, starter, time);
+    let id = t.id;
+    cure_effects(t.level.game_data(), t.ents, id);
+    crate::mob::animal::entity_event(t.ents, t.env, id, 16);
+    if let Some(mut e) = t.ents.store.get_mut(id) {
+        e.mark_data_dirty();
+    }
+}
+
+/// Paper's `setConversionTime` below 0: the cure stops and its strength goes.
+pub fn stop_curing(ents: &mut Entities, id: EntityId) {
+    let Some(m) = ents.mob_mut(id).filter(|m| m.kind == Kind::ZombieVillager) else {
+        return;
+    };
+    let z = zs_mut(m);
+    z.curing = false;
+    z.cure_time = -1;
+    z.cure_starter = None;
+    let strength = effects::MobEffect::STRENGTH;
+    effects::living::remove_detached_by(ents, id, strength, effect_cause::CONVERSION);
+    if let Some(mut e) = ents.store.get_mut(id) {
+        e.mark_data_dirty();
+    }
+}
+
+fn set_curing(m: &mut MobData, starter: Option<u128>, time: i32) {
     let z = zs_mut(m);
     z.cure_starter = starter;
     z.cure_time = time;
     z.curing = true;
+}
+
+/// The effects of `startConverting` on the zombie villager `id` being cured, in the world.
+/// The strength's level is always 0 (`Math.min(difficulty.getId() - 1, 0)`).
+pub fn cure_effects(
+    data: Option<&soulshale_gamedata::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+) {
+    let Some(time) = ents.mob(id).and_then(cure_time) else {
+        return;
+    };
+    let cause = effect_cause::CONVERSION;
+    effects::living::remove_detached_by(ents, id, effects::MobEffect::WEAKNESS, cause);
+    let strength = effects::EffectInstance::new(effects::MobEffect::STRENGTH, time, 0);
+    effects::living::add_detached_by(data, ents, id, strength, None, cause);
+}
+
+/// [`cure_effects`] of one that loads: it is in no world yet, so no plugin hears of it.
+pub fn loaded_cure_effects(m: &mut MobData) {
+    let Some(time) = cure_time(m) else {
+        return;
+    };
     m.effects.remove(effects::MobEffect::WEAKNESS);
-    // `Math.min(difficulty.getId() - 1, 0)`: level 0 (no zombie villagers in peaceful).
-    let _ = difficulty;
-    let amplifier = 0;
-    effects::living::add_to_mob(
-        data,
-        m,
-        effects::EffectInstance::new(effects::MobEffect::STRENGTH, time, amplifier),
-    );
+    let strength = effects::EffectInstance::new(effects::MobEffect::STRENGTH, time, 0);
+    effects::living::add_to_mob(None, m, strength);
+}
+
+/// The ticks left of a zombie villager's cure, `None` for others.
+pub fn cure_time(m: &MobData) -> Option<i32> {
+    zs(m)
+        .filter(|z| m.kind == Kind::ZombieVillager && z.curing)
+        .map(|z| z.cure_time)
 }
 
 /// `ZombieVillager.removeWhenFarAway`: not while curing or with trade experience.

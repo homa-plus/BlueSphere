@@ -229,7 +229,8 @@ pub fn enter_hive(t: &mut Tick<'_, '_>, hive: BlockPos) {
         data: Box::new(data),
         flower,
     });
-    t.mob().removed = true;
+    t.mob()
+        .remove_for(crate::gameplay_actions::remove_cause::ENTER_BLOCK);
 }
 
 /// `isHiveValid`.

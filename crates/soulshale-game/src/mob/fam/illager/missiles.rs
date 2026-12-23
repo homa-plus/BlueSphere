@@ -272,6 +272,16 @@ fn fireball_tick(t: &mut MissileTick<'_, '_>) {
         discard(t);
         return;
     }
+    // `killIfTooHigh`: a ghast's fireball explodes there.
+    if crate::mob::missile::too_high(t.level, pos) {
+        if d.kind == MissileKind::Fireball {
+            explode_fireball(t, &d, pos);
+        }
+        discard(t);
+        t.cx.discard_causes
+            .insert(me, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
+        return;
+    }
     let hit = hit_on_move(t.level, t.ents, me, &d, pos, v);
     let new_pos = hit.location().unwrap_or(pos + v);
     place(t.ents, me, new_pos, v);
@@ -377,30 +387,33 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
     }
     land(t, hit);
     if d.kind == MissileKind::Fireball {
-        // `LargeFireball.onHit`: the explosion (`ExplosionInteraction.MOB`), with fire when
-        // mobs may grief (or as a plugin set Paper's `isIncendiary`).
-        let radius = d.explosion_power as f32;
-        let fire = t
-            .ents
-            .incendiary(me)
-            .unwrap_or_else(|| t.env.rules.bool(Rule::MOB_GRIEFING));
-        let Some((radius, fire)) =
-            crate::gameplay_actions::explosion_prime(t.ents, me, radius, fire)
-        else {
-            discard_hit(t);
-            return;
-        };
-        t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
-            source: Some(me),
-            indirect: owner(t.ents, d),
-            pos: at,
-            radius,
-            mob: true,
-            resistance: crate::level::explosion::BlockResistance::Default,
-            fire,
-        }));
+        explode_fireball(t, d, at);
     }
     discard_hit(t);
+}
+
+/// `LargeFireball.explode`: the explosion (`ExplosionInteraction.MOB`), with fire when mobs may
+/// grief (or as a plugin set Paper's `isIncendiary`).
+fn explode_fireball(t: &mut MissileTick<'_, '_>, d: &MissileData, at: Vec3) {
+    let me = t.id;
+    let radius = d.explosion_power as f32;
+    let fire = t
+        .ents
+        .incendiary(me)
+        .unwrap_or_else(|| t.env.rules.bool(Rule::MOB_GRIEFING));
+    let Some((radius, fire)) = crate::gameplay_actions::explosion_prime(t.ents, me, radius, fire)
+    else {
+        return;
+    };
+    t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
+        source: Some(me),
+        indirect: owner(t.ents, d),
+        pos: at,
+        radius,
+        mob: true,
+        resistance: crate::level::explosion::BlockResistance::Default,
+        fire,
+    }));
 }
 
 fn fire_ticks(ents: &Entities, id: EntityId) -> i32 {
@@ -422,6 +435,29 @@ fn set_fire_ticks(ents: &mut Entities, id: EntityId, ticks: i32) {
 
 fn face_step(face: i32) -> (i32, i32, i32) {
     super::shulker::step(u8::try_from(face).unwrap_or(0))
+}
+
+/// Paper's `ShulkerBullet.setTarget`: the bullet flies to `target` from now on (`None`: down)
+/// and chooses its direction as a new one. Whether `me` is a shulker bullet.
+pub fn aim_bullet(
+    level: &Level,
+    ents: &mut Entities,
+    me: EntityId,
+    target: Option<EntityId>,
+) -> bool {
+    let uuid = target.and_then(|t| ents.store.get(t)).map(|e| e.uuid());
+    let Some(d) = ents
+        .missile_mut(me)
+        .filter(|d| d.kind == MissileKind::ShulkerBullet)
+    else {
+        return false;
+    };
+    d.target = target;
+    d.target_uuid = uuid;
+    // `currentMoveDirection = UP`, then along any axis but x.
+    d.ints[0] = 1;
+    select_next_move_direction(level, ents, me, Some(2));
+    true
 }
 
 /// `ShulkerBullet.selectNextMoveDirection(avoidAxis, target)` (axes: 0 y, 1 z, 2 x).

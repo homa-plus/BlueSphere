@@ -52,7 +52,7 @@ impl Lookup for crate::survival::Survival {
         match ents.player(id) {
             Some(p) => Some(&p.survival),
             None => (ents.acting.as_deref())
-                .filter(|a| a.entity == id)
+                .and_then(|a| a.find(|a| a.entity == id))
                 .map(|a| &a.survival),
         }
     }
@@ -61,7 +61,7 @@ impl Lookup for crate::survival::Survival {
             return ents.player_mut(id).map(|p| &mut p.survival);
         }
         (ents.acting.as_deref_mut())
-            .filter(|a| a.entity == id)
+            .and_then(|a| a.find_mut(|a| a.entity == id))
             .map(|a| &mut a.survival)
     }
     fn effects(&mut self) -> &mut ActiveEffects {
