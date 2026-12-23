@@ -28,7 +28,7 @@ mod creative;
 mod dig_events;
 pub(crate) mod item_use;
 
-pub(crate) use click::{RefusedItem, resync};
+pub(crate) use click::resync;
 pub(crate) use item_use::{flush_equips, on_equip_item};
 mod wear;
 use wear::hurt_and_break;

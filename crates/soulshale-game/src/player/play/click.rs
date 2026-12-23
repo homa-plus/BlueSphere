@@ -4,20 +4,12 @@ use super::{Digging, PlayContext, Swing, any_block_use, is_game_master_block, it
 use crate::hooks::{Click, codes::click_part};
 use crate::item::{self, ItemStack};
 use crate::player::sink::PacketSink;
+use crate::state::player::play::RefusedItem;
 use soulshale_base::BlockPos;
 use soulshale_config::GameMode;
 use soulshale_data::block::{BlockKind, BlockState};
 use soulshale_protocol::packets::play::clientbound::ContainerCloseClientbound;
 use soulshale_protocol::packets::play::serverbound::Hand;
-
-/// The click on a block whose item a plugin refused: the client sends the item's use in the air
-/// next.
-#[derive(Clone, Debug)]
-pub(crate) struct RefusedItem {
-    pos: BlockPos,
-    hand: Hand,
-    stack: ItemStack,
-}
 
 /// After a use a plugin refused: the client gets its inventory and whether it uses an item, it
 /// may have begun to.
