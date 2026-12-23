@@ -192,7 +192,12 @@ fn carver_rules(&self) -> Vec<(String, f32, Option<u32>)> {
 }
 ```
 
-`slots::populator(stage, f)` adds blocks after a stage of every world's generation.
+`slots::populator(stage, f)` adds blocks after a stage of every world's generation:
+`gen_stage::AFTER_SURFACE` after the terrain, surface, bedrock and caves, `gen_stage::AFTER_FEATURES`
+after the decorations. In the world of a plugin generator it runs after the generator's own steps of
+that stage (its populate step too), also when the generator uses none of the server's steps, as a
+Bukkit `BlockPopulator` does. Which of the server's steps run stays the generator's choice.
+Populators run in the order they were registered.
 Declare `provides = ["chunk-generator"]` in `plugin.toml`.
 
 Blocks a generator writes are stored as they are. Water or lava it places next to air would

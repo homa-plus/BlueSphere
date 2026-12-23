@@ -726,7 +726,7 @@ impl PluginHost {
 }
 
 /// A chunk populator of a plugin ([`PopulatorSpec`]): runs on generated chunks
-/// after a stage of the built-in generation. Thread-safe by the provider's contract.
+/// after a stage of a world's generation. Thread-safe by the provider's contract.
 pub struct PluginPopulator {
     plugin: Arc<Plugin>,
     spec: Shared<PopulatorSpec>,
@@ -742,7 +742,7 @@ impl std::fmt::Debug for PluginPopulator {
 }
 
 impl PluginHost {
-    /// The chunk populators in registration order (call once at startup).
+    /// The chunk populators in registration order.
     pub fn chunk_populators(&self) -> Vec<PluginPopulator> {
         self.inner
             .populators

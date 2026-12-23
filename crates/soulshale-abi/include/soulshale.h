@@ -19191,7 +19191,9 @@ struct SoulTranslations {
 #define SOUL_HTTP_LIMITS_IDLE_SECONDS 30u
 
 /**
- * When a chunk populator runs (`PopulatorSpec::stage`).
+ * When a chunk populator runs (`PopulatorSpec::stage`), in every world: also in one of
+ * a plugin generator, after the generator's own parts of the stage and whichever built-in
+ * parts it runs.
  */
 #define SOUL_GEN_STAGE_AFTER_SURFACE 1u
 #define SOUL_GEN_STAGE_AFTER_FEATURES 2u
