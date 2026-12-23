@@ -38,6 +38,8 @@ mod merchant_tests;
 #[cfg(test)]
 mod plugin_write_tests;
 #[cfg(test)]
+mod stack_limit_tests;
+#[cfg(test)]
 pub(crate) mod tests;
 
 pub use container::data::{menu_recipe, merchant_menu};
