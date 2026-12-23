@@ -889,6 +889,8 @@ impl Server {
         } else {
             self.can_player_login(uuid, &ip, memory).1
         };
+        // Both may have logged in at the same time.
+        let refusal = refusal.or_else(|| self.name_refusal(uuid, &arrival.profile.name));
         if let Some(reason) = refusal {
             sink.kick(reason);
             return;

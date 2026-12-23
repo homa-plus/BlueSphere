@@ -389,6 +389,11 @@ rules! {
             /// Vanilla; at the start the previous file is compressed to
             /// `logs/<yyyy-MM-dd>-<n>.log.gz`. Plugins that read or share the server log need it.
             file: bool = "file", Setting, restart = true, vanilla = true;
+            /// Days the compressed logs `logs/<yyyy-MM-dd>-<n>.log.gz` are kept, counted from the
+            /// date in their name; older ones are deleted at the start and whenever a new one is
+            /// written. Other files in `logs/` are never touched. `0` keeps all of them.
+            keep_days: u32 = "keep-days", Setting, range = [0, 36_500], restart = true,
+                vanilla = 0;
         }
         /// Limits against abuse.
         security: SecurityRules = "security" {
@@ -451,6 +456,14 @@ rules! {
             /// accepts every printable ASCII character, which in offline mode or behind
             /// unsigned forwarding lets names look like selectors.
             reasonable_player_names: bool = "reasonable-player-names", Security,
+                restart = true, vanilla = false, balanced = true;
+            /// While names do not belong to Minecraft accounts (`online-mode=false`, or behind a
+            /// proxy with `proxy.online-mode = false`), a player cannot join under the name of
+            /// another player who is online, whatever the case: `steve` is refused while `Steve`
+            /// plays (`multiplayer.disconnect.name_taken`). Vanilla and Paper let both play, and
+            /// commands may then find the wrong one. The same player joining again still replaces
+            /// their old connection.
+            unique_offline_names: bool = "unique-offline-names", Security,
                 restart = true, vanilla = false, balanced = true;
         }
         /// Remote administration: RCON (`enable-rcon`, `rcon.port`, `rcon.password`) and Query

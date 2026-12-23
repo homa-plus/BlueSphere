@@ -139,6 +139,28 @@ impl Server {
         }
     }
 
+    /// Why the player may not join under `name` while names are not those of accounts
+    /// (`security.unique-offline-names`): another player online has it, whatever the case.
+    pub(super) fn name_refusal(
+        &self,
+        uuid: u128,
+        name: &str,
+    ) -> Option<soulshale_protocol::text::Component> {
+        let roster = &self.global.roster;
+        if roster.online_mode || !self.config.server.security.unique_offline_names {
+            return None;
+        }
+        roster
+            .players
+            .has_other_named(name, soulshale_server_state::player_list::Uuid(uuid))
+            .then(|| {
+                soulshale_protocol::text::Component::translatable(
+                    "multiplayer.disconnect.name_taken",
+                    vec![],
+                )
+            })
+    }
+
     /// `ServerLoginPacketListenerImpl.verifyLoginAndFinishConnectionSetup`: refuses the login
     /// (a login disconnect) or lets it finish; `PLAYER_LOGIN` plugins may change the result.
     fn verify_login(&mut self, check: LoginCheck) {
@@ -169,9 +191,12 @@ impl Server {
         } else {
             refusal.clone()
         };
-        // A plugin may let in who the server refused, but not past a required plugin.
+        // A plugin may let in who the server refused, but not past a required plugin or under
+        // the name of another player.
         let test_bot = check.memory && self.test_bots.contains(&uuid);
-        let decided = decided.or_else(|| self.required_refusal(uuid, test_bot));
+        let decided = decided
+            .or_else(|| self.required_refusal(uuid, test_bot))
+            .or_else(|| self.name_refusal(uuid, &check.profile.name));
         if let Some(reason) = decided {
             check.refuse(reason);
         } else {

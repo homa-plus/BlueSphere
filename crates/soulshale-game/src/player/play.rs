@@ -866,6 +866,7 @@ impl Digging {
             delayed_break_check: self.delayed_break_check,
             ack_up_to: self.ack_up_to,
             drop_spam: self.drop_spam,
+            warnings: std::mem::take(&mut self.warnings),
             ..Digging::new()
         };
     }
