@@ -475,3 +475,31 @@ fn a_departure_to_a_world_unloaded_meanwhile_goes() {
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// A save somebody waits for (`save-all`, a backup) waits while something is between two
+/// worlds, instead of failing.
+#[test]
+fn a_save_waits_for_a_traveller_between_two_worlds() {
+    let (dir, mut server) = start("save-waits", "");
+    let journal = server.global.world.level.writer().journal().cloned();
+    let traveller = journal.expect("joint saves").travelling(0, 1);
+    let (done, saved) = std::sync::mpsc::channel();
+    server.save_everything(true, true, Some(Box::new(move |ok| done.send(ok).unwrap())));
+    let travels = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < travels {
+        server.step_once();
+        assert!(saved.try_recv().is_err(), "answered while it travels");
+    }
+    drop(traveller);
+    let deadline = Instant::now() + WAIT;
+    let ok = loop {
+        if let Ok(ok) = saved.try_recv() {
+            break ok;
+        }
+        assert!(Instant::now() < deadline, "the save goes on");
+        server.step_once();
+    };
+    assert!(ok);
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -147,11 +147,10 @@ impl Server {
         self.global.systems.game.save(&self.global.world.level);
         self.global.world.level.save();
         self.global.world.level.writer().flush();
-        let written = self.write_the_rest(unsaved.is_empty());
+        let saved = self.end_saves(unsaved.is_empty());
         // After the last player save: a store a plugin provides answers until here.
         self.player_store.close();
         self.io.shutdown();
-        let saved = unsaved.is_empty() && written && self.crashed.is_empty();
         if saved {
             log::info!(
                 "{}",
@@ -194,6 +193,15 @@ impl Server {
             watchdog.stop();
         }
         (package, saved)
+    }
+
+    /// [`Self::write_the_rest`], then answers the saves that still wait. Whether every world
+    /// (`complete`: none is missing) and player is saved.
+    fn end_saves(&mut self, complete: bool) -> bool {
+        let complete = complete && self.crashed.is_empty();
+        let saved = self.write_the_rest(complete) && complete;
+        self.waiting_saves.answer(saved);
+        saved
     }
 
     /// The end of the last save: publishes the worlds and players (`complete`: every world

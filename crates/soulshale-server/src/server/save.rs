@@ -6,12 +6,42 @@ use std::sync::{Arc, Mutex, PoisonError};
 use super::{FileWriter, Server, ServerHandle, lent::LentWorlds};
 use soulshale_base::jcast;
 use soulshale_config::VanillaOr;
+use soulshale_platform::time::{Duration, Instant};
 use soulshale_plugin_host::GlobalWorlds;
 
 /// Vanilla's autosave period in seconds of game time.
 const AUTOSAVE_SECONDS: f32 = 300.0;
 
 pub(crate) type AfterSave = Box<dyn FnOnce(bool) + Send + 'static>;
+
+/// How long a save somebody waits for (`save-all`, a backup) waits for a moment in which no
+/// player or entity is between two worlds.
+const CUT_WAIT: Duration = Duration::from_secs(10);
+/// The time between two tries meanwhile.
+const CUT_RETRY: Duration = Duration::from_millis(250);
+
+/// Who waits for a joint cut ([`Server::publish_worlds`]).
+pub(super) struct WaitingSave {
+    until: Instant,
+    done: AfterSave,
+}
+
+/// The saves that found no moment for a joint cut yet, and when they try again.
+#[derive(Default)]
+pub(super) struct WaitingSaves {
+    saves: Vec<WaitingSave>,
+    next: Option<Instant>,
+}
+
+impl WaitingSaves {
+    /// Answers all of them at the stop, after the last save and before the server waits for a
+    /// backup that is one of them.
+    pub(super) fn answer(&mut self, saved: bool) {
+        for save in std::mem::take(&mut self.saves) {
+            (save.done)(saved);
+        }
+    }
+}
 
 struct SaveDone {
     remaining: AtomicUsize,
@@ -125,7 +155,23 @@ impl Server {
     /// Between ticks only the cut itself runs: the players' checkpoints and the chunks' capture.
     /// Their encoding and the publication follow on the pool and the writer, and the
     /// [`soulshale_world::chunks::SaveFence`] keeps every later chunk record out of this group.
+    /// `done` waits up to [`CUT_WAIT`] while something is on its way between two worlds.
     pub(crate) fn publish_worlds(&mut self, done: Option<AfterSave>) {
+        let until = soulshale_platform::time::now() + CUT_WAIT;
+        let waiting = done.map(|done| WaitingSave { until, done });
+        self.publish_for(waiting.into_iter().collect());
+    }
+
+    /// Tries again for the saves that wait for a joint cut.
+    fn retry_waiting_saves(&mut self) {
+        let now = soulshale_platform::time::now();
+        if self.waiting_saves.next.is_some_and(|next| next <= now) {
+            let saves = std::mem::take(&mut self.waiting_saves).saves;
+            self.publish_for(saves);
+        }
+    }
+
+    fn publish_for(&mut self, waiting: Vec<WaitingSave>) {
         let writer = self.global.world.level.writer().clone();
         let fence = Arc::clone(&self.factory.save_fence);
         let mut worlds = LentWorlds::new(self);
@@ -139,9 +185,8 @@ impl Server {
                 j.not_ready();
                 j.request();
             }
-            if let Some(done) = done {
-                done(false);
-            }
+            drop(worlds);
+            self.wait_for_cut(waiting);
             return;
         }
         fence.hold();
@@ -150,12 +195,34 @@ impl Server {
             move || drained.drained(),
             move || complete.release(),
             move |ok| {
-                if let Some(done) = done {
-                    done(ok);
+                for save in waiting {
+                    (save.done)(ok);
                 }
             },
         );
         worlds.finish_group(&begun);
+    }
+
+    /// No joint cut was possible for `waiting`: they try again until their time is over. After
+    /// a crash none will ever be.
+    fn wait_for_cut(&mut self, waiting: Vec<WaitingSave>) {
+        let now = soulshale_platform::time::now();
+        for save in waiting {
+            if self.crashed.is_empty() && now < save.until {
+                self.waiting_saves.saves.push(save);
+                self.waiting_saves.next = Some(now + CUT_RETRY);
+                continue;
+            }
+            if self.crashed.is_empty() {
+                log::warn!(
+                    "Cannot save the worlds together now: for {} seconds a player or entity was \
+                     on its way between two worlds, or in a chunk that is still loading. It is \
+                     tried again on its own",
+                    CUT_WAIT.as_secs()
+                );
+            }
+            (save.done)(false);
+        }
     }
 
     /// Tells the owner what is not saved: the chunks left out of the saves, and again at
@@ -175,6 +242,7 @@ impl Server {
         if self.factory.save_fence.holding() {
             return;
         }
+        self.retry_waiting_saves();
         if !self.pending_world_saves.is_empty() {
             let mut worlds = LentWorlds::new(self);
             worlds.lend();
