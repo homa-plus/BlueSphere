@@ -174,6 +174,7 @@ fn the_menu_of_a_chest_minecart_leaves_the_players_readable() {
         spectator: false,
         infinite: false,
         disconnected: false,
+        enchantment_seed: 0,
     };
     let mut drops = Vec::new();
     taken.data.acting(&mut level, me, |p, level| {
