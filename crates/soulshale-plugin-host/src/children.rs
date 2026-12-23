@@ -119,6 +119,8 @@ impl Inner {
             tag,
             serialized: None,
             enabled: AtomicBool::new(true),
+            stopped: CheckedMutex::new("host.stopped", None),
+            panics: CheckedMutex::new("host.panics", Vec::new()),
             config: CheckedMutex::new("host.config", None),
             refused: CheckedMutex::new("host.refused", std::collections::HashSet::new()),
             timing: timing::Timing::default(),
@@ -161,12 +163,19 @@ impl Inner {
         state: u32,
     ) -> Result<()> {
         let child = self.child_of(parent, child)?;
-        let (loading, enabled) = match state {
-            child_state::LOADING => (true, true),
-            child_state::ENABLED => (false, true),
-            child_state::DISABLED => (false, false),
+        let (loading, enabled, why) = match state {
+            child_state::LOADING => (true, true, None),
+            child_state::ENABLED => (false, true, None),
+            // One that crashed before stays known as crashed.
+            child_state::DISABLED => (
+                false,
+                false,
+                child.stopped_by().or_else(|| Some("it is disabled".into())),
+            ),
+            child_state::CRASHED => (false, true, Some("it crashed".into())),
             _ => return Err(Error::invalid("unknown child state")),
         };
+        child.set_stopped(why);
         child.child_loading.store(loading, Ordering::Release);
         child.enabled.store(enabled, Ordering::Release);
         Ok(())

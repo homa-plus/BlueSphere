@@ -195,6 +195,7 @@ pub fn load<T>(
             skip_crashed: rules.skip_crashed,
             development: rules.development,
             pins: rules.pins.clone(),
+            required: rules.required.clone(),
             skip,
             data_version: soulshale_data::version::DATA_VERSION,
             server_jar: hosting::server_jar(dir, vanilla_jar),

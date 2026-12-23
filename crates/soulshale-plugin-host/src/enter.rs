@@ -35,7 +35,7 @@ impl Plugin {
             return status::PANICKED;
         };
         let result = self.run(held, f);
-        self.panicked(result, what)
+        self.panicked(result, what, event)
     }
 
     /// Takes the lock of a serialized plugin for `call`, or hands `call` to the thread holding
@@ -78,7 +78,7 @@ impl Plugin {
                 serial_lock::Helped::Ran => {
                     let (result, state) = ran.unwrap_or((status::PANICKED, state));
                     state.resume();
-                    return Err(self.panicked(result, what));
+                    return Err(self.panicked(result, what, event));
                 }
             }
         }
@@ -113,9 +113,16 @@ impl Plugin {
         }
     }
 
-    /// Disables the plugin when the call that gave `result` panicked.
-    pub(crate) fn panicked(&self, result: Status, what: &str) -> Status {
-        if result == status::PANICKED && self.enabled.swap(false, Ordering::AcqRel) {
+    /// Disables the plugin when the call that gave `result` panicked, unless it was the handler
+    /// of an `event` ([`Plugin::handler_panicked`]).
+    fn panicked(&self, result: Status, what: &str, event: Option<(u32, bool)>) -> Status {
+        if result != status::PANICKED {
+            return result;
+        }
+        if let Some((kind, _)) = event.filter(|(k, _)| *k != u32::MAX && self.survives_events()) {
+            self.handler_panicked(kind);
+        } else if self.enabled.swap(false, Ordering::AcqRel) {
+            self.set_stopped(Some(format!("it panicked in {what}")));
             log::error!(
                 "Plugin {} panicked in {what} and is disabled; the server keeps running",
                 self.id()

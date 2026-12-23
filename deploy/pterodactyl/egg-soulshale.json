@@ -2974,6 +2974,16 @@
       "field_type": "text"
     },
     {
+      "name": "Plugins: Required",
+      "description": "Plugins the server must not run without, for example your land protection: `required = [\"WorldGuard\", \"my-wasm-plugin\"]`. Native, WebAssembly and Java plugins alike, by the name `/plugins` shows (or the id), whatever the case. While one of them is not running (it did not load, crashed or was disabled, or no plugin has the name), only operators can join, and the console says which one and why. Players who are online stay. Empty: the server runs without a plugin that failed, and everyone can join. Empty: soulshale.toml decides, else the profile (balanced profile: []). soulshale.toml: plugins.required.",
+      "env_variable": "SOULSHALE_PLUGINS__REQUIRED",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
       "name": "Plugins: Runtime",
       "description": "Which build loads the plugins. The Linux release downloads and the Docker image run a static build, which cannot load libraries; it starts `soulshale-gnu` (built from the same commit against glibc) next to it in its place: `\"auto\"` when `plugins/` holds plugins (packages, Paper/Spigot jars or WebAssembly plugins), `\"gnu\"` always, `\"static\"` never (plugins are then not loaded). The archives and the image ship `soulshale-gnu`; the single Linux program downloads it from its own release. If it cannot be had, the server does not start. Other builds load plugins themselves and ignore this. default: soulshale.toml decides, else the profile (balanced profile: auto). soulshale.toml: plugins.runtime.",
       "env_variable": "SOULSHALE_PLUGINS__RUNTIME",

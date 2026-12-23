@@ -712,6 +712,14 @@ rules! {
             /// package loads. Set: only listed plugins load, each only with its pinned hash
             /// (also at a development reload); others are refused and named in the log.
             pins: String = "pins", Security, restart = true, vanilla = String::new();
+            /// Plugins the server must not run without, for example your land protection:
+            /// `required = ["WorldGuard", "my-wasm-plugin"]`. Native, WebAssembly and Java
+            /// plugins alike, by the name `/plugins` shows (or the id), whatever the case. While
+            /// one of them is not running (it did not load, crashed or was disabled, or no
+            /// plugin has the name), only operators can join, and the console says which one and
+            /// why. Players who are online stay. Empty: the server runs without a plugin that
+            /// failed, and everyone can join.
+            required: Vec<String> = "required", Security, restart = true, vanilla = Vec::new();
             /// Which build loads the plugins. The Linux release downloads and the Docker image
             /// run a static build, which cannot load libraries; it starts `soulshale-gnu` (built
             /// from the same commit against glibc) next to it in its place: `"auto"` when
