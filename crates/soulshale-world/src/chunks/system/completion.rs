@@ -12,6 +12,7 @@ use soulshale_chunk::{ChunkStatus, ProtoChunk};
 
 use super::{ChunkSystem, LivePort};
 use crate::chunks::order::{NOT_URGENT, WANTED, job_priority, urgency};
+use crate::chunks::relight_queue::RelightBlocks;
 use crate::chunks::{LoadedRecords, MAX_LEVEL, finished, guard};
 
 /// A load waiting for the store: the chunk and the entities record.
@@ -59,7 +60,7 @@ pub(in crate::chunks) enum SystemDone {
     },
     /// A light update: the changed blocks per chunk, the chunks it read and the new light.
     Relit {
-        changes: Vec<(ChunkPos, Vec<BlockPos>)>,
+        changes: Vec<(ChunkPos, RelightBlocks)>,
         read: Vec<Arc<ProtoChunk>>,
         light: Vec<(ChunkPos, ChunkLight)>,
         /// How long the light took to compute.
@@ -385,7 +386,7 @@ impl ChunkSystem {
                     // Without light computed from its blocks yet, the light steps to come take
                     // the blocks as they are.
                     if self.protos.get(&pos).is_none_or(|holder| holder.light_read) {
-                        port.relight_queue().entry(pos).or_default().extend(blocks);
+                        port.relight_queue().add(pos, blocks);
                     }
                 }
             }
@@ -464,7 +465,7 @@ impl ChunkSystem {
                 light,
                 took,
             } => {
-                self.relighting.clear();
+                self.relight_ended(&changes);
                 self.relights.time += took;
                 self.apply_relit(changes, read, light, port);
                 self.start_relights(port);
@@ -560,9 +561,7 @@ impl ChunkSystem {
             ) {
                 holder.touch(pos, port);
             }
-            if !relight.is_empty() {
-                port.relight_queue().entry(pos).or_default().extend(relight);
-            }
+            port.relight_queue().add(pos, relight);
         }
     }
 }

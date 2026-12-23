@@ -93,3 +93,50 @@ fn background_jobs_run_lowest_priority_first() {
     assert_eq!(order, [1, 2, 3, 4, 5]);
     pool.shutdown();
 }
+
+/// A worker at the lowered priority may not get a core for minutes on a busy host: the shutdown
+/// runs what is queued itself and leaves such a worker's job to the end of the process.
+#[test]
+fn shutdown_does_not_wait_for_a_starved_worker() {
+    let limits = crate::budget::Limits {
+        cpu: 4.0,
+        cpu_source: "test",
+        allowed_cpus: 4.0,
+        memory: None,
+        memory_source: "test",
+    };
+    let budget = Arc::new(Budget::new(limits, 0, true));
+    assert!(budget.lowers_workers());
+    let pool = ComputePool::with_budget(1, 1, budget).expect("pool");
+    let (started, starts) = mpsc::channel();
+    let (gate, gated) = mpsc::channel::<()>();
+    pool.spawn_background(
+        0,
+        Box::new(move || {
+            let _ = started.send(());
+            let _ = gated.recv();
+        }),
+    );
+    starts
+        .recv_timeout(Duration::from_secs(30))
+        .expect("the worker started");
+    let (ran, runs) = mpsc::channel();
+    pool.spawn_background(
+        1,
+        Box::new(move || {
+            let _ = ran.send(());
+        }),
+    );
+    let (done, finished) = mpsc::channel();
+    let stopping = soulshale_platform::thread::named("stop".to_owned())
+        .spawn(move || {
+            pool.shutdown();
+            let _ = done.send(());
+        })
+        .expect("thread");
+    let ended = finished.recv_timeout(Duration::from_secs(30));
+    drop(gate);
+    ended.expect("the shutdown waited for a job that gets no core");
+    runs.try_recv().expect("the queued job ran");
+    stopping.join().expect("join");
+}

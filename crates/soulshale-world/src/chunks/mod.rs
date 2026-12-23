@@ -62,6 +62,7 @@ mod random_ticking;
 mod ready;
 #[cfg(test)]
 mod refused_tests;
+mod relight_queue;
 mod revisits;
 mod save;
 mod save_pipeline;
@@ -552,7 +553,10 @@ pub struct Chunks {
     dead: Dead,
     unload_candidates: FxHashSet<ChunkPos>,
     /// Changed blocks whose light is still to update, per chunk ([`system::LivePort::relight_queue`]).
-    relight: FxHashMap<ChunkPos, Vec<BlockPos>>,
+    relight: relight_queue::RelightQueue,
+    /// The last flushing save did not wait for the light of all changed blocks
+    /// ([`Chunks::save_all`]): chunks it can still reach are stored as not lit.
+    light_left: bool,
     /// Sections whose sky and block light changed, per full chunk.
     light_changes: FxHashMap<ChunkPos, LightChange>,
     /// The last [`LightChange::stamp`] given out.
@@ -776,7 +780,8 @@ impl Chunks {
             changed: Vec::new(),
             dead: Dead::default(),
             unload_candidates: FxHashSet::default(),
-            relight: FxHashMap::default(),
+            relight: relight_queue::RelightQueue::default(),
+            light_left: false,
             light_changes: FxHashMap::default(),
             light_stamp: 0,
             block_changes: Vec::new(),

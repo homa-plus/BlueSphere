@@ -58,7 +58,8 @@
 # 98: + the futex wait and wake of `thread::Event` and the two pointer steps of the lock-free
 # `thread::Inbox`: threads at the idle priority must never hold a lock a tick thread waits for
 # (priority inversion), and std offers neither a futex nor a lock-free list.
-"crates/soulshale-platform" = 98
+# 99: + `thread::leave_idle`: std has no call for the scheduling class of another thread.
+"crates/soulshale-platform" = 99
 # 125: + the SDK's player data store (`slots::player_data`): its five C callbacks and the
 # reads of the host's records and sinks in them.
 # 134: + the generator's optional biome lookup and population (`slots::Generator`): their

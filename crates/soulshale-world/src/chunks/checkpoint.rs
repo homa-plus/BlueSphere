@@ -248,9 +248,21 @@ impl Chunks {
     /// Blocks until in-flight chunk jobs and runnable light updates have been applied.
     /// Call once before taking a series of checkpoints. This does not flush storage.
     pub fn finish_updates(&mut self) {
+        self.finish_updates_within(None);
+    }
+
+    /// [`Chunks::finish_updates`] that waits for the light at most `limit`, for the other jobs as
+    /// long as they take. Light still missing then is left to the ticks after it, or to the next
+    /// load of its chunks ([`Chunks::mark_light_left`]).
+    fn finish_updates_within(&mut self, limit: Option<Duration>) {
+        let start = soulshale_platform::time::now();
+        let late = || limit.is_some_and(|limit| start.elapsed() >= limit);
+        self.with_system(|system, _| system.wait_for_light(true));
         loop {
-            self.wait_until(|_, system| system.in_flight == 0 && system.relighting.is_empty());
-            if self.relight.is_empty() {
+            self.wait_until(|_, system| {
+                system.in_flight == 0 && (system.relighting.is_empty() || late())
+            });
+            if self.relight.is_empty() || late() {
                 break;
             }
             let started = self.with_system(|system, world| {
@@ -260,6 +272,40 @@ impl Chunks {
             if started != Some(true) {
                 break;
             }
+        }
+        self.with_system(|system, _| system.wait_for_light(false));
+        self.mark_light_left();
+    }
+
+    /// The chunks that light still to compute can reach are saved now, stored as not lit
+    /// (`isLightOn`), as [`Chunks::capture`] stores them from now on: their next load computes
+    /// their light from the blocks, which is the light the missing updates would have given.
+    fn mark_light_left(&mut self) {
+        let mut reached = FxHashSet::default();
+        self.with_system(|system, world| {
+            for center in world
+                .relight
+                .chunks()
+                .chain(system.relighting.iter().copied())
+            {
+                for dz in -1..=1 {
+                    for dx in -1..=1 {
+                        reached.insert(ChunkPos::new(center.x + dx, center.z + dz));
+                    }
+                }
+            }
+            for &pos in &reached {
+                system.note_unsaved(pos, world);
+            }
+        });
+        self.light_left = !reached.is_empty();
+        if self.light_left {
+            log::info!(
+                "The light of {} chunks in {} is not complete yet: it is computed when they load \
+                 again",
+                reached.len(),
+                self.info.dimension
+            );
         }
     }
 
@@ -329,14 +375,21 @@ impl Chunks {
     }
 
     /// Saves every changed chunk. With `flush` everything is captured now, written and
-    /// committed before this returns (shutdown, `save-all flush`); otherwise a save round
-    /// starts and runs from the remaining time of the next ticks.
+    /// committed before this returns (a stop, an unload, a plugin's save); otherwise a save round
+    /// starts and runs from the remaining time of the next ticks. The light of a very large
+    /// edit does not hold it up: chunks whose light is not done within [`LIGHT_WAIT`] are stored
+    /// as not lit.
     pub fn save_all(&mut self, flush: bool) {
         self.start_save_round(None);
         if !flush {
             return;
         }
-        self.finish_updates();
+        self.while_blocked(Self::write_all);
+    }
+
+    /// The rest of [`Chunks::save_all`] that blocks its caller.
+    fn write_all(&mut self) {
+        self.finish_updates_within(Some(LIGHT_WAIT));
         // Relights applied while waiting changed chunks too.
         self.start_save_round(None);
         let pending = self.save.take_round();
@@ -365,9 +418,12 @@ impl Chunks {
     /// captured too with `round`, else their changes are dropped.
     pub fn settle_saves(&mut self, round: bool) {
         self.wait_for_fence();
-        if !self.save.outstanding() {
-            return;
+        if self.save.outstanding() {
+            self.while_blocked(|chunks| chunks.write_outstanding(round));
         }
+    }
+
+    fn write_outstanding(&mut self, round: bool) {
         let pending = self.save.take_round();
         if round {
             let mut captured = Vec::with_capacity(pending.len());
@@ -381,6 +437,15 @@ impl Chunks {
         self.wait_until(|chunks, _| chunks.save.is_idle());
         self.save.finish_round(self.tick);
         self.wait_for_commit();
+    }
+
+    /// Runs `save`, which queues jobs and waits for them, as one wait: a worker of lower priority
+    /// that took such a job before the caller waits for it could hold it for seconds on a busy
+    /// host.
+    fn while_blocked(&mut self, save: impl FnOnce(&mut Self)) {
+        self.slots.executor.blocked(true, Jobs::Any);
+        save(self);
+        self.slots.executor.blocked(false, Jobs::Any);
     }
 
     /// Applies results until `done` holds, blocking the caller.
@@ -429,6 +494,11 @@ impl Chunks {
 
 /// Runs `job(0)`, …, `job(n - 1)`, possibly on several threads, and returns when all are done.
 pub type Fork<'a> = dyn Fn(usize, &(dyn Fn(usize) + Sync)) + Sync + 'a;
+
+/// How long a save that blocks its caller waits for the light of changed blocks. A service
+/// manager may kill a stopping server ten seconds after it asked: the blocks and entities must be
+/// stored long before.
+const LIGHT_WAIT: Duration = Duration::from_secs(2);
 
 /// Chunks a round somebody waits for captures per tick even when the tick has no time left
 /// (about a third of a millisecond).
