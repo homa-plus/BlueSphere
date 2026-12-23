@@ -728,7 +728,11 @@ fn plugin_menu_click_keeps_its_handlers_slot_writes() {
 fn plugin_crafter_prepares_its_result_and_keeps_it() {
     use crate::hooks::codes::craft_prepare::{CRAFTER, OPENING};
     use std::sync::{Arc, Mutex};
-    struct OnPrepare(Arc<super::SharedContainer>, Mutex<Vec<(u32, i32)>>, Mutex<bool>);
+    struct OnPrepare(
+        Arc<super::SharedContainer>,
+        Mutex<Vec<(u32, i32)>>,
+        Mutex<bool>,
+    );
     impl OnPrepare {
         fn take(&self) -> Vec<(u32, i32)> {
             std::mem::take(&mut *self.1.lock().expect("events"))
@@ -825,7 +829,10 @@ fn plugin_crafter_prepares_its_result_and_keeps_it() {
     // The tick's broadcast has the player out of the level, its handlers read it all the same.
     store.set(6, stack("dirt", 1));
     super::broadcast_container_slots(&mut level, viewer);
-    assert_eq!(hooks.take(), [(CRAFTER, 2)]);
+    // The slot, and the one the handlers wrote in the last round; each once.
+    assert_eq!(hooks.take(), [(CRAFTER, 2); 2]);
+    super::broadcast_container_slots(&mut level, viewer);
+    assert_eq!(hooks.take(), []);
     assert!(*hooks.2.lock().expect("living"));
     store.set(6, crate::item::ItemStack::EMPTY);
     assert!(super::close_for(&mut level, viewer));
