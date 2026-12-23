@@ -272,6 +272,14 @@ fn rcon_sees_commands_in_other_dimensions() {
             "execute as Traveller at @s run data get entity @s Pos",
         );
         assert!(at.contains("commands.data.entity.query"), "{name}: {at}");
+        let dimension = rcon(
+            &mut server,
+            "execute if data entity Traveller {Dimension:\"minecraft:the_nether\"}",
+        );
+        assert!(
+            dimension.contains("commands.execute.conditional.pass"),
+            "{name}: {dimension}"
+        );
         server.shutdown();
         let _ = fs::remove_dir_all(&dir);
     }

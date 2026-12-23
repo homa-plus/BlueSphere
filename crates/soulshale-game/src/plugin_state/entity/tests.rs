@@ -348,6 +348,12 @@ fn spawn_reason_is_readable_in_the_spawn_event() {
         level.entities.spawn_info(id).map(|i| i.reason),
         Some(plugin)
     );
+    // `/data get entity` shows it at once.
+    let shown = crate::mob::nbt_save_full(None, &level.entities, id).unwrap();
+    assert_eq!(
+        shown.get("Paper.SpawnReason").and_then(|t| t.as_str()),
+        Some("CUSTOM")
+    );
 }
 
 /// An entity a plugin made not persistent (`Entity.setPersistent(false)`) is left out when its
