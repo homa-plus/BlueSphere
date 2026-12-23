@@ -567,6 +567,12 @@ impl<'a> Neighbours<'a> {
         self.chunks.iter().map(|chunk| &**chunk)
     }
 
+    /// The chunks at the positions `keep` accepts, sorted by position.
+    pub fn part(&self, keep: impl Fn(ChunkPos) -> bool) -> Vec<Arc<ProtoChunk>> {
+        let chunks = self.chunks.iter().filter(|chunk| keep(chunk.pos));
+        chunks.cloned().collect()
+    }
+
     /// Number of chunks.
     pub fn len(&self) -> usize {
         self.chunks.len()
@@ -1129,12 +1135,25 @@ pub trait LightEngine: Send + Sync {
     fn light_chunks(&self, targets: &mut [ProtoChunk], neighbours: &mut Neighbours<'_>);
 
     /// Updates the light after the block changes at `changes`. `area` holds the chunks within 1
-    /// of every changed chunk (light travels 15 blocks) with the blocks after the changes and
+    /// of every changed chunk (light travels 15 blocks), with the blocks after the changes and
     /// the light before them, which was right for the blocks before. Chunks before
     /// `InitializeLight` have no light layers and take no light. Returns the new light of every
     /// chunk whose light changes; the runtime applies it unless the light of one of them
     /// changed meanwhile, in which case it asks again.
     fn relight(&self, changes: &[BlockPos], area: &Neighbours<'_>) -> Vec<(ChunkPos, ChunkLight)>;
+
+    /// [`LightEngine::relight`] for one part of a large edit whose other parts are updated on
+    /// their own, before, after or at the same time: blocks of the chunks around may have
+    /// changed as well without their light, and the light near the changes may already be that
+    /// of an update of such a part. `area` also holds the chunks within 2 of the changed ones as
+    /// far as they are lit; only those within 1 are written.
+    fn relight_part(
+        &self,
+        changes: &[BlockPos],
+        area: &Neighbours<'_>,
+    ) -> Vec<(ChunkPos, ChunkLight)> {
+        self.relight(changes, area)
+    }
 
     /// Whether changing a block from `old` to `new` can change any light level. The runtime
     /// only recomputes the light around changes where this is `true` (the default).
