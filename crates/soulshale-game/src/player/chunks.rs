@@ -176,6 +176,7 @@ impl PlayerChunks {
             max_unacknowledged_batches: 1,
             sent_batches: 0,
             whole: FxHashMap::default(),
+            editing: None,
             scratch: Vec::new(),
             sent_radius: None,
             motion: (0, 0),
@@ -377,6 +378,7 @@ impl PlayerChunks {
         self.sent_radius = None;
         self.sent_light.clear();
         self.whole.clear();
+        self.editing = None;
     }
 
     /// A chunk entered the view: it waits to be sent, its readiness is checked with the next
@@ -546,6 +548,12 @@ impl PlayerChunks {
         self.order_ready(source);
         let chosen = &mut self.scratch;
         chosen.extend(self.ordered.iter().map(ChunkPos::from_long));
+        if let Some(editing) = self.editing
+            && self.whole.contains_key(&editing)
+            && self.refreshing.contains(&editing)
+        {
+            chosen.retain(|&pos| pos != editing);
+        }
         // Before the client's first answer: everything ready around the spawn at once.
         let first = self.max_unacknowledged_batches == 1;
         if self.fast_fill && first {
@@ -607,8 +615,15 @@ impl PlayerChunks {
     pub fn send_chosen_chunks(&mut self, source: &dyn ChunkSource, sink: &dyn PacketSink) {
         let mut chosen = std::mem::take(&mut self.scratch);
         let mut packets = Vec::with_capacity(chosen.len());
+        // Chunks full of block entity data are large: what does not fit waits for a later batch.
+        let (queued, limit) = sink.backlog();
+        let mut room = limit.saturating_sub(limit / 4).saturating_sub(queued);
         for &pos in &chosen {
             if let Some(packet) = source.chunk_packet_for(pos, sink) {
+                if packet.len() > room && !packets.is_empty() {
+                    break;
+                }
+                room = room.saturating_sub(packet.len());
                 self.pending.remove(&pos);
                 if !self.unchecked.is_empty() {
                     self.unchecked.remove(&pos);

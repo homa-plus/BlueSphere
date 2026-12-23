@@ -56,12 +56,16 @@ struct ChunkUpdates {
     light: Option<(Arc<SharedPacket>, u64)>,
     /// The changed blocks per section, each followed by the data of the block entities there.
     blocks: Vec<Arc<SharedPacket>>,
+    /// The bytes of the data of block entities that changed without their block, sent after
+    /// the blocks of all chunks.
+    data_bytes: usize,
 }
 
 impl ChunkUpdates {
-    /// The bytes of the block changes.
-    fn block_bytes(&self) -> usize {
-        self.blocks.iter().map(|packet| packet.len()).sum()
+    /// The bytes of the block changes and block entity data.
+    fn change_bytes(&self) -> usize {
+        let blocks: usize = self.blocks.iter().map(|packet| packet.len()).sum();
+        blocks.saturating_add(self.data_bytes)
     }
 
     /// The bytes of the light update.
@@ -123,6 +127,7 @@ impl WorldUpdates {
         output
             .block_entity_updates
             .retain(|&pos| later.get(&pos.section()).is_none_or(|c| !c.contains(pos)));
+        let data = self.encode_block_entities(level, &mut output);
         self.leave_out_changes(level);
         let entities = &level.entities;
         let targets = EventTargets::new(entities, &level.values, (global, frame), world);
@@ -158,22 +163,14 @@ impl WorldUpdates {
             self.per_chunk.clear();
         }
         // `sendBlockUpdated` of block entities: their data to the players tracking the chunk.
-        let mut sent = std::collections::HashSet::new();
-        for pos in output.block_entity_updates.drain(..) {
-            if !sent.insert(pos) {
-                continue;
-            }
-            let Some(packet) = block_entity_data(level, pos) else {
-                continue;
-            };
-            let chunk = pos.chunk();
+        for (chunk, packet) in &data {
             for (_, player) in entities.all_players() {
                 let chunks = &player.connection.chunks;
-                if chunks
-                    .view()
-                    .is_some_and(|v| v.contains(chunk, true) && !chunks.is_pending(chunk))
+                if chunks.view().is_some()
+                    && !chunks.lacks_terrain(*chunk)
+                    && !chunks.skips_changes(*chunk)
                 {
-                    player.connection.sink.send_shared(&packet);
+                    player.connection.sink.send_shared(packet);
                 }
             }
         }
@@ -202,6 +199,28 @@ impl WorldUpdates {
         }
     }
 
+    /// The data of the block entities that changed without their block, each once, with their
+    /// chunks; it counts towards the chunks' changes.
+    fn encode_block_entities(
+        &mut self,
+        level: &Level,
+        output: &mut LevelOutput,
+    ) -> Vec<(ChunkPos, Arc<SharedPacket>)> {
+        let mut seen = FxHashSet::default();
+        let mut data = Vec::new();
+        for pos in output.block_entity_updates.drain(..) {
+            if !seen.insert(pos) {
+                continue;
+            }
+            if let Some(packet) = block_entity_data(level, pos) {
+                let updates = self.per_chunk.entry(pos.chunk()).or_default();
+                updates.data_bytes = updates.data_bytes.saturating_add(packet.len());
+                data.push((pos.chunk(), packet));
+            }
+        }
+        data
+    }
+
     /// Chooses the changes the players get with the whole chunk instead
     /// ([`PlayerChunks::goes_whole`]): only for connections with much queued, or while such
     /// chunks are on their way.
@@ -212,7 +231,7 @@ impl WorldUpdates {
         let total: usize = self
             .per_chunk
             .values()
-            .map(|u| u.block_bytes().saturating_add(u.light_bytes()))
+            .map(|u| u.change_bytes().saturating_add(u.light_bytes()))
             .sum();
         let mut changed = None;
         let mut near = Vec::new();
@@ -228,12 +247,12 @@ impl WorldUpdates {
             }
             let changed = changed.get_or_insert_with(|| ChangedChunks::new(&self.per_chunk));
             for (pos, updates) in changed.near(view, &mut near) {
-                let bytes = updates.block_bytes();
+                let bytes = updates.change_bytes();
                 if bytes == 0 || chunks.lacks_terrain(pos) {
                     continue;
                 }
                 if chunks.goes_whole(pos, bytes, queued, limit) {
-                    chunks.send_whole(pos, true);
+                    chunks.send_whole(pos, !updates.blocks.is_empty());
                 } else {
                     queued = queued.saturating_add(bytes);
                 }

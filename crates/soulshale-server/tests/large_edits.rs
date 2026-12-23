@@ -1,5 +1,6 @@
 //! A large edit in view of a client that reads slower than the changes come: the client stays
-//! connected and ends with the blocks and the light the server has (#2208).
+//! connected and ends with the blocks, the light (#2208) and the block entities (#2244) the
+//! server has.
 
 #![allow(
     clippy::unwrap_used,
@@ -17,17 +18,21 @@ use std::time::{Duration, Instant};
 use memory_stream::Mem;
 use soulshale_chunk::Section;
 use soulshale_data::block::{BlockState, ids as block};
+use soulshale_game::level::BlockEntity;
+use soulshale_nbt::Budget;
 use soulshale_protocol::client::{ClientError, TestClient};
-use soulshale_protocol::codec::Reader;
+use soulshale_protocol::codec::{Decode, Reader};
 use soulshale_protocol::ids::play::clientbound as ids;
 use soulshale_protocol::packets::common::ClientInfo;
 use soulshale_protocol::packets::handshake::Intent;
+use soulshale_protocol::packets::play::clientbound::BlockEntityData;
 use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, ChunkBatchReceived, ClientInformation, KeepAlive, PlayerLoaded,
 };
 use soulshale_protocol::sets::ClientboundPlay;
+use soulshale_protocol::text::Component;
 use soulshale_protocol::types::{GameProfile, Uuid};
-use soulshale_server::{ServerBuilder, VirtualOpener, WorldId};
+use soulshale_server::{ServerBuilder, ServerHandle, VirtualOpener, WorldId};
 
 const PROPERTIES: &str = "view-distance=4\nsimulation-distance=4\nspawn-protection=0\n\
     level-seed=1194\nlevel-type=minecraft:flat\ngenerate-structures=false\n\
@@ -46,6 +51,8 @@ type Layer = Option<Vec<u8>>;
 struct Seen {
     blocks: Vec<Vec<u16>>,
     light: [Vec<Layer>; 2],
+    /// The data of the block entities by position.
+    data: HashMap<(i32, i32, i32), Vec<u8>>,
     /// The number of the packet the chunk came with.
     at: usize,
 }
@@ -118,7 +125,14 @@ impl Client {
         self.packets += 1;
         self.bytes += raw.len();
         let mut r = Reader::new(raw);
-        if r.varint().unwrap() == ids::LIGHT_UPDATE {
+        let id = r.varint().unwrap();
+        if id == ids::BLOCK_ENTITY_DATA {
+            let d = BlockEntityData::decode(&mut r).unwrap();
+            let chunk = self.chunks.get_mut(&(d.pos.x >> 4, d.pos.z >> 4)).unwrap();
+            chunk.data.insert((d.pos.x, d.pos.y, d.pos.z), d.nbt);
+            return true;
+        }
+        if id == ids::LIGHT_UPDATE {
             let at = (r.varint().unwrap(), r.varint().unwrap());
             if let Some(seen) = self.chunks.get_mut(&at) {
                 read_light(&mut r, &mut seen.light);
@@ -157,6 +171,7 @@ impl Client {
                 let mut seen = Seen {
                     blocks: Vec::new(),
                     light: [vec![None; SECTIONS + 2], vec![None; SECTIONS + 2]],
+                    data: HashMap::new(),
                     at: self.packets,
                 };
                 let mut r = Reader::new(&c.data.0);
@@ -173,7 +188,17 @@ impl Client {
                     let states = (0..4096).map(|i| section.block(i & 15, i >> 8, i >> 4 & 15));
                     seen.blocks.push(states.collect());
                 }
-                assert_eq!(r.varint().unwrap(), 0, "no block entities here");
+                for _ in 0..r.varint().unwrap() {
+                    let xz = i32::from(r.take(1).unwrap()[0]);
+                    let y = i16::from_be_bytes(r.take(2).unwrap().try_into().unwrap());
+                    r.varint().unwrap();
+                    let size =
+                        soulshale_nbt::read::skip_network(r.rest(), &mut Budget::new(1 << 20, 512))
+                            .unwrap();
+                    let nbt = r.take(size).unwrap().to_vec();
+                    let at = (c.x * 16 + (xz >> 4), i32::from(y), c.z * 16 + (xz & 15));
+                    seen.data.insert(at, nbt);
+                }
                 read_light(&mut r, &mut seen.light);
                 if self.chunks.insert((c.x, c.z), seen).is_some() {
                     self.again += 1;
@@ -224,23 +249,47 @@ fn read_light(r: &mut Reader<'_>, light: &mut [Vec<Layer>; 2]) {
     }
 }
 
+/// A server whose clients connect in memory.
+struct Running {
+    opener: VirtualOpener,
+    handle: ServerHandle,
+    thread: std::thread::JoinHandle<()>,
+    dir: std::path::PathBuf,
+}
+
+impl Running {
+    fn start(name: &str) -> Running {
+        let dir = std::env::temp_dir().join(format!("soulshale-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("server.properties"), PROPERTIES).unwrap();
+        std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+        let mut builder = ServerBuilder::new(&dir);
+        builder.network(false);
+        // The packets on their way to the client count little beside those queued for it.
+        builder.configure(|config| config.server.security.max_inbound_packets = 16);
+        let server = builder.start().expect("server starts");
+        Running {
+            opener: server.virtual_opener().expect("network"),
+            handle: server.handle(),
+            thread: std::thread::spawn(move || {
+                server.run();
+            }),
+            dir,
+        }
+    }
+
+    fn stop(self) {
+        self.handle.stop();
+        self.thread.join().unwrap();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
 #[test]
 fn a_slow_client_stays_connected_and_ends_with_the_right_chunks() {
-    let dir = std::env::temp_dir().join(format!("soulshale-edits-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("server.properties"), PROPERTIES).unwrap();
-    std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
-    let mut builder = ServerBuilder::new(&dir);
-    builder.network(false);
-    // The packets on their way to the client count little beside those queued for it.
-    builder.configure(|config| config.server.security.max_inbound_packets = 16);
-    let server = builder.start().expect("server starts");
-    let opener = server.virtual_opener().expect("network");
-    let handle = server.handle();
-    let thread = std::thread::spawn(move || server.run());
-
-    let mut editor = Client::join(&opener, "Editor");
+    let server = Running::start("edits");
+    let mut editor = Client::join(&server.opener, "Editor");
     let (packets, bytes) = (editor.packets, editor.bytes);
     // The client reads nothing meanwhile. The last round lets the light in again.
     let (one, other) = (
@@ -257,7 +306,7 @@ fn a_slow_client_stays_connected_and_ends_with_the_right_chunks() {
     ] {
         for x in -EDGE..=EDGE {
             let (done, wait) = std::sync::mpsc::channel();
-            handle.run_in_world(WorldId(0), move |w| {
+            server.handle.run_in_world(WorldId(0), move |w| {
                 for (z, y) in (-EDGE..=EDGE).flat_map(|z| (from..20).map(move |y| (z, y))) {
                     let chunk = soulshale_base::ChunkPos::new(x, z);
                     let set = w
@@ -280,10 +329,8 @@ fn a_slow_client_stays_connected_and_ends_with_the_right_chunks() {
     );
     assert!(editor.again > 0, "the edit was too small to matter");
 
-    let fresh = Client::join(&opener, "Fresh");
-    handle.stop();
-    thread.join().unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
+    let fresh = Client::join(&server.opener, "Fresh");
+    server.stop();
     let mut lit = 0;
     for (&(x, z), now) in &fresh.chunks {
         let Some(seen) = editor.chunks.get(&(x, z)) else {
@@ -318,4 +365,63 @@ fn a_slow_client_stays_connected_and_ends_with_the_right_chunks() {
         }
     }
     assert!(lit > 0, "no chunk to compare the light of");
+}
+
+#[test]
+fn a_slow_client_stays_connected_and_ends_with_the_right_signs() {
+    /// Signs of a chunk: its two lowest layers of section 0.
+    const SIGNS: usize = 512;
+    let server = Running::start("signs");
+    let edit = |edit: Box<dyn FnOnce(&mut soulshale_game::level::Level) + Send>| {
+        let (done, wait) = std::sync::mpsc::channel();
+        server.handle.run_in_world(WorldId(0), move |w| {
+            edit(w.level_mut());
+            done.send(()).unwrap();
+        });
+        wait.recv().unwrap();
+        // The next change goes out with a later tick.
+        std::thread::sleep(Duration::from_millis(60));
+    };
+    let chunks = || (-EDGE..=EDGE).flat_map(|x| (-EDGE..=EDGE).map(move |z| (x, z)));
+    let mut editor = Client::join(&server.opener, "Editor");
+    edit(Box::new(move |level| {
+        let sign = block::OAK_SIGN.default_state().0;
+        for (x, z) in chunks() {
+            let chunk = soulshale_base::ChunkPos::new(x, z);
+            let set = level.set_section_blocks(chunk, 0, |i| (i < SIGNS).then_some(sign));
+            assert!(set.is_some(), "the chunk is loaded");
+        }
+    }));
+    editor.read_until_quiet();
+    // The client reads nothing meanwhile.
+    for round in 0..8 {
+        edit(Box::new(move |level| {
+            for (x, z) in chunks() {
+                for i in 0..i32::try_from(SIGNS).unwrap() {
+                    let pos = soulshale_base::BlockPos::new(
+                        x * 16 + (i & 15),
+                        i >> 8,
+                        z * 16 + (i >> 4 & 15),
+                    );
+                    let Some(BlockEntity::Sign(sign)) = level.block_entity_mut(pos) else {
+                        panic!("no sign at {pos:?}");
+                    };
+                    for line in &mut sign.front.messages {
+                        *line = Component::text(format!("{round} {pos:?} {}", "-".repeat(100)));
+                    }
+                    level.block_entity_changed(pos);
+                }
+            }
+        }));
+    }
+    editor.read_until_quiet();
+    assert!(editor.again > 0, "the edit was too small to matter");
+
+    let fresh = Client::join(&server.opener, "Fresh");
+    server.stop();
+    for (x, z) in chunks() {
+        let (seen, now) = (&editor.chunks[&(x, z)].data, &fresh.chunks[&(x, z)].data);
+        assert_eq!(now.len(), SIGNS);
+        assert!(seen == now, "stale signs in chunk {x} {z}");
+    }
 }

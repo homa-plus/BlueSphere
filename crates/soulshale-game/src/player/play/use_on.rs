@@ -930,6 +930,7 @@ impl Digging {
         }
         for (player, pos, front) in editors {
             if Some(player) == ctx.actor.entity {
+                self.sign_editor = Some(pos);
                 sink.send(
                     &soulshale_protocol::packets::play::clientbound::OpenSignEditor { pos, front },
                 );
