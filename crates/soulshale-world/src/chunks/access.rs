@@ -384,6 +384,14 @@ impl Chunks {
             .map_or(0, |change| change.stamp)
     }
 
+    /// Whether a light update still to be computed or applied may change the light of the chunk
+    /// at `pos`.
+    pub fn relight_reaches(&self, pos: ChunkPos) -> bool {
+        self.system
+            .as_ref()
+            .is_some_and(|system| system.relight_reaches(pos, &self.relight))
+    }
+
     /// Recomputes the light around changed chunks now and applies the results that are done:
     /// with an inline executor, all of them (scenario worlds observe settled light).
     pub fn flush_light(&mut self) {

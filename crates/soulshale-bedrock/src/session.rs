@@ -692,6 +692,15 @@ impl Session {
         backlog >= self.shared.config.chunk_backlog
     }
 
+    /// Whether so much waits for the client that the server's packets wait as well.
+    fn java_waits(&self) -> bool {
+        let backlog = match &self.link {
+            Link::Rak(rak) => rak.backlog(),
+            Link::Net(net) => net.backlog(),
+        };
+        backlog >= self.shared.config.raknet.max_send_queue / 8
+    }
+
     /// The client proved who it is: from now on the limits of a player hold.
     fn logged_in(&mut self) {
         match &mut self.link {
@@ -1407,14 +1416,19 @@ pub(crate) async fn run(
             }
             j = async {
                 match &mut java {
-                    Some(rx) => rx.recv().await,
-                    None => std::future::pending().await,
+                    // Waits while the client takes less than it gets: the server sees the
+                    // backlog then and holds back.
+                    Some(rx) if !s.java_waits() => rx.recv().await,
+                    _ => std::future::pending().await,
                 }
             } => {
                 if let Some(body) = j {
                     s.java_packet(&body);
                     if let Some(rx) = &mut java {
                         for _ in 0..256 {
+                            if s.java_waits() {
+                                break;
+                            }
                             match rx.try_recv() {
                                 Ok(body) => s.java_packet(&body),
                                 Err(_) => break,

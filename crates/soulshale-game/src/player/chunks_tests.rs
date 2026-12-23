@@ -195,3 +195,62 @@ fn readiness_changes_send_what_checking_everything_sends() {
         assert!(in_view > 50, "seed {seed}: {in_view}");
     }
 }
+
+/// A chunk that goes out whole instead of its changes: it stays on the client meanwhile, its
+/// light and that around it comes from the server until it is settled, and an acknowledgement
+/// that may cross it sends it once more.
+#[test]
+fn a_chunk_goes_out_whole_until_light_and_predictions_are_settled() {
+    let (at, beside, far) = (
+        ChunkPos::new(0, 0),
+        ChunkPos::new(1, 0),
+        ChunkPos::new(3, 0),
+    );
+    let mut player = PlayerChunks::new(false);
+    let sink = Sink::default();
+    let source = Source::default();
+    for x in -8..=8 {
+        for z in -8..=8 {
+            source.0.borrow_mut().insert(ChunkPos::new(x, z));
+        }
+    }
+    player.update_view(at, 3, &sink);
+    for _ in 0..20 {
+        player.send_next_chunks(&source, &sink);
+        player.batch_received(64.0);
+    }
+    assert!(!player.is_pending(at));
+    let limit = 8 << 20;
+    assert!(!player.goes_whole(at, 16 << 10, 0, limit), "room is left");
+    assert!(player.goes_whole(at, 16 << 10, limit / 4, limit));
+    assert!(!player.goes_whole(at, 100, limit / 4, limit), "small");
+    assert!(player.goes_whole(at, 100, limit / 2, limit));
+
+    player.send_whole(at, true);
+    assert!(player.skips_changes(at) && !player.lacks_terrain(at));
+    assert!(player.needs_light(beside) && !player.needs_light(far));
+    // Settled light before the chunk went out does not count: the packet is encoded later.
+    player.changes_broadcast(|_| false);
+    assert!(!player.skips_changes(at) && player.needs_light(at));
+    player.send_next_chunks(&source, &sink);
+    assert!(!player.is_pending(at));
+    player.changes_broadcast(|_| true);
+    assert!(player.needs_light(beside), "its light is still computed");
+    player.changes_broadcast(|_| false);
+    assert!(!player.needs_light(beside));
+
+    // The client predicted before it had the batch: the chunk goes out again. Not for a player
+    // far away, and not once the batch is confirmed.
+    player.changes_acknowledged(Some(far));
+    assert!(!player.is_pending(at));
+    player.changes_acknowledged(Some(at));
+    assert!(player.is_pending(at));
+    player.send_next_chunks(&source, &sink);
+    player.changes_broadcast(|_| false);
+    player.batch_received(64.0);
+    player.batch_received(64.0);
+    player.changes_acknowledged(None);
+    assert!(!player.has_waiting_changes());
+    player.changes_acknowledged(Some(at));
+    assert!(!player.is_pending(at));
+}
