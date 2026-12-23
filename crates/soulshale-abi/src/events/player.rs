@@ -405,9 +405,9 @@ decl! {
             /// The point clicked on the entity (interactions).
             pub point: Vec3,
         }
-        /// `PLAYER_DROP_ITEM` and `PLAYER_ITEM_CONSUME`.
+        /// `PLAYER_DROP_ITEM`, `PLAYER_ITEM_CONSUME` and `ITEM_CRAFTED`.
         pub struct PlayerItemEvent {
-            /// Header; cancellable.
+            /// Header; cancellable (not for `ITEM_CRAFTED`).
             pub header: EventHeader,
             /// The player.
             pub player: Uuid,

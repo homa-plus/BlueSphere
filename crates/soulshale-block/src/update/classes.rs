@@ -23,7 +23,7 @@ use super::super::{
     BlockLevel, HorizontalAxis, PortalShape, SupportType, can_attach_multiface, face_sturdy_at,
 };
 use super::{
-    AIR, bed, bell, break_if, break_unless_survives, bubble_column_can_occupy, chest,
+    AIR, bed, bell, break_if, break_plant, break_unless_survives, bubble_column_can_occupy, chest,
     chest_can_connect_to, concrete_of, door, double_plant, fence_connects_to, fire_state_with_age,
     growing_plant_body, growing_plant_head, is_exception_for_connection, leaves_distance_at,
     mossy_carpet_updated_state, note_block_instrument, potent_sulfur_state, redstone_wire,
@@ -101,7 +101,7 @@ pub(super) fn supported_shape(
             if dir == Direction::Up && !can_survive(level, state, pos) {
                 return AIR;
             }
-            break_unless_survives(level, state, pos)
+            break_plant(level, state, pos)
         }
         Class::SeaPickle => {
             if !can_survive(level, state, pos) {
@@ -111,7 +111,7 @@ pub(super) fn supported_shape(
             state
         }
         Class::Seagrass => {
-            let result = break_unless_survives(level, state, pos);
+            let result = break_plant(level, state, pos);
             if !result.is_air() {
                 water_tick(level, pos);
             }
@@ -191,7 +191,7 @@ pub(super) fn plant_shape(
             if !neighbour.is(fruit) && Some(dir) == state.get(FACING) {
                 return stem.default_state().set(AGE, 7);
             }
-            break_unless_survives(level, state, pos)
+            break_plant(level, state, pos)
         }
         Class::BambooSapling => {
             if !can_survive(level, state, pos) {

@@ -116,6 +116,10 @@ pub fn create_named(
     PluginGenerator::create(instance, world, &generator_world(world, name, id), built_in)
 }
 
+#[deny(
+    clippy::missing_trait_methods,
+    reason = "a wrapper: a default here would hide the built-in provider's answer"
+)]
 impl ChunkGeneratorProvider for PluginGeneratorProvider {
     fn create(&self, world: &WorldInfo) -> Result<Arc<dyn ChunkGenerator>, String> {
         let Some(instance) = self
@@ -140,6 +144,16 @@ impl ChunkGeneratorProvider for PluginGeneratorProvider {
             &generator_world(world, ("", 0), ""),
             &*self.fallback,
         )
+    }
+
+    /// The built-in parts of a named generator's world are the server's, not this plugin's: it
+    /// generates only worlds that choose no generator.
+    fn create_with(
+        &self,
+        world: &WorldInfo,
+        changes: &BuiltInChanges,
+    ) -> Result<Arc<dyn ChunkGenerator>, String> {
+        self.fallback.create_with(world, changes)
     }
 }
 
@@ -850,6 +864,10 @@ impl ChunkGenerator for PluginGenerator {
         if let Some(built_in) = &self.built_in {
             built_in.trim_idle();
         }
+    }
+
+    fn tables_in_memory(&self) -> bool {
+        self.built_in.as_ref().is_some_and(|g| g.tables_in_memory())
     }
 
     fn jobs_in_flight(&self) -> (usize, usize) {

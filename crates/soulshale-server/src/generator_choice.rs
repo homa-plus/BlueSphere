@@ -209,9 +209,10 @@ pub(crate) fn resolve(
 }
 
 /// The generator of the world `name` with the choice `record`: the named plugin generator, or
-/// `built_in` (the `chunk-generator` slot) with the record's engine. The world is never
-/// generated with another one: when the plugin generator is missing or creates none, an error,
-/// or with `keep` (an existing world loading at the start) a generator that generates nothing
+/// `built_in` (the `chunk-generator` slot) with the record's engine; the plugins' chunk
+/// populators run after its steps. The world is never generated with another one: when the
+/// plugin generator is missing or creates none, an error, or with `keep` (an existing world
+/// loading at the start) a generator that generates nothing
 /// ([`PluginHost::missing_generator`]), so the server starts and the world loads its saved
 /// chunks (#763).
 pub(crate) fn create(
@@ -236,7 +237,9 @@ pub(crate) fn create(
                 format!("missing: {e}"),
             ))
         }
-        other => other,
+        other => other.map(|generator| {
+            crate::plugins::with_populators(generator, info, plugins.chunk_populators())
+        }),
     }
 }
 

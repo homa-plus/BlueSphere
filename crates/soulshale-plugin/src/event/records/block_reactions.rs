@@ -52,12 +52,15 @@ impl<'a> PhysicsEvent<'a> {
         self.raw.state
     }
 
-    ///  The block that changed next to it.
+    ///  The block that changed next to it; before 1.62 always `pos`. Since 1.62 it is `pos`
+    ///  for the update of a single block and for the event about the block itself: it
+    ///  changed (`source_state` is then `state`; cancelled, its neighbours keep their
+    ///  shapes) or it is a plant that cannot stay (cancelled, it stays).
     pub fn source(&self) -> abi::BlockPos {
         self.raw.source
     }
 
-    ///  That block's state.
+    ///  The default state of that block's type before the change.
     pub fn source_state(&self) -> abi::BlockState {
         self.raw.source_state
     }

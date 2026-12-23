@@ -27,6 +27,11 @@ impl BlockLevel for Level {
         true
     }
 
+    #[inline]
+    fn plant_goes(&mut self, pos: BlockPos) -> bool {
+        block::hook_events::plant_goes(self, pos)
+    }
+
     fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
         block::piston::collision_boxes_at(&self.block_entities, pos, || self.block(pos), out);
     }

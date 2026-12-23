@@ -448,10 +448,7 @@ pub(super) fn queue(
     generate: bool,
     token: u64,
 ) -> Result<(), Status> {
-    let limit = 30_000_000_u32 >> 4;
-    if x.unsigned_abs() > limit || z.unsigned_abs() > limit {
-        return Err(status::INVALID_ARGUMENT);
-    }
+    super::chunks::valid_chunk(x, z).map_err(|e| e.code)?;
     let world = u16::try_from(world)
         .ok()
         .map(WorldId)

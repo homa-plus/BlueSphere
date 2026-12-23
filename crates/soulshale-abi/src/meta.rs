@@ -408,6 +408,7 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::PREPARE_RESULT, "ResultPrepareEvent"),
     record(event::TRADE_RESULT_UPDATE, "ResultPrepareEvent"),
     record(event::MENU_LOCK, "MenuLockEvent"),
+    record(event::ITEM_CRAFTED, "PlayerItemEvent"),
     record(event::ENCHANT_PREPARE, "EnchantPrepareEvent"),
     record(event::FURNACE_START_SMELT, "CookStartEvent"),
     record(event::CAMPFIRE_START, "CookStartEvent"),

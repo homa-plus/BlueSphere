@@ -489,6 +489,8 @@ decl! {
             FLUID_LEVEL_CHANGE = 0x519,
             /// Since 1.7. A block is about to react to a change next to it
             /// ([`PhysicsEvent`](crate::events::PhysicsEvent)); cancellable: it keeps its state. Very frequent.
+            /// Since 1.62 also for a block that changed itself, before its neighbours' shapes follow, for a
+            /// plant that cannot stay, and for every block next to a redstone wire that changed.
             BLOCK_PHYSICS = 0x51A,
             /// Since 1.7. A player starts to break a block ([`BlockDamageEvent`](crate::events::BlockDamageEvent));
             /// cancellable.
@@ -679,6 +681,11 @@ decl! {
             /// ([`MenuLockEvent`](crate::events::MenuLockEvent)): once for each half of a
             /// chest, the second only when the first may open.
             MENU_LOCK = 0x629,
+            /// Since 1.63. A player crafted a stack in a crafting table or its own grid
+            /// ([`PlayerItemEvent`](crate::events::PlayerItemEvent): the stack, to read): during
+            /// the click `CRAFT_ITEM` asked about, once per craft of a shift-click, once more
+            /// for the part of a stack that found no room.
+            ITEM_CRAFTED = 0x62A,
             /// A chunk was loaded ([`ChunkEvent`](crate::events::ChunkEvent)).
             CHUNK_LOAD = 0x701,
             /// A chunk is about to be unloaded ([`ChunkEvent`](crate::events::ChunkEvent)).

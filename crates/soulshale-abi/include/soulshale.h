@@ -2385,11 +2385,11 @@ struct SoulInteractEntityEvent {
 };
 
 /**
- * `PLAYER_DROP_ITEM` and `PLAYER_ITEM_CONSUME`.
+ * `PLAYER_DROP_ITEM`, `PLAYER_ITEM_CONSUME` and `ITEM_CRAFTED`.
  */
 struct SoulPlayerItemEvent {
     /**
-     * Header; cancellable.
+     * Header; cancellable (not for `ITEM_CRAFTED`).
      */
     SoulEventHeader header;
     /**
@@ -5123,11 +5123,14 @@ struct SoulPhysicsEvent {
      */
     SoulBlockState state;
     /**
-     * The block that changed next to it.
+     * The block that changed next to it; before 1.62 always `pos`. Since 1.62 it is `pos`
+     * for the update of a single block and for the event about the block itself: it
+     * changed (`source_state` is then `state`; cancelled, its neighbours keep their
+     * shapes) or it is a plant that cannot stay (cancelled, it stays).
      */
     SoulBlockPos source;
     /**
-     * That block's state.
+     * The default state of that block's type before the change.
      */
     SoulBlockState source_state;
 };
@@ -5186,7 +5189,7 @@ struct SoulPhysicsEntry {
      */
     SoulBlockState state;
     /**
-     * The block that changed next to it.
+     * The block that changed next to it; before 1.62 always `pos`.
      */
     SoulBlockPos source;
     /**
@@ -13235,7 +13238,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 61
+#define SOUL_EVENTS_MINOR 63
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -14985,11 +14988,11 @@ struct SoulBlocks {
     SoulStatus (*biome)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulKey *out);
     /**
      * Sets the biome of a box as `/fillbiome` (loaded chunks; clients get the chunks
-     * again).
+     * again); `status::NOT_LOADED` when one of its chunks is not loaded.
      */
     SoulStatus (*set_biome)(SoulContext *ctx, SoulWorldHandle world, SoulBlockBox area, SoulKey biome);
     /**
-     * The sky and block light at a position.
+     * The sky and block light at a position; `status::NOT_LOADED` outside loaded chunks.
      */
     SoulStatus (*light)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulLight *out);
     /**
@@ -15084,11 +15087,13 @@ struct SoulBlocks {
     SoulStatus (*is_suffocating)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulBool *out);
     /**
      * Since 1.6. A property of the block position (`block_prop`);
-     * `status::INVALID_ARGUMENT` where the block has none.
+     * `status::INVALID_ARGUMENT` where the block has none, `status::NOT_LOADED` outside
+     * loaded chunks.
      */
     SoulStatus (*prop)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, uint32_t prop, SoulValue *out);
     /**
-     * Since 1.6. Sets a property of the block position (`block_prop`).
+     * Since 1.6. Sets a property of the block position (`block_prop`);
+     * `status::NOT_LOADED` outside loaded chunks.
      */
     SoulStatus (*set_prop)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, uint32_t prop, const SoulValue *value);
     /**
@@ -15211,6 +15216,7 @@ struct SoulChunks {
     /**
      * Writes whole sections of a chunk (`ChunkData`): blocks, biomes and block entity
      * data. Light and heightmaps are recomputed; players get each changed section once.
+     * `status::NOT_LOADED` for a chunk that is not loaded (see `batch_flag::LOAD`).
      * `status::INVALID_ARGUMENT` for an unknown block state or biome id, a palette index
      * out of range or a section outside the world's height; nothing is written then.
      */
@@ -17472,6 +17478,7 @@ struct SoulTranslations {
 #define SOUL_EVENT_LECTERN_PAGE 1575u
 #define SOUL_EVENT_TRADE_RESULT_UPDATE 1576u
 #define SOUL_EVENT_MENU_LOCK 1577u
+#define SOUL_EVENT_ITEM_CRAFTED 1578u
 #define SOUL_EVENT_CHUNK_LOAD 1793u
 #define SOUL_EVENT_CHUNK_UNLOAD 1794u
 #define SOUL_EVENT_WORLD_SAVE 1795u
@@ -19185,7 +19192,9 @@ struct SoulTranslations {
 #define SOUL_HTTP_LIMITS_IDLE_SECONDS 30u
 
 /**
- * When a chunk populator runs (`PopulatorSpec::stage`).
+ * When a chunk populator runs (`PopulatorSpec::stage`), in every world: also in one of
+ * a plugin generator, after the generator's own parts of the stage and whichever built-in
+ * parts it runs.
  */
 #define SOUL_GEN_STAGE_AFTER_SURFACE 1u
 #define SOUL_GEN_STAGE_AFTER_FEATURES 2u

@@ -18,6 +18,7 @@ use soulshale_nbt::Tag;
 use soulshale_plugin_host::WorldTask;
 use soulshale_plugin_host::api::chunks::{ChunkRead, ChunkWrite};
 
+use super::chunks::valid_chunk;
 use super::{PluginWorld, ReadWorld};
 use crate::{PluginFrame, PluginPorts};
 use soulshale_server_state::WorldId;
@@ -134,18 +135,16 @@ fn run_slice(
     }
 }
 
-/// The chunk at `x`, `z` loaded full, loading it first with `load`.
+/// The chunk at `x`, `z` loaded full, loading it first with `load`; [`status::NOT_LOADED`]
+/// when it is not loaded.
 fn chunk(level: &mut Level, x: i32, z: i32, load: bool) -> Result<ChunkPos> {
-    let limit = 30_000_000 >> 4;
-    if x.abs() > limit || z.abs() > limit {
-        return Err(status::INVALID_ARGUMENT);
-    }
+    valid_chunk(x, z).map_err(|e| e.code)?;
     let pos = ChunkPos::new(x, z);
     if load && level.chunks.chunk(pos).is_none() {
         level.load_chunk_for_plugin(pos);
     }
     if level.chunks.chunk(pos).is_none() {
-        return Err(status::NOT_FOUND);
+        return Err(status::NOT_LOADED);
     }
     Ok(pos)
 }
@@ -166,21 +165,18 @@ pub(super) fn read_chunk(w: &mut PluginWorld<'_>, read: &mut ChunkRead<'_>) -> R
 /// loaded reads as from its owner; one that would have to be loaded first is `WRONG_OWNER`.
 pub(super) fn read_loaded(w: &impl ReadWorld, read: &mut ChunkRead<'_>) -> Result<()> {
     let level = w.level()?;
-    let limit = 30_000_000 >> 4;
-    if read.x.abs() > limit || read.z.abs() > limit {
-        return Err(status::INVALID_ARGUMENT);
-    }
+    valid_chunk(read.x, read.z).map_err(|e| e.code)?;
     let pos = ChunkPos::new(read.x, read.z);
     match level.chunks.chunk(pos) {
         Some(_) => read_sections(level, pos, read),
         None if read.load => Err(status::WRONG_OWNER),
-        None => Err(status::NOT_FOUND),
+        None => Err(status::NOT_LOADED),
     }
 }
 
 /// Fills a batch read from the loaded chunk at `pos`.
 fn read_sections(level: &Level, pos: ChunkPos, read: &mut ChunkRead<'_>) -> Result<()> {
-    let proto = level.chunks.chunk(pos).ok_or(status::NOT_FOUND)?;
+    let proto = level.chunks.chunk(pos).ok_or(status::NOT_LOADED)?;
     let chunk = &proto.chunk;
     let min = chunk.min_section();
     let count = chunk.section_count();
@@ -258,7 +254,7 @@ pub(super) fn write_chunk(w: &mut PluginWorld<'_>, write: &ChunkWrite<'_>) -> Re
 fn write_sections(level: &mut Level, write: &ChunkWrite<'_>, biome_count: usize) -> Result<u32> {
     let pos = chunk(level, write.x, write.z, write.load)?;
     let (min, count) = {
-        let chunk = &level.chunks.chunk(pos).ok_or(status::NOT_FOUND)?.chunk;
+        let chunk = &level.chunks.chunk(pos).ok_or(status::NOT_LOADED)?.chunk;
         (chunk.min_section(), chunk.section_count())
     };
     let mut indices = Vec::with_capacity(write.sections.len());
@@ -314,7 +310,7 @@ fn write_sections(level: &mut Level, write: &ChunkWrite<'_>, biome_count: usize)
         } else {
             changed += level
                 .set_section_blocks(pos, section.y, state)
-                .ok_or(status::NOT_FOUND)?;
+                .ok_or(status::NOT_LOADED)?;
         }
     }
     if write.sections.iter().any(|s| s.biomes.is_some()) {
@@ -350,7 +346,7 @@ fn write_sections(level: &mut Level, write: &ChunkWrite<'_>, biome_count: usize)
                 }
                 any
             })
-            .ok_or(status::NOT_FOUND)?;
+            .ok_or(status::NOT_LOADED)?;
         if biomes_changed {
             soulshale_command_exec::resend_biomes(level, &[pos]);
         }

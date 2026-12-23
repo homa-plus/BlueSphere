@@ -982,7 +982,7 @@ impl Digging {
         // Bukkit's `BlockPlaceEvent` of the fire (Paper's placement capture of `useOn`):
         // cancelled, no fire (the target reverted over the handlers' writes); else what they
         // wrote at the target stays, as Paper fires it with the fire placed already.
-        let mut written = false;
+        let mut written = None;
         if !lightable {
             let existing = ctx.level.block(target);
             let fire = place::fire_state(Some(ctx.data), &LevelReader(&*ctx.level), target);
@@ -997,12 +997,13 @@ impl Digging {
             };
             if !ctx.allow_place(target, fire, &placed) {
                 if ctx.level.block(target) != existing {
-                    ctx.level.set_block(target, existing, update::CLIENTS);
+                    ctx.level
+                        .set_block(target, existing, update::CLIENTS | update::NO_OWN_EVENT);
                 }
                 self.plugin_denied = true;
                 return false;
             }
-            written = ctx.level.block(target) != existing;
+            written = (ctx.level.block(target) != existing).then_some(existing);
         }
         // `FlintAndSteelItem.playSound` (26.4): for everyone, in the player's sound source; a
         // lit block hears it before it lights, placed fire after it is set.
@@ -1032,8 +1033,15 @@ impl Digging {
         } else {
             place::fire_state(Some(ctx.data), &LevelReader(&*ctx.level), target)
         };
-        if !written {
-            ctx.lend_level(|level| level.set_block(target, new_state, update::ALL_IMMEDIATE));
+        match written {
+            None => {
+                ctx.lend_level(|level| level.set_block(target, new_state, update::ALL_IMMEDIATE));
+            }
+            Some(existing) => {
+                if let Some(level) = ctx.level.level_mut() {
+                    level.finish_placement(target, existing);
+                }
+            }
         }
         // `BLOCK_PLACE` at the clicked block for fire, `BLOCK_CHANGE` for a lit block.
         let event = if lightable {

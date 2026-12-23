@@ -136,9 +136,9 @@ pub struct ContainerMenu {
     pub last_sound: i64,
     /// The merchant menu's state.
     pub merchant: crate::state::menu::merchant::MerchantMenu,
-    /// A furnace result was quick-moved: the following `onTake` counts nothing
-    /// (`FurnaceResultSlot.removeCount` is spent).
-    pub(crate) quick_crafted: bool,
+    /// `ResultSlot.removeCount` of a crafting table's and `FurnaceResultSlot.removeCount` of a
+    /// furnace's result.
+    pub(crate) remove_count: i32,
     /// Opened by a plugin (`menu_open`): its container slots are the menu's own (`local`)
     /// and its events carry `crate::hooks::codes::menu_flag::PLUGIN`.
     pub plugin: bool,

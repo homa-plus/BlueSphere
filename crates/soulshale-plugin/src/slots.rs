@@ -1002,7 +1002,7 @@ pub fn density_function(
 type Populate = dyn Fn(&GenWorldView<'_>, &mut [GenChunkView<'_>]) -> Result<()> + Send + Sync;
 
 /// Provides a populator that runs after a stage of every world's generation
-/// ([`abi::slots::gen_stage`]).
+/// ([`abi::slots::gen_stage`]), in worlds of plugin generators after the generator's own parts.
 pub fn populator(
     stage: u32,
     f: impl Fn(&GenWorldView<'_>, &mut [GenChunkView<'_>]) -> Result<()> + Send + Sync + 'static,

@@ -342,6 +342,8 @@ impl EventKind for FluidLevelChange {
 
 ///  Since 1.7. A block is about to react to a change next to it
 ///  (`PhysicsEvent`); cancellable: it keeps its state. Very frequent.
+///  Since 1.62 also for a block that changed itself, before its neighbours' shapes follow, for a
+///  plant that cannot stay, and for every block next to a redstone wire that changed.
 #[derive(Debug)]
 pub enum BlockPhysics {}
 
@@ -985,6 +987,18 @@ pub enum MenuLock {}
 impl EventKind for MenuLock {
     const KIND: u32 = abi::events::event::MENU_LOCK;
     type Event<'a> = MenuLockEvent<'a>;
+}
+
+///  Since 1.63. A player crafted a stack in a crafting table or its own grid
+///  (`PlayerItemEvent`: the stack, to read): during
+///  the click `CRAFT_ITEM` asked about, once per craft of a shift-click, once more
+///  for the part of a stack that found no room.
+#[derive(Debug)]
+pub enum ItemCrafted {}
+
+impl EventKind for ItemCrafted {
+    const KIND: u32 = abi::events::event::ITEM_CRAFTED;
+    type Event<'a> = PlayerItemEvent<'a>;
 }
 
 ///  A chunk was loaded (`ChunkEvent`).

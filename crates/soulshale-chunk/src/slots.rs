@@ -651,7 +651,9 @@ impl TerrainChunk for ProtoChunk {
     }
 }
 
-/// The `chunk-generator` slot: produces the generation statuses up to `Features`.
+/// The `chunk-generator` slot: produces the generation statuses up to `Features`. A wrapper around
+/// another generator denies `clippy::missing_trait_methods` on its `impl`, so a method it does not
+/// pass on fails the lints instead of answering with its default.
 pub trait ChunkGenerator: Send + Sync {
     /// A new chunk at status `Empty`.
     fn new_chunk(&self, pos: ChunkPos) -> ProtoChunk;

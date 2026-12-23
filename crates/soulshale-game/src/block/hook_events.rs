@@ -8,6 +8,7 @@ use soulshale_data::block::BlockState;
 
 use crate::hooks::{Event, EventKind};
 use crate::state::Level;
+use crate::update;
 
 /// A block state as text: `minecraft:oak_log[axis=y]` (the `key` of block change events).
 pub fn state_text(state: BlockState) -> String {
@@ -221,27 +222,78 @@ pub fn uuid(level: &Level, id: Option<soulshale_world::entity::EntityId>) -> u12
     gone.map_or(0, |(_, uuid)| uuid)
 }
 
-/// Whether plugins let the block at `pos` react to a neighbour update from a `source` block
-/// (`BLOCK_PHYSICS`, Bukkit's `BlockPhysicsEvent`; the source position is not known: `from` is
-/// `pos`, `key` the source block's default state). `true` when no plugin listens, `false` when
-/// the block was broken in the event.
+/// Whether plugins let the block at `pos` react to a neighbour update from the `source` block
+/// at `from` (`BLOCK_PHYSICS`, Bukkit's `BlockPhysicsEvent`; `key` the source block's default
+/// state). `true` when no plugin listens, `false` when the block was broken in the event: Paper
+/// 26.4.1 goes on there and places it again (a lamp dropped in its event is there twice).
 #[inline]
 pub fn physics(
     level: &mut Level,
     pos: BlockPos,
     state: BlockState,
     source: soulshale_data::block::BlockId,
+    from: BlockPos,
 ) -> bool {
-    let kind = crate::hooks::EventKind::BlockPhysics;
-    fire_update(level, kind, pos, state, |base| Event {
-        key_state: Some(source.default_state()),
+    fire_physics(level, pos, state, (from, source.default_state()))
+        .is_none_or(|(ev, broken)| !ev.cancelled && !broken)
+}
+
+/// Fires `BLOCK_PHYSICS` of `state` at `pos` (see [`fire_update`]); `source` is the block that
+/// changed.
+#[inline]
+fn fire_physics(
+    level: &mut Level,
+    pos: BlockPos,
+    state: BlockState,
+    (from, source): (BlockPos, BlockState),
+) -> Option<(Event, bool)> {
+    fire_update(level, EventKind::BlockPhysics, pos, state, |base| Event {
+        key_state: Some(source),
         from: crate::hooks::Place {
-            pos: [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)],
+            pos: [f64::from(from.x), f64::from(from.y), f64::from(from.z)],
             ..crate::hooks::Place::default()
         },
         ..base
     })
-    .is_none_or(|(ev, broken)| !ev.cancelled && !broken)
+}
+
+/// Whether plugins let the change of the block at `pos` from `old` to `state` (set with
+/// `flags`) reach the shapes of its neighbours: the `BLOCK_PHYSICS` event of the changed block
+/// itself, where Paper fires it. The handlers get the level writable where the neighbours'
+/// events of the same change do ([`update::NEIGHBORS`]), where the block only changed its state
+/// and with [`update::LEND`]. Any other change can be part of a larger one (a moved block, a
+/// golem's pattern) that still holds blocks it read before: there plugin writes wait, so they
+/// cannot copy those blocks.
+#[cold]
+pub(crate) fn changed(
+    level: &mut Level,
+    pos: BlockPos,
+    old: BlockState,
+    state: BlockState,
+    flags: u32,
+) -> bool {
+    if flags & update::NO_OWN_EVENT != 0 {
+        return true;
+    }
+    let lent = flags & (update::NEIGHBORS | update::LEND) != 0 || old.block() == state.block();
+    let fired = if lent {
+        fire_physics(level, pos, state, (pos, state))
+    } else {
+        level.while_moving_items(|level| fire_physics(level, pos, state, (pos, state)))
+    };
+    fired.is_none_or(|(ev, _)| !ev.cancelled)
+}
+
+/// Whether plugins let the plant at `pos` go, which cannot stay there or whose other half a
+/// player breaks (`BLOCK_PHYSICS` of the block there about itself, as on Paper). `true` when
+/// no plugin listens.
+#[inline]
+pub(crate) fn plant_goes(level: &mut Level, pos: BlockPos) -> bool {
+    if !level.wants_hook(EventKind::BlockPhysics) {
+        return true;
+    }
+    let state = level.block(pos);
+    fire_physics(level, pos, state, (pos, state)).is_none_or(|(ev, _)| !ev.cancelled)
 }
 
 /// `BLOCK_DISPENSE_LOOT` (Bukkit's `BlockDispenseLootEvent`) of a trial spawner or vault at

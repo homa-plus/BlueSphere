@@ -4,7 +4,7 @@
 //! creaking hearts; the seed and the records of a container's loot (blocks 1.16).
 
 use soulshale_abi::blocks::block_prop;
-use soulshale_abi::{BlockPos, Uuid, Value, value_tag};
+use soulshale_abi::{BlockPos, Uuid, Value, status, value_tag};
 use soulshale_game::block;
 use soulshale_game::level::{BlockEntity, Level};
 use soulshale_nbt::Tag;
@@ -26,7 +26,7 @@ pub(super) fn get(w: &impl ReadWorld, pos: BlockPos, prop: u32) -> Result<Value>
     let level = w.level()?;
     let pos = at(pos);
     if level.loaded_block(pos).is_none() {
-        return Err(Error::not_found("the chunk is not loaded"));
+        return Err(Error::new(status::NOT_LOADED, "the chunk is not loaded"));
     }
     match prop {
         block_prop::TEMPERATURE => {
@@ -97,7 +97,7 @@ pub(super) fn set(w: &mut impl LevelWrite, pos: BlockPos, prop: u32, value: &Val
     let level = w.level_mut()?;
     let pos = at(pos);
     if level.loaded_block(pos).is_none() {
-        return Err(Error::not_found("the chunk is not loaded"));
+        return Err(Error::new(status::NOT_LOADED, "the chunk is not loaded"));
     }
     match prop {
         block_prop::CLEAR_CUSTOM_NAME..=block_prop::CLEAR_FLOWER => {
