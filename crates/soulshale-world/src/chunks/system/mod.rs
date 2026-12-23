@@ -154,6 +154,10 @@ pub(super) struct ProtoHolder {
     /// 0): it runs the light steps again, but keeps and saves its stored status like Vanilla,
     /// which only lights it again, and its spawn step does not spawn the original mobs again.
     pub(super) relit_from: Option<ChunkStatus>,
+    /// The stored light of such a chunk until its own light step ran: the steps start again from
+    /// dark, and a chunk at the border of the loaded area stays like that. It is saved with this
+    /// light, not with the little its neighbours brought into it.
+    pub(super) stored_light: Option<Box<ChunkLight>>,
     /// The chunk was loaded with Vanilla's `retrogen` of its biomes per block (stored before
     /// 26.4, `MoveNoiseBiomesFix`): Vanilla loads it as a proto chunk, so the features of its
     /// neighbours write into it until it is full again, unlike a full chunk only lit again.
@@ -181,6 +185,26 @@ impl ProtoHolder {
     /// job slot and frees the chunks waiting for this one.
     fn inline_next(&self) -> bool {
         matches!(self.status(), Some(ChunkStatus::Light | ChunkStatus::Spawn))
+    }
+
+    /// Whether a loaded chunk runs the light steps again: its stored light is not trusted
+    /// (Vanilla: `isLightOn`), or its biomes per block wait for the noise biomes around it
+    /// (stored before 26.4) and the light step, which has them, zooms its biomes.
+    fn lights_again(chunk: &ProtoChunk) -> bool {
+        chunk.status > ChunkStatus::Features && (!chunk.light_on || chunk.biome_retrogen)
+    }
+
+    /// Sets a loaded chunk back to the light steps ([`Self::lights_again`]); the holder keeps
+    /// its stored status and light.
+    fn light_again(&mut self, chunk: &mut ProtoChunk) {
+        self.relit_from = Some(chunk.status);
+        // Below its light step a chunk has no light of its own to keep.
+        self.stored_light = (chunk.status > ChunkStatus::InitializeLight)
+            .then(|| Box::new(chunk.chunk.light().clone()));
+        chunk.status = ChunkStatus::Features;
+        // Its light is initialised again: the light the lit chunks around carried into it
+        // before it was stored is gone, its light step gathers it.
+        chunk.chunk.light_mut().set_gathers_lit_neighbours(true);
     }
 
     /// The job that wrote the chunk is done.
@@ -737,7 +761,7 @@ impl ChunkSystem {
                 if chunk.chunk.is_dense() {
                     Arc::make_mut(&mut chunk).chunk.pack_blocks();
                 }
-                super::save::keep_stored_status(&mut chunk, holder.relit_from);
+                super::save::keep_stored(&mut chunk, &holder);
                 save.push(Snapshot {
                     entities: holder.saved.entities_dirty
                         && (holder.saved.entities_stored || !chunk.entities.is_empty()),
@@ -807,7 +831,7 @@ impl ChunkSystem {
         }
         let poi = std::mem::take(&mut holder.saved.poi_dirty);
         let mut chunk = Arc::clone(chunk);
-        super::save::keep_stored_status(&mut chunk, holder.relit_from);
+        super::save::keep_stored(&mut chunk, holder);
         Some(Snapshot {
             chunk,
             blocks,
@@ -896,6 +920,9 @@ impl ChunkSystem {
                     + h.chunk
                         .as_ref()
                         .map_or(0, |c| size_of::<ProtoChunk>() + c.chunk.heap_bytes())
+                    + h.stored_light
+                        .as_ref()
+                        .map_or(0, |l| size_of::<ChunkLight>() + l.heap_bytes())
             })
             .sum()
     }
