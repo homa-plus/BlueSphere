@@ -4795,6 +4795,10 @@ struct SoulBlockChangeEvent {
      * they become air).
      */
     SoulBlockState new_state;
+    /**
+     * Since 1.66. `BLOCK_BURN`: the block of the fire that burns it; else `pos`.
+     */
+    SoulBlockPos source;
 };
 
 /**

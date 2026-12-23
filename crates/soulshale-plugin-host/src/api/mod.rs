@@ -352,8 +352,14 @@ pub trait Owned {
     ) -> write_behind::Copies {
         write_behind::Copies {
             names: carried.iter().map(|c| c.name.clone()).collect(),
-            rest: None,
+            ..write_behind::Copies::default()
         }
+    }
+    /// The entity the game takes after the event this view is of, unless a plugin cancels it: a
+    /// removal of it waits, while other writes apply at once
+    /// ([`write_behind::WriteBehind::holds_back`]).
+    fn taking(&self) -> Option<Uuid> {
+        None
     }
     /// Whether this view has the inventory of `player`, whose packets are handled now.
     fn lends_player(&self, _player: Uuid) -> bool {

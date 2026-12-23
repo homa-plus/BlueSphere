@@ -252,6 +252,10 @@ impl Owned for LevelView<'_> {
         crate::copies::copies(self.stacks, write, carried)
     }
 
+    fn taking(&self) -> Option<soulshale_abi::Uuid> {
+        self.taking.map(soulshale_abi::Uuid::from_u128)
+    }
+
     fn lends_player(&self, player: soulshale_abi::Uuid) -> bool {
         self.player_inventory(player.to_u128()).is_some()
     }

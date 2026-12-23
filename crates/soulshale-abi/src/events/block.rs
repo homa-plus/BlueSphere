@@ -111,6 +111,8 @@ decl! {
             /// The state it gets ([`block_state::NONE`] for leaves that decay and burnt blocks:
             /// they become air).
             pub new_state: BlockState,
+            /// Since 1.66. `BLOCK_BURN`: the block of the fire that burns it; else `pos`.
+            pub source: BlockPos,
         }
         /// `BLOCK_FLUID_FLOW`.
         pub struct FluidFlowEvent {

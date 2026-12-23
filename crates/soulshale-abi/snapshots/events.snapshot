@@ -1288,12 +1288,13 @@ struct BlockDropEvent size=136 align=8
   block_entity: Str @88
   entities: Items<Uuid> @104
   add: ItemsMut<u8> @120
-struct BlockChangeEvent size=40 align=4
+struct BlockChangeEvent size=52 align=4
   header: EventHeader @0
   world: WorldHandle @12
   pos: BlockPos @20
   old_state: BlockState @32
   new_state: BlockState @36
+  source: BlockPos @40
 struct FluidFlowEvent size=52 align=4
   header: EventHeader @0
   world: WorldHandle @12
