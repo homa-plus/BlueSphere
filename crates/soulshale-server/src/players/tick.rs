@@ -414,7 +414,7 @@ impl WorldPlayers {
         match how {
             Leave::Kick(reason) => {
                 let shown = style::console(style::NAME, &name);
-                log::info!("{shown} lost connection: {}", reason.plain());
+                log::info!("{shown} lost connection: {}", global.edge.english(&reason));
                 player.connection.sink.kick(*reason);
             }
             Leave::Disconnected => log::info!(

@@ -98,7 +98,7 @@ pub use restart::{MANAGER_SERVICE, ManagerRequest, ManagerTable, RestartDone, ma
 pub use scheduler::{ChunkRequest, ChunkRequestDone};
 use serial_lock::SerialLock;
 pub use server::{Handover, ServerHost};
-pub use settings::{Game, ServerJar, Settings};
+pub use settings::{Constants, Game, ServerJar, Settings};
 pub use snapshot::{GlobalSnapshot, GlobalWrite, Snapshot, SnapshotPlayer, SnapshotWorld, TextBuf};
 pub use switch::{CHILD_MANAGER_SERVICE, SwitchReply, Switched, Target, TargetKind};
 
