@@ -370,15 +370,14 @@ pub(super) fn open_sign(
         _ => false,
     };
     let state = level.block(at);
-    let sink = Arc::clone(
-        &level
-            .entities
-            .player(id)
-            .ok_or_else(|| Error::not_found("no such player"))?
-            .connection
-            .sink,
-    );
+    let connection = &mut level
+        .entities
+        .player_mut(id)
+        .ok_or_else(|| Error::not_found("no such player"))?
+        .connection;
+    let sink = Arc::clone(&connection.sink);
     if real {
+        connection.play.sign_editor = Some(at);
         sink.send(&BlockUpdate {
             pos: wire(pos),
             state: i32::from(state.0),

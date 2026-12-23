@@ -15,7 +15,8 @@ version shows its section.
   `--forceUpgrade`.
 - Players who watch a very large building change (a plugin or `/fill` that replaces millions of
   blocks around them) stay connected. A connection that is behind gets the changed chunks again as
-  a whole, at the pace its client takes them.
+  a whole, at the pace its client takes them. The same holds for thousands of signs or other block
+  data changed at once, and a sign the player is writing on stays open meanwhile.
 - What does not fit into a saved chunk or player any more (above 1 GiB) still goes to a file in
   `set-aside/`, and now it is back in its place when the chunk or player is loaded again. Keep that
   folder with the world. Files written there by earlier versions are not read on their own.

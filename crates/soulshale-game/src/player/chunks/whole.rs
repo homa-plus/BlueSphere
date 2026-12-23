@@ -1,5 +1,5 @@
-//! Chunks a player gets whole instead of their changes. Block changes and light updates go out
-//! as they happen, whatever the connection carries; chunk packets wait for the client's
+//! Chunks a player gets whole instead of their changes. Block changes, block entity data and
+//! light updates go out as they happen, whatever the connection carries; chunk packets wait for the client's
 //! batches. While much is queued for a connection, a large change is left out and its chunk
 //! goes out again as a chunk packet, which holds the state of that time.
 //!
@@ -11,6 +11,8 @@
 //! - Acknowledging a predicted block change puts back the block the client had when it
 //!   predicted, unless a block change came for it since. A chunk packet does not count, so a
 //!   chunk that crossed a prediction on the way goes out once more after the acknowledgement.
+//! - A chunk packet replaces the chunk's block entities, and the client closes the editor of a
+//!   sign that is gone. The chunk of a sign the player edits waits until the editor is closed.
 
 use soulshale_base::ChunkPos;
 
@@ -22,17 +24,23 @@ use super::PlayerChunks;
 const SMALL_UPDATES: usize = 1024;
 
 impl PlayerChunks {
-    /// Whether a tick's `bytes` of block changes of `pos` go out with the whole chunk instead,
+    /// Whether a tick's `bytes` of block changes and block entity data of `pos` go out with the whole chunk instead,
     /// for a connection that has `queued` of at most `limit` bytes waiting. Small changes stay
     /// changes up to half of the limit, so the client's own actions show at once; large ones up
     /// to the quarter at which chunks wait as well, and not while the chunk is to go out
-    /// again anyway.
+    /// again anyway. All changes around a sign the player edits count as small.
     pub fn goes_whole(&self, pos: ChunkPos, bytes: usize, queued: usize, limit: usize) -> bool {
         let after = queued.saturating_add(bytes);
-        if bytes <= SMALL_UPDATES {
+        if bytes <= SMALL_UPDATES || self.editing == Some(pos) {
             return after > limit / 2;
         }
         after > limit / 4 || self.refreshing.contains(&pos) || self.whole.contains_key(&pos)
+    }
+
+    /// The player edits a sign in the chunk `editing`, if any: the chunk does not go out whole
+    /// until the editor is closed.
+    pub fn hold_for_editor(&mut self, editing: Option<ChunkPos>) {
+        self.editing = editing;
     }
 
     /// Whether [`Self::goes_whole`] can be true for a large change without a backlog.
