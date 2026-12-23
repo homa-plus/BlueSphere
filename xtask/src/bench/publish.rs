@@ -3,7 +3,7 @@
 use super::earlier::method_change;
 use super::{
     Better, Ctx, HISTORY_MAX, REMOTE_RESULTS, RESULTS, SCENARIOS, Scenario, environment, median,
-    num, report, servers, unreliable_result,
+    num, report, servers, software, unreliable_result,
 };
 use crate::Result;
 use crate::loadtest;
@@ -93,6 +93,7 @@ fn remote_run(host: &str, stamp: &str) -> Result<Value> {
         bin_dir: root.to_path_buf(),
         versions,
         jars: BTreeMap::new(),
+        soulshale: Value::Null,
         hardware: Value::Null,
         limits: Value::Null,
         profile: loadtest::LIMITS.to_owned(),
@@ -288,6 +289,9 @@ pub(super) fn metrics_of(name: &str) -> Vec<Metric> {
 }
 
 pub(super) fn publish_results(root: &Path, run: &Value) -> Result<()> {
+    let mut run = run.clone();
+    software::name_references(&mut run["environment"]);
+    let run = &run;
     let dir = root.join(RESULTS);
     let stamp = run["date"].as_str().ok_or("the run has no date")?;
     let latest_path = dir.join("latest.json");

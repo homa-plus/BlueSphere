@@ -60,6 +60,7 @@ mod setups;
     reason = "re-exports the split-off items to the sibling modules"
 )]
 pub use setups::*;
+mod software;
 
 const RESULTS: &str = "benchmarks/results";
 const REMOTE_RESULTS: &str = "/opt/soulshale/bench/suite";
@@ -519,6 +520,8 @@ struct Ctx<'a> {
     versions: BTreeMap<String, String>,
     /// The reference servers' jars (`soulshale-bench jar`): file name, channel, version.
     jars: BTreeMap<String, Value>,
+    /// Version and commit of the deployed Soulshale (`software::read_soulshale`).
+    soulshale: Value,
     /// The test server's hardware (`loadtest::hardware`).
     hardware: Value,
     /// The hardware profile of the current server run (`soulshale-bench limit`).
@@ -663,6 +666,7 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
         bin_dir: crate::target_dir(root).join("release-fast"),
         versions: BTreeMap::new(),
         jars: BTreeMap::new(),
+        soulshale: Value::Null,
         hardware: Value::Null,
         limits: Value::Null,
         profile,
@@ -676,8 +680,10 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
     if probe {
         return probe_references(&mut ctx, &scenarios);
     }
-    check_references(&mut ctx, &measured(&scenarios, only_servers.as_deref()))?;
+    let servers = measured(&scenarios, only_servers.as_deref());
+    check_references(&mut ctx, &servers)?;
     prepare(&ctx, &scenarios, deploy)?;
+    software::read_soulshale(&mut ctx, &servers);
 
     let record = !dirty && std::env::var_os("SOULSHALE_DIAGNOSE").is_none();
     let out_dir = root.join("target/bench").join(&stamp);
@@ -695,7 +701,10 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
         }
         for server in run {
             println!("== {} on {}", scenario.name, server);
-            let result = measure(&mut ctx, scenario, server, repeat);
+            let mut result = measure(&mut ctx, scenario, server, repeat);
+            if let Some(software) = software::software(&ctx, server) {
+                result["software"] = software;
+            }
             if record {
                 let _ = loadtest::store(
                     &ctx.host,
@@ -1243,8 +1252,8 @@ fn environment(ctx: &Ctx) -> Value {
         "servers": {
             "soulshale": format!("Soulshale dev {}, release-fast build, rule profile vanilla (game behaviour like Vanilla)", ctx.versions.get("soulshale").map_or("", String::as_str)),
             "soulshale-paper": "the same Soulshale build with the rule profile balanced (faster than Vanilla without changes players notice: activation range, spawning and the like)",
-            "paper": format!("{}, default configuration (Paper's own optimisations on), Java 25, {heap}", paper_build(ctx)),
-            "vanilla": format!("Mojang's server.jar {}, Java 25, {heap}", ctx.jars.get("vanilla").and_then(|j| j["version"].as_str()).or_else(|| ctx.versions.get("vanilla").map(String::as_str)).unwrap_or("(version not recorded)")),
+            "paper": software::paper_text(ctx.jars.get("paper").unwrap_or(&Value::Null), ctx.versions.get("paper").map(String::as_str), heap),
+            "vanilla": software::vanilla_text(ctx.jars.get("vanilla").unwrap_or(&Value::Null), ctx.versions.get("vanilla").map(String::as_str), heap),
             "velocity": "Velocity 4.4.1 build 1, Java 25, -Xms512M -Xmx2G, modern forwarding",
             "soulshale-proxy": "soulshale-proxy from the same commit, modern forwarding",
         },
@@ -1259,27 +1268,6 @@ fn environment(ctx: &Ctx) -> Value {
         );
     }
     env
-}
-
-/// Paper's exact build as measured: version, build number, release channel and jar.
-fn paper_build(ctx: &Ctx) -> String {
-    let Some(jar) = ctx.jars.get("paper") else {
-        return format!(
-            "{} (build not recorded)",
-            ctx.versions.get("paper").map_or("PaperMC", String::as_str)
-        );
-    };
-    let name = jar["jar"].as_str().unwrap_or("?");
-    let version = jar["version"].as_str().unwrap_or("?");
-    let build = name
-        .strip_suffix(".jar")
-        .and_then(|n| n.rsplit_once('-'))
-        .map_or("?", |(_, b)| b);
-    let channel = jar["channel"]
-        .as_str()
-        .map(|c| format!(", {c} build"))
-        .unwrap_or_default();
-    format!("PaperMC {version} build {build} ({name}{channel})")
 }
 
 /// Sends console commands; returns `{sent, failed, errors}`.
