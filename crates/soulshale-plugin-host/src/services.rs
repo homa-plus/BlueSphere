@@ -8,7 +8,8 @@ use std::sync::{Arc, PoisonError};
 
 use soulshale_abi::audio::AudioSpec;
 use soulshale_abi::services::{
-    EconomySpec, GroupsListener, GroupsSpec, PlaceholderSpec, ProtectionSpec, service_priority,
+    EconomySpec, GroupsListener, GroupsSpec, PlaceholderSpec, ProtectionAreaSpec, ProtectionSpec,
+    service_priority,
 };
 use soulshale_abi::status;
 
@@ -44,7 +45,7 @@ impl<S> Called<S> {
 /// The providers of one contract.
 pub(crate) struct List<S>(CheckedRwLock<Vec<Provider<S>>>);
 
-impl<S: Copy> List<S> {
+impl<S: Clone> List<S> {
     fn new(name: &'static str) -> Self {
         List(CheckedRwLock::new(name, Vec::new()))
     }
@@ -64,6 +65,18 @@ impl<S: Copy> List<S> {
         drop(list);
         // Freed after the lock: the plugin's drop may call the host.
         drop(old);
+    }
+
+    /// Changes the spec of the plugin's provider with `f`, which gives back what the spec no
+    /// longer holds; whether there is one.
+    fn change<T>(&self, plugin: u32, f: impl FnOnce(&mut S) -> T) -> bool {
+        let mut list = self.0.write().unwrap_or_else(PoisonError::into_inner);
+        let old = list
+            .iter_mut()
+            .find(|p| p.plugin == plugin)
+            .map(|p| f(&mut p.spec.0));
+        drop(list);
+        old.is_some()
     }
 
     /// Removes the plugin's provider of `name`; whether there was one.
@@ -93,7 +106,7 @@ impl<S: Copy> List<S> {
             .filter_map(|p| {
                 Some(Called {
                     plugin: inner.plugin(p.plugin)?,
-                    spec: p.spec.0,
+                    spec: p.spec.0.clone(),
                     user: Arc::clone(&p.user),
                 })
             })
@@ -108,7 +121,7 @@ impl<S: Copy> List<S> {
             .find_map(|p| {
                 Some(Called {
                     plugin: inner.plugin(p.plugin)?,
-                    spec: p.spec.0,
+                    spec: p.spec.0.clone(),
                     user: Arc::clone(&p.user),
                 })
             })
@@ -120,7 +133,7 @@ impl<S: Copy> List<S> {
         let p = list.iter().find(|p| p.seq == seq)?;
         Some(Called {
             plugin: inner.plugin(p.plugin)?,
-            spec: p.spec.0,
+            spec: p.spec.0.clone(),
             user: Arc::clone(&p.user),
         })
     }
@@ -133,7 +146,7 @@ impl<S: Copy> List<S> {
                 p.seq,
                 Called {
                     plugin: inner.plugin(p.plugin)?,
-                    spec: p.spec.0,
+                    spec: p.spec.0.clone(),
                     user: Arc::clone(&p.user),
                 },
             ))
@@ -161,6 +174,20 @@ impl<S: Copy> List<S> {
     }
 }
 
+/// A protection provider with its area answers.
+#[derive(Clone)]
+pub(crate) struct Protection {
+    pub(crate) spec: ProtectionSpec,
+    pub(crate) area: Option<AreaAnswers>,
+}
+
+/// The area answers of a protection provider (`protection_area_register`).
+#[derive(Clone)]
+pub(crate) struct AreaAnswers {
+    pub(crate) spec: ProtectionAreaSpec,
+    pub(crate) user: Arc<UserData>,
+}
+
 /// A listener for changes of groups.
 pub(crate) struct Listener {
     pub(crate) plugin: u32,
@@ -174,7 +201,7 @@ pub(crate) struct Services {
     pub(crate) placeholders: List<PlaceholderSpec>,
     pub(crate) economy: List<EconomySpec>,
     pub(crate) groups: List<GroupsSpec>,
-    pub(crate) protection: List<ProtectionSpec>,
+    pub(crate) protection: List<Protection>,
     pub(crate) listeners: CheckedRwLock<Vec<Listener>>,
     /// Audio providers (`soulshale.audio`).
     pub(crate) audio: List<AudioSpec>,
@@ -259,11 +286,20 @@ impl Services {
             plugin,
             spec.priority,
             String::new(),
-            spec,
+            Protection { spec, area: None },
             spec.user,
             spec.drop,
         );
         self.protection.add(p);
+    }
+
+    /// Adds area answers to the plugin's protection provider; `false` without one, the data of
+    /// the spec stays the plugin's then.
+    pub(crate) fn add_protection_area(&self, plugin: &Plugin, spec: ProtectionAreaSpec) -> bool {
+        self.protection.change(plugin.local, |protection| {
+            let user = Arc::new(UserData::contained(plugin, spec.user, spec.drop));
+            protection.area.replace(AreaAnswers { spec, user })
+        })
     }
 
     pub(crate) fn add_audio(&self, plugin: &Plugin, spec: AudioSpec) {

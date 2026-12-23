@@ -156,6 +156,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "protection_unregister",
             "may",
             "providers",
+            "protection_area_register",
+            "may_area",
         ],
     ),
     ("Advancements", &["list", "info", "toast"]),

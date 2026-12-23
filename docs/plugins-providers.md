@@ -255,7 +255,7 @@ answers `NotFound` when no plugin provides the contract.
 | Placeholders | `register_placeholders(namespace, priority, \|player, params\| ...)` | `resolve_placeholders(player, text)`, `placeholder(namespace, params, player)` |
 | Economy | `register_economy(priority, impl EconomyProvider)` | `Economy::balance`, `deposit`, `withdraw`, `transfer`, `format`, `currency_name`, `has_account`, `create_account` |
 | Groups | `register_groups(priority, impl GroupsProvider)`, `groups_changed(holder)` | `Groups::of`, `all`, `primary`, `prefix`, `suffix`, `meta`, `value`; `on_groups_changed` |
-| Protection | `register_protection(priority, impl ProtectionProvider)` | `may(player, action, world, pos)` |
+| Protection | `register_protection(priority, impl ProtectionProvider)`, with answers for boxes `register_area_protection(priority, impl AreaProtectionProvider)` | `may(player, action, world, pos)`, for a box `may_area(player, action, world, area, denied)` |
 
 ```rust
 use soulshale_plugin::services::{self, Action, Economy, ServicePriority};
@@ -288,12 +288,80 @@ if services::may(Some(player), Action::Break, world, pos)? { /* ... */ }
 - **Protection**: `may` asks the providers by priority until one allows or denies; without an
   answer (and without providers) the action is allowed, and a provider that fails denies. The
   actions are placing, breaking, using a block, damaging an entity and entering a position.
-  Providers only answer; protecting the blocks (cancelling events) stays their own work.
+  Providers only answer; protecting the blocks (cancelling events) stays their own work. For
+  boxes of blocks see [Protection of areas](#protection-of-areas).
 
 With the Open Bukkit Layer, the contracts connect to Paper plugins in both directions: a native
 economy, groups provider and placeholders serve Vault and PlaceholderAPI users, and Vault
 economies and groups, PlaceholderAPI expansions and WorldGuard regions answer native plugins.
 Without a native provider, Paper plugins behave exactly as on Paper.
+
+### Protection of areas
+
+A plugin that changes many blocks asks for a whole box instead of each block: `may_area`
+(`soulshale.services` 1.2) answers `Allow` (everywhere in the box), `Deny` (nowhere) or `Mixed`.
+`AreaAction::Edit` asks for breaking and placing at once: a block is allowed when both are. Like
+`may` it is a question, it enforces nothing, and the asking plugin decides for whom it asks (not
+for the console, for example). It reads no world and works on any thread, several at once.
+
+The question comes from tools that change many blocks at once for a player, and a provider may be
+stricter here than in `may`: it can let a player build by hand and still refuse editing tools. So an
+editor asks `may_area` for small edits too, not `may`.
+
+Ask for the whole selection first, without a mask; mostly that settles it. On `Mixed` ask again for
+each chunk column while you compute that chunk, and only where that is `Mixed` too with a mask of
+the denied blocks:
+
+```rust
+use soulshale_plugin::services::{AreaAction, AreaAnswer, DeniedBlocks, may_area};
+
+// On one of the plugin's own threads or in a background task, `denied` is reused:
+let mut denied = DeniedBlocks::new();
+if may_area(Some(player), AreaAction::Edit, world, column, None)? == AreaAnswer::Mixed {
+    may_area(Some(player), AreaAction::Edit, world, column, Some(&mut denied))?;
+    // then leave out each block with denied.contains(pos)
+}
+```
+
+**Never ask for a mask on a tick.** A provider without area answers is asked for every block: with a
+mask of the largest size (131,072 blocks, a chunk column 512 blocks high) and `Edit` that is up to
+262,144 calls of the provider. Without a mask it is asked for boxes of up to 4096 blocks, above that
+the answer is `Mixed`. WorldGuard through the Open Bukkit Layer answers this way.
+
+A provider answers for boxes with `register_area_protection`: `check_area` gets the box, always for
+`Place` or `Break`, and says `Abstain`, `Allow` or `Deny` for all of it, or `Mixed` with the parts in
+`blocks`, which is `None` when nobody wants them:
+
+```rust
+impl AreaProtectionProvider for Claims {
+    fn check_area(
+        &self,
+        player: Option<Uuid>,
+        _action: Action,
+        world: World,
+        area: BlockBox,
+        blocks: Option<&mut AreaBlocks<'_>>,
+    ) -> AreaProtection {
+        // The claims of others that reach into the box, from your own index:
+        let foreign = self.foreign_claims(player, world, area);
+        if foreign.is_empty() {
+            return AreaProtection::Abstain;
+        }
+        if let Some(blocks) = blocks {
+            for claim in foreign {
+                blocks.deny(claim); // only the part inside the box counts
+            }
+        }
+        AreaProtection::Mixed
+    }
+}
+```
+
+It must not allow a block that `check` denies, which `may` still asks, but it may be stricter. Per
+block the rule is that of `may`: by priority until a provider allows or denies, allowed when none does. A provider that
+fails or answers nonsense denies the blocks that were still open. In the ABI a mask has one bit per
+block, the lowest bit of the first word first, in the order of block arrays over a box:
+`((y - min.y) * size_z + (z - min.z)) * size_x + (x - min.x)`.
 
 ## Audio
 

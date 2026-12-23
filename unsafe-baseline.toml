@@ -28,7 +28,8 @@
 # callbacks the host calls.
 # 92: + `ResourcePackAddFn` of events 1.44, which offers packs to a client in configuration.
 # 93: + `HostedLockFn` of hosting 1.4: how the host takes a hosting plugin's lock and runs its call.
-"crates/soulshale-abi" = 93
+# 94: + `ProtectionAreaFn` of services 1.2's area answers, a C ABI callback the host calls.
+"crates/soulshale-abi" = 94
 # 17: the floating point environment, prefetching and the FMA kernels (CPU instructions without a
 # safe function) and the counting allocator of the memory tests.
 "crates/soulshale-base" = 17
@@ -90,7 +91,9 @@
 # 261: + the C callbacks of context goals, HTTP handlers, registry changes and the permission
 # provider with a location, with the reads of their arguments and the write of a changed entry;
 # the test of a recipe's record reads its lists.
-"crates/soulshale-plugin" = 261
+# 265: + area protection (`services/area.rs`): the provider's C callback with its data and the host's
+# masks, and the box taken back when the host refuses it, like the other contracts.
+"crates/soulshale-plugin" = 265
 # 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
 "crates/soulshale-plugin-bridge" = 27
 # 157: + the calls into a plugin's player data store and the push of its player list
@@ -118,7 +121,9 @@
 # functions of a lock in its tests.
 # 247: + the permission provider of `permissions_tests.rs`: a provider is an
 # `unsafe extern "C" fn` by the plugin interface and reads the node and output it gets.
-"crates/soulshale-plugin-host" = 247
+# 256: + the calls of a protection provider's two C functions for `may_area` and, in its tests,
+# a provider in C functions of its own.
+"crates/soulshale-plugin-host" = 256
 # 23: + reading the configuration event and its call of `ResourcePacksOut::add`.
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 23
 # 3: the allocator setting jemalloc reads by symbol name and the two steps of taking over an
