@@ -13,7 +13,9 @@ use std::process::Command;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use soulshale_plugin_host::{EventWorlds, NoWorlds, PluginHost, Settings, Switched, loader};
+use soulshale_plugin_host::{
+    CommandTree, EventWorlds, NoWorlds, PluginHost, Sender, Settings, Switched, loader,
+};
 
 const TEST_PLUGIN: &str = "crates/soulshale-plugin-host/tests/plugins/switch";
 
@@ -94,10 +96,27 @@ impl Test {
     }
 
     fn has_command(&self) -> bool {
+        self.commands().iter().any(|t| t == "switchy")
+    }
+
+    /// The top-level commands of a command tree the server builds anew.
+    fn commands(&self) -> Vec<String> {
+        let trees = self.host.command_trees();
+        trees.into_iter().map(|t| t.root.name).collect()
+    }
+
+    /// The calls a chat message makes, without its own line.
+    fn chat_calls(&self, message: &str) -> Vec<String> {
+        self.forget_calls();
+        self.chat(message);
+        self.calls().split_off(1)
+    }
+
+    /// Runs the command a tree starts with.
+    fn run(&self, tree: &CommandTree) -> Option<i32> {
+        let key = tree.root.executes.unwrap();
         self.host
-            .command_trees()
-            .iter()
-            .any(|t| t.root.name == "switchy")
+            .execute_command(key, &Sender::default(), &tree.root.name, &[], None)
     }
 
     fn runs(&self, id: &str) -> bool {
@@ -107,6 +126,79 @@ impl Test {
     fn list(&self) -> String {
         std::fs::read_to_string(self.dir.join("plugins/disabled-plugins.txt")).unwrap()
     }
+}
+
+/// Commands the plugin adds and removes while the server runs, and their suggestions.
+fn commands_come_and_go(test: &Test) {
+    let host = &test.host;
+    assert!(host.take_commands_rebuild(), "hello went off");
+    assert_eq!(test.commands(), ["switchy"]);
+    assert!(!host.async_suggestions());
+
+    // Added: the server appends it to its tree.
+    assert_eq!(test.chat_calls("add extra"), [] as [&str; 0]);
+    let late = host.late_command_trees().unwrap();
+    let [extra] = late.as_slice() else {
+        panic!("one late tree: {late:?}");
+    };
+    assert_eq!(extra.root.name, "extra");
+    test.forget_calls();
+    assert_eq!(test.run(extra), Some(1));
+    assert_eq!(test.calls(), ["ran extra, 1 held"]);
+
+    // Its suggestions replace the last word; offsets that are none change nothing.
+    assert!(host.async_suggestions());
+    let provider = extra.root.children[0].suggests.clone().unwrap();
+    let suggest =
+        |typed: &str| host.suggest_with_rotation(&provider, &Sender::default(), &[], typed, None);
+    test.forget_calls();
+    assert_eq!(suggest("one t"), (4, vec!["two".to_owned()]));
+    assert_eq!(test.calls(), ["start InvalidArgument"; 3]);
+    assert_eq!(suggest("é t").0, 3);
+    assert_eq!(suggest("").0, 0);
+
+    // Added again: it replaces the one before, which nothing reaches any more.
+    test.chat("add extra");
+    assert!(host.take_commands_rebuild());
+    assert_eq!(test.commands(), ["switchy", "extra"]);
+    test.forget_calls();
+    assert_eq!(test.run(extra), None);
+    assert_eq!(suggest("one t"), (0, vec![]));
+    assert_eq!(test.calls(), [] as [&str; 0]);
+
+    assert_eq!(test.chat_calls("remove extra"), ["removed true"]);
+    assert_eq!(test.chat_calls("remove extra"), ["removed false"]);
+    assert!(host.take_commands_rebuild());
+    assert_eq!(test.commands(), ["switchy"]);
+    assert!(!host.async_suggestions());
+
+    // Many times: nothing stays, in the plugin and in the server.
+    assert_eq!(test.chat_calls("toggle often"), ["0 held"]);
+    assert_eq!(test.commands(), ["switchy"]);
+
+    // A command removes itself while it runs.
+    test.chat("add once");
+    let trees = host.command_trees();
+    test.forget_calls();
+    assert_eq!(test.run(&trees[1]), Some(1));
+    assert_eq!(test.calls(), ["ran once, 1 held", "removed true"]);
+    assert_eq!(test.commands(), ["switchy"]);
+
+    assert_eq!(test.chat_calls("wrong"), ["wrong Err(InvalidArgument)"; 2]);
+    assert_eq!(test.commands(), ["switchy"]);
+
+    // A development reload: the new build registers its own ones only.
+    test.chat("add extra");
+    assert_eq!(test.commands(), ["switchy", "extra"]);
+    host.reload("switchy").unwrap();
+    assert!(host.take_commands_rebuild());
+    let trees = host.command_trees();
+    assert_eq!(trees.len(), 1);
+    assert_eq!(test.run(&trees[0]), Some(1));
+
+    // It goes away with the plugin, too.
+    test.chat("add extra");
+    assert_eq!(test.commands(), ["switchy", "extra"]);
 }
 
 #[test]
@@ -149,6 +241,7 @@ fn a_native_plugin_is_turned_off_and_on() {
     let settings = || Settings {
         enabled: true,
         data_version: 1,
+        development: true,
         required: vec!["Switchy".to_owned()],
         ..Settings::default()
     };
@@ -169,6 +262,8 @@ fn a_native_plugin_is_turned_off_and_on() {
     test.tick();
     assert_eq!(hello.try_recv().unwrap(), Switched::Off { pack: false });
 
+    commands_come_and_go(&test);
+
     // Turned off while its handler runs on another thread.
     test.forget_calls();
     let slow = {
@@ -187,7 +282,7 @@ fn a_native_plugin_is_turned_off_and_on() {
     assert_eq!(test.calls(), ["chat slow", "disable"]);
     assert!(off.try_recv().is_err(), "the handler still runs");
     assert!(test.on("switchy").is_err(), "it has not ended yet");
-    assert!(!test.has_command());
+    assert_eq!(test.commands(), [] as [&str; 0]);
     std::fs::write(test.dir.join("go"), "").unwrap();
     slow.join().unwrap();
     test.tick();

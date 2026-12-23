@@ -200,7 +200,8 @@ them all. The C ABI is `soulshale.translations` 1.0. See the `hello` example.
 
 - **Reload while developing:** with `plugins.development = true`, the console command
   `soulshale plugin reload <id>` loads a new build at runtime. The old build stays in memory;
-  `Plugin::save_state` and `restore_state` move the state across. Not for production servers.
+  `Plugin::save_state` and `restore_state` move the state across. New and changed commands work at
+  once, and those the new build does not register go away. Not for production servers.
 - **Crash safety:** a crash inside a plugin's code (a fatal signal or a watchdog kill) is
   logged with the plugin's name and written to `plugins/.crashed`. The server always starts
   again, and the plugin loads again with a warning. If the same build crashed the server at the

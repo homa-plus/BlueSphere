@@ -3,12 +3,13 @@
 //!
 //! A node that runs a command carries the command key `(tree << 16) | command number`
 //! ([`CommandNode::executes`]); suggestion providers are named
-//! `soulshale-plugin:<tree>:<provider>`. A development reload keeps the trees and replaces the
-//! callbacks.
+//! `soulshale-plugin:<tree>:<provider>`. Tree numbers are never used again, so the key of a
+//! removed command (in a command tree still in use, or in a function) finds nothing. A
+//! development reload keeps the trees of the same names and replaces their callbacks.
 
 use crate::lockcheck::{CheckedMutex, CheckedRwLock};
-use std::sync::PoisonError;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, PoisonError};
 
 use soulshale_abi::commands::{self as cmd, arg, node, sender};
 use soulshale_abi::{self as abi, status};
@@ -125,25 +126,49 @@ pub(crate) struct Callbacks {
 
 #[derive(Debug)]
 struct Tree {
+    /// Its number: higher than those of all trees added before.
+    number: u64,
     plugin: u32,
     nodes: Vec<Node>,
     callbacks: Callbacks,
     user: SendPtr,
+    /// Whether its suggestion providers may wait ([`cmd::command_flag::ASYNC_SUGGEST`]).
+    async_suggest: bool,
+}
+
+impl Tree {
+    /// The name of its top-level command.
+    fn name(&self) -> &str {
+        root_name(&self.nodes)
+    }
+}
+
+fn root_name(nodes: &[Node]) -> &str {
+    nodes.first().map_or("", |root| root.name.as_str())
+}
+
+/// A development reload: the plugin and its trees that were registered again.
+#[derive(Debug)]
+struct Reload {
+    plugin: u32,
+    trees: Vec<u64>,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Commands {
+    /// By their numbers.
     trees: CheckedRwLock<Vec<Tree>>,
-    /// How many trees the server's command tree has; trees after it were added after the start
-    /// and wait for [`PluginHost::late_command_trees`].
-    applied: AtomicUsize,
+    /// The number of the next tree.
+    next: AtomicU64,
+    /// The number after the last tree the server's command tree has; trees from it on were
+    /// added after the start and wait for [`PluginHost::late_command_trees`].
+    applied: AtomicU64,
     /// Set by a registration after the start; one atomic load per tick otherwise.
     late: AtomicBool,
-    /// During a development reload: the plugin and how many of its trees were registered again.
-    reload: CheckedMutex<Option<(u32, usize)>>,
-    /// Set when a child plugin's trees were dropped: the server builds its tree anew.
+    reload: CheckedMutex<Option<Reload>>,
+    /// Set when trees were removed or changed: the server builds its tree anew.
     rebuild: AtomicBool,
-    /// Set once a tree with [`cmd::command_flag::ASYNC_SUGGEST`] was added.
+    /// Whether a tree has [`cmd::command_flag::ASYNC_SUGGEST`].
     async_suggest: AtomicBool,
 }
 
@@ -256,112 +281,132 @@ impl Commands {
             execute: spec.execute,
             suggest: spec.suggest,
         };
-        self.add(inner, plugin, nodes, callbacks, spec.user)?;
-        if flags & cmd::command_flag::ASYNC_SUGGEST != 0 {
-            self.async_suggest.store(true, Ordering::Release);
-        }
-        Ok(())
+        let tree = Tree {
+            number: 0,
+            plugin: plugin.local,
+            nodes,
+            callbacks,
+            user: Shared(spec.user),
+            async_suggest: flags & cmd::command_flag::ASYNC_SUGGEST != 0,
+        };
+        self.add(inner, plugin, tree)
     }
 
-    /// Removes the plugin's trees of the top-level command `name` (their places stay, so the
-    /// keys of the other trees do not change) and asks the server to build its tree anew;
-    /// whether it had one.
-    pub(crate) fn remove(&self, plugin: u32, name: &str) -> bool {
+    /// Changes the trees.
+    fn change<R>(&self, f: impl FnOnce(&mut Vec<Tree>) -> R) -> R {
         let mut trees = self.trees.write().unwrap_or_else(PoisonError::into_inner);
-        let mut removed = false;
-        for tree in trees.iter_mut().filter(|t| t.plugin == plugin) {
-            if tree.nodes.first().is_some_and(|root| root.name == name) {
-                tree.nodes.clear();
-                removed = true;
-            }
-        }
-        drop(trees);
+        let r = f(&mut trees);
+        let waits = trees.iter().any(|t| t.async_suggest);
+        self.async_suggest.store(waits, Ordering::Release);
+        r
+    }
+
+    /// Removes the plugin's trees of the top-level command `name` and asks the server to build
+    /// its tree anew; whether it had one.
+    pub(crate) fn remove(&self, plugin: u32, name: &str) -> bool {
+        let removed = self.change(|trees| {
+            let before = trees.len();
+            trees.retain(|t| t.plugin != plugin || t.name() != name);
+            trees.len() < before
+        });
         if removed {
             self.request_rebuild();
         }
         removed
     }
 
-    /// Adds a checked tree; during a development reload it replaces the callbacks of the
-    /// plugin's tree of the same place.
-    fn add(
-        &self,
-        inner: &Inner,
-        plugin: &Plugin,
-        nodes: Vec<Node>,
-        callbacks: Callbacks,
-        user: *mut std::ffi::c_void,
-    ) -> crate::api::Result<()> {
+    /// Adds a checked tree; during a development reload it replaces the plugin's tree of the
+    /// same name.
+    fn add(&self, inner: &Inner, plugin: &Plugin, mut tree: Tree) -> crate::api::Result<()> {
         let late = !inner.may_register(plugin);
         // A disabled (or unloaded) plugin registers nothing after the start.
         if late && !plugin.enabled.load(Ordering::Acquire) {
             return Err(Error::wrong_phase());
         }
-        let mut trees = self.trees.write().unwrap_or_else(PoisonError::into_inner);
-        if inner.is_reloading(plugin) {
+        let reloading = inner.is_reloading(plugin);
+        self.change(|trees| {
             let mut reload = self.reload.lock().unwrap_or_else(PoisonError::into_inner);
-            let Some((_, done)) = reload.as_mut() else {
-                return Err(Error::wrong_phase());
-            };
-            let existing = trees
-                .iter_mut()
-                .filter(|t| t.plugin == plugin.local)
-                .nth(*done);
-            *done += 1;
-            let name = nodes.first().map_or("", |n| n.name.as_str());
-            match existing {
-                Some(tree) => {
-                    if tree.nodes != nodes {
-                        log::warn!(
-                            "[{}] The command /{name} changed; its new syntax takes effect after a restart",
-                            plugin.id(),
-                        );
-                    }
-                    tree.callbacks = callbacks;
-                    tree.user = Shared(user);
+            let mut reload = reload.as_mut().filter(|_| reloading);
+            if let Some(reload) = &mut reload
+                && let Some(old) = trees.iter_mut().find(|t| {
+                    t.plugin == tree.plugin
+                        && t.name() == tree.name()
+                        && !reload.trees.contains(&t.number)
+                })
+            {
+                if old.nodes != tree.nodes {
+                    self.request_rebuild();
                 }
-                None => log::warn!(
-                    "[{}] The new command /{name} takes effect after a restart",
-                    plugin.id(),
-                ),
+                tree.number = old.number;
+                reload.trees.push(tree.number);
+                *old = tree;
+                return Ok(());
             }
-            return Ok(());
-        }
-        let own = || trees.iter().filter(|t| t.plugin == plugin.local).count();
-        crate::quota::tree(plugin, own)?;
-        if trees.len() >= 0xffff {
-            return Err(Error::new(status::ERROR, "too many command trees"));
-        }
-        trees.push(Tree {
-            plugin: plugin.local,
-            nodes,
-            callbacks,
-            user: Shared(user),
-        });
-        // The server has its tree already when a child plugin loads while it runs.
-        if late || (inner.is_running() && plugin.loading.load(Ordering::Acquire)) {
-            self.late.store(true, Ordering::Release);
-        }
-        Ok(())
+            let own = || trees.iter().filter(|t| t.plugin == tree.plugin).count();
+            crate::quota::tree(plugin, own)?;
+            if trees.len() >= 0xffff {
+                return Err(Error::new(status::ERROR, "too many command trees"));
+            }
+            tree.number = self.next.fetch_add(1, Ordering::Relaxed);
+            if let Some(reload) = reload {
+                reload.trees.push(tree.number);
+            }
+            trees.push(tree);
+            // The server has its tree already when a child plugin loads while it runs.
+            if late || reloading || (inner.is_running() && plugin.loading.load(Ordering::Acquire)) {
+                self.late.store(true, Ordering::Release);
+            }
+            Ok(())
+        })
     }
 
-    /// Starts counting the re-registered trees of a reloaded plugin.
+    /// Starts noting which trees a reloaded plugin registers again.
     pub(crate) fn begin_reload(&self, plugin: u32) {
-        *self.reload.lock().unwrap_or_else(PoisonError::into_inner) = Some((plugin, 0));
+        let reload = Reload {
+            plugin,
+            trees: Vec::new(),
+        };
+        *self.reload.lock().unwrap_or_else(PoisonError::into_inner) = Some(reload);
     }
 
-    /// Empties the trees of a restarted plugin: the next dispatcher the server builds leaves
-    /// them out (their places stay, so the keys of the other trees do not change).
+    /// Removes the trees of the reloaded plugin its new build did not register: they would
+    /// call the old one.
+    pub(crate) fn end_reload(&self) {
+        let reload = self
+            .reload
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let Some(reload) = reload else {
+            return;
+        };
+        let removed = self.change(|trees| {
+            let before = trees.len();
+            trees.retain(|t| t.plugin != reload.plugin || reload.trees.contains(&t.number));
+            trees.len() < before
+        });
+        if removed {
+            self.request_rebuild();
+        }
+    }
+
     /// Asks the server to build its command tree anew ([`PluginHost::take_commands_rebuild`]).
     pub(crate) fn request_rebuild(&self) {
         self.rebuild.store(true, Ordering::Release);
     }
 
+    /// Removes the trees of a restarted or removed plugin: the next command tree the server
+    /// builds leaves them out.
     pub(crate) fn drop_plugin(&self, plugin: u32) {
-        let mut trees = self.trees.write().unwrap_or_else(PoisonError::into_inner);
-        for tree in trees.iter_mut().filter(|t| t.plugin == plugin) {
-            tree.nodes.clear();
-        }
+        self.change(|trees| trees.retain(|t| t.plugin != plugin));
+    }
+
+    /// The code behind tree `number`: nothing for one that was removed.
+    fn code(&self, inner: &Inner, number: u64) -> Option<(Arc<Plugin>, Callbacks, SendPtr)> {
+        let trees = self.trees.read().unwrap_or_else(PoisonError::into_inner);
+        let at = trees.binary_search_by_key(&number, |t| t.number).ok()?;
+        let tree = trees.get(at)?;
+        Some((inner.plugin(tree.plugin)?, tree.callbacks, tree.user))
     }
 }
 
@@ -397,7 +442,7 @@ pub struct CommandNode {
     pub permission: Option<String>,
     /// The command key the server passes to [`PluginHost::execute_command`] when the line ends
     /// here; `None` when it does not run anything.
-    pub executes: Option<u32>,
+    pub executes: Option<u64>,
     /// The suggestion provider of an argument, for [`PluginHost::suggest`].
     pub suggests: Option<String>,
     /// The registry of a `RESOURCE` or `RESOURCE_KEY` argument, as the plugin named it.
@@ -415,8 +460,10 @@ impl PluginHost {
             .trees
             .read()
             .unwrap_or_else(PoisonError::into_inner);
-        let out = self.export_trees(&trees, 0);
-        commands.applied.store(trees.len(), Ordering::Release);
+        let out = self.export_trees(&trees, None);
+        commands
+            .applied
+            .store(commands.next.load(Ordering::Relaxed), Ordering::Release);
         out
     }
 
@@ -453,23 +500,27 @@ impl PluginHost {
             .read()
             .unwrap_or_else(PoisonError::into_inner);
         let from = commands.applied.load(Ordering::Acquire);
-        if from >= trees.len() {
+        if trees.last().is_none_or(|t| t.number < from) {
             return None;
         }
-        let out = self.export_trees(&trees, from);
-        commands.applied.store(trees.len(), Ordering::Release);
+        let out = self.export_trees(&trees, Some(from));
+        commands
+            .applied
+            .store(commands.next.load(Ordering::Relaxed), Ordering::Release);
         Some(out)
     }
 
-    fn export_trees(&self, trees: &[Tree], from: usize) -> Vec<CommandTree> {
+    /// All trees, or the late ones from the number `late` on.
+    fn export_trees(&self, trees: &[Tree], late: Option<u64>) -> Vec<CommandTree> {
         let mut out = Vec::new();
+        let from = late.map_or(0, |from| trees.partition_point(|t| t.number < from));
         for (index, tree) in trees.iter().enumerate().skip(from) {
             let Some(root) = tree.nodes.first() else {
                 continue;
             };
             let plugin = self.inner.plugin(tree.plugin);
             // Late trees of a plugin disabled before they were applied are dropped.
-            if from > 0
+            if late.is_some()
                 && plugin
                     .as_ref()
                     .is_some_and(|p| !p.enabled.load(Ordering::Acquire))
@@ -485,16 +536,12 @@ impl PluginHost {
                 );
                 continue;
             }
-            let first_of_name = !trees
-                .iter()
-                .take(index)
-                .any(|t| t.nodes.first().is_some_and(|r| r.name == root.name));
-            let tree_index = u32::try_from(index).unwrap_or(0);
+            let first_of_name = !trees.iter().take(index).any(|t| t.name() == root.name);
             out.push(CommandTree {
                 plugin: id,
                 first_of_name,
                 hosted,
-                root: export_node(tree, 0, tree_index),
+                root: export_node(tree, 0),
             });
         }
         out
@@ -506,25 +553,16 @@ impl PluginHost {
     /// plugin ran the line itself).
     pub fn execute_command(
         &self,
-        command: u32,
+        command: u64,
         sender: &Sender,
         line: &str,
         args: &[Arg],
         world: Option<&mut dyn crate::api::World>,
     ) -> Option<i32> {
-        let (tree_index, number) = (command >> 16, command & 0xffff);
+        let number = u32::try_from(command & 0xffff).ok()?;
         // Copied out: no lock is held while the plugin runs (it may register commands, and
         // another thread may wait for it).
-        let (plugin, callbacks, user) = {
-            let trees = self
-                .inner
-                .commands
-                .trees
-                .read()
-                .unwrap_or_else(PoisonError::into_inner);
-            let tree = trees.get(usize::try_from(tree_index).ok()?)?;
-            (self.inner.plugin(tree.plugin)?, tree.callbacks, tree.user)
-        };
+        let (plugin, callbacks, user) = self.inner.commands.code(&self.inner, command >> 16)?;
         let mut result = 0;
         let mut ctx = CallCtx::new(world, &plugin);
         let (raw_args, _entities) = encode_args(&self.inner, args);
@@ -570,26 +608,16 @@ impl PluginHost {
         remaining: &str,
         rotation: Option<(f32, f32)>,
     ) -> (usize, Vec<String>) {
-        let Some((tree_index, number)) = provider
+        let Some((tree, number)) = provider
             .strip_prefix(SUGGEST_PREFIX)
             .and_then(|rest| rest.split_once(':'))
-            .and_then(|(t, n)| Some((t.parse::<usize>().ok()?, n.parse::<u32>().ok()?)))
+            .and_then(|(t, n)| Some((t.parse::<u64>().ok()?, n.parse::<u32>().ok()?)))
         else {
             return (0, Vec::new());
         };
         // Copied out as in `execute_command`.
-        let found = {
-            let trees = self
-                .inner
-                .commands
-                .trees
-                .read()
-                .unwrap_or_else(PoisonError::into_inner);
-            trees
-                .get(tree_index)
-                .and_then(|tree| Some((tree.callbacks, self.inner.plugin(tree.plugin)?, tree.user)))
-        };
-        let Some((callbacks, plugin, user)) = found else {
+        let code = self.inner.commands.code(&self.inner, tree);
+        let Some((plugin, callbacks, user)) = code else {
             return (0, Vec::new());
         };
         let mut out: Vec<String> = Vec::new();
@@ -648,7 +676,7 @@ unsafe extern "C" fn push_suggestion(state: *mut std::ffi::c_void, text: *const 
     });
 }
 
-fn export_node(tree: &Tree, index: usize, tree_index: u32) -> CommandNode {
+fn export_node(tree: &Tree, index: usize) -> CommandNode {
     let Some(node) = tree.nodes.get(index) else {
         return CommandNode {
             name: String::new(),
@@ -670,16 +698,16 @@ fn export_node(tree: &Tree, index: usize, tree_index: u32) -> CommandNode {
         max: node.max,
         level: node.level,
         permission: node.permission.clone(),
-        executes: (node.executes != 0).then_some((tree_index << 16) | node.executes),
+        executes: (node.executes != 0).then_some((tree.number << 16) | u64::from(node.executes)),
         suggests: (node.suggests != 0 && !node.literal)
-            .then(|| format!("{SUGGEST_PREFIX}{tree_index}:{}", node.suggests)),
+            .then(|| format!("{SUGGEST_PREFIX}{}:{}", tree.number, node.suggests)),
         registry: node.registry.clone(),
         children: tree
             .nodes
             .iter()
             .enumerate()
             .filter(|(_, n)| n.parent == Some(index))
-            .map(|(child, _)| export_node(tree, child, tree_index))
+            .map(|(child, _)| export_node(tree, child))
             .collect(),
     }
 }
@@ -842,19 +870,18 @@ mod tests {
 
     fn push(host: &PluginHost, name: &str, late: bool) {
         let commands = &host.inner.commands;
-        commands
-            .trees
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(Tree {
-                plugin: 0,
-                nodes: vec![node(None, true, name), node(Some(0), false, "word")],
-                callbacks: Callbacks {
-                    execute,
-                    suggest: None,
-                },
-                user: Shared(std::ptr::null_mut()),
-            });
+        let tree = Tree {
+            number: commands.next.fetch_add(1, Ordering::Relaxed),
+            plugin: 0,
+            nodes: vec![node(None, true, name), node(Some(0), false, "word")],
+            callbacks: Callbacks {
+                execute,
+                suggest: None,
+            },
+            user: Shared(std::ptr::null_mut()),
+            async_suggest: name.starts_with("async"),
+        };
+        commands.change(|trees| trees.push(tree));
         if late {
             commands.late.store(true, Ordering::Release);
         }
@@ -883,6 +910,36 @@ mod tests {
         assert!(late[0].first_of_name);
         assert!(!late[2].first_of_name, "an earlier tree has the name");
         assert!(host.late_command_trees().is_none());
+    }
+
+    #[test]
+    fn removed_trees_leave_nothing_behind() {
+        let host = PluginHost::empty();
+        let commands = &host.inner.commands;
+        push(&host, "async", false);
+        push(&host, "kept", false);
+        let kept = host.command_trees()[1].root.executes;
+        assert!(host.async_suggestions());
+
+        assert!(commands.remove(0, "async"));
+        assert!(!commands.remove(0, "async"));
+        assert!(host.take_commands_rebuild());
+        assert!(!host.async_suggestions(), "no provider may wait any more");
+        assert_eq!(host.command_trees()[0].root.executes, kept);
+
+        for _ in 0..100_000 {
+            push(&host, "toggled", true);
+            assert!(commands.remove(0, "toggled"));
+        }
+        assert!(host.take_commands_rebuild());
+        assert_eq!(host.command_trees().len(), 1);
+        assert_eq!(commands.trees.read().expect("no panic").len(), 1);
+        // A tree added after all that is a late one with a number of its own.
+        push(&host, "again", true);
+        let late = host.late_command_trees().expect("a late tree");
+        assert_eq!(late.len(), 1);
+        assert_eq!(late[0].root.executes, Some(100_002 << 16 | 1));
+        assert!(commands.code(&host.inner, 2).is_none(), "a removed tree");
     }
 
     #[test]

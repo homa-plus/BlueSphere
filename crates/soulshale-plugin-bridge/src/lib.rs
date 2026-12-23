@@ -9,11 +9,10 @@
 )]
 
 use soulshale_data::names;
-use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 use soulshale_base::BlockPos;
-use soulshale_config::{Config, RuleSet};
+use soulshale_config::Config;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_game::block::ContainerRef;
 use soulshale_game::entities::Entities;
@@ -55,6 +54,7 @@ pub mod client_views;
 mod combat_props;
 pub mod command_tree;
 mod commands;
+mod constants;
 mod copies;
 mod data;
 mod deaths;
@@ -100,6 +100,7 @@ mod packet_bridge;
 mod paper_props;
 pub mod permission_grants;
 mod physics;
+mod placements;
 pub mod player_configure;
 pub mod player_data;
 mod player_events;
@@ -151,6 +152,7 @@ pub use client_events::{
     block_command, command_message, connection_close, server_command, spawn_location,
     unknown_command,
 };
+pub use constants::Constants;
 pub use data::registry_changes;
 pub use entities::teleport_relatives;
 pub use hosting::VanillaJar;
@@ -225,6 +227,9 @@ pub fn load<T>(
                 version: env!("CARGO_PKG_VERSION").to_owned(),
             },
             fired_events: None,
+            constants: Some(soulshale_plugin_host::Constants(Arc::new(Constants::new(
+                config,
+            )))),
         },
     );
     tap.install(Arc::new(packet_bridge::Bridge(host.downgrade())));
@@ -361,8 +366,6 @@ pub struct Services {
     pub frame: Weak<dyn PluginFrame>,
     /// Runs plugin background jobs (after urgent world work).
     spawn_background: SpawnBackground,
-    /// `soulshale.toml` rules as TOML text, by key (server rules and the overworld's).
-    pub rules: HashMap<String, String>,
     /// The server folder (extra worlds are folders of it).
     pub dir: std::path::PathBuf,
     /// `level-name`.
@@ -378,35 +381,19 @@ pub struct Services {
 }
 
 impl Services {
-    /// The services of `frame`, with the server's rules (`overworld`: the dimension whose
-    /// world rules plugins read).
+    /// The services of `frame`.
     pub fn new(
         frame: &Arc<dyn PluginFrame>,
         spawn_background: SpawnBackground,
         config: &Config,
-        overworld: &str,
         dir: &std::path::Path,
         player_store: &soulshale_storage::player_data::PlayerDataStore,
     ) -> Services {
-        let mut rules = HashMap::new();
-        let server = &config.server;
-        for info in soulshale_config::ServerRules::RULES {
-            if let Some(v) = server.get(info.key) {
-                rules.insert(info.key.to_owned(), v.to_string());
-            }
-        }
-        let world = config.world_rules(overworld);
-        for info in soulshale_config::WorldRules::RULES {
-            if let Some(v) = world.get(info.key) {
-                rules.insert(info.key.to_owned(), v.to_string());
-            }
-        }
         let stacks = Arc::clone(&frame.plugin().item_stacks);
         let _ = stacks.frame.set(Arc::downgrade(frame));
         Services {
             frame: Arc::downgrade(frame),
             spawn_background,
-            rules,
             dir: dir.to_owned(),
             level_name: config.properties.level_name.clone(),
             player_store: player_store.clone(),

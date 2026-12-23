@@ -4,6 +4,7 @@ use std::marker::PhantomData;
 
 use soulshale_abi::{self as abi, BlockPos, Uuid, WorldHandle, owner};
 
+use crate::entry::Mode;
 use crate::error::Result;
 use crate::raw;
 
@@ -57,6 +58,38 @@ impl Ctx<'_> {
     /// whether a handler cancelled it.
     pub fn fire(&self, kind: u32, data: &[u8]) -> Result<bool> {
         raw::events::fire(self, kind, data)
+    }
+
+    /// Adds a command while the plugin runs, or replaces the one of that name this plugin added
+    /// before (also with [`Load::command`](crate::Load::command)). Works in every callback, on
+    /// every owner. The server adds it at its next tick, and every player gets the changed
+    /// command tree. It goes away with [`Ctx::remove_command`] and when the plugin is turned
+    /// off or reloaded.
+    ///
+    /// The command names the plugin's type: `Command::<Self>::literal(..)`, in a concurrent
+    /// plugin `Command::<Self, Concurrent>::literal(..)`.
+    ///
+    /// The name of a server command gets the plugin's one; the server's stays as
+    /// `minecraft:<name>`. A name another plugin has stays with that plugin, without an error;
+    /// this command takes it once the other one is removed.
+    ///
+    /// # Errors
+    /// [`ErrorCode::InvalidArgument`](crate::ErrorCode::InvalidArgument) for a command of
+    /// another plugin type or an invalid tree. When the server refuses the tree, a command it
+    /// was to replace is gone.
+    pub fn command<P, M>(&self, command: crate::Command<P, M>) -> Result<()>
+    where
+        P: Send + 'static,
+        M: Mode<P>,
+    {
+        crate::command::add(command)
+    }
+
+    /// Removes a command of this plugin by its first word; whether there was one. Works in
+    /// every callback, also in the command itself. A server command it replaced comes back, and
+    /// every player gets the changed command tree.
+    pub fn remove_command(&self, name: &str) -> Result<bool> {
+        crate::command::remove(name)
     }
 }
 

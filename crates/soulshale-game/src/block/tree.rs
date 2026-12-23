@@ -18,7 +18,7 @@ use soulshale_datapack::LoadedPacks;
 use soulshale_world::chunks::Chunks;
 use soulshale_worldgen::anchor::WorldGenerationContext;
 use soulshale_worldgen::biome::BiomeRegistry;
-use soulshale_worldgen::feature::region::LiveLevel;
+use soulshale_worldgen::feature::region::{LiveLevel, Write};
 use soulshale_worldgen::feature::{
     FeatureContext, FeatureEnv, FeatureId, FeatureParser, WorldGenRegion,
 };
@@ -227,7 +227,7 @@ impl TreeFeatures {
         }
         let mut writes = Vec::new();
         let mut index = FxHashMap::default();
-        for (pos, state, _) in region.take_writes() {
+        for Write { pos, state, .. } in region.take_writes() {
             let at = *index.entry(pos).or_insert_with(|| {
                 writes.push((pos, state));
                 writes.len() - 1

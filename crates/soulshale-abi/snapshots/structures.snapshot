@@ -1,4 +1,4 @@
-abi 1.0
+abi 1.1
 const rotation::NONE: u32 = 0
 const rotation::CLOCKWISE_90: u32 = 1
 const rotation::CLOCKWISE_180: u32 = 2
@@ -27,7 +27,7 @@ struct TemplateInfo size=28 align=4
   palettes: u32 @16
   blocks: u32 @20
   entities: u32 @24
-struct Structures size=80 align=8
+struct Structures size=104 align=8
   load(plugin:PluginId,nbt:Bytes)->u64 [global] @8
   save(plugin:PluginId,template:u64)->Bytes [global] @16
   find(plugin:PluginId,key:Str)->u64 [global] @24
@@ -37,3 +37,6 @@ struct Structures size=80 align=8
   release(plugin:PluginId,template:u64) [global] @56
   store(plugin:PluginId,key:Str,template:u64,flags:u32) [global] @64
   forget(plugin:PluginId,key:Str,flags:u32) [global] @72
+  place_begin(ctx:Ctx,world:WorldHandle,template:u64,spec:In<PlaceSpec>)->u64 [read(world)] @80
+  place_part(ctx:Ctx,world:WorldHandle,placement:u64,max_blocks:u32)->Bool [write(world)] @88
+  place_release(plugin:PluginId,placement:u64) [global] @96

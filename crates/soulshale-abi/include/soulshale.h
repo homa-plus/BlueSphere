@@ -13166,6 +13166,7 @@ struct SoulData {
     /**
      * The value of a `soulshale.toml` rule as TOML text (e.g.
      * `chat.max-pending-messages`).
+     * Also in `load`.
      */
     /* Tier: extension. */
     SoulStatus (*server_rule)(SoulPluginId plugin, SoulStr name, SoulStrBuf *out);
@@ -13226,25 +13227,30 @@ struct SoulData {
     SoulStatus (*data_packs)(SoulPluginId plugin, const SoulListSink_Str *out);
     /**
      * Static facts of a block type; `status::NOT_FOUND` for an unknown block.
+     * Also in `load`.
      */
     SoulStatus (*block_type)(SoulPluginId plugin, SoulKey block, SoulBlockTypeInfo *out);
     /**
      * Static facts of an item type; `status::NOT_FOUND` for an unknown item.
+     * Also in `load`.
      */
     SoulStatus (*item_type)(SoulPluginId plugin, SoulKey item, SoulItemTypeInfo *out);
     /**
      * Since 1.1. Static facts of a block state (light, map colour, piston reaction,
      * sounds, flags), as `BlockData` reports them.
+     * Also in `load`.
      */
     SoulStatus (*block_state_info)(SoulPluginId plugin, SoulBlockState state, SoulBlockStateInfo *out);
     /**
      * Since 1.3. Static facts of an entity type (`minecraft:entity_type`);
      * `status::NOT_FOUND` for an unknown type.
+     * Also in `load`.
      */
     SoulStatus (*entity_type)(SoulPluginId plugin, SoulKey kind, SoulEntityTypeInfo *out);
     /**
      * Since 1.3. Static facts of an attribute (`minecraft:attribute`);
      * `status::NOT_FOUND` for an unknown attribute.
+     * Also in `load`.
      */
     SoulStatus (*attribute)(SoulPluginId plugin, SoulKey attribute, SoulAttributeInfo *out);
     /**
@@ -14223,7 +14229,8 @@ struct SoulServer {
     SoulStatus (*tick_window)(SoulPluginId plugin, uint32_t ticks, double percentile, SoulTickWindowStats *out);
     /**
      * Since 1.11. The Minecraft version and the software the server runs (one element);
-     * constant while the server runs.
+     * constant while the server runs. Also in `load` (servers up to 0.1.0-beta.38:
+     * `status::WRONG_PHASE` there).
      */
     SoulStatus (*version)(SoulPluginId plugin, const SoulListSink_ServerVersion *out);
     /**
@@ -14237,7 +14244,8 @@ struct SoulServer {
      * Since 1.12. The latest reading of the server's memory and CPU use. Never waits: the
      * first call of any plugin starts the readings, one per second for all plugins, also
      * while the server is paused. The memory is there a moment after that call, `cpu_used`
-     * a second later; until then they are -1.
+     * a second later; until then they are -1. Also in `load` (servers up to
+     * 0.1.0-beta.38: `status::WRONG_PHASE` there).
      */
     SoulStatus (*resources)(SoulPluginId plugin, SoulServerResources *out);
 };
@@ -14973,14 +14981,17 @@ struct SoulBlocks {
     uint16_t minor;
     /**
      * The state of a text (`minecraft:stone`, `minecraft:oak_log[axis=x]`).
+     * Also in `load`.
      */
     SoulStatus (*parse_state)(SoulPluginId plugin, SoulStr text, SoulBlockState *out);
     /**
      * The text of a state, e.g. `minecraft:oak_log[axis=y]`.
+     * Also in `load`.
      */
     SoulStatus (*state_text)(SoulPluginId plugin, SoulBlockState state, SoulStrBuf *out);
     /**
      * The block type of a state.
+     * Also in `load`.
      */
     SoulStatus (*state_type)(SoulPluginId plugin, SoulBlockState state, SoulKey *out);
     /**
@@ -15088,12 +15099,14 @@ struct SoulBlocks {
     /**
      * Since 1.4. Whether a face of a state gives a support (`isFaceSturdy` on an empty
      * level; `face` from `face`, `support` from `support_type`).
+     * Also in `load`.
      */
     SoulStatus (*face_sturdy)(SoulPluginId plugin, SoulBlockState state, uint32_t face, uint32_t support, SoulBool *out);
     /**
      * Since 1.4. The collision boxes of a state at `pos` without an entity
      * (`getCollisionShape`), relative to the block's corner: the random offset of bamboo
      * and pointed dripstone at `pos` included.
+     * Also in `load`.
      */
     SoulStatus (*state_shape)(SoulPluginId plugin, SoulBlockState state, SoulBlockPos pos, const SoulListSink_Aabb *out);
     /**
@@ -15189,6 +15202,7 @@ struct SoulBlocks {
      * Since 1.14. The outline (selection) boxes of a state at `pos` without an entity
      * (`getShape`, Bukkit's `Block.getBoundingBox`), relative to the block's corner: the
      * random offset of flowers and other offset outlines at `pos` included.
+     * Also in `load`.
      */
     SoulStatus (*state_outline)(SoulPluginId plugin, SoulBlockState state, SoulBlockPos pos, const SoulListSink_Aabb *out);
 };
@@ -16646,7 +16660,7 @@ struct SoulClient {
 /* Tier: common. */
 #define SOUL_STRUCTURES_NAME "soulshale.structures"
 #define SOUL_STRUCTURES_MAJOR 1
-#define SOUL_STRUCTURES_MINOR 0
+#define SOUL_STRUCTURES_MINOR 1
 struct SoulStructures {
     uint32_t size;
     uint16_t major;
@@ -16673,7 +16687,8 @@ struct SoulStructures {
      * A template of the blocks (with their block entities' data) of an area of a world,
      * structure voids left out, and with `capture_flag::ENTITIES` of the entities in it
      * (players excepted), as a structure block saves it; writes its handle. The world is
-     * not changed.
+     * not changed, but it waits for the whole call, roughly 0.2 µs per block of the area:
+     * `soulshale.chunks` reads large areas chunk by chunk.
      */
     SoulStatus (*capture)(SoulContext *ctx, SoulWorldHandle world, SoulBlockBox area, uint32_t flags, uint64_t *out);
     /**
@@ -16681,7 +16696,9 @@ struct SoulStructures {
      * entities' data (what a block there held before is cleared, not dropped), entities
      * with new UUIDs, neighbours updated. Only loaded chunks change. Writes whether
      * anything was placed. `status::INVALID` for an unknown rotation, mirror or
-     * palette, or an integrity outside 0 to 1.
+     * palette, or an integrity outside 0 to 1. The world waits for the whole call, roughly
+     * 0.3 to 0.6 µs per block: `Structures::place_begin` places a large template in
+     * parts.
      */
     SoulStatus (*place)(SoulContext *ctx, SoulWorldHandle world, uint64_t template, const SoulPlaceSpec *spec, SoulBool *out);
     /**
@@ -16704,6 +16721,32 @@ struct SoulStructures {
      * with `forget_flag::DELETE` also deletes its file in `generated/`.
      */
     SoulStatus (*forget)(SoulPluginId plugin, SoulStr key, uint32_t flags);
+    /**
+     * Since 1.1. Begins to place a template in parts, so that the world does not wait for
+     * all of it: copies the loaded chunks it goes to and plans the placement on a thread
+     * of the server; writes the placement's handle for `Structures::place_part`, to be freed with
+     * `Structures::place_release`. The
+     * world does not change yet. Fails as `Structures::place` does, and with
+     * `status::LIMIT` while too many placements are held.
+     */
+    SoulStatus (*place_begin)(SoulContext *ctx, SoulWorldHandle world, uint64_t template, const SoulPlaceSpec *spec, uint64_t *out);
+    /**
+     * Since 1.1. Places the next part of a placement in its world: about `max_blocks`
+     * blocks, or entities once the blocks are done. Writes whether the placement is
+     * complete; otherwise call it again, e.g. in the next tick. Changes nothing while the placement is still being planned. All parts together
+     * do what one `Structures::place` does, in the same order (full blocks from the
+     * bottom up, then the others, then fluids and connections, entities last), however
+     * they are cut. The world goes on between two parts: fluids and falling blocks move
+     * (`place_flag::STRICT` keeps them still), and a block changed meanwhile that the
+     * placement would only connect or fill with water is not put back.
+     * `status::INVALID` for no blocks or another world.
+     */
+    SoulStatus (*place_part)(SoulContext *ctx, SoulWorldHandle world, uint64_t placement, uint32_t max_blocks, SoulBool *out);
+    /**
+     * Since 1.1. Frees a placement's handle, complete or not: what it placed stays, the
+     * rest is not placed.
+     */
+    SoulStatus (*place_release)(SoulPluginId plugin, uint64_t placement);
 };
 
 /**
