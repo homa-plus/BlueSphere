@@ -179,6 +179,42 @@ them all. The C ABI is `soulshale.translations` 1.0. See the `hello` example.
 - **Pinning:** `plugins.pins = "id=sha256,..."` refuses libraries with another hash.
 - Plugins are trusted code with the server's rights; install only plugins you trust.
 
+### Turning plugins off and on
+
+`/soulshale plugins disable <plugin>` turns a plugin off while the server runs, and
+`/soulshale plugins enable <plugin>` turns it on again. This works for native, WebAssembly and Java
+plugins. Use the name or the id `/plugins` shows. A plugin that is off **stays off after a restart**
+until you enable it.
+
+| | Native | WebAssembly | Java |
+|---|---|---|---|
+| Off | Its `disable` runs, then its events, tasks, commands and everything else it registered are gone | The same | As on Paper, with the plugins that need it |
+| On | Starts again with the build the server found at its start | Starts from its file, also a new one | Starts from its jar |
+| A new version of the file | Needs a restart | Enable or `/wasm reload` | `/soulshale plugins reload` |
+| The list of what is off | `plugins/disabled-plugins.txt` | `plugins/disabled-plugins.txt` | `plugins/openbukkit/disabled-plugins.txt` |
+
+- At the start the console names the native and WebAssembly plugins that are off and the command that
+  turns them on.
+- `/wasm disable` only pauses a WebAssembly plugin until the next start.
+- `enable` also starts a plugin that crashed or failed to start.
+- If a [required plugin](#required-plugins) is off, only operators can join; the answer says so.
+- The data pack of a native plugin stays on when the plugin is turned off (`/datapack disable`), and
+  one that was off at the start loads its pack at the next start.
+- If the list cannot be read, the server starts with all plugins and the console says so.
+
+Some native plugins stay on while the server runs. The answer names the reason:
+
+| Plugin | Why |
+|---|---|
+| Generates terrain (generators, density functions, populators) | Its worlds would go on without it |
+| Stores the data of the players | Players could lose data |
+| Changed the game's registries | They are fixed once the server runs |
+| Runs other plugins (Open Bukkit Layer, WebAssembly layer) | All of its plugins would stop; turn those off one by one |
+| Is needed by another plugin that runs | Turn that one off first |
+
+To run without such a plugin, stop the server and take it out of `plugins/`. A plugin that was off at
+the start and brings one of the first three starts with the next start of the server.
+
 ### Required plugins
 
 By default the server keeps running without a plugin that failed, and everyone can join. Name the
@@ -197,7 +233,7 @@ While one of them is not running, **only operators can join**. That is the case 
 
 - is not there, or no plugin has that name (a typo counts as missing),
 - did not load or start,
-- was disabled,
+- was disabled, also before the last restart,
 - crashed, also a WebAssembly plugin until it has started again,
 - is a Java plugin and the Open Bukkit Layer failed, or a WebAssembly plugin and its layer failed.
 

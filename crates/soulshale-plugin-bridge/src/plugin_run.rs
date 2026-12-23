@@ -73,7 +73,8 @@ pub fn run(
     // Paper's commands exist as soon as a plugin registers them: trees added since the tick
     // began join the tree now.
     add_late_plugin_commands(global);
-    let source = source(&*world, global, sender).ok_or(Refused::NoSender)?;
+    let mut source = source(&*world, global, sender).ok_or(Refused::NoSender)?;
+    source.sandboxed = soulshale_plugin_host::api::calling_sandboxed();
     DEPTH.set(depth + 1);
     let outcome = run_as(world, global, &source, line);
     DEPTH.set(depth);

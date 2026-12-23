@@ -5,6 +5,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use soulshale_command_exec::NotSaved;
 use soulshale_protocol::text::style;
 
 use super::{Server, ServerMsg, WorldMsg, Worlds};
@@ -192,6 +193,8 @@ impl Server {
         if let Some(watchdog) = self.watchdog.take() {
             watchdog.stop();
         }
+        // Before the world's lock goes: the next server may open it at once.
+        self.global.world.level.writer().close();
         (package, saved)
     }
 
@@ -200,7 +203,8 @@ impl Server {
     fn end_saves(&mut self, complete: bool) -> bool {
         let complete = complete && self.crashed.is_empty();
         let saved = self.write_the_rest(complete) && complete;
-        self.waiting_saves.answer(saved);
+        self.waiting_saves
+            .answer(if saved { Ok(()) } else { Err(NotSaved::Failed) });
         saved
     }
 

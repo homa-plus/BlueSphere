@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::slots::FlatGenerator;
-use soulshale_world::chunks::Executor;
+use soulshale_world::chunks::{Executor, Jobs};
 
 use super::Level;
 use super::tests::level_on;
@@ -32,11 +32,11 @@ impl Executor for OnHelp {
         }
     }
 
-    fn blocked(&self, blocked: bool) {
+    fn blocked(&self, blocked: bool, _: Jobs) {
         self.waiting.store(blocked, Ordering::Relaxed);
     }
 
-    fn help(&self) -> bool {
+    fn help(&self, _: Jobs) -> bool {
         let job = self.jobs.lock().expect("jobs").pop();
         job.map(|job| job()).is_some()
     }

@@ -3,9 +3,33 @@
 
 use std::sync::Arc;
 
-use super::{Server, Worlds, lent};
+use super::{Server, ServerHandle, Worlds, lent};
 use crate::commands::RconReply;
 use crate::world::{ServerWorld, WorldId};
+
+/// A line for the console's commands.
+pub(super) struct ConsoleLine {
+    text: String,
+    /// A sandboxed plugin runs it.
+    sandboxed: bool,
+}
+
+impl From<String> for ConsoleLine {
+    fn from(text: String) -> ConsoleLine {
+        ConsoleLine {
+            text,
+            sandboxed: false,
+        }
+    }
+}
+
+impl ServerHandle {
+    /// [`Self::console`] for a plugin; `sandboxed`: one of a hosting layer's sandbox.
+    pub(crate) fn plugin_console(&self, text: String, sandboxed: bool) {
+        let line = ConsoleLine { text, sandboxed };
+        let _ = self.sender.send(super::ServerMsg::Console(line));
+    }
+}
 
 impl Server {
     /// Vanilla's `handleConsoleInputs` in `tickConnection`: the console commands after the
@@ -18,14 +42,19 @@ impl Server {
             }
         }
         while let Some(line) = self.console_lines.pop_front() {
-            self.run_console_command(&line);
+            self.run_console_line(line);
         }
     }
 
     /// A console command: `soulshale plugin reload <id>` here, everything else (also
     /// `soulshale reload config`) through the command tree on the overworld.
     pub(crate) fn run_console_command(&mut self, line: &str) {
-        let command = crate::commands::command_text(line);
+        self.run_console_line(line.to_owned().into());
+    }
+
+    fn run_console_line(&mut self, line: ConsoleLine) {
+        let ConsoleLine { text, sandboxed } = line;
+        let command = crate::commands::command_text(&text);
         if let Some(id) = command.strip_prefix("soulshale plugin reload ") {
             match self.global.plugin.plugins.reload(id.trim()) {
                 Ok(()) => {}
@@ -34,9 +63,8 @@ impl Server {
             return;
         }
         let global = Arc::clone(&self.global);
-        let line = line.to_owned();
         self.run_on_overworld(move |w, others| {
-            crate::commands::run_console_command(w, others, &global.parts(), &line);
+            crate::commands::run_console_command(w, others, &global.parts(), &text, sandboxed);
         });
     }
 

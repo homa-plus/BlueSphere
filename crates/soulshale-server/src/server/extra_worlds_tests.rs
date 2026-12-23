@@ -688,7 +688,7 @@ fn save_all_reports_level_dat_failure_and_recovery() {
         server.save_everything(
             flush,
             true,
-            Some(Box::new(move |ok| done.send(ok).unwrap())),
+            Some(Box::new(move |ok| done.send(ok.is_ok()).unwrap())),
         );
         let deadline = Instant::now() + WAIT;
         loop {

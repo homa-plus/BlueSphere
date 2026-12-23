@@ -301,6 +301,8 @@ pub struct CommandSource {
     pub anchor: Anchor,
     /// No feedback at all (`withSuppressedOutput`).
     pub silent: bool,
+    /// A plugin of a hosting layer's sandbox runs the line: it turns no plugins on or off.
+    pub sandboxed: bool,
     /// Gets the result of the command (`execute store`, function results).
     pub callback: Callback,
     /// Console sources of parity scenarios: the messages as `msg <network JSON>` and (by
@@ -747,6 +749,7 @@ impl CommandSource {
             entity: entity.map(Arc::new),
             anchor: Anchor::Feet,
             silent: false,
+            sandboxed: false,
             callback: Callback::Empty,
             feedback: None,
             game: None,

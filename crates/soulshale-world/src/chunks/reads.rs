@@ -3,6 +3,18 @@
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
 
+/// Most chunks at once a wait puts before all other work ([`system::ChunkSystem::want`]).
+const MAX_WANTED: usize = 32;
+
+/// How long a wait for wanted steps finds nothing to run before its thread also runs other
+/// jobs: longer than a worker takes for a step.
+const OTHER_JOBS_AFTER: Duration = Duration::from_millis(20);
+
+/// After this many other jobs one by one ([`OTHER_JOBS_AFTER`] apart, so about half a second)
+/// a wait for wanted steps becomes one for all jobs: whatever the chunk still waits for, it is
+/// among them.
+const MAX_OTHER_JOBS: usize = 25;
+
 /// Who waits for a synchronous load ([`load_now`]): the chunks alone, or the level around them,
 /// which lends itself to the chunk jobs' plugin code while it waits.
 pub trait LoadWait {
@@ -243,9 +255,10 @@ impl Chunks {
     pub(super) fn run_blocking(
         &mut self,
         get_chunk: bool,
+        wanted: &[ChunkPos],
         done: impl Fn(&Self, &system::ChunkSystem) -> bool,
     ) -> bool {
-        run_blocking(self, get_chunk, done)
+        run_blocking(self, get_chunk, wanted, done)
     }
 }
 
@@ -259,7 +272,7 @@ fn load_blocking(waiter: &mut impl LoadWait, pos: ChunkPos) {
         let id = chunks.insert_ticket(pos, FULL_LEVEL, TicketShape::Square);
         chunks.unknown.insert(pos, (id, AtomicBool::new(true)));
     }
-    if !run_blocking(waiter, true, |c, _| c.is_full_at(pos)) {
+    if !run_blocking(waiter, true, &[pos], |c, _| c.is_full_at(pos)) {
         log::error!(
             "Couldn't load chunk {}, {} in {} synchronously",
             pos.x,
@@ -273,13 +286,29 @@ fn load_blocking(waiter: &mut impl LoadWait, pos: ChunkPos) {
 /// any more), then applies the visibility changes. `get_chunk`: Vanilla's synchronous
 /// `getChunk` on the server thread, whose changes count as in the tick while
 /// [`Chunks::set_sync_loads_in_tick`] says so ([`VisibilityChange::in_tick`]).
+///
+/// The steps the chunks `wanted` need go first and the other jobs wait
+/// ([`system::ChunkSystem::want`]); with none (or more than [`MAX_WANTED`]) all jobs run in
+/// their usual order.
 #[cold]
 fn run_blocking<W: LoadWait>(
     waiter: &mut W,
     get_chunk: bool,
+    wanted: &[ChunkPos],
     done: impl Fn(&Chunks, &system::ChunkSystem) -> bool,
 ) -> bool {
-    let done = Running::start(waiter).is_some_and(|mut running| running.block_on(done));
+    let wanted = if wanted.len() > MAX_WANTED {
+        &[]
+    } else {
+        wanted
+    };
+    let jobs = if wanted.is_empty() {
+        Jobs::Any
+    } else {
+        Jobs::Wanted
+    };
+    let done =
+        Running::start(waiter, jobs).is_some_and(|mut running| running.block_on(wanted, done));
     let chunks = waiter.chunks();
     chunks.check_visibility(get_chunk && chunks.sync_loads_in_tick && !chunks.off_tick);
     done
@@ -293,31 +322,39 @@ struct Running<'a, W: LoadWait> {
     /// The executor that was told ([`Executor::blocked`]); none for a world prepared beside the
     /// ticks ([`Chunks::set_off_tick`]).
     told: Option<Arc<dyn Executor>>,
+    /// The jobs it was told this thread waits for.
+    jobs: Jobs,
 }
 
 impl<'a, W: LoadWait> Running<'a, W> {
     /// `None` only if the system runs already.
-    fn start(waiter: &'a mut W) -> Option<Self> {
+    fn start(waiter: &'a mut W, jobs: Jobs) -> Option<Self> {
         let chunks = waiter.chunks();
         let system = chunks.system.take()?;
         chunks.loading = true;
         let told = (!chunks.off_tick).then(|| Arc::clone(&chunks.slots.executor));
         if let Some(executor) = &told {
-            executor.blocked(true);
+            executor.blocked(true, jobs);
         }
         Some(Running {
             waiter,
             system: Some(system),
             told,
+            jobs,
         })
     }
 
     /// The loop of [`run_blocking`].
-    fn block_on(&mut self, done: impl Fn(&Chunks, &system::ChunkSystem) -> bool) -> bool {
+    fn block_on(
+        &mut self,
+        wanted: &[ChunkPos],
+        done: impl Fn(&Chunks, &system::ChunkSystem) -> bool,
+    ) -> bool {
         let Running {
             waiter,
             system: Some(system),
             told,
+            jobs,
         } = self
         else {
             return false;
@@ -326,12 +363,19 @@ impl<'a, W: LoadWait> Running<'a, W> {
         system.release_waiting(waiter.chunks());
         let mut last_progress = soulshale_platform::time::now();
         let mut waiting = None;
+        let mut first = true;
+        let mut others = 0;
         loop {
             let chunks = waiter.chunks();
             let mut progress = chunks.drain_done(system);
             chunks.apply_level_changes(system);
             if done(chunks, system) {
                 return true;
+            }
+            if std::mem::take(&mut first) {
+                for &pos in wanted {
+                    system.want(pos, 0, chunks);
+                }
             }
             progress |= system.dispatch(chunks);
             // A blocked check may add a generation ticket: its level changes come first.
@@ -351,10 +395,25 @@ impl<'a, W: LoadWait> Running<'a, W> {
                 )
             });
             // The tick waits anyway: it runs a queued job itself rather than waiting for a
-            // worker (lower priority, maybe without a core on a busy machine).
+            // worker (lower priority, maybe without a core on a busy machine). Workers run the
+            // last wanted jobs and get the cores for them; should the chunk need another job
+            // after all, this thread starts on the rest, soon with the helpers.
+            let alone = *jobs == Jobs::Wanted && last_progress.elapsed() > OTHER_JOBS_AFTER;
             let mut helped = false;
             waiter.lend(&mut || {
-                helped = told.as_ref().is_some_and(|executor| executor.help());
+                helped = told.as_ref().is_some_and(|executor| {
+                    if executor.help(*jobs) {
+                        return true;
+                    }
+                    let other = alone && executor.help_alone();
+                    others += usize::from(other);
+                    if other && others == MAX_OTHER_JOBS {
+                        executor.blocked(true, Jobs::Any);
+                        executor.blocked(false, Jobs::Wanted);
+                        *jobs = Jobs::Any;
+                    }
+                    other
+                });
                 if !helped {
                     waiting.serve();
                 }
@@ -396,7 +455,10 @@ impl<'a, W: LoadWait> Running<'a, W> {
 impl<W: LoadWait> Drop for Running<'_, W> {
     fn drop(&mut self) {
         if let Some(executor) = &self.told {
-            executor.blocked(false);
+            executor.blocked(false, self.jobs);
+        }
+        if let Some(system) = &mut self.system {
+            system.want_nothing();
         }
         let chunks = self.waiter.chunks();
         chunks.system = self.system.take();

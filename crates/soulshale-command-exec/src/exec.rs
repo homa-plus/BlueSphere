@@ -1336,19 +1336,23 @@ pub fn save_all(
         false,
     );
     let reply = source.clone();
-    let then = move |saved| {
-        if saved {
-            reply.send_success(
-                &reply.global(),
-                Component::translatable("commands.save.success", vec![]),
-                true,
-            );
-        } else {
-            reply.send_failure(
-                &reply.global(),
-                Component::translatable("commands.save.failed", vec![]),
-            );
-        }
+    let then = move |saved| match saved {
+        Ok(()) => reply.send_success(
+            &reply.global(),
+            Component::translatable("commands.save.success", vec![]),
+            true,
+        ),
+        // Vanilla's text asks about the disk space.
+        Err(crate::NotSaved::Failed) => reply.send_failure(
+            &reply.global(),
+            Component::translatable("commands.save.failed", vec![]),
+        ),
+        Err(why) => reply.send_failure(
+            &reply.global(),
+            Component::text(format!(
+                "Unable to save the game now: {why}. It is tried again on its own"
+            )),
+        ),
     };
     if frame.save_all(flush, Box::new(then)) {
         1
