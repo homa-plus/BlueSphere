@@ -80,8 +80,13 @@ fn turned_on_gets_every_world(name: &str, toml: &str) {
     server.handle().run_in_world(WorldId(0), move |_| {
         let _ = answer.send(slot.handover.call(true, |_, _| ()).is_err());
     });
-    server.step_once();
-    assert_eq!(refused.recv_timeout(WAIT), Ok(true));
+    let deadline = Instant::now() + WAIT;
+    let mut answered = None;
+    while answered.is_none() && Instant::now() < deadline {
+        server.step_once();
+        answered = refused.try_recv().ok();
+    }
+    assert_eq!(answered, Some(true));
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }

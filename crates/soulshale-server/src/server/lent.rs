@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender, TryRecvError};
 use soulshale_abi::{Status, status};
 use soulshale_game::menu::remote::Ticked;
 use soulshale_handover::{Owned, PollingWait, Wait, Waker};
+use soulshale_platform::thread::mailbox;
 use soulshale_plugin_host::{GlobalWorlds, WorldCreator};
 
 mod fake_players;
@@ -15,7 +16,7 @@ pub(in crate::server) mod input;
 mod joint_input;
 mod persistence;
 
-use super::{Server, ServerMsg, WorldMsg, Worlds};
+use super::{Route, Server, ServerMsg, WorldMsg, Worlds};
 use crate::global::Global;
 use crate::plugins::PluginWorld;
 use crate::world::idle::{IdleWorlds, with_registered};
@@ -196,7 +197,7 @@ impl<'a> LentWorlds<'a> {
         let routes = routes.unwrap_or_else(std::sync::PoisonError::into_inner);
         for id in attached {
             if let Some(Some(route)) = routes.get(id.index()) {
-                super::wake_owner(&global, id, route, &self.server.sender);
+                wake_owner(&global, id, route, &self.server.sender);
             }
         }
     }
@@ -916,5 +917,29 @@ impl LentWorlds<'_> {
             })
         });
         self.server.remote_menus = menus;
+    }
+}
+
+/// Lets threads that wait for the world `id` wake its owner, which `route` leads to
+/// ([`crate::plugins::wake_owner_with`]).
+pub(super) fn wake_owner(
+    global: &Arc<Global>,
+    id: WorldId,
+    route: &Route,
+    sender: &mailbox::Sender<ServerMsg>,
+) {
+    match route {
+        Route::World(tasks) => {
+            let tasks = tasks.clone();
+            crate::plugins::wake_owner_with(global, id, move |t| {
+                drop(tasks.send(WorldMsg::Task(t)));
+            });
+        }
+        Route::Server => {
+            let tasks = sender.clone();
+            crate::plugins::wake_owner_with(global, id, move |t| {
+                drop(tasks.send(ServerMsg::WorldTask(id, t)));
+            });
+        }
     }
 }

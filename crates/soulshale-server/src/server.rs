@@ -139,32 +139,13 @@ fn attach_world(
             Route::Server
         }
     };
-    wake_owner(global, id, &route, sender);
+    lent::wake_owner(global, id, &route, sender);
     put(
         &mut routes.write().unwrap_or_else(PoisonError::into_inner),
         id,
         Arc::new(route),
     );
     Ok(())
-}
-
-/// Lets threads that wait for the world `id` wake its owner, which `route` leads to
-/// ([`crate::plugins::wake_owner_with`]).
-fn wake_owner(global: &Arc<Global>, id: WorldId, route: &Route, sender: &Sender<ServerMsg>) {
-    match route {
-        Route::World(tasks) => {
-            let tasks = tasks.clone();
-            crate::plugins::wake_owner_with(global, id, move |t| {
-                drop(tasks.send(WorldMsg::Task(t)));
-            });
-        }
-        Route::Server => {
-            let tasks = sender.clone();
-            crate::plugins::wake_owner_with(global, id, move |t| {
-                drop(tasks.send(ServerMsg::WorldTask(id, t)));
-            });
-        }
-    }
 }
 
 /// Sets the slot of a world, growing the list.
