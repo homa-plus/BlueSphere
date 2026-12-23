@@ -35,7 +35,9 @@ impl Changes {
 
     fn run(&self, event: &mut Event) {
         self.seen.lock().expect("seen").push(event.clone());
-        (self.change)(event);
+        if event.kind != EventKind::EnchantPrepare {
+            (self.change)(event);
+        }
     }
 }
 
@@ -43,7 +45,14 @@ impl GameHooks for Changes {
     fn wants(&self, kind: EventKind) -> bool {
         matches!(
             kind,
-            EventKind::EnchantItem | EventKind::InventoryDrag | EventKind::InventoryClick
+            EventKind::EnchantItem
+                | EventKind::EnchantPrepare
+                | EventKind::MenuSelect
+                | EventKind::BeaconEffect
+                | EventKind::PlayerTrade
+                | EventKind::TradeSelect
+                | EventKind::InventoryDrag
+                | EventKind::InventoryClick
         )
     }
 
@@ -63,15 +72,22 @@ impl GameHooks for Changes {
 }
 
 /// Presses the first button of an enchanting table over a sword at level 10, with `change` as
-/// the plugin: whether it worked, the table's item and lapis, and the player's level.
+/// the plugin of the enchanting event: the table's item and lapis, and the player's level. A
+/// menu a plugin opened does the same.
 fn enchant(change: fn(&mut Event)) -> (ItemStack, i32, i32) {
-    enchant_with(Changes::new(change))
+    enchant_with(|| Changes::new(change))
 }
 
-fn enchant_with(hooks: Changes) -> (ItemStack, i32, i32) {
+fn enchant_with(hooks: impl Fn() -> Changes) -> (ItemStack, i32, i32) {
+    let table = enchant_in(false, Arc::new(hooks()));
+    assert_eq!(table, enchant_in(true, Arc::new(hooks())), "a plugin's");
+    table
+}
+
+fn enchant_in(plugin: bool, hooks: Arc<Changes>) -> (ItemStack, i32, i32) {
     let data = install_data();
     let mut level = level_with(POS, blocks::ENCHANTING_TABLE.default_state());
-    level.set_hooks(Arc::new(hooks));
+    level.set_hooks(hooks);
     let mut inv = PlayerInventory::default();
     let table = request(
         MenuKind::Enchantment,
@@ -80,6 +96,7 @@ fn enchant_with(hooks: Changes) -> (ItemStack, i32, i32) {
         blocks::ENCHANTING_TABLE,
     );
     open(&mut inv, &mut level, table);
+    inv.container.as_mut().expect("menu").plugin = plugin;
     let mut xp = crate::survival::player::Experience {
         level: 10,
         seed: 12345,
@@ -127,9 +144,10 @@ fn enchantments(item: &ItemStack) -> Vec<(String, i32)> {
 
 #[test]
 fn an_item_a_handler_takes_out_of_the_table_does_not_come_back() {
-    let mut hooks = Changes::new(|e| e.item_out = Some(item_snbt(&stack("golden_sword", 1))));
-    hooks.takes = true;
-    let (item, lapis, level) = enchant_with(hooks);
+    let (item, lapis, level) = enchant_with(|| Changes {
+        takes: true,
+        ..Changes::new(|e| e.item_out = Some(item_snbt(&stack("golden_sword", 1))))
+    });
     assert!(item.is_empty());
     assert_eq!((lapis, level), (5, 10));
 }
@@ -247,4 +265,164 @@ fn a_drag_over_one_slot_is_a_click() {
     let (items, cursor, _) = drag(first, carried.clone(), &[2], |e| e.cancelled = true);
     assert!(items[2].is_empty());
     assert_eq!(cursor, carried);
+}
+
+/// The events of `kind` the hooks saw.
+fn seen(hooks: &Changes, kind: EventKind) -> Vec<Event> {
+    let seen = hooks.seen.lock().expect("seen");
+    seen.iter().filter(|e| e.kind == kind).cloned().collect()
+}
+
+/// An item that cannot be enchanted (again) is offered to plugins with the event cancelled.
+#[test]
+fn offers_for_an_enchanted_item_start_cancelled() {
+    let hooks = Arc::new(Changes::new(|_| {}));
+    let (item, ..) = enchant_in(true, Arc::clone(&hooks));
+    let offers = seen(&hooks, EventKind::EnchantPrepare);
+    let enchanted: Vec<bool> = offers.iter().map(|e| e.item == item_snbt(&item)).collect();
+    let cancelled: Vec<bool> = offers.iter().map(|e| e.cancelled).collect();
+    assert_eq!(cancelled, enchanted);
+    // With the old seed and the new one.
+    assert_eq!(cancelled.iter().filter(|&&c| c).count(), 2);
+}
+
+/// A plugin opens an enchanting table for a player and fills it: the offers are those of the
+/// player's seed, asked of plugins at the player's block.
+#[test]
+fn a_plugins_table_offers_what_the_players_seed_gives() {
+    let data = install_data();
+    let mut level = level_with(POS, blocks::AIR.default_state());
+    level.set_game_data(Some(Arc::clone(&data)));
+    let hooks = Arc::new(Changes::new(|_| {}));
+    level.set_hooks(hooks.clone());
+    let at = Vec3::new(3.5, 2.0, -4.5);
+    let mode = soulshale_config::GameMode::Survival;
+    let player = crate::block::spawner_tests::add_player(&mut level, at, mode);
+    let p = level.entities.player_mut(player).expect("player");
+    p.survival.xp.seed = 12345;
+    let title = soulshale_protocol::text::Component::text("table");
+    let kind = MenuKind::Enchantment;
+    super::open_plugin(&mut level, player, kind, title, Vec::new()).expect("open");
+    super::with_open_menu(&mut level, player, |slots, _| {
+        slots.set_item(Some(&data), 0, stack("diamond_sword", 1));
+    });
+    let offers = seen(&hooks, EventKind::EnchantPrepare);
+    assert_eq!(offers.len(), 1);
+    assert_eq!(offers[0].pos, BlockPos::new(3, 2, -5));
+    let p = level.entities.player(player).expect("player");
+    let menu = p.inventory.container.as_deref().expect("menu");
+    assert_eq!(menu.data[3], 12345);
+    let mut random = soulshale_base::random::LegacyRandom::new(12345);
+    let base = soulshale_base::random::RandomSource::next_int_bounded(&mut random, 8) + 1;
+    let more = soulshale_base::random::RandomSource::next_int_bounded(&mut random, 1);
+    assert_eq!(menu.data[0], ((base + more) / 3).max(1));
+}
+
+/// Opens a plugin's menu of `kind` with `items` and hooks that cancel everything (or nothing),
+/// runs `act` on it and returns the events of `event` and the menu's slots afterwards.
+fn in_plugin_menu(
+    kind: MenuKind,
+    items: &[ItemStack],
+    (event, cancel): (EventKind, bool),
+    act: impl FnOnce(&mut super::container::ContainerView<'_>),
+) -> (Vec<Event>, Vec<ItemStack>) {
+    let data = install_data();
+    let mut level = level_with(POS, blocks::AIR.default_state());
+    level.set_game_data(Some(Arc::clone(&data)));
+    let hooks = Arc::new(Changes::new(if cancel {
+        |e| e.cancelled = true
+    } else {
+        |_| {}
+    }));
+    level.set_hooks(hooks.clone());
+    let mut inv = PlayerInventory::default();
+    open(
+        &mut inv,
+        &mut level,
+        request(kind, Storage::Local, POS, blocks::AIR),
+    );
+    let menu = inv.container.as_mut().expect("menu");
+    menu.plugin = true;
+    menu.data.resize(kind.data_count(), 0);
+    let at = Vec3::default();
+    super::container::with_view(&mut inv, &mut level, at, None, None, |view| {
+        for (slot, item) in items.iter().enumerate() {
+            view.set_item(Some(&data), slot, item.clone());
+        }
+        act(view);
+        (seen(&hooks, event), view.menu.local.clone())
+    })
+    .expect("view")
+}
+
+#[test]
+fn a_plugins_stonecutter_and_loom_ask_before_a_pick() {
+    let data = install_data();
+    let stone = vec![stack("stone", 4)];
+    let banner = vec![stack("white_banner", 3), stack("red_dye", 2)];
+    for (kind, items, result) in [
+        (MenuKind::Stonecutter, stone, 1),
+        (MenuKind::Loom, banner, 3),
+    ] {
+        for cancel in [false, true] {
+            let about = (EventKind::MenuSelect, cancel);
+            let (events, slots) = in_plugin_menu(kind, &items, about, |view| {
+                assert!(view.button(Some(&data), 1, &mut Vec::new()));
+            });
+            assert_eq!(events.len(), 1, "{kind:?}");
+            assert_eq!(slots[result].is_empty(), cancel, "{kind:?}");
+        }
+    }
+}
+
+#[test]
+fn a_plugins_beacon_keeps_the_payment_of_a_cancelled_choice() {
+    for cancel in [false, true] {
+        let about = (EventKind::BeaconEffect, cancel);
+        let payment = [stack("diamond", 1)];
+        let (events, slots) = in_plugin_menu(MenuKind::Beacon, &payment, about, |view| {
+            view.menu.data[0] = 4;
+            let speed = i32::from(soulshale_item::effect::MobEffect::SPEED.0);
+            assert!(view.update_beacon(Some(speed), None));
+            assert_eq!(view.menu.data[1] == 0, cancel);
+        });
+        assert_eq!(events.len(), 1);
+        assert_eq!(slots[0].is_empty(), !cancel);
+    }
+}
+
+/// A trade with a plugin's merchant: asked once, with no merchant and no experience, before
+/// the payment goes; cancelled, both stacks stay.
+#[test]
+fn a_plugins_merchant_asks_before_a_trade() {
+    use soulshale_gamedata::trading::{ItemCost, MerchantOffer, MerchantOffers};
+    let data = install_data();
+    let cost = ItemCost::new(stack("stone", 1).item, 1);
+    let offer = MerchantOffer::new(cost, None, stack("emerald", 2), 0, 5, 0, 0.0, 0);
+    for cancel in [false, true] {
+        for input in [ContainerInput::Pickup, ContainerInput::QuickMove] {
+            let about = (EventKind::PlayerTrade, cancel);
+            let (events, slots) = in_plugin_menu(MenuKind::Merchant, &[], about, |view| {
+                view.menu.merchant.own = Some(Box::new(MerchantOffers(vec![offer.clone()])));
+                view.set_item(Some(&data), 0, stack("stone", 1));
+                super::click(Some(&data), view, 2, 0, input, SURVIVAL, &mut Vec::new());
+                let own = view.menu.merchant.own.as_deref().expect("offers");
+                assert_eq!(own.0[0].uses, i32::from(!cancel));
+                let got = view.menu.state.carried.count
+                    + view.inv.items.iter().map(|s| s.count).sum::<i32>();
+                assert_eq!(got, if cancel { 0 } else { 2 });
+            });
+            assert_eq!(events.len(), 1, "{input:?}");
+            assert_eq!((events[0].other, events[0].flags), (0, 2));
+            assert_eq!(slots[0].is_empty(), !cancel);
+        }
+    }
+    let about = (EventKind::TradeSelect, true);
+    let (events, slots) = in_plugin_menu(MenuKind::Merchant, &[], about, |view| {
+        view.menu.merchant.own = Some(Box::new(MerchantOffers(vec![offer.clone()])));
+        view.inv.items[0] = stack("stone", 1);
+        view.merchant_select(Some(&data), 0);
+    });
+    assert_eq!(events.len(), 1);
+    assert!(slots[0].is_empty(), "the payment stays in the inventory");
 }

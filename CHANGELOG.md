@@ -317,6 +317,17 @@ version shows its section.
   console names the command that gives it. More in
   [Functions other plugins call](docs/plugins-providers.md#functions-other-plugins-call).
 
+- **Changed for all plugins: menus of a plugin ask before a player pays.** In an enchanting table, a
+  stonecutter, a loom or a beacon that a plugin opened, and with a merchant of a plugin, the player
+  paid and got the result, but plugins heard nothing. Now `EnchantPrepare`, `EnchantItem`,
+  `MenuSelect`, `BeaconEffect`, `TradeSelect` and `PlayerTrade` fire there too, and a cancelled event
+  takes nothing (`PrepareItemEnchantEvent`, `EnchantItemEvent`, `PlayerPurchaseEvent` and the others
+  for Bukkit plugins, as on Paper). `EnchantPrepare` also fires for an item that cannot be enchanted
+  again, already cancelled.
+- An enchanting table that a plugin fills shows the offers of the player's own enchantment seed, and
+  `EnchantmentView.setEnchantmentSeed` works. The bookshelves, sounds and grindstone experience of a
+  plugin's workstation are those of the player's place instead of the block 0 0 0.
+
 ### Tunnel
 
 - The address of a player who comes through the tunnel cannot be forged on the way: the relay signs
