@@ -1,4 +1,4 @@
-abi 1.61
+abi 1.62
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -261,6 +261,7 @@ const event::COOKIE_RESPONSE: u32 = 316
 const event::PERMISSIONS_CHANGED: u32 = 317
 const event::PLAYER_PICK_BLOCK: u32 = 318
 const event::PLAYER_PICK_ENTITY: u32 = 319
+const event::PLAYER_PICKUP_ATTEMPT: u32 = 328
 const event::ENTITIES_LOAD: u32 = 1816
 const event::ENTITIES_UNLOAD: u32 = 1817
 const event::SERVER_LIST_PING: u32 = 2566
@@ -1030,6 +1031,13 @@ struct PickupEvent size=64 align=8
   item: ItemStack @48
   count: u32 @56
   animation: u32 @60
+struct PickupAttemptEvent size=64 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  item_entity: Uuid @32
+  amount: u32 @48
+  fits: u32 @52
+  animation: u32 @56
 struct TameEvent size=48 align=8
   header: EventHeader @0
   entity: Uuid @16

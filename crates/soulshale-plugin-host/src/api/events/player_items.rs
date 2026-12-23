@@ -116,6 +116,21 @@ pub(crate) fn fire(
             e.value = i64::from(r.target_slot);
             e.extra = i64::from(r.source_slot);
         }
+        event::PLAYER_PICKUP_ATTEMPT => {
+            let r = record!(
+                h,
+                c,
+                event::PLAYER_PICKUP_ATTEMPT,
+                ev::PickupAttemptEvent {
+                    player: u(e.entity),
+                    item_entity: u(e.other),
+                    amount: e.flags,
+                    fits: u32::try_from(e.value).unwrap_or(0),
+                    animation: u32::try_from(e.extra).unwrap_or(0),
+                }
+            );
+            e.extra = i64::from(r.animation);
+        }
         _ => super::gameplay::fire(e, c, conv, h),
     }
 }

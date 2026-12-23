@@ -664,9 +664,10 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     if t.mob_ref().kind == super::Kind::Skeleton {
         // `AbstractSkeleton`'s pickup rules and `onEquipItem` reassessment.
         super::fam::undead::skeletons::pick_up_items(t);
+    } else if t.mob_ref().kind == super::Kind::Zombie {
+        super::fam::undead::zombies::pick_up_items(t);
     } else if t.mob_ref().kind.family() == super::Family::Classic {
-        let rules = super::equipment::PickupRules::default();
-        super::equipment::pick_up_items(t, &rules, None, (1.0, 0.0, 1.0));
+        super::equipment::pick_up_any(t);
     } else {
         super::fam::pick_up_items(t);
     }

@@ -586,6 +586,9 @@ event_kinds! {
     PlayerPickBlock = 0x13E,
     /// Since 1.32. A player picks an entity (middle click); cancellable.
     PlayerPickEntity = 0x13F,
+    /// Since 1.62. A player touches an item it cannot take (nothing fits, or it belongs to
+    /// somebody else), every tick; cancellable, the item stays either way.
+    PlayerPickupAttempt = 0x148,
     /// Since 1.30. The entities of a chunk were loaded.
     EntitiesLoad = 0x718,
     /// Since 1.30. The entities of a chunk are about to be unloaded.

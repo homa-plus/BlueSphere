@@ -211,10 +211,15 @@ fn take_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
     {
         return false;
     }
+    if equipment::pickup_event(t, item, true) != equipment::PickupAnswer::Take {
+        return false;
+    }
     let Some(stack) = t.ents.item(item).map(|d| d.stack.clone()) else {
         return false;
     };
     let count = stack.count;
+    let held = t.mob_ref().equipment.get(EquipmentSlot::MainHand).clone();
+    equipment::spawn_at_location(t, held, 0.0);
     crate::equip::tick_set_item_slot(t, EquipmentSlot::MainHand, stack);
     t.mob()
         .equipment

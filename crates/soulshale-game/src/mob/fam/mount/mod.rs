@@ -555,9 +555,10 @@ impl FamilyHooks for Hooks {
     }
 
     fn pick_up_items(t: &mut Tick<'_, '_>) {
-        // The others never pick up loot.
         if t.mob_ref().kind == Kind::Allay {
             allay::pick_up_items(t);
+        } else {
+            crate::mob::equipment::pick_up_any(t);
         }
     }
 

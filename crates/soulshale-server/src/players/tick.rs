@@ -1126,15 +1126,18 @@ fn pick_up_items(
     let slot_hooks = gear_hooks
         .map(|h| h as &dyn GameHooks)
         .filter(|h| h.wants(soulshale_game::hooks::EventKind::InventorySlotChange));
-    let pickup_hooks =
-        gear_hooks.filter(|h| h.wants(soulshale_game::hooks::EventKind::EntityPickupItem));
+    let pickup_hooks = gear_hooks.filter(|h| {
+        use soulshale_game::hooks::EventKind;
+        h.wants(EventKind::EntityPickupItem) || h.wants(EventKind::PlayerPickupAttempt)
+    });
     if let Some(player) = players.get_mut(row) {
         // `AbstractArrow.playerTouch`: arrows and tridents in the ground.
         let taken_arrows = &mut lists.taken_projectiles;
         soulshale_game::mob::arrow_pickup_take(level, reach, player, id, taken_arrows);
     }
     for item_id in near {
-        // Bukkit's `EntityPickupItemEvent` with what fits: cancelled, the item stays.
+        // Bukkit's `EntityPickupItemEvent` with what fits (cancelled, the item stays) or the
+        // attempt to take an item the player cannot have.
         let mut removed = None;
         let mut shown = true;
         if let Some(hooks) = pickup_hooks {
@@ -1211,7 +1214,7 @@ fn pickable(item: &soulshale_game::item_entity::ItemData, uuid: u128) -> bool {
 
 /// How Bukkit's `EntityPickupItemEvent` of an item ended ([`pickup_event`]).
 enum PickupEvent {
-    /// A handler cancelled it: the item stays.
+    /// A handler cancelled it, or it was only an attempt: the item stays.
     Cancelled,
     /// Cancelled, but the clients see the item of this count fly to the player.
     Shown(i32),
@@ -1225,9 +1228,10 @@ enum PickupEvent {
 }
 
 /// Bukkit's `EntityPickupItemEvent` of the player at `row` and `item`, when the item is
-/// pickable and some of it fits. The players go back into the level and its entities are lent
-/// to the handlers, so they change the item, the player and its inventory at once, as on
-/// Paper; the caller reads both again afterwards.
+/// pickable and some of it fits; else `PLAYER_PICKUP_ATTEMPT`, after which the item stays even
+/// if the handlers made room (as on Paper, which decides before them). The players go back into
+/// the level and its entities are lent to the handlers, so they change the item, the player and
+/// its inventory at once, as on Paper; the caller reads both again afterwards.
 fn pickup_event(
     hooks: &(dyn GameHooks + Send),
     level: &mut Level,
@@ -1235,6 +1239,7 @@ fn pickup_event(
     uuid: u128,
     item: EntityId,
 ) -> PickupEvent {
+    use soulshale_game::hooks::EventKind;
     let (Some(player), Some(data), Some(entity)) = (
         players.get(row),
         level.entities.item(item),
@@ -1242,7 +1247,7 @@ fn pickup_event(
     ) else {
         return PickupEvent::Taken;
     };
-    if !pickable(data, uuid) {
+    if data.pickup_delay != 0 || data.stack.is_empty() {
         return PickupEvent::Taken;
     }
     let room = if player.game_mode == GameMode::Creative {
@@ -1250,7 +1255,13 @@ fn pickup_event(
     } else {
         player.inventory.room_for(&data.stack)
     };
-    if room <= 0 {
+    let takes = room > 0 && pickable(data, uuid);
+    let kind = if takes {
+        EventKind::EntityPickupItem
+    } else {
+        EventKind::PlayerPickupAttempt
+    };
+    if !hooks.wants(kind) {
         return PickupEvent::Taken;
     }
     let item_uuid = entity.uuid();
@@ -1260,9 +1271,15 @@ fn pickup_event(
         entity_type: names::entity_type::PLAYER.to_owned(),
         other: item_uuid,
         other_type: names::entity_type::ITEM.to_owned(),
-        item: soulshale_game::hooks::item_snbt(&data.stack),
+        // An attempt comes every tick: without the stack's text.
+        item: if takes {
+            soulshale_game::hooks::item_snbt(&data.stack)
+        } else {
+            String::new()
+        },
         value: i64::from(room),
-        ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::EntityPickupItem)
+        flags: count.unsigned_abs(),
+        ..soulshale_game::hooks::Event::new(kind)
     };
     level.entities.restore_players(std::mem::take(players));
     let mut entities = level.lend_entities();
@@ -1278,6 +1295,7 @@ fn pickup_event(
     *players = level.entities.lend_players();
     let animation = u32::try_from(event.extra).unwrap_or(pickup_animation::WITH_PICKUP);
     match (event.cancelled, last.filter(|_| removed)) {
+        (false, _) if !takes => PickupEvent::Cancelled,
         (true, _) if animation == pickup_animation::ALWAYS => PickupEvent::Shown(count),
         (true, _) => PickupEvent::Cancelled,
         (false, Some(last)) => PickupEvent::Removed(last, item_uuid),

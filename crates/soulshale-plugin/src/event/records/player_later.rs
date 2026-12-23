@@ -790,3 +790,66 @@ impl<'a> PickItemEvent<'a> {
         self.raw.source_slot = value;
     }
 }
+
+///  `PLAYER_PICKUP_ATTEMPT`. Since 1.62.
+///
+/// The record of [`PlayerPickupAttempt`](super::super::PlayerPickupAttempt).
+#[derive(Debug)]
+pub struct PickupAttemptEvent<'a> {
+    raw: &'a mut abi::events::PickupAttemptEvent,
+}
+
+impl<'a> Event<'a> for PickupAttemptEvent<'a> {
+    type Raw = abi::events::PickupAttemptEvent;
+
+    fn wrap(raw: &'a mut abi::events::PickupAttemptEvent, _lent: crate::event::Lent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> PickupAttemptEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::PickupAttemptEvent {
+        self.raw
+    }
+
+    ///  The player.
+    pub fn player(&self) -> abi::Uuid {
+        self.raw.player
+    }
+
+    ///  The item entity (its stack: `entities.item`).
+    pub fn item_entity(&self) -> abi::Uuid {
+        self.raw.item_entity
+    }
+
+    ///  How many items the stack has.
+    pub fn amount(&self) -> u32 {
+        self.raw.amount
+    }
+
+    ///  How many of them fit into the inventory: 0, or more where the item belongs to
+    ///  somebody else.
+    pub fn fits(&self) -> u32 {
+        self.raw.fits
+    }
+
+    ///  One of `pickup_animation`; changeable: `ALWAYS` shows the item flying to the
+    ///  player when the event is cancelled.
+    pub fn animation(&self) -> u32 {
+        self.raw.animation
+    }
+
+    /// Changes `animation`.
+    pub fn set_animation(&mut self, value: u32) {
+        self.raw.animation = value;
+    }
+}

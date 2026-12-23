@@ -188,6 +188,14 @@ version shows its section.
 - `setFlyAtPlayer` of `PlayerAttemptPickupItemEvent` and `PlayerPickupItemEvent` works as on Paper:
   a plugin can hide that a picked up item flies to the player, or show it although it cancelled the
   event (plugin ABI `soulshale.events` 1.61, for Java plugins with the next Open Bukkit Layer).
+- Backpack plugins can react when the inventory is full: `PlayerAttemptPickupItemEvent` also comes
+  every tick for an item that does not fit, and with `EntityPickupItemEvent` for one that belongs to
+  another player, as on Paper. Native plugins use the new event `PLAYER_PICKUP_ATTEMPT` (plugin ABI
+  `soulshale.events` 1.62, for Java plugins with the next Open Bukkit Layer).
+- `EntityPickupItemEvent` of a mob that does not want an item starts cancelled, as on Paper, and a
+  plugin can allow it: then the mob takes the item in place of what it holds.
+- Zombies leave glow ink sacs, young pandas pick up bamboo, and every mob with `CanPickUpLoot` picks
+  up equipment, as in Vanilla.
 - **Changed for native and WebAssembly plugins:** `chunks.read` and `chunks.write` answer
   `NOT_LOADED` for a chunk that is not loaded, as documented. Before, it was `NOT_FOUND`, the same as
   for a world that is not loaded. Reading light, setting biomes, reading and setting block properties

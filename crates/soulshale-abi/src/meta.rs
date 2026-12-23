@@ -474,6 +474,7 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::PERMISSIONS_CHANGED, "PermissionsEvent"),
     record(event::PLAYER_PICK_BLOCK, "PickItemEvent"),
     record(event::PLAYER_PICK_ENTITY, "PickItemEvent"),
+    record(event::PLAYER_PICKUP_ATTEMPT, "PickupAttemptEvent"),
     record(event::PLAYER_TRACK_ENTITY, "TrackEntityEvent"),
     record(event::PLAYER_UNTRACK_ENTITY, "TrackEntityEvent"),
     record(event::ENTITIES_LOAD, "ChunkEntitiesEvent"),

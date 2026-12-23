@@ -209,6 +209,8 @@ decl! {
             /// An explosion is about to happen ([`ExplodeEvent`](crate::events::ExplodeEvent)); cancellable.
             ENTITY_EXPLODE = 0x206,
             /// An entity picks up an item, arrow or trident ([`PickupEvent`](crate::events::PickupEvent)); cancellable.
+            /// Since 1.62 also for a mob that does not want the item: then it arrives cancelled, and
+            /// uncancelled the mob takes it all the same, in place of what it holds or wears.
             ENTITY_PICKUP_ITEM = 0x207,
             /// An animal is about to be tamed ([`TameEvent`](crate::events::TameEvent)); cancellable.
             ENTITY_TAME = 0x208,
@@ -390,7 +392,7 @@ decl! {
             /// the water hurts, extinguishes or rehydrates, none for most potions; `intensities`
             /// 1 for those it hurts, else 0; `water` what else it does). Cancellable: the water
             /// does nothing and puts out no fire. `POTION_SPLASH` or
-            /// [`LINGERING_SPLASH`](crate::events::gameplay_action::LINGERING_SPLASH) follows;
+            /// the action `LINGERING_SPLASH` follows;
             /// with both cancelled the potion breaks without particles and sound.
             POTION_WATER_SPLASH = 0x305,
             /// An entity is about to mount a vehicle ([`VehicleEvent`](crate::events::VehicleEvent)); cancellable.
@@ -811,6 +813,13 @@ decl! {
             /// Since 1.32. A player picks an entity (middle click)
             /// ([`PickItemEvent`](crate::events::PickItemEvent)); cancellable.
             PLAYER_PICK_ENTITY = 0x13F,
+            /// Since 1.62. A player touches an item it cannot take: nothing of it fits, or it
+            /// belongs to somebody else
+            /// ([`PickupAttemptEvent`](crate::events::PickupAttemptEvent)). Every tick while it
+            /// touches the item. Cancelling changes nothing but the animation: the item stays
+            /// either way, and one that can be taken after the handlers comes as
+            /// `ENTITY_PICKUP_ITEM` in the next tick.
+            PLAYER_PICKUP_ATTEMPT = 0x148,
             /// Since 1.30. The entities of a chunk were loaded
             /// ([`ChunkEntitiesEvent`](crate::events::ChunkEntitiesEvent)).
             ENTITIES_LOAD = 0x718,

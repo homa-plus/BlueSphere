@@ -689,6 +689,8 @@ impl EventKind for EntityExplode {
 }
 
 ///  An entity picks up an item, arrow or trident (`PickupEvent`); cancellable.
+///  Since 1.62 also for a mob that does not want the item: then it arrives cancelled, and
+///  uncancelled the mob takes it all the same, in place of what it holds or wears.
 #[derive(Debug)]
 pub enum EntityPickupItem {}
 
@@ -1199,7 +1201,7 @@ impl EventKind for AreaEffectCloudApply {
 ///  the water hurts, extinguishes or rehydrates, none for most potions; `intensities`
 ///  1 for those it hurts, else 0; `water` what else it does). Cancellable: the water
 ///  does nothing and puts out no fire. `POTION_SPLASH` or
-///  `LINGERING_SPLASH` follows;
+///  the action `LINGERING_SPLASH` follows;
 ///  with both cancelled the potion breaks without particles and sound.
 #[derive(Debug)]
 pub enum PotionWaterSplash {}
@@ -1290,4 +1292,18 @@ pub enum PlayerPickEntity {}
 impl EventKind for PlayerPickEntity {
     const KIND: u32 = abi::events::event::PLAYER_PICK_ENTITY;
     type Event<'a> = PickItemEvent<'a>;
+}
+
+///  Since 1.62. A player touches an item it cannot take: nothing of it fits, or it
+///  belongs to somebody else
+///  (`PickupAttemptEvent`). Every tick while it
+///  touches the item. Cancelling changes nothing but the animation: the item stays
+///  either way, and one that can be taken after the handlers comes as
+///  `ENTITY_PICKUP_ITEM` in the next tick.
+#[derive(Debug)]
+pub enum PlayerPickupAttempt {}
+
+impl EventKind for PlayerPickupAttempt {
+    const KIND: u32 = abi::events::event::PLAYER_PICKUP_ATTEMPT;
+    type Event<'a> = PickupAttemptEvent<'a>;
 }

@@ -436,3 +436,100 @@ fn player_at_item(hooks: &Arc<dyn GameHooks + Send>) -> (Level, EntityId, Entity
     level.set_hooks(Arc::clone(hooks));
     (level, player, item)
 }
+
+/// An item the player cannot take (no room, or somebody else's) is an attempt, every tick and
+/// without a pickup; what the handlers do to the item and the inventory counts once.
+#[test]
+fn an_attempt_leaves_the_item_and_what_its_handler_moved() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Does {
+        Nothing,
+        Cancel,
+        Show,
+        FreeSlot,
+        Disown,
+        Remove,
+        Stow,
+    }
+    struct Attempts(Does, Mutex<Vec<(EventKind, i64, u32)>>);
+    impl GameHooks for Attempts {
+        fn wants(&self, kind: EventKind) -> bool {
+            matches!(
+                kind,
+                EventKind::EntityPickupItem | EventKind::PlayerPickupAttempt
+            )
+        }
+        fn event_entities(&self, _: Option<&Level>, entities: &mut Entities, event: &mut Event) {
+            let seen = (event.kind, event.value, event.flags);
+            self.1.lock().unwrap().push(seen);
+            if event.kind == EventKind::EntityPickupItem {
+                return;
+            }
+            let item = entities.store.by_uuid(event.other).unwrap();
+            let player = entities.player_by_uuid(event.entity).unwrap();
+            match self.0 {
+                Does::Nothing => {}
+                Does::Cancel => event.cancelled = true,
+                Does::Show => {
+                    event.cancelled = true;
+                    event.extra = i64::from(pickup_animation::ALWAYS);
+                }
+                Does::FreeSlot => {
+                    let player = entities.player_mut(player).unwrap();
+                    player.inventory.items[3] = ItemStack::default();
+                }
+                Does::Disown => entities.item_mut(item).unwrap().target = None,
+                Does::Remove => assert!(entities.remove_by_plugin(item)),
+                Does::Stow => {
+                    let stack = entities.item(item).unwrap().stack.clone();
+                    assert!(entities.remove_by_plugin(item));
+                    entities.player_mut(player).unwrap().inventory.items[3] = stack;
+                }
+            }
+        }
+    }
+    let attempt = |fits| (EventKind::PlayerPickupAttempt, fits, 6);
+    let pickup = (EventKind::EntityPickupItem, 6, 6);
+    // Whose item it is and whether the inventory is full, the items left in the world and held
+    // after two ticks, and the events.
+    for (foreign, full, does, left, events) in [
+        (false, true, Does::Nothing, (6, 0), vec![attempt(0); 2]),
+        (false, true, Does::Cancel, (6, 0), vec![attempt(0); 2]),
+        (false, true, Does::Show, (6, 0), vec![attempt(0); 2]),
+        // The room counts from the next tick on.
+        (
+            false,
+            true,
+            Does::FreeSlot,
+            (0, 6),
+            vec![attempt(0), pickup],
+        ),
+        (false, true, Does::Remove, (0, 0), vec![attempt(0)]),
+        (false, true, Does::Stow, (0, 6), vec![attempt(0)]),
+        (true, false, Does::Nothing, (6, 0), vec![attempt(6); 2]),
+        (true, true, Does::Nothing, (6, 0), vec![attempt(0); 2]),
+        (true, false, Does::Disown, (0, 6), vec![attempt(6), pickup]),
+        (true, false, Does::Remove, (0, 0), vec![attempt(6)]),
+    ] {
+        let hooks = Arc::new(Attempts(does, Mutex::default()));
+        let lent: Arc<dyn GameHooks + Send> = hooks.clone();
+        let (mut level, player, item) = player_at_item(&lent);
+        if foreign {
+            level.entities.item_mut(item).unwrap().target = Some(77);
+        }
+        if full {
+            let stone = ItemStack::new(soulshale_data::item::ids::STONE.0, 64);
+            let player = level.entities.player_mut(player).unwrap();
+            player.inventory.items.fill(stone);
+        }
+        for _ in 0..2 {
+            collect(&mut level, Some(&*lent));
+        }
+        let name = format!("foreign {foreign}, full {full}, {does:?}");
+        let lies = level.entities.item(item).map_or(0, |i| i.stack.count);
+        let items = &level.entities.player(player).unwrap().inventory.items;
+        let logs = items.iter().filter(|s| s.item == OAK_LOG.0);
+        assert_eq!((lies, logs.map(|s| s.count).sum()), left, "{name}");
+        assert_eq!(*hooks.1.lock().unwrap(), events, "{name}");
+    }
+}
