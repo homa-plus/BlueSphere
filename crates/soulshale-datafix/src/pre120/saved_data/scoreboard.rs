@@ -82,7 +82,7 @@ fn unpack_legacy_key(key: &str) -> Option<(&'static str, String)> {
     }
     // `StringUtils.ordinalIndexOf(key, ".", 2)`.
     let split = key.match_indices('.').nth(1)?.0;
-    let (prefix, rest) = (&key[..split], &key[split + 1..]);
+    let (prefix, rest) = (&key[..split], &key[split.saturating_add(1)..]);
     let rest = rest.replace('.', ":");
     if prefix == "stat.mineBlock" {
         let block = tables::upgrade_block_name(&rest).map_or(rest.clone(), str::to_owned);
@@ -162,7 +162,7 @@ fn entity_name(id: String, cx: Ctx) -> String {
 fn replace_separator(value: &str, separator: char, new: char) -> String {
     match value.find(separator) {
         Some(0) => format!("minecraft{new}{}", &value[1..]),
-        Some(i) => format!("{}{new}{}", &value[..i], &value[i + 1..]),
+        Some(i) => format!("{}{new}{}", &value[..i], &value[i.saturating_add(1)..]),
         None => format!("minecraft{new}{value}"),
     }
 }

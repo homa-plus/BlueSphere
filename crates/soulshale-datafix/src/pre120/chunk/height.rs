@@ -115,7 +115,7 @@ pub(super) fn chunk_height_and_biome(level: &mut Compound, context: ChunkContext
                 section.remove("BlockStates");
             }
             for (index, container) in (0i32..).zip(&biomes) {
-                let y = index + min_section;
+                let y = index.wrapping_add(min_section);
                 if done.insert(y) {
                     let mut section = Compound::new();
                     section.insert("Y", y);
@@ -151,7 +151,7 @@ pub(super) fn chunk_height_and_biome(level: &mut Compound, context: ChunkContext
 
 /// The index of section `y` in the biome containers.
 fn biome_index(y: i32, min_section: i32) -> Option<usize> {
-    usize::try_from(i64::from(y) - i64::from(min_section)).ok()
+    usize::try_from(i64::from(y).saturating_sub(i64::from(min_section))).ok()
 }
 
 /// The `block_states` of a section of `Palette` and `BlockStates`; the palette's names go into
@@ -185,11 +185,11 @@ fn optimized_container(palette: &[Tag], data: &[i64]) -> Tag {
         return container(palette.to_vec(), None);
     }
     let mut palette = palette.to_vec();
-    let estimated_bits = i64::try_from(data.len()).unwrap_or(i64::MAX / 64) * 64 / 4096;
+    let estimated_bits = i64::try_from(data.len() / 64).unwrap_or(i64::MAX);
     let expected_bits = i64::from(ceil_log2(palette.len()));
     if estimated_bits > expected_bits {
         // Java's int shift (the distance taken modulo 32) and wrapping arithmetic.
-        let shift = u32::try_from((estimated_bits - 1) & 31).unwrap_or(0);
+        let shift = u32::try_from(estimated_bits.wrapping_sub(1) & 31).unwrap_or(0);
         let minimum = 1i32.wrapping_shl(shift).wrapping_add(1);
         let size = i32::try_from(palette.len()).unwrap_or(i32::MAX);
         for _ in 0..minimum.wrapping_sub(size).max(0) {
@@ -242,7 +242,7 @@ fn biome_containers(
     match old.len() {
         1536 if overworld => {
             let containers = (0..24)
-                .map(|s| biome_container(|i| at(s * 64 + i)))
+                .map(|s| biome_container(|i| at((s << 6) | i)))
                 .collect::<Result<_, _>>()?;
             Ok((containers, true))
         }
@@ -250,11 +250,11 @@ fn biome_containers(
             let mut containers = vec![plains_container(); count];
             let first = biome_index(0, min_section).unwrap_or(0);
             for (y, slot) in (0..16).zip(containers.iter_mut().skip(first)) {
-                *slot = biome_container(|i| at(y * 64 + i))?;
+                *slot = biome_container(|i| at((y << 6) | i))?;
             }
             if overworld {
                 let below = biome_container(|i| at(i % 16))?;
-                let above = biome_container(|i| at(i % 16 + 1008))?;
+                let above = biome_container(|i| at((i % 16) | 0x3F0))?;
                 for slot in containers.iter_mut().take(4) {
                     *slot = below.clone();
                 }
@@ -292,19 +292,19 @@ fn biome_container(source: impl Fn(usize) -> i32) -> Result<Tag, super::Refusal>
     if bits == 0 {
         return Ok(container(palette, None));
     }
-    let per_long = 64 / bits;
+    let per_long = 64u32.checked_div(bits).unwrap_or(1).max(1);
     let mut storage = vec![0u64; 64usize.div_ceil(per_long as usize)];
-    let mut cell = 0;
-    let mut bit = 0;
+    let mut cell = 0usize;
+    let mut bit = 0u32;
     for i in 0..64 {
         let id = source(i) & 0xFF;
         let index = ids.iter().position(|&known| known == id).unwrap_or(0) as u64;
         if let Some(word) = storage.get_mut(cell) {
             *word |= index << bit;
         }
-        bit += bits;
-        if bit + bits > 64 {
-            cell += 1;
+        bit = bit.saturating_add(bits);
+        if bit.saturating_add(bits) > 64 {
+            cell = cell.saturating_add(1);
             bit = 0;
         }
     }
@@ -467,9 +467,10 @@ fn carving_masks(level: &mut Compound, section_count: usize, below: usize) -> Fi
         while words.last() == Some(&0) {
             words.pop();
         }
-        let mut new = vec![0i64; 64 * section_count];
+        let mut new = vec![0i64; section_count.saturating_mul(64)];
+        let from = below.saturating_mul(64);
         let target = new
-            .get_mut(64 * below..64 * below + words.len())
+            .get_mut(from..from.saturating_add(words.len()))
             .ok_or_else(|| refuse(format!("the chunk's carving mask {name} is too long")))?;
         target.copy_from_slice(&words);
         *mask = Tag::LongArray(new);
@@ -496,7 +497,11 @@ fn move_heightmaps(level: &mut Compound) -> Fix {
             let mut new = 0i64;
             for bit in (0..=55).step_by(9) {
                 let old = *value >> bit & 511;
-                let height = if old == 0 { 0 } else { (old + 64).min(511) };
+                let height = if old == 0 {
+                    0
+                } else {
+                    old.saturating_add(64).min(511)
+                };
                 new |= height << bit;
             }
             *value = new;
@@ -572,7 +577,7 @@ fn blending(level: &mut Compound, bedrock_section: Option<&Tag>) {
                 .and_then(Tag::as_compound)
                 .map(|state| get_str(state, "Name").unwrap_or(""));
             if name == Some("minecraft:air") {
-                let bit = z * 16 + x;
+                let bit = (z << 4) | x;
                 if let Some(word) = missing_bedrock.get_mut(bit / 64) {
                     *word |= 1 << (bit % 64);
                 }

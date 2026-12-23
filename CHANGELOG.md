@@ -253,6 +253,10 @@ version shows its section.
   or put out, dripleaves, cakes and composters. Protection plugins now cover them.
 - `EntityPickupItemEvent` says how many items stay on the ground for villagers, foxes and piglins.
   It was always 0.
+- What a plugin changes on a player in the events of a change of world or of leaving goes with the
+  player, as on Paper. Before, it was sometimes lost with the console line `a write made in an event
+  failed at the end of the step: not found`. That line no longer appears for entities that are gone
+  either, and changes to items, boats and minecarts whose chunk unloads are saved.
 - Plugins read everything a player achieved in one call: every statistic and every advancement
   criterion with its time (`Player::records`, plugin ABI `soulshale.players` 1.26). With the next
   Open Bukkit Layer, Bukkit plugins can still ask a player who left for statistics and advancements,

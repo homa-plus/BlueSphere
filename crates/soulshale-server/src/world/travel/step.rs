@@ -522,7 +522,7 @@ pub(crate) fn step(
         Route::NetherPortal { .. } | Route::EndPlatform | Route::Spawn
     );
     pair.link(global);
-    let mut traveller = pair.in_source(global, |s| s.take_player(id, route))?;
+    let mut traveller = pair.in_source(global, |s| s.take_player(Some(global), id, route))?;
     traveller.asked = asked;
     let portal = &mut traveller.data.survival.portal;
     portal.departing = false;

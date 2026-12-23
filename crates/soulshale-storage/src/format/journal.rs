@@ -118,7 +118,7 @@ fn external(path: &Path, region: (i32, i32)) -> io::Result<Vec<PathBuf>> {
             continue;
         }
         let mut id = [0];
-        fs::read_exact_at(&file, &mut id, u64::from(offset >> 8) * 4096 + 4)?;
+        fs::read_exact_at(&file, &mut id, (u64::from(offset >> 8) << 12) | 4)?;
         if id[0] & 128 != 0 {
             let pos = pos_of(region, slot);
             paths.push(path.with_file_name(format!("c.{}.{}.mcc", pos.x, pos.z)));

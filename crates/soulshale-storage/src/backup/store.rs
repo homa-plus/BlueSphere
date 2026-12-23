@@ -234,7 +234,7 @@ pub(super) fn has_objects(dir: &Path) -> bool {
 /// Lower-case hex of `bytes`.
 pub(super) fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
+    let mut out = String::with_capacity(bytes.len().saturating_mul(2));
     for b in bytes {
         out.push(char::from(DIGITS[usize::from(b >> 4)]));
         out.push(char::from(DIGITS[usize::from(b & 15)]));
@@ -306,10 +306,10 @@ pub(super) fn create(
             });
             let entry = add_file(path, inner, name, reused, settings, &mut buf)?;
             if let Some((entry, added)) = entry {
-                manifest.head.size += entry.size;
+                manifest.head.size = manifest.head.size.saturating_add(entry.size);
                 if let Some(bytes) = added {
-                    manifest.head.added_objects += 1;
-                    manifest.head.added_bytes += bytes;
+                    manifest.head.added_objects = manifest.head.added_objects.saturating_add(1);
+                    manifest.head.added_bytes = manifest.head.added_bytes.saturating_add(bytes);
                 }
                 manifest.files.push(entry);
             }
@@ -458,7 +458,7 @@ pub(super) fn collect_garbage(dir: &Path) -> io::Result<(u64, u64)> {
         return Ok((0, 0));
     }
     let needed = referenced(dir)?;
-    let (mut count, mut bytes) = (0, 0);
+    let (mut count, mut bytes) = (0u64, 0u64);
     for folder in fs::read_dir(&objects)?.flatten() {
         let Ok(entries) = fs::read_dir(folder.path()) else {
             continue;
@@ -469,8 +469,8 @@ pub(super) fn collect_garbage(dir: &Path) -> io::Result<(u64, u64)> {
             if super::has_ext(&name, "tmp") || !needed.contains(hash) {
                 let len = entry.metadata().map_or(0, |m| m.len());
                 if fs::remove_file(entry.path()).is_ok() {
-                    count += 1;
-                    bytes += len;
+                    count = count.saturating_add(1);
+                    bytes = bytes.saturating_add(len);
                 }
             }
         }

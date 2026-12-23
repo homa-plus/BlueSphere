@@ -535,6 +535,16 @@ fn fire_ticks_writes_lose_to_burning() {
         .queue(&view, Subject::Entity(pig), set(burning))
         .expect("queue");
     assert!(!behind.is_pending());
+    // A plugin that writes every number as a float writes the same value.
+    let float = soulshale_abi::Value {
+        tag: soulshale_abi::value_tag::FLOAT,
+        f: 50.0,
+        ..burning
+    };
+    behind
+        .queue(&view, Subject::Entity(pig), set(float))
+        .expect("queue");
+    assert!(!behind.is_pending());
     let more = soulshale_abi::Value { i: 100, ..burning };
     behind
         .queue(&view, Subject::Entity(pig), set(more))
@@ -593,4 +603,23 @@ fn removal_applies_after_the_step_moved_the_entity() {
     apply(&mut level, &stacks, &behind, None);
     assert!(level.entities.store.by_uuid(PIG).is_none());
     assert!(level.entities.store.by_uuid(9).is_some());
+}
+
+/// An event that lends the entities writes the fire ticks of an item at once: in
+/// `EntitiesUnloadEvent` the item is saved right after it.
+#[test]
+fn events_that_lend_an_item_write_it_at_once() {
+    use soulshale_abi::entities::prop;
+    use soulshale_plugin_host::api::EntitiesRead;
+    let mut level = level_with(&[(ITEM, names::entity_type::ITEM), (9, "minecraft:arrow")]);
+    let stacks = Stacks::default();
+    for entity in [ITEM, 9].map(Uuid::from_u128) {
+        let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+        view.lent_entities = Some(&mut level.entities);
+        let mut value = EntitiesRead::get(&view, entity, prop::FIRE_TICKS).expect("fire ticks");
+        value.i = 60;
+        EntitiesWrite::set(&mut view, entity, prop::FIRE_TICKS, &value).expect("at once");
+        let fire = EntitiesRead::get(&view, entity, prop::FIRE_TICKS).map(|v| v.i);
+        assert_eq!(fire.ok(), Some(60));
+    }
 }

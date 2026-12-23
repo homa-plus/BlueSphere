@@ -179,7 +179,7 @@ fn block_entity(raw: &[u8]) -> soulshale_nbt::Result<Option<BlockEntityData>> {
     let (Some(x), Some(y), Some(z)) = (x, y, z) else {
         return Ok(None);
     };
-    let mut nbt = Vec::with_capacity(raw.len() + 1);
+    let mut nbt = Vec::with_capacity(raw.len().saturating_add(1));
     nbt.push(TagType::Compound.id());
     nbt.extend_from_slice(raw);
     Ok(Some(BlockEntityData {
@@ -197,9 +197,9 @@ pub(crate) fn in_chunk(chunk: ChunkPos, pos: BlockPos) -> BlockPos {
     }
     log::warn!("Block entity at {pos:?} found in the wrong chunk {chunk:?}, moved into it");
     BlockPos::new(
-        chunk.x * 16 + (pos.x & 15),
+        chunk.x.wrapping_mul(16) | (pos.x & 15),
         pos.y,
-        chunk.z * 16 + (pos.z & 15),
+        chunk.z.wrapping_mul(16) | (pos.z & 15),
     )
 }
 
@@ -339,7 +339,7 @@ impl Codec {
                 (b"blending_data", TagType::Compound) => {
                     blending = old_generation(&c.read(ty)?).map(Arc::new);
                     // Written back as stored.
-                    extra.extend_from_slice(&at[..at.len() - c.rest().len()]);
+                    extra.extend_from_slice(&at[..at.len().saturating_sub(c.rest().len())]);
                 }
                 (b"isLightOn", _) => light_on = c.int(ty)? == Some(1),
                 (b"InhabitedTime", _) => inhabited_time = c.int(ty)?.unwrap_or(0),
@@ -377,7 +377,7 @@ impl Codec {
                     c.skip(ty)?;
                     // Decoded tags of an unexpected type are dropped, like Vanilla ignores them.
                     if !DECODED.iter().any(|d| d.as_bytes() == name) && !is_starlight(name) {
-                        extra.extend_from_slice(&at[..at.len() - c.rest().len()]);
+                        extra.extend_from_slice(&at[..at.len().saturating_sub(c.rest().len())]);
                     }
                 }
             }
@@ -492,9 +492,10 @@ impl Codec {
                 section => section?,
             };
             let Some(y) = section.y else { continue };
-            let Some(light_index) = usize::try_from(y - i64::from(min_section) + 1)
-                .ok()
-                .filter(|&i| i <= count + 1)
+            let Some(light_index) =
+                usize::try_from(y.saturating_sub(i64::from(min_section)).saturating_add(1))
+                    .ok()
+                    .filter(|&i| i <= count + 1)
             else {
                 continue;
             };
@@ -512,7 +513,7 @@ impl Codec {
                 section_tags.bytes.push(y.to_le_bytes()[0]);
                 section_tags.bytes.extend_from_slice(&section.unknown);
                 section_tags.bytes.push(0);
-                section_tags.count += 1;
+                section_tags.count = section_tags.count.saturating_add(1);
             }
             let Some(index) = light_index.checked_sub(1).filter(|&i| i < count) else {
                 continue;
@@ -574,7 +575,7 @@ impl Codec {
                     {
                         parts
                             .unknown
-                            .extend_from_slice(&at[..at.len() - c.rest().len()]);
+                            .extend_from_slice(&at[..at.len().saturating_sub(c.rest().len())]);
                     }
                 }
             }
@@ -794,7 +795,9 @@ impl Codec {
         let mut sections = Vec::with_capacity(light.len());
         for light_index in 0..light.len() {
             let mut section = Compound::new();
-            let y = min_section + jcast::len(light_index) - 1;
+            let y = min_section
+                .wrapping_add(jcast::len(light_index))
+                .wrapping_sub(1);
             section.insert("Y", jcast::i2b(y));
             if let Some(blocks) = light_index
                 .checked_sub(1)
@@ -874,7 +877,7 @@ impl Codec {
         {
             let mut lists = vec![Vec::new(); (info.height / 16) as usize];
             for pos in &chunk.post_processing {
-                if let Some(list) = usize::try_from((pos.y >> 4) - min_section)
+                if let Some(list) = usize::try_from((pos.y >> 4).wrapping_sub(min_section))
                     .ok()
                     .and_then(|index| lists.get_mut(index))
                 {
@@ -1198,7 +1201,7 @@ pub(crate) fn marked_for_saving(nbt: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     mark_for_saving(&mut tag);
-    let mut out = Vec::with_capacity(nbt.len() + 16);
+    let mut out = Vec::with_capacity(nbt.len().saturating_add(16));
     soulshale_nbt::write::write_stored_compound(tag.as_compound()?, &mut out).ok()?;
     Some(out)
 }
@@ -1333,7 +1336,7 @@ fn to_anvil<S: Strategy>(
                 .map(|&value| {
                     *index.entry(value).or_insert_with(|| {
                         palette.push(value);
-                        (palette.len() - 1) as u32
+                        palette.len().saturating_sub(1) as u32
                     })
                 })
                 .collect();

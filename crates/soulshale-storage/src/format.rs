@@ -605,12 +605,12 @@ pub struct ConvertStats {
 
 impl ConvertStats {
     fn add(&mut self, other: ConvertStats) {
-        self.files += other.files;
-        self.chunks += other.chunks;
-        self.lit += other.lit;
-        self.records += other.records;
-        self.bytes_in += other.bytes_in;
-        self.bytes_out += other.bytes_out;
+        self.files = self.files.saturating_add(other.files);
+        self.chunks = self.chunks.saturating_add(other.chunks);
+        self.lit = self.lit.saturating_add(other.lit);
+        self.records = self.records.saturating_add(other.records);
+        self.bytes_in = self.bytes_in.saturating_add(other.bytes_in);
+        self.bytes_out = self.bytes_out.saturating_add(other.bytes_out);
     }
 }
 
@@ -672,7 +672,7 @@ pub fn convert_world(
     }
     let mut verified = journal.map(|j| j.verified).unwrap_or_default();
     let mut jobs = Vec::new();
-    let mut resumed = 0;
+    let mut resumed = 0usize;
     let (mut kept, mut dropped) = (Vec::new(), false);
     for (index, info) in dimensions.iter().enumerate() {
         for (stream, folder) in STREAMS {
@@ -692,7 +692,7 @@ pub fn convert_world(
                         return Err(journal::conflict(&target));
                     } else {
                         kept.push((relative.to_path_buf(), before, after));
-                        resumed += 1;
+                        resumed = resumed.saturating_add(1);
                         continue;
                     }
                 }
@@ -1082,7 +1082,7 @@ fn run_jobs(
                         (Err(_), _) => {}
                     }
                     drop(result);
-                    let done = done.fetch_add(1, Ordering::Relaxed) + 1;
+                    let done = done.fetch_add(1, Ordering::Relaxed).saturating_add(1);
                     if done.is_multiple_of(64) {
                         log::info!("Converted {done} of {} region files", jobs.len());
                     }
@@ -1097,7 +1097,7 @@ fn run_jobs(
 
 /// The slots of the 4 × 4 tile whose first slot is at `tx`, `tz`.
 fn tile_slots(tx: usize, tz: usize) -> impl Iterator<Item = usize> {
-    (0..16).map(move |i| tx + i % 4 + (tz + i / 4) * 32)
+    (0..16).map(move |i| (tx | (i % 4)) | ((tz | (i / 4)) << 5))
 }
 
 /// Writes a chunk into the converted file; `expected`: the digest its record must read back as.
@@ -1133,7 +1133,7 @@ fn read_all(
 ) -> io::Result<()> {
     let mut out = Vec::with_capacity(16);
     for tile in 0..64 {
-        let (tx, tz) = ((tile % 8) * 4, (tile / 8) * 4);
+        let (tx, tz) = ((tile % 8) << 2, (tile / 8) << 2);
         let slots: Vec<usize> = tile_slots(tx, tz).collect();
         out.clear();
         let mut remaining = &slots[..];
@@ -1153,10 +1153,7 @@ fn read_all(
 }
 
 fn pos_of(region: (i32, i32), slot: usize) -> ChunkPos {
-    ChunkPos::new(
-        region.0 * 32 + jcast::len(slot & 31),
-        region.1 * 32 + jcast::len(slot / 32),
-    )
+    crate::region::chunk_at(region, slot)
 }
 
 /// Decodes a chunk record of `format`.
@@ -1285,9 +1282,9 @@ fn convert_file(
         let mut band = light::Band::new(codecs, &**light, &source, &job.source, job.region);
         for row in 0..8 {
             // A tile row and the rows next to it.
-            let z = job.region.1 * 32 + row * 4;
-            band.load_rows(z - 1, z + 5)?;
-            for slot in (0..8).flat_map(|tile| tile_slots(tile * 4, jcast::index(row) * 4)) {
+            let z = pos_of(job.region, 0).z.saturating_add(row << 2);
+            band.load_rows(z.saturating_sub(1), z.saturating_add(5))?;
+            for slot in (0..8).flat_map(|tile| tile_slots(tile << 2, jcast::index(row) << 2)) {
                 let pos = pos_of(job.region, slot);
                 if let Some(chunk) = band.take(pos) {
                     write_chunk(
@@ -1298,7 +1295,7 @@ fn convert_file(
                         &chunk,
                         &mut expected[slot],
                     )?;
-                    stats.chunks += 1;
+                    stats.chunks = stats.chunks.saturating_add(1);
                 }
             }
         }
@@ -1321,7 +1318,7 @@ fn convert_file(
                     &chunk,
                     &mut expected[read.slot],
                 )?;
-                stats.chunks += 1;
+                stats.chunks = stats.chunks.saturating_add(1);
             } else {
                 if from == WorldFormat::Soulshale {
                     if job.stream == Stream::Entities {
@@ -1353,7 +1350,7 @@ fn convert_file(
                     }
                 };
                 target.write(pos, meta, &stored).map_err(at)?;
-                stats.records += 1;
+                stats.records = stats.records.saturating_add(1);
             }
             Ok(())
         })?;
@@ -1366,13 +1363,13 @@ fn convert_file(
     // Verify: every record read back from the new file decodes to what was written.
     let target = OpenFile::open(to, &job.target, false)?
         .ok_or_else(|| io::Error::other("the new file is gone"))?;
-    let mut found = 0;
+    let mut found = 0usize;
     read_all(&target, job.region, |read| {
         let pos = pos_of(job.region, read.slot);
         let Some(record) = read.record? else {
             return Ok(());
         };
-        found += 1;
+        found = found.saturating_add(1);
         let digest = if job.stream == Stream::Chunk {
             let chunk = decode_chunk(codecs, to, pos, &read.meta, &record)?;
             chunk_digest(&codecs.own, &chunk)

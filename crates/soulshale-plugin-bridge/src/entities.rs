@@ -1148,6 +1148,10 @@ impl EntitiesWrite for LevelView<'_> {
                 }
                 return player_props::set_live_player(entities, id, p, value).map_err(err);
             }
+            // An entity the event is about may leave right after it (`EntitiesUnloadEvent`).
+            if let Some(r) = entity_props::set_object(entities, id, p, value) {
+                return r.map_err(err);
+            }
             if entities.mob(id).is_none() || (p == prop::HEALTH && value == 0.0) {
                 return Err(Error::wrong_owner());
             }

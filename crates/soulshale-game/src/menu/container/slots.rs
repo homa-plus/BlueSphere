@@ -157,7 +157,7 @@ impl MenuSlots for ContainerView<'_> {
             // result again, which nobody hears of without listening plugins.
             Some(Source::CrafterResult) => {
                 if !self.menu.crafter_seen.is_empty()
-                    && let Some(result) = self.menu.local.first_mut()
+                    && let Some(result) = self.crafter_result_mut()
                 {
                     *result = stack;
                 }

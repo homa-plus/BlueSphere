@@ -33,7 +33,7 @@ impl ReadCache {
 
     pub(super) fn take(&mut self, key: (Stream, ChunkPos)) -> Option<Record> {
         let record = self.map.remove(&key)?;
-        self.bytes -= record.1.len();
+        self.bytes = self.bytes.saturating_sub(record.1.len());
         Some(record)
     }
 
@@ -41,9 +41,9 @@ impl ReadCache {
         if record.1.len() > self.budget {
             return;
         }
-        self.bytes += record.1.len();
+        self.bytes = self.bytes.saturating_add(record.1.len());
         if let Some(old) = self.map.insert(key, record) {
-            self.bytes -= old.1.len();
+            self.bytes = self.bytes.saturating_sub(old.1.len());
         }
         let now = soulshale_platform::time::now();
         self.order.push_back((key, now));
@@ -53,7 +53,7 @@ impl ReadCache {
             self.order.pop_front();
             self.take(oldest);
         }
-        if self.order.len() > self.map.len() * 4 + 64 {
+        if self.order.len() > self.map.len().saturating_mul(4).saturating_add(64) {
             let map = &self.map;
             self.order.retain(|(k, _)| map.contains_key(k));
         }

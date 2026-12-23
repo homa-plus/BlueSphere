@@ -14,7 +14,7 @@ use super::{bool_or, double_or, float_or, int_or, number, rename, text};
 /// `LevelDatToSavedDataPreparationFix` (4771). The last steps leave the parts that 26.1 keeps in
 /// saved data under the keys `soulshale_storage::world_fix` extracts.
 pub fn upgrade_level(data: &mut Compound, data_version: i64) {
-    let runs = |key: i64| data_version * 10 < key;
+    let runs = |key: i64| data_version.saturating_mul(10) < key;
     for (key, flag) in [
         (3939_0, "minecraft:update_1_21"),
         (4067_0, "minecraft:bundle"),
