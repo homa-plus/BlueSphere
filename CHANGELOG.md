@@ -257,6 +257,9 @@ version shows its section.
 - Plugins place large structure templates in parts, so the world no longer has to wait for the whole
   template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
   same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
+- World editing plugins that write whole chunk sections (`chunks.write`) change blocks several times
+  faster, and most of the work later in the tick is gone too. A write that changes nothing is also
+  much cheaper. Nothing changes for the plugins.
 
 ### Tunnel
 

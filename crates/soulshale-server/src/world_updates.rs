@@ -9,6 +9,7 @@
 )]
 
 use soulshale_data::names;
+use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
@@ -100,8 +101,8 @@ impl WorldUpdates {
         let changed = std::mem::take(&mut out.changed);
         merge_changes(&mut self.ready, changed);
         for (&section, changes) in &self.ready {
-            let states = changes.positions().iter().map(|&pos| level.block(pos));
-            self.ready_states.insert(section, states.collect());
+            self.ready_states
+                .insert(section, states_of(level, section, changes));
         }
     }
 
@@ -336,7 +337,7 @@ impl WorldUpdates {
                 continue;
             }
             let known = states.remove(&section).unwrap_or_default();
-            for (i, &pos) in positions.positions().iter().enumerate() {
+            for (i, pos) in positions.positions().enumerate() {
                 // Positions added after the chunk source tick (masked blocks revealed) send
                 // their current state.
                 by_place[SectionChanges::place(pos)] =
@@ -407,7 +408,7 @@ impl WorldUpdates {
 /// The changed positions of a section in the order Vanilla sends them: the iteration order of
 /// the `ShortOpenHashSet` they were added to (`ChunkHolder.blockChanged`, keys
 /// `SectionPos.sectionRelativePos`), which follows from the keys and their insertion order.
-fn vanilla_order(section: SectionPos, positions: &[BlockPos]) -> Vec<BlockPos> {
+fn vanilla_order(section: SectionPos, positions: impl Iterator<Item = BlockPos>) -> Vec<BlockPos> {
     let relative =
         |pos: &BlockPos| (((pos.x & 15) << 8) | ((pos.z & 15) << 4) | (pos.y & 15)) as u16;
     let at = |key: u16| {
@@ -438,9 +439,9 @@ fn vanilla_order(section: SectionPos, positions: &[BlockPos]) -> Vec<BlockPos> {
     let mut table = vec![0u16; array_size(16)];
     let mut size = 0;
     for pos in positions {
-        let key = relative(pos);
+        let key = relative(&pos);
         if key == 0 {
-            zero = Some(*pos);
+            zero = Some(pos);
             size += 1;
             continue;
         }
@@ -480,12 +481,38 @@ fn merge_changes(into: &mut Changes, from: Changes) {
         *into = from;
         return;
     }
-    for (section, positions) in from {
-        let list = into.entry(section).or_default();
-        for &pos in positions.positions() {
-            list.insert(pos);
+    for (section, changes) in from {
+        match into.entry(section) {
+            Entry::Vacant(entry) => {
+                entry.insert(changes);
+            }
+            Entry::Occupied(mut entry) => {
+                for pos in changes.positions() {
+                    entry.get_mut().insert(pos);
+                }
+            }
         }
     }
+}
+
+/// The states of the changed blocks of `section`, in the order of its positions.
+fn states_of(level: &Level, section: SectionPos, changes: &SectionChanges) -> Vec<BlockState> {
+    if changes.is_bulk()
+        && let Some(first) = changes.positions().next()
+        && let Some(chunk) = level.chunks.chunk(section.chunk())
+        && let Ok(index) = usize::try_from(section.y - chunk.chunk.min_section())
+        && index < chunk.chunk.section_count()
+    {
+        // One read by position keeps the chunk's ticket as a read of each block does.
+        let _ = level.block(first);
+        let mut states = [0; 4096];
+        chunk.chunk.section_blocks(index).copy_to(&mut states);
+        return changes
+            .positions()
+            .map(|pos| BlockState(states[SectionChanges::place(pos)]))
+            .collect();
+    }
+    changes.positions().map(|pos| level.block(pos)).collect()
 }
 
 /// Sends `packet` to the players within [`EVENT_RANGE`] of `pos`, except `except`.
@@ -966,3 +993,6 @@ fn send_rest_and_clear(output: &mut LevelOutput, sent: &mut Sent, targets: &Even
     output.order.clear();
     output.before_chunks = 0;
 }
+
+#[cfg(test)]
+mod tests;

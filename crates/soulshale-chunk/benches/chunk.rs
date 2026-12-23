@@ -5,7 +5,7 @@ use std::hint::black_box;
 use microbench::{BatchSize, Bench, bench_group, bench_main};
 use soulshale_chunk::facts::{self, Tables};
 use soulshale_chunk::packet::encode_chunk_with_light;
-use soulshale_chunk::{Chunk, LightNibbles, Section};
+use soulshale_chunk::{Chunk, LightNibbles, Section, SectionWrite};
 
 const STATE_COUNT: usize = 35_723;
 static FLAGS: [u8; STATE_COUNT] = {
@@ -112,6 +112,54 @@ fn access(c: &mut Bench) {
     });
 }
 
+/// One section with some blocks replaced, at the surface and deep below it: block by block and
+/// as one write.
+fn section_writes(c: &mut Bench) {
+    install();
+    for (place, index) in [("surface", 8usize), ("deep", 1)] {
+        for changed in [0u16, 3, 128, 256, 512, 4096] {
+            let chunk = terrain_chunk();
+            let bottom = i32::try_from(index).unwrap_or_default() * 16 - 64;
+            let mut states = [0u16; 4096];
+            chunk.section_blocks(index).copy_to(&mut states);
+            // Spread over the section, every state another one of the palette.
+            for i in 0..usize::from(changed) {
+                let state = &mut states[i * (4096 / usize::from(changed))];
+                *state = *state % 12 + 1;
+            }
+            c.bench_function(format!("chunk/section_by_block/{place}/{changed}"), |b| {
+                b.iter_batched_ref(
+                    || chunk.clone(),
+                    |chunk| {
+                        let mut count = 0;
+                        for (i, &state) in (0u32..).zip(&states) {
+                            let y = bottom + (i >> 8).cast_signed();
+                            let old = chunk.set_block(i & 15, y, (i >> 4) & 15, state);
+                            count += u32::from(old.is_some());
+                        }
+                        black_box(count)
+                    },
+                    BatchSize::SmallInput,
+                );
+            });
+            c.bench_function(format!("chunk/section_write/{place}/{changed}"), |b| {
+                b.iter_batched_ref(
+                    || chunk.clone(),
+                    |chunk| {
+                        let mut write = SectionWrite::default();
+                        let count = chunk.compare_section(index, |i| Some(states[i]), &mut write);
+                        if count > 0 {
+                            chunk.apply_section(&write);
+                        }
+                        black_box(count)
+                    },
+                    BatchSize::SmallInput,
+                );
+            });
+        }
+    }
+}
+
 fn encode(c: &mut Bench) {
     install();
     let chunk = terrain_chunk();
@@ -125,5 +173,5 @@ fn encode(c: &mut Bench) {
     });
 }
 
-bench_group!(benches, access, encode);
+bench_group!(benches, access, section_writes, encode);
 bench_main!(benches);

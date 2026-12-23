@@ -16,6 +16,7 @@ use soulshale_base::BlockPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::LegacyRandom;
 use soulshale_data::block::{BlockState, flags::HAS_BLOCK_ENTITY};
+use soulshale_world::chunks::BlockChangeMark;
 use soulshale_worldgen::feature::region::Write;
 use soulshale_worldgen::template::StructureProcessor;
 use soulshale_worldgen::template::settings::StructurePlaceSettings;
@@ -172,7 +173,7 @@ impl Placement {
 
     fn run(&mut self, level: &mut Level, max: usize) {
         let mut left = max;
-        let mut seen = level.chunks.block_change_count();
+        let mut seen = level.chunks.block_change_mark();
         while left > 0 && self.next < self.writes.len() {
             if self.next < self.template_writes {
                 left = left.saturating_sub(self.template_block(level));
@@ -252,15 +253,15 @@ impl Placement {
 
     /// Takes over what this part itself changed on the level since `seen`, also by the side
     /// effects of its writes.
-    fn follow_changes(&mut self, level: &Level, seen: &mut usize) {
+    fn follow_changes(&mut self, level: &Level, seen: &mut BlockChangeMark) {
         let Some(expected) = self.expected.as_mut().filter(|e| !e.is_empty()) else {
             return;
         };
-        for pos in level.chunks.block_changes_from(*seen) {
-            if let Some(state) = expected.get_mut(pos) {
-                *state = level.block(*pos);
+        for pos in level.chunks.block_changes_since(*seen) {
+            if let Some(state) = expected.get_mut(&pos) {
+                *state = level.block(pos);
             }
         }
-        *seen = level.chunks.block_change_count();
+        *seen = level.chunks.block_change_mark();
     }
 }

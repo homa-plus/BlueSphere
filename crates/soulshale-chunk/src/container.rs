@@ -474,22 +474,26 @@ impl<S: Strategy> PalettedContainer<S> {
         if values.iter().all(|&v| v == first) {
             return Self::new(first);
         }
-        let mut palette = vec![first];
-        let mut indices = vec![0u8; S::ENTRIES];
-        let (mut last, mut last_id) = (first, 0u8);
-        for (slot, &value) in indices.iter_mut().zip(values) {
-            if value != last {
-                last = value;
-                last_id = match find(&palette, value) {
-                    Some(id) => id as u8,
+        let mut palette = Vec::with_capacity(16);
+        let mut indices = [0u8; bits::MAX_ENTRIES];
+        // Where each value's palette index plus one is, by the value's low bits, linear probing:
+        // at most 256 of 1024 slots are taken. Values mixed at random cost no more than runs.
+        let mut slots = [0u16; 1024];
+        for (index, &value) in indices.iter_mut().zip(values) {
+            let mut at = usize::from(value);
+            *index = loop {
+                let slot = &mut slots[at % 1024];
+                match palette.get(usize::from(*slot).wrapping_sub(1)) {
+                    Some(&known) if known == value => break (*slot - 1) as u8,
+                    Some(_) => at += 1,
                     None if palette.len() < 256 => {
                         palette.push(value);
-                        (palette.len() - 1) as u8
+                        *slot = palette.len() as u16;
+                        break (palette.len() - 1) as u8;
                     }
                     None => return Self::direct(values),
-                };
-            }
-            *slot = last_id;
+                }
+            };
         }
         let needed = (palette.len() - 1).bit_width() as u8;
         match S::indirect_bits(needed.max(1)) {
@@ -665,7 +669,7 @@ impl<S: Strategy> PalettedContainer<S> {
                 data,
             } => {
                 let mut counts = [0u32; 256];
-                bits::for_each(data, *bits, S::ENTRIES, |_, id| counts[id as usize] += 1);
+                bits::histogram(data, *bits, S::ENTRIES, &mut counts);
                 for (value, &count) in palette.iter().zip(&counts) {
                     if count > 0 {
                         f(*value, count);
