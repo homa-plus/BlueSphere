@@ -10,6 +10,7 @@
 use crate::hooks::codes::{menu_flag, xp_orb_reason};
 use soulshale_base::{BlockPos, Vec3};
 
+mod beacon;
 mod slots;
 mod unlock;
 
@@ -487,39 +488,6 @@ impl ContainerView<'_> {
 }
 
 impl ContainerView<'_> {
-    /// `BeaconMenu.updateEffects`: new powers paid with the payment slot's item.
-    pub fn update_beacon(&mut self, primary: Option<i32>, secondary: Option<i32>) -> bool {
-        if self.menu.kind == MenuKind::Beacon && self.menu.storage == Storage::Local {
-            use crate::block::beacon;
-            use soulshale_item::effect::MobEffect;
-            let (primary, secondary) = (
-                primary.and_then(MobEffect::from_id),
-                secondary.and_then(MobEffect::from_id),
-            );
-            let Some(payment) = self.menu.local.first_mut().filter(|s| !s.is_empty()) else {
-                return false;
-            };
-            let [levels, first, second] = self.menu.data.as_mut_slice() else {
-                return false;
-            };
-            if !beacon::validate_effects(primary, secondary, *levels) {
-                return false;
-            }
-            *first = beacon::encode_effect(beacon::filter(primary));
-            *second = beacon::encode_effect(beacon::filter(secondary));
-            payment.shrink(1);
-            return true;
-        }
-        let Storage::Block(pos) = self.menu.storage else {
-            return false;
-        };
-        let Some(payment) = self.menu.local.get_mut(0) else {
-            return false;
-        };
-        let player = self.menu.player;
-        crate::block::beacon::update_effects(self.level, pos, player, payment, primary, secondary)
-    }
-
     /// `clickMenuButton`: whether the button did something.
     pub fn button(
         &mut self,

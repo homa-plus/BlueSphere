@@ -393,13 +393,14 @@ impl<'a> AnvilPrepareEvent<'a> {
 #[derive(Debug)]
 pub struct SmeltEvent<'a> {
     raw: &'a mut abi::events::SmeltEvent,
+    lent: crate::event::Lent,
 }
 
 impl<'a> Event<'a> for SmeltEvent<'a> {
     type Raw = abi::events::SmeltEvent;
 
-    fn wrap(raw: &'a mut abi::events::SmeltEvent, _lent: crate::event::Lent) -> Self {
-        Self { raw }
+    fn wrap(raw: &'a mut abi::events::SmeltEvent, lent: crate::event::Lent) -> Self {
+        Self { raw, lent }
     }
 
     fn header(&self) -> &abi::EventHeader {
@@ -440,6 +441,11 @@ impl<'a> SmeltEvent<'a> {
     ///  The result; changeable.
     pub fn result(&self) -> crate::event::ItemRef<'a> {
         crate::event::ItemRef::new(self.raw.result)
+    }
+
+    ///  Since 1.58. The recipe; empty for a campfire's item without one.
+    pub fn recipe(&self) -> &'a str {
+        self.lent.str(self.raw.recipe)
     }
 }
 

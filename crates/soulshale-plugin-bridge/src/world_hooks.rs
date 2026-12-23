@@ -263,16 +263,28 @@ impl GameHooks for WorldHooks {
         self.hooks().block_place(play, player, pos, state, placed)
     }
 
-    fn bed_enter(&self, player: u128, pos: BlockPos, state: BlockState) -> bool {
-        self.hooks().bed_enter(player, pos, state)
+    fn bed_enter(
+        &self,
+        world: HookWorld<'_>,
+        player: u128,
+        pos: BlockPos,
+        state: BlockState,
+    ) -> bool {
+        self.hooks().bed_enter(world, player, pos, state)
     }
 
-    fn bed_leave(&self, player: u128, pos: BlockPos, state: BlockState) {
-        self.hooks().bed_leave(player, pos, state);
+    fn bed_leave(&self, world: HookWorld<'_>, player: u128, pos: BlockPos, state: BlockState) {
+        self.hooks().bed_leave(world, player, pos, state);
     }
 
-    fn spawn_change(&self, player: u128, pos: BlockPos, state: BlockState) -> bool {
-        self.hooks().spawn_change(player, pos, state)
+    fn spawn_change(
+        &self,
+        world: HookWorld<'_>,
+        player: u128,
+        pos: BlockPos,
+        state: BlockState,
+    ) -> bool {
+        self.hooks().spawn_change(world, player, pos, state)
     }
 
     fn player_death(

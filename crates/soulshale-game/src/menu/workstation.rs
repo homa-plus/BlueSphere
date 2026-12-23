@@ -292,7 +292,7 @@ impl ContainerView<'_> {
             .and_then(|i| names.get(i))
             .map_or("", String::as_str);
         let kind = self.menu.kind.name();
-        match inventory_events::menu_select(&*hooks, self.menu.player, kind, index, key) {
+        match inventory_events::menu_select(&*hooks, (self.menu.player, self), kind, index, key) {
             None => {
                 self.menu.state.forget_remote();
                 None

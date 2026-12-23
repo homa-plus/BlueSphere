@@ -49,6 +49,7 @@ impl WorldMobs {
                     &teams,
                 );
                 env.level = Some(level);
+                env.hook_world.level = Some(level);
                 for (player, only_if_seen) in anger {
                     soulshale_game::mob::anger_nearby_piglins(
                         level,
@@ -126,6 +127,7 @@ pub(super) fn tick_leashes(
             &teams,
         );
         env.level = Some(level);
+        env.hook_world.level = Some(level);
         // Leads of knots and loaded mobs.
         let mut discarded = Vec::new();
         mob::tick_leashes(level, ents, &mut env, &mut discarded);

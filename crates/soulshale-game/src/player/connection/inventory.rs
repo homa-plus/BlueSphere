@@ -66,6 +66,7 @@ pub(super) fn select_bundle_item(slot: i32, index: i32, play: &mut PlayContext<'
         let index = crate::inventory_events::bundle_select(
             play.hooks,
             play.actor.uuid,
+            |ev| play.lend_event(ev),
             slot,
             &stack,
             contents.selected,

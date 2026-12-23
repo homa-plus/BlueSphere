@@ -6001,6 +6001,10 @@ struct SoulSmeltEvent {
      * The result; changeable.
      */
     SoulItemStack result;
+    /**
+     * Since 1.58. The recipe; empty for a campfire's item without one.
+     */
+    SoulStr recipe;
 };
 
 /**
@@ -13190,7 +13194,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 57
+#define SOUL_EVENTS_MINOR 58
 struct SoulEvents {
     uint32_t size;
     uint16_t major;

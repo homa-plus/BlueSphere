@@ -18,7 +18,8 @@
 //!   none; a changed list goes back as the text in the same form).
 //! - `FURNACE_START_SMELT`, `CAMPFIRE_START`, `BREWING_START`: `pos`, `state`, `item` the
 //!   input, `key` the recipe, `value` the ticks (out).
-//! - `CAMPFIRE_COOK`: `pos`, `state`, `other_item` the input, `item` the result (`item_out`).
+//! - `CAMPFIRE_COOK`: `pos`, `state`, `other_item` the input, `item` the result (`item_out`),
+//!   `key` the recipe.
 //! - `BREWING_FUEL`: `pos`, `item` the fuel, `value` the power (out), `flags` 1 consume (out).
 //! - `INVENTORY_PICKUP_ITEM`: `from.pos` the hopper's centre or minecart's position, `entity`
 //!   the hopper minecart (0 for a hopper), `other` the item entity, `item` its stack.
@@ -186,7 +187,8 @@ pub(crate) fn fire(
                     pos: pos(e.pos),
                     state,
                     input,
-                    result
+                    result,
+                    recipe: soulshale_abi::Str::new(e.key),
                 }
             );
             take_item(e, conv, before.as_deref(), r.result);
