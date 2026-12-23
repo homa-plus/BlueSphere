@@ -673,6 +673,126 @@ fn plugin_menu_click_keeps_its_handlers_slot_writes() {
     assert!(super::cursor(&level, viewer).is_some_and(|s| s.is_empty()));
 }
 
+/// A plugin's crafter menu asks for its result as a crafter block's (Bukkit's
+/// `PrepareItemCraftEvent`): as it is built and for every slot that changed. The handlers read
+/// and write its shared container meanwhile, and nobody takes the shown result.
+#[test]
+fn plugin_crafter_prepares_its_result_and_keeps_it() {
+    use crate::hooks::codes::craft_prepare::{CRAFTER, OPENING};
+    use std::sync::{Arc, Mutex};
+    struct OnPrepare(Arc<super::SharedContainer>, Mutex<Vec<(u32, i32)>>);
+    impl OnPrepare {
+        fn take(&self) -> Vec<(u32, i32)> {
+            std::mem::take(&mut *self.1.lock().expect("events"))
+        }
+    }
+    impl GameHooks for OnPrepare {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::CraftPrepare
+        }
+        fn event_lent(&self, _: HookWorld<'_>, ev: &mut Event, _: u128, lent: &mut dyn LentMenu) {
+            let logs = self.0.get(0).expect("slot").count;
+            self.1.lock().expect("events").push((ev.flags, logs));
+            if logs == 2 && self.0.get(8).is_some_and(|s| s.is_empty()) {
+                // One write through the container, one through the menu.
+                assert!(self.0.set(8, stack("dirt", 1)));
+                lent.slots_mut()
+                    .container_set_item(None, 7, stack("stone", 1));
+            }
+        }
+    }
+    let data = install_data();
+    let (mut level, _) = open_chest(&[]);
+    let viewer = crate::block::spawner_tests::add_player(
+        &mut level,
+        Vec3::default(),
+        soulshale_config::GameMode::Survival,
+    );
+    let player = level.entities.player_mut(viewer).expect("viewer");
+    player.inventory.items[0] = stack("oak_log", 3);
+    let store = super::SharedContainer::new(9);
+    let hooks = Arc::new(OnPrepare(store.clone(), Mutex::default()));
+    level.set_hooks(hooks.clone());
+    let title = soulshale_protocol::text::Component::text("crafter");
+    super::open_shared(&mut level, viewer, MenuKind::Crafter, title, &store).expect("open");
+    // The menu itself, then the player's one filled slot.
+    assert_eq!(hooks.take(), [(CRAFTER | OPENING, 0); 2]);
+    let click = |level: &mut Level, slot: i16, button: i8, input: ContainerInput| {
+        let mut players = level.entities.lend_players();
+        let p = players
+            .get_mut(level.entities.player_row(viewer).expect("row"))
+            .expect("viewer");
+        let sink = Arc::clone(&p.connection.sink);
+        super::with_view(
+            &mut p.inventory,
+            level,
+            Vec3::default(),
+            None,
+            None,
+            |view| {
+                let ctx = ClickContext { infinite: false };
+                let mut drops = Vec::new();
+                super::container::click(Some(&data), view, slot, button, input, ctx, &mut drops);
+                assert_eq!(drops.len(), 0);
+                super::broadcast_changes(view, sink.as_ref());
+            },
+        );
+        level.entities.restore_players(players);
+    };
+    let shown = |level: &Level| super::open_menu_item(level, viewer, 45).expect("the result");
+    click(&mut level, 36, 0, ContainerInput::Pickup);
+    assert_eq!(hooks.take(), [(CRAFTER, 0)]);
+    click(&mut level, 0, 1, ContainerInput::Pickup);
+    // The grid's slot, then the result it makes.
+    assert_eq!(hooks.take(), [(CRAFTER, 1); 2]);
+    assert_eq!(shown(&level), stack("oak_planks", 4));
+    for (button, input) in [
+        (0, ContainerInput::Pickup),
+        (0, ContainerInput::QuickMove),
+        (3, ContainerInput::Swap),
+        (1, ContainerInput::Throw),
+    ] {
+        click(&mut level, 45, button, input);
+    }
+    assert_eq!(hooks.take(), []);
+    // A double click there collects the cursor's item from the grid, never the result.
+    click(&mut level, 45, 0, ContainerInput::PickupAll);
+    assert_eq!(hooks.take(), [(CRAFTER, 0); 2]);
+    assert_eq!(super::cursor(&level, viewer), Some(stack("oak_log", 3)));
+    click(&mut level, 0, 1, ContainerInput::Pickup);
+    assert_eq!(hooks.take(), [(CRAFTER, 1); 2]);
+    assert_eq!(super::cursor(&level, viewer), Some(stack("oak_log", 2)));
+    click(&mut level, 0, 1, ContainerInput::Pickup);
+    // The handlers' own writes into the grid ask again and leave no recipe.
+    assert!(hooks.take().len() >= 3);
+    assert_eq!(store.get(7), Some(stack("stone", 1)));
+    assert_eq!(store.get(8), Some(stack("dirt", 1)));
+    assert!(shown(&level).is_empty());
+    // A cursor a plugin writes goes out with a broadcast, whose handlers read the container.
+    store.set(8, crate::item::ItemStack::EMPTY);
+    super::set_cursor(&mut level, viewer, stack("oak_log", 1)).expect("open");
+    assert_ne!(hooks.take(), []);
+    assert!(super::close_for(&mut level, viewer));
+    assert_eq!(store.get(0), Some(stack("oak_log", 2)));
+    let inventory = &level.entities.player(viewer).expect("viewer").inventory;
+    let logs = |s: &&crate::item::ItemStack| s.item == stack("oak_log", 1).item;
+    assert_eq!(
+        inventory
+            .items
+            .iter()
+            .filter(logs)
+            .map(|s| s.count)
+            .sum::<i32>(),
+        1
+    );
+    assert!(
+        !inventory
+            .items
+            .iter()
+            .any(|s| s.item == stack("oak_planks", 1).item)
+    );
+}
+
 /// A chest whose slot size a plugin set to 1 (Bukkit's `Inventory.setMaxStackSize`): a
 /// shift-click puts one diamond into each free slot and the rest stays in the source slot;
 /// nothing is created or lost.
