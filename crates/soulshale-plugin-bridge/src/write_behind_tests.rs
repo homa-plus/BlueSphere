@@ -695,7 +695,8 @@ const BOXED: &str = r#"id:"minecraft:shulker_box",count:1,components:{"minecraft
 /// What a handler does after it removed the entity of its event, when the game takes the entity
 /// out in the same step: all of it applies where nothing of the entity is left (a hit, an
 /// explosion); where the game made something of it, only the copies of that are dropped, also for
-/// a second plugin that removed it too and for writes that wait for a later apply point.
+/// a handler that removed it twice, for writes that wait for a later apply point and for what the
+/// handler dropped before the removal.
 #[test]
 fn writes_after_the_removal_of_a_used_up_entity() {
     use soulshale_game::gameplay_actions::remove_cause::{DISCARD, EXPLODE, HIT, MERGE, PICKUP};
@@ -707,7 +708,7 @@ fn writes_after_the_removal_of_a_used_up_entity() {
         (PICKUP, format!("{DIAMOND}2"), None),
         (MERGE, format!("{DIAMOND}1"), None),
         (DISCARD, format!("{DIAMOND}2"), None),
-        (PICKUP, format!("{DIAMOND}6"), two(DIAMOND)),
+        (PICKUP, format!("{DIAMOND}6"), Some(format!("{DIAMOND}4"))),
         (PICKUP, format!("{NAMED}2"), two(NAMED)),
         (
             PICKUP,
@@ -717,14 +718,23 @@ fn writes_after_the_removal_of_a_used_up_entity() {
         (
             PICKUP,
             BOXED.into(),
-            Some(BOXED.replace("count:5", "count:1")),
+            Some(BOXED.replace("count:5", "count:3")),
         ),
     ] {
-        for held in [None, Some(PIG)] {
+        for (held, first) in [
+            (None, false),
+            (Some(PIG), false),
+            (None, true),
+            (Some(PIG), true),
+        ] {
             let (mut level, id) = level_with_diamonds(2);
             let stacks = Stacks::default();
             let behind = WriteBehind::new(Arc::new(AtomicBool::new(false)));
-            // As two listeners do.
+            let drop = || behind.push(Subject::World(WORLD), None, Vec::new(), drop_of(&drops));
+            if first {
+                drop();
+            }
+            // The second removal takes nothing more.
             for _ in 0..2 {
                 queue_removal(&level, &stacks, &behind);
             }
@@ -734,7 +744,9 @@ fn writes_after_the_removal_of_a_used_up_entity() {
                 Vec::new(),
                 set_velocity(PIG, 1.0),
             );
-            behind.push(Subject::World(WORLD), None, Vec::new(), drop_of(&drops));
+            if !first {
+                drop();
+            }
             level.entities.despawn_for(id, cause);
             if held.is_some() {
                 apply_on_level(&mut level, &stacks, &behind, held);
@@ -747,13 +759,18 @@ fn writes_after_the_removal_of_a_used_up_entity() {
                 let item = parse_snbt(&format!("{{{item}}}")).expect("item");
                 crate::items::compound_of(&crate::items::stack_of(&item).expect("stack"))
             });
-            assert_eq!(lying(&level, DROPPED), stays, "cause {cause}, {drops}");
+            assert_eq!(
+                lying(&level, DROPPED),
+                stays,
+                "cause {cause}, {drops}, {first}"
+            );
         }
     }
 }
 
 /// A write an event could make at once waits when it hands out what a removal of the same
-/// callback took, and only then. What the game takes of the item until the removal applies (an
+/// callback took or may still take of the entity the game is about to take, and only then. What the
+/// game takes of the item until the removal applies (an
 /// almost full hopper takes a part) is dropped from it.
 #[test]
 fn copies_of_a_removed_item_wait_for_what_the_game_takes() {
@@ -766,6 +783,13 @@ fn copies_of_a_removed_item_wait_for_what_the_game_takes() {
             behind.holds_back(&view, &Subject::World(WORLD), &mut *drop_of(item))
         };
         assert!(!waits(&behind, &level, &format!("{DIAMOND}6")));
+        let mut view = LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
+        view.taking = Some(ITEM);
+        for (item, copy) in [(DIAMOND, true), (NAMED, false)] {
+            let mut write = drop_of(&format!("{item}6"));
+            let waits = behind.holds_back(&view, &Subject::World(WORLD), &mut *write);
+            assert_eq!(waits, copy, "{item}");
+        }
         queue_removal(&level, &stacks, &behind);
         assert!(waits(&behind, &level, &format!("{DIAMOND}1")));
         assert!(waits(&behind, &level, BOXED));

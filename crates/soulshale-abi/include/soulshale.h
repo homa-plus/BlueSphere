@@ -4755,6 +4755,10 @@ struct SoulBlockChangeEvent {
      * they become air).
      */
     SoulBlockState new_state;
+    /**
+     * Since 1.66. `BLOCK_BURN`: the block of the fire that burns it; else `pos`.
+     */
+    SoulBlockPos source;
 };
 
 /**
@@ -13353,7 +13357,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 65
+#define SOUL_EVENTS_MINOR 66
 struct SoulEvents {
     uint32_t size;
     uint16_t major;

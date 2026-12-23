@@ -665,6 +665,11 @@ fn block(
         | k::LEAVES_DECAY
         | k::BLOCK_BURN => {
             let kind = e.kind;
+            let source = if kind == k::BLOCK_BURN {
+                block_of(e.from.pos)
+            } else {
+                at
+            };
             let (old_state, new_state) = (
                 conv.state_or(e.key_state, e.key),
                 conv.state_or(e.block_state, e.state),
@@ -677,7 +682,8 @@ fn block(
                     world,
                     pos: at,
                     old_state,
-                    new_state
+                    new_state,
+                    source
                 }
             );
         }

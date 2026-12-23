@@ -633,6 +633,8 @@ pub struct LevelView<'a> {
     tags: Option<&'a soulshale_command_exec::systems::SharedTags>,
     /// The world's queue of plugin writes the view cannot make at once (write-behind).
     behind: Option<&'a soulshale_plugin_host::api::write_behind::WriteBehind>,
+    /// The entity the game takes after the event ([`soulshale_plugin_host::api::Owned::taking`]).
+    taking: Option<u128>,
 }
 
 impl<'a> LevelView<'a> {
@@ -659,6 +661,7 @@ impl<'a> LevelView<'a> {
             values: None,
             tags: None,
             behind: None,
+            taking: None,
         }
     }
 
@@ -1135,6 +1138,8 @@ impl GameHooks for Hooks<'_> {
             return;
         }
         let mut view = self.lent_view(lent);
+        view.taking = (event.kind == soulshale_game::hooks::EventKind::InventoryPickupItem)
+            .then_some(event.other);
         self.event_in(Some(&mut view), event);
     }
 

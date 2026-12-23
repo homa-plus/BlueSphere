@@ -12,7 +12,8 @@
 //! subject before the apply point, the write fails and so does every later write of the same
 //! callback, with one error line naming the plugin: a plugin never hands out something for a
 //! subject the game consumed first. After the removal of an entity the game took out itself, only
-//! what would copy what the game made of it is dropped ([`gone`]).
+//! what would copy what the game made of it is dropped, whether the callback wrote it before or after
+//! the removal ([`gone`]).
 
 mod gone;
 pub mod keep;
@@ -197,6 +198,9 @@ impl WriteBehind {
         call: &'static str,
         (take, seen, write): Queued,
     ) -> super::Result<()> {
+        if self.removed_already(take.as_ref()) {
+            return Ok(());
+        }
         let mut unchanged = !seen.is_empty();
         let mut guard = Vec::with_capacity(seen.len());
         for (aspect, value) in &seen {
@@ -335,9 +339,10 @@ impl WriteBehind {
         for taken in writes.iter_mut().filter_map(|w| w.take.as_mut()) {
             taken.settle(&*world, true);
         }
+        too_late.note(&*world, &mut writes);
         let mut writes = writes.into_iter();
         while let Some(mut write) = writes.next() {
-            if too_late.bars(&*world, write.plugin, write.callback, &mut write.apply) {
+            if too_late.bars(&*world, &mut write) {
                 continue;
             }
             if matches!(write.subject, Subject::Entity(e) if Some(e.to_u128()) == held) {
@@ -355,9 +360,6 @@ impl WriteBehind {
                 );
                 lost.extend(write.guard.iter().map(|(a, _)| a.clone()));
                 continue;
-            }
-            if let Some(taken) = &mut write.take {
-                too_late.add_parts(write.callback, taken);
             }
             if write.take.is_none()
                 && let Some(other) = other_world(&*world, &write)

@@ -149,6 +149,11 @@ impl<'a> BlockChangeEvent<'a> {
     pub fn new_state(&self) -> abi::BlockState {
         self.raw.new_state
     }
+
+    ///  Since 1.66. `BLOCK_BURN`: the block of the fire that burns it; else `pos`.
+    pub fn source(&self) -> abi::BlockPos {
+        self.raw.source
+    }
 }
 
 ///  `BLOCK_FLUID_FLOW`.

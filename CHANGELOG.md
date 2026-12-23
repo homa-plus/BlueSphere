@@ -166,6 +166,8 @@ version shows its section.
 - Plugins hear of the experience of a furnace that is broken or emptied with a number key, and of a
   grindstone, and can change it (`BLOCK_EXP`, plugin ABI `soulshale.events` 1.65). Bukkit plugins get
   `BlockExpEvent` with the next Open Bukkit Layer.
+- Plugins see which fire burns a block (`BLOCK_BURN`, plugin ABI `soulshale.events` 1.66). Bukkit
+  plugins get it from `BlockBurnEvent.getIgnitingBlock()` with the next Open Bukkit Layer.
 - While a crafter is open, plugins can read and change the player and all others when its result is
   prepared. Before, `Player.getFoodLevel()` and `getHealth()` failed there.
 - Items a plugin drops in the event of an explosion are in the world at once instead of after the event.
@@ -341,7 +343,10 @@ version shows its section.
 - Items a plugin drops right after it removed an entity in an event (a projectile that hit, a potion,
   TNT, falling sand, a destroyed minecart) are no longer lost.
 - An item is no longer duplicated when a plugin removes it while a hopper, a hopper minecart or a
-  player picks it up and then drops the same item again. Everything else the plugin drops stays.
+  player picks it up and drops the same item itself, before or after the removal. Everything else the
+  plugin drops stays.
+- When a plugin puts the items a hopper or hopper minecart is about to pick up into it itself, none is
+  lost if several lie there.
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many
   players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
   loaded area. That chunk is generated first now, before the players' views.
