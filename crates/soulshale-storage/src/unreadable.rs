@@ -12,6 +12,8 @@ use std::sync::Arc;
 use soulshale_base::ChunkPos;
 use soulshale_chunk::store::{ChunkCodec, Decoded, RecordMeta, TooOldRecord};
 use soulshale_chunk::{ChunkStatus, ProtoChunk};
+use soulshale_data::registry::BLOCK_ENTITY_TYPE;
+use soulshale_nbt::{Budget, Compound, List, Tag};
 
 use crate::files;
 use crate::set_aside::{self, MAX_VALUES, SetAside};
@@ -86,17 +88,17 @@ impl<C: ChunkCodec> KeepUnreadable<C> {
         self
     }
 
-    /// Encodes `chunk`; if that fails or its values are too large, without those that do not
-    /// fit or cannot be encoded, once each is kept in its own file. `values`: the lengths of
-    /// the values this record holds; `without` leaves out all but the given ones; `keep` writes
-    /// one to its file.
+    /// Encodes `chunk`; if that fails or its values are too large, with marks in place of those
+    /// that do not fit or cannot be encoded, once each is kept in its own file. `values`: the
+    /// lengths of the values this record holds; `only` leaves out all but the given ones; `keep`
+    /// writes one to its file and puts its mark into the chunk.
     fn encode_or_split(
         &self,
         chunk: &ProtoChunk,
         values: &[usize],
         encode: impl Fn(&ProtoChunk) -> io::Result<(RecordMeta, Arc<[u8]>)>,
         only: impl Fn(&mut ProtoChunk, &dyn Fn(usize) -> bool),
-        keep: impl Fn(usize) -> io::Result<()>,
+        keep: impl Fn(&mut ProtoChunk, usize) -> io::Result<()>,
     ) -> io::Result<(RecordMeta, Arc<[u8]>)> {
         let encode = |chunk: &ProtoChunk| {
             catch_unwind(AssertUnwindSafe(|| encode(chunk))).unwrap_or_else(|_| {
@@ -125,10 +127,44 @@ impl<C: ChunkCodec> KeepUnreadable<C> {
                 .filter(|&i| some(&|other| other == i).is_err())
                 .collect();
         }
+        let mut marked = chunk.clone();
         for &i in &out {
-            keep(i)?;
+            keep(&mut marked, i)?;
         }
-        some(&|i| !out.contains(&i))
+        encode(&marked)
+    }
+
+    /// Puts the contents of the block entities that were set aside back.
+    fn restore_blocks(&self, chunk: &mut ProtoChunk) -> io::Result<()> {
+        if !self.aside.used() {
+            return Ok(());
+        }
+        for e in &mut chunk.block_entities {
+            let Some((hash, version)) = set_aside::mark_in(&e.nbt) else {
+                continue;
+            };
+            let (x, y, z) = (e.pos.x, e.pos.y, e.pos.z);
+            e.nbt = match self.aside.read(&block_name(x, y, z), hash)? {
+                Some(nbt) => upgraded(nbt, version, "block_entities")?,
+                None => without_mark(&e.nbt)?,
+            };
+        }
+        Ok(())
+    }
+
+    /// Puts the entities that were set aside back. One whose file is missing stays marked.
+    fn restore_entities(&self, entities: &mut [Arc<[u8]>]) -> io::Result<()> {
+        if !self.aside.used() {
+            return Ok(());
+        }
+        for nbt in entities {
+            if let Some((hash, version)) = set_aside::mark_in(nbt)
+                && let Some(entity) = self.aside.read(&entity_file(nbt, hash), hash)?
+            {
+                *nbt = upgraded(entity, version, "Entities")?;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn guard(mut self, blocked: Arc<crate::service::Blocked>) -> Self {
@@ -168,6 +204,66 @@ impl<C: ChunkCodec> KeepUnreadable<C> {
     }
 }
 
+/// The file name of the content of a block that was set aside.
+fn block_name(x: i32, y: i32, z: i32) -> String {
+    format!("block.{x}.{y}.{z}")
+}
+
+/// The file name of an entity that was set aside, from it or its mark.
+fn entity_file(nbt: &[u8], hash: u64) -> String {
+    let name = set_aside::entity_name(nbt).unwrap_or_else(|| format!("{hash:016x}"));
+    format!("entity.{name}")
+}
+
+fn invalid(e: impl std::fmt::Debug) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, format!("set aside: {e:?}"))
+}
+
+/// The compound `nbt` in network form.
+fn parse(nbt: &[u8]) -> io::Result<Compound> {
+    let mut budget = Budget::record(nbt.len());
+    match soulshale_nbt::read::read_network(&mut &nbt[..], &mut budget).map_err(invalid)? {
+        Some(Tag::Compound(value)) => Ok(value),
+        _ => Err(invalid("no compound")),
+    }
+}
+
+fn network(value: &Compound) -> io::Result<Arc<[u8]>> {
+    let mut out = Vec::new();
+    soulshale_nbt::write::write_stored_compound(value, &mut out).map_err(invalid)?;
+    Ok(out.into())
+}
+
+/// A block entity without its mark: as it is without the content.
+fn without_mark(nbt: &[u8]) -> io::Result<Arc<[u8]>> {
+    let mut value = parse(nbt)?;
+    value.remove(set_aside::MARK);
+    network(&value)
+}
+
+/// The value `nbt` written with data `version`, upgraded like the `list` of a chunk's record it
+/// belongs to.
+fn upgraded(nbt: Vec<u8>, version: i64, list: &str) -> io::Result<Arc<[u8]>> {
+    if !crate::datafix::is_old(version) {
+        return Ok(nbt.into());
+    }
+    let mut root = Compound::new()
+        .with("DataVersion", version)
+        .with(list, List(vec![Tag::Compound(parse(&nbt)?)]));
+    if list == "Entities" {
+        crate::datafix::upgrade_entity_chunk(&mut root);
+    } else {
+        crate::datafix::upgrade_chunk(&mut root, soulshale_data::names::dimension::OVERWORLD);
+    }
+    match root.get(list) {
+        Some(Tag::List(List(values))) => match values.first().and_then(Tag::as_compound) {
+            Some(value) => network(value),
+            None => Err(invalid("gone after its upgrade")),
+        },
+        _ => Err(invalid("gone after its upgrade")),
+    }
+}
+
 impl<C: ChunkCodec> ChunkCodec for KeepUnreadable<C> {
     fn decode(
         &self,
@@ -175,7 +271,11 @@ impl<C: ChunkCodec> ChunkCodec for KeepUnreadable<C> {
         meta: &RecordMeta,
         bytes: &[u8],
     ) -> io::Result<Decoded<ProtoChunk>> {
-        self.keep("chunk", pos, bytes, || self.inner.decode(pos, meta, bytes))
+        self.keep("chunk", pos, bytes, || {
+            let mut chunk = self.inner.decode(pos, meta, bytes)?;
+            self.restore_blocks(&mut chunk.value)?;
+            Ok(chunk)
+        })
     }
 
     fn stored_status(
@@ -198,16 +298,23 @@ impl<C: ChunkCodec> ChunkCodec for KeepUnreadable<C> {
                 let mut i = 0..;
                 part.block_entities.retain(|_| i.next().is_some_and(wanted));
             },
-            |i| {
-                let Some(e) = chunk.block_entities.get(i) else {
+            |marked, i| {
+                let Some(e) = marked.block_entities.get_mut(i) else {
                     return Ok(());
                 };
                 let (x, y, z) = (e.pos.x, e.pos.y, e.pos.z);
-                self.aside.write(
-                    &format!("block.{x}.{y}.{z}"),
-                    &format!("The content of the block at {x} {y} {z}"),
-                    &e.nbt,
-                )
+                let what = format!("The content of the block at {x} {y} {z}");
+                let hash = self.aside.write(&block_name(x, y, z), &what, &e.nbt)?;
+                let mut mark = Compound::new()
+                    .with("x", x)
+                    .with("y", y)
+                    .with("z", z)
+                    .with(set_aside::MARK, set_aside::mark(hash));
+                if let Some(id) = e.kind.and_then(|k| BLOCK_ENTITY_TYPE.name(k)) {
+                    mark.insert("id", id);
+                }
+                e.nbt = network(&mark)?;
+                Ok(())
             },
         )
     }
@@ -219,7 +326,9 @@ impl<C: ChunkCodec> ChunkCodec for KeepUnreadable<C> {
         bytes: &[u8],
     ) -> io::Result<Decoded<Vec<Arc<[u8]>>>> {
         self.keep("entities", pos, bytes, || {
-            self.inner.decode_entities(pos, meta, bytes)
+            let mut entities = self.inner.decode_entities(pos, meta, bytes)?;
+            self.restore_entities(&mut entities.value)?;
+            Ok(entities)
         })
     }
 
@@ -233,18 +342,23 @@ impl<C: ChunkCodec> ChunkCodec for KeepUnreadable<C> {
                 let mut i = 0..;
                 part.entities.retain(|_| i.next().is_some_and(wanted));
             },
-            |i| {
-                let Some(nbt) = chunk.entities.get(i) else {
+            |marked, i| {
+                let ChunkPos { x, z } = marked.pos;
+                let Some(nbt) = marked.entities.get_mut(i) else {
                     return Ok(());
                 };
-                let name = set_aside::entity_name(nbt)
-                    .unwrap_or_else(|| format!("{:016x}", twox_hash::XxHash3_64::oneshot(nbt)));
-                let ChunkPos { x, z } = chunk.pos;
-                self.aside.write(
-                    &format!("entity.{name}"),
-                    &format!("The entity {name} in chunk {x}, {z}"),
-                    nbt,
-                )
+                let uuid = set_aside::entity_uuid(nbt);
+                let name = entity_file(nbt, twox_hash::XxHash3_64::oneshot(nbt));
+                let what = format!("The {name} in chunk {x}, {z}");
+                let hash = self.aside.write(&name, &what, nbt)?;
+                let mut mark = Compound::new()
+                    .with("id", set_aside::MARK)
+                    .with(set_aside::MARK, set_aside::mark(hash));
+                if let Some(uuid) = uuid {
+                    mark.insert("UUID", Tag::uuid(uuid));
+                }
+                *nbt = network(&mark)?;
+                Ok(())
             },
         )
     }
@@ -348,11 +462,18 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dimension);
             let (meta, record) = codec.encode(&chunk).unwrap();
             let read = codec.decode(*pos, &meta, &record).unwrap().value;
-            let left: Vec<_> = read.block_entities.iter().map(|e| e.pos).collect();
-            assert_eq!(left, [at(0), at(2)]);
-            let (meta, record) = codec.encode_entities(&chunk).unwrap();
-            let read = codec.decode_entities(*pos, &meta, &record).unwrap().value;
-            assert_eq!(read.len(), 1);
+            // The codec may add its own keys behind the others.
+            assert_eq!(read.block_entities.len(), 3);
+            for (read, kept) in read.block_entities.iter().zip(&chunk.block_entities) {
+                assert_eq!(read.pos, kept.pos);
+                assert!(read.nbt.starts_with(&kept.nbt[..kept.nbt.len() - 1]));
+            }
+            let (entity_meta, entities) = codec.encode_entities(&chunk).unwrap();
+            let read = codec
+                .decode_entities(*pos, &entity_meta, &entities)
+                .unwrap()
+                .value;
+            assert_eq!(read, chunk.entities);
             let aside = dimension.join("set-aside");
             let soulshale_base::BlockPos { x, y, z } = at(1);
             for name in [
@@ -366,6 +487,17 @@ mod tests {
                 );
             }
             assert_eq!(std::fs::read_dir(&aside).unwrap().count(), 2);
+            // Other content of the same name is not this record's: nothing appears twice.
+            let mut other = chunk.clone();
+            other.block_entities[1].nbt = value(1, 8000);
+            codec.encode(&other).unwrap();
+            let again = codec.decode(*pos, &meta, &record).unwrap().value;
+            assert!(again.block_entities[1].nbt.len() > 9000);
+            other.block_entities[1].nbt = value(1, 7000);
+            codec.encode(&other).unwrap();
+            let gone = codec.decode(*pos, &meta, &record).unwrap().value;
+            assert!(set_aside::mark_in(&gone.block_entities[1].nbt).is_none());
+            assert!(gone.block_entities[1].nbt.len() < 100);
         }
         std::fs::remove_dir_all(&dimension).unwrap();
     }
