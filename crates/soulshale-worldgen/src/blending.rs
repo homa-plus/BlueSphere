@@ -438,7 +438,7 @@ impl OldChunkCache {
     ) -> Option<Arc<OldChunk>> {
         let chunk = area.get(pos)?;
         let old = chunk.blending.as_deref()?;
-        if chunk.status < ChunkStatus::Biomes {
+        if chunk.highest_generated() < ChunkStatus::Biomes {
             return None;
         }
         if let Some(data) = self.lock().get(&pos) {

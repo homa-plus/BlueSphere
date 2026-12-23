@@ -6,6 +6,9 @@ version shows its section.
 ## 0.1.0-beta.38
 
 - Bundles the Open Bukkit Layer 0.1.52 and the WebAssembly plugin layer 0.1.3.
+- **Worlds from before 1.18 keep their overworld.** Chunks from Minecraft 1.12 to 1.17 stay as they
+  are and only get the new depth below Y 0, as in Vanilla, also in worlds that Vanilla upgraded with
+  `--forceUpgrade`.
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many
   players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
   loaded area. That chunk is generated first now, before the players' views.

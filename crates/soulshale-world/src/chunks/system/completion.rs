@@ -237,6 +237,9 @@ impl ChunkSystem {
             // before it was stored is gone, its light step gathers it.
             chunk.chunk.light_mut().set_gathers_lit_neighbours(true);
             dirty = true;
+        } else if chunk.retrogen.is_some() {
+            // Its light is made from scratch once its depth is there.
+            chunk.chunk.light_mut().set_gathers_lit_neighbours(true);
         }
         let lit = chunk.status >= ChunkStatus::InitializeLight;
         if lit && self.info.has_sky_light {
@@ -358,7 +361,7 @@ impl ChunkSystem {
                 self.step_jobs -= 1;
                 self.patch_finished(patches, port);
                 for mut target in targets {
-                    target.status = status;
+                    target.reach(status);
                     let pos = target.pos;
                     self.count_unneeded(pos);
                     self.put_back(pos, Arc::new(target), port);

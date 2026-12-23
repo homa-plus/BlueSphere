@@ -331,6 +331,9 @@ pub struct ProtoChunk {
     /// biomes around (a chunk stored before biomes were kept per block, Vanilla's
     /// `MoveNoiseBiomesFix` retrogen); the next step with neighbours does it.
     pub biome_retrogen: bool,
+    /// Generation steps an older version's chunk still runs below its old terrain; dropped at
+    /// their end ([`Self::reach`]). Its tag stays in [`Self::extra`] as stored.
+    pub retrogen: Option<Arc<Retrogen>>,
     /// The stored block entities are pending (Vanilla's `ProtoChunk.pendingBlockEntities`):
     /// the chunk was stored at a status before `Full`, so when it becomes live they are
     /// created in the order of a `java.util.HashMap` rather than of the chunk's fastutil map.
@@ -339,6 +342,30 @@ pub struct ProtoChunk {
     /// `blending_data`): new chunks around it blend their terrain and biomes into it. Its tag
     /// stays in [`Self::extra`] as stored.
     pub blending: Option<Arc<OldGeneration>>,
+}
+
+/// Vanilla's `RetroGen` of a chunk of a version whose overworld ended at Y 0: it is stored at an
+/// early status, and the steps from there up to [`Self::target`] build only what is missing below
+/// Y 0. The chunk keeps its blocks, biomes and entities above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Retrogen {
+    /// The status the old chunk had: past it, generation goes on as for a new chunk.
+    pub target: ChunkStatus,
+    /// The columns without bedrock at the old bottom, bit `x` of row `z`: they stay open down to
+    /// the new bottom.
+    pub missing_bedrock: [u16; 16],
+}
+
+impl Retrogen {
+    /// The lowest block the steps may write (`UPGRADE_HEIGHT_ACCESSOR`).
+    pub const MIN_Y: i32 = -64;
+    /// The highest block the steps may write.
+    pub const MAX_Y: i32 = -1;
+
+    /// `hasBedrockHole(x, z)`.
+    pub fn has_bedrock_hole(&self, x: u32, z: u32) -> bool {
+        (self.missing_bedrock[(z & 15) as usize] >> (x & 15)) & 1 != 0
+    }
 }
 
 /// The stored `blending_data` of a chunk of an older version (`BlendingData.Packed`).
@@ -401,6 +428,23 @@ impl ProtoChunk {
         }
     }
 
+    /// Sets the status a generation step brought the chunk to and ends its [`Self::retrogen`]
+    /// at its target (`updateRetroGenStatus`).
+    pub fn reach(&mut self, status: ChunkStatus) {
+        self.status = status;
+        if self.retrogen.as_ref().is_some_and(|r| status >= r.target) {
+            self.retrogen = None;
+        }
+    }
+
+    /// `getHighestGeneratedStatus()`: a chunk of an older version has what its status there
+    /// stands for, although it runs steps again.
+    pub fn highest_generated(&self) -> ChunkStatus {
+        self.retrogen
+            .as_ref()
+            .map_or(self.status, |r| self.status.max(r.target))
+    }
+
     /// Heap bytes of what the chunk carries for storage besides its blocks, light and
     /// heightmaps ([`Chunk::heap_bytes`]): stored block entities, entities, POI and other tags,
     /// ticks and post-processing marks (`/soulshale memory`; shared parts count in each chunk).
@@ -454,6 +498,7 @@ impl ProtoChunk {
             noise_biomes: None,
             retrogen_noise_biomes: None,
             biome_retrogen: false,
+            retrogen: None,
             block_entities_pending: false,
             blending: None,
         }

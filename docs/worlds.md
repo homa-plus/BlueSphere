@@ -117,6 +117,12 @@ and the player data. It runs once, at the first start with the old world:
 - Not upgraded: statistics and advancements (they are kept), and [extra worlds](#extra-worlds);
   upgrade those once with Vanilla `--forceUpgrade`.
 
+The overworld of these versions before 1.18 ended at Y 0. When such a chunk loads for the first
+time, the server builds the part below it (Y -64 to -1) as Vanilla does: stone layers, caves, ores
+and structures that lie completely below Y 0. The old bedrock floor becomes deepslate. Everything
+above, with its chests, signs, animals and villagers, stays as it is. The same happens in a world
+that Vanilla upgraded with `--forceUpgrade`.
+
 Every night, worlds of every version from 1.12 to 1.19 are upgraded once by Vanilla and once by
 Soulshale and compared block by block, with block entities, entities and their items. The switch
 is on by default because these comparisons are free of differences.

@@ -274,6 +274,7 @@ impl OreFeature {
             (level.min_y(), level.max_y()),
         );
         let min_section = level.min_y() >> 4;
+        let (lowest, highest) = level.write_heights();
         let plain = self.config.plain_table();
         let mut placed = 0;
         // The chunk of the last column as `(x, z, slot if writable)`: a blob touches few chunks.
@@ -286,9 +287,13 @@ impl OreFeature {
                 if y_min == i32::MAX {
                     continue;
                 }
+                let (y_min, y_max) = (y_min.max(lowest), y_max.min(highest));
+                if y_min > y_max {
+                    continue;
+                }
                 let z = start.1 + grid_z;
                 if (chunk.0, chunk.1) != (x >> 4, z >> 4) {
-                    // `ensureCanWrite(pos)`: per chunk.
+                    // `ensureCanWrite(pos)`: per chunk (the heights are clipped above).
                     chunk = (x >> 4, z >> 4, level.writable_chunk(x >> 4, z >> 4));
                 }
                 let Some(slot) = chunk.2 else {

@@ -94,6 +94,8 @@ pub struct WorldGenRegion<'a> {
     mobs: Option<(&'a dyn StructureMobs, &'a StructureRegistry)>,
     /// The structure whose pieces are being placed.
     placing: Option<StructureId>,
+    /// The lowest and highest Y the region writes ([`Self::set_write_heights`]).
+    write_heights: (i32, i32),
     /// Every successful `setBlock` in call order (position, state, flags), when recorded.
     journal: Option<Vec<(BlockPos, BlockState, i32)>>,
     /// The entities added while the writes are recorded, in call order.
@@ -148,6 +150,7 @@ impl<'a> WorldGenRegion<'a> {
             structure_starts: ReferencedStarts::empty(),
             mobs: None,
             placing: None,
+            write_heights: (i32::MIN, i32::MAX),
             journal: None,
             entity_journal: Vec::new(),
             live: None,
@@ -168,6 +171,17 @@ impl<'a> WorldGenRegion<'a> {
         if let Some(slot) = self.slot(chunk_x, chunk_z).filter(|&slot| slot < 64) {
             self.read_only |= 1 << slot;
         }
+    }
+
+    /// Limits the blocks the region writes to these heights: the centre chunk has its terrain
+    /// above them from an older version (`WorldGenRegion.ensureCanWrite`, `isUpgrading`).
+    pub fn set_write_heights(&mut self, lowest: i32, highest: i32) {
+        self.write_heights = (lowest, highest);
+    }
+
+    /// The heights blocks may be written at ([`Self::set_write_heights`]).
+    pub(crate) fn write_heights(&self) -> (i32, i32) {
+        self.write_heights
     }
 
     /// Notes a block written straight into a section of a read-only chunk.
@@ -409,7 +423,8 @@ impl<'a> WorldGenRegion<'a> {
     }
 
     /// The slot ([`Self::chunk_at`]) of chunk `(chunk_x, chunk_z)` if blocks may be written
-    /// there (`ensureCanWrite`), for loops that touch many blocks of few chunks.
+    /// there (`ensureCanWrite`, within [`Self::write_heights`]), for loops that touch many blocks
+    /// of few chunks.
     pub(crate) fn writable_chunk(&self, chunk_x: i32, chunk_z: i32) -> Option<usize> {
         ((chunk_x - self.center.x).abs() <= self.write_radius
             && (chunk_z - self.center.z).abs() <= self.write_radius)
@@ -555,6 +570,7 @@ impl<'a> WorldGenRegion<'a> {
     /// `ensureCanWrite(pos)`.
     pub fn ensure_can_write(&self, pos: BlockPos) -> bool {
         self.is_within_write_zone(pos)
+            && (self.write_heights.0..=self.write_heights.1).contains(&pos.y)
     }
 
     /// `setBlock(pos, state, flags)`: writes the block and its heightmaps, creates (unless a

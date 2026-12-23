@@ -40,6 +40,7 @@ use soulshale_nbt::read::Cursor;
 use soulshale_nbt::{Budget, Compound, List, Tag, TagType};
 
 mod read_parts;
+pub(crate) mod retrogen;
 use read_parts::{SectionTags, extra_bytes, read_heightmaps, unpack_post_processing};
 
 /// Oldest data version read: 1.20. Chunks of older versions than this server's are upgraded by
@@ -412,20 +413,14 @@ impl Codec {
         if stored != (Some(i64::from(pos.x)), Some(i64::from(pos.z))) {
             return Err(invalid(format!("chunk {pos:?} is stored at {stored:?}")).into());
         }
-        let status = match status.as_deref() {
-            // Before 26.1, terrain was three statuses; their result is regenerated.
-            Some(
-                names::worldgen::chunk_generator::NOISE
-                | names::worldgen::noise::SURFACE
-                | "minecraft:carvers",
-            ) => ChunkStatus::Biomes,
-            Some(name) => ChunkStatus::by_name(name)
-                .ok_or_else(|| invalid(format!("chunk {pos:?}: unknown status {name}")))?,
-            None => ChunkStatus::Empty,
-        };
+        let status = parse_status(status.as_deref(), pos)?;
         // `ChunkType.PROTOCHUNK`: its block entities are loaded pending.
         let block_entities_pending = status < ChunkStatus::Full;
-        let (status, biome_retrogen) = retrogen_status(status, retrogen, pos, &mut extra)?;
+        let retrogen::Loaded {
+            status,
+            biome_retrogen,
+            retrogen,
+        } = retrogen::read(status, retrogen, pos, &mut extra)?;
         let noise_biomes = stored_noise_biomes(noise_biomes, info);
         let stored = heightmaps.map(|raw| {
             raw.and_then(|raw| Heightmap::from_raw(info.height, raw.as_chunks::<8>().0))
@@ -454,6 +449,7 @@ impl Codec {
             retrogen_noise_biomes: None,
             plugin_writes: soulshale_chunk::slots::PluginWrites::default(),
             biome_retrogen,
+            retrogen: retrogen.map(Arc::new),
             block_entities_pending,
             blending,
         };
@@ -768,7 +764,7 @@ impl Codec {
         root.insert("xPos", chunk.pos.x);
         root.insert("yPos", min_section);
         root.insert("zPos", chunk.pos.z);
-        write_status(&mut root, chunk);
+        retrogen::write_status(&mut root, chunk);
         root.insert("InhabitedTime", chunk.inhabited_time);
         root.insert("LastUpdate", chunk.last_update);
         // Vanilla writes the flag only when set.
@@ -1029,6 +1025,21 @@ pub(crate) fn old_generation_in_extra(extra: &[u8]) -> Option<OldGeneration> {
     old_generation(tag.as_compound()?.get("blending_data")?)
 }
 
+/// The status of a stored chunk by its name.
+fn parse_status(status: Option<&str>, pos: ChunkPos) -> io::Result<ChunkStatus> {
+    match status {
+        // Before 26.1, terrain was three statuses; their result is regenerated.
+        Some(
+            names::worldgen::chunk_generator::NOISE
+            | names::worldgen::noise::SURFACE
+            | "minecraft:carvers",
+        ) => Ok(ChunkStatus::Biomes),
+        Some(name) => ChunkStatus::by_name(name)
+            .ok_or_else(|| invalid(format!("chunk {pos:?}: unknown status {name}"))),
+        None => Ok(ChunkStatus::Empty),
+    }
+}
+
 /// Appends a compound as an entry of the `extra` compound's entry bytes.
 fn push_entry(extra: &mut Vec<u8>, name: &str, tag: &Tag) -> Result<(), ReadError> {
     if let Tag::Compound(compound) = tag {
@@ -1037,31 +1048,9 @@ fn push_entry(extra: &mut Vec<u8>, name: &str, tag: &Tag) -> Result<(), ReadErro
     Ok(())
 }
 
-/// The status of a chunk being written. A chunk still waiting for its biomes per block is
-/// stored like Vanilla's `MoveNoiseBiomesFix` leaves it: at `noise_biomes`, with the `biomes`
-/// step to run again.
-fn write_status(root: &mut Compound, chunk: &ProtoChunk) {
-    if chunk.biome_retrogen && chunk.status > ChunkStatus::Biomes {
-        root.insert("status", ChunkStatus::Biomes.name());
-        let mut retrogen = match root.remove("retrogen") {
-            Some(Tag::Compound(retrogen)) => retrogen,
-            _ => Compound::new().with("target_status", chunk.status.name()),
-        };
-        let mut rerun = match retrogen.remove("statuses_to_rerun") {
-            Some(Tag::List(List(list))) => list,
-            _ => Vec::new(),
-        };
-        rerun.insert(0, Tag::from(names::chunk_status::BIOMES));
-        retrogen.insert("statuses_to_rerun", List(rerun));
-        root.insert("retrogen", retrogen);
-    } else {
-        root.insert("status", chunk.status.name());
-    }
-}
-
 /// The status of a chunk ([`soulshale_chunk::store::ChunkCodec::stored_status`]) from its NBT
 /// where the status tag alone tells it, without decoding the chunk: in a chunk of the current
-/// version (but not at `noise_biomes` with a `retrogen`, see [`biome_retrogen`]), and in a full
+/// version (but not at `noise_biomes` with a `retrogen`, see [`retrogen`]), and in a full
 /// one of an older version without a retrogen, which stays full when it is upgraded. `None`: the
 /// chunk must be decoded.
 pub(crate) fn stored_status(nbt: &[u8]) -> Option<ChunkStatus> {
@@ -1099,20 +1088,6 @@ pub(crate) fn stored_status(nbt: &[u8]) -> Option<ChunkStatus> {
     status.filter(|_| plain && !retrogen)
 }
 
-/// [`biome_retrogen`], with the rest of `retrogen` kept in `extra`.
-fn retrogen_status(
-    status: ChunkStatus,
-    retrogen: Option<Tag>,
-    pos: ChunkPos,
-    extra: &mut Vec<u8>,
-) -> Result<(ChunkStatus, bool), ReadError> {
-    let (status, biome_retrogen, retrogen) = biome_retrogen(status, retrogen, pos)?;
-    if let Some(Tag::Compound(retrogen)) = retrogen {
-        push_entry(extra, "retrogen", &Tag::Compound(retrogen))?;
-    }
-    Ok((status, biome_retrogen))
-}
-
 /// The noise biomes of a chunk being generated, if any section stores them.
 fn stored_noise_biomes(
     noise_biomes: Vec<Option<PalettedContainer<Biomes>>>,
@@ -1133,41 +1108,6 @@ fn provisional_biomes(chunk: &mut ProtoChunk, info: &WorldInfo) {
         let seed = soulshale_chunk::biome_zoom::obfuscate_seed(info.seed);
         soulshale_chunk::biome_zoom::provisional(chunk, seed);
     }
-}
-
-/// The status of a chunk with Vanilla's `retrogen` (26.4's `MoveNoiseBiomesFix`): a chunk
-/// stored at `noise_biomes` that runs the `biomes` step again is at its `target_status`, with
-/// its biomes per block still to be zoomed (the `bool`, [`ProtoChunk::biome_retrogen`]). The
-/// rest of `retrogen` (other statuses to run again, below-zero retrogen) is kept as it is.
-fn biome_retrogen(
-    status: ChunkStatus,
-    retrogen: Option<Tag>,
-    pos: ChunkPos,
-) -> io::Result<(ChunkStatus, bool, Option<Tag>)> {
-    let Some(Tag::Compound(mut tag)) = retrogen else {
-        return Ok((status, false, retrogen));
-    };
-    let mut rerun = match tag.remove("statuses_to_rerun") {
-        Some(Tag::List(List(list))) => list,
-        _ => Vec::new(),
-    };
-    let before = rerun.len();
-    rerun.retain(|t| t.as_str().and_then(ChunkStatus::by_name) != Some(ChunkStatus::Biomes));
-    let target = tag.get("target_status").and_then(Tag::as_str);
-    if status != ChunkStatus::Biomes || rerun.len() == before {
-        tag.insert("statuses_to_rerun", List(rerun));
-        return Ok((status, false, Some(Tag::Compound(tag))));
-    }
-    let target = target
-        .and_then(ChunkStatus::by_name)
-        .ok_or_else(|| invalid(format!("chunk {pos:?}: retrogen without a target status")))?;
-    let below_zero =
-        tag.get_bool_or("has_below_zero_retrogen", false) || tag.get("missing_bedrock").is_some();
-    let kept = (!rerun.is_empty() || below_zero).then(|| {
-        tag.insert("statuses_to_rerun", List(rerun));
-        Tag::Compound(tag)
-    });
-    Ok((target, target > ChunkStatus::Biomes, kept))
 }
 
 fn palette_compound(palette: Vec<Tag>, data: Option<Vec<i64>>) -> Compound {
