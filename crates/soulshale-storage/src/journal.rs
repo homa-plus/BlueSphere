@@ -17,6 +17,7 @@ use soulshale_base::{ChunkPos, hash::FxHashMap};
 use soulshale_chunk::store::{DimensionId, RecordKey, RecordMeta, StoreOp, StoreResult, Stream};
 use soulshale_platform::fs::{self, File};
 use soulshale_platform::time::{Duration, Instant};
+mod owner;
 mod record;
 use self::record::{Blob, Key, Log, invalid};
 
@@ -113,6 +114,12 @@ fn lock_dimensions(base: &Path, level: &Path, group: &Log) -> io::Result<Vec<Fil
             dirs.insert(dir);
         }
     }
+    let others: Vec<&Path> = dirs
+        .iter()
+        .map(|dir| &***dir)
+        .filter(|dir| owner::outside(base, level, dir))
+        .collect();
+    owner::check(base, level, &path(level), &others)?;
     let mut locks = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     for dir in dirs {
@@ -286,6 +293,8 @@ pub struct Journal {
     staged: AtomicBool,
     publishing: Mutex<()>,
     failed: AtomicBool,
+    /// The world is marked as this server's ([`owner::bind`]).
+    bound: AtomicBool,
     travel: AtomicUsize,
     dependencies: Mutex<dependencies::Links>,
     health: StorageHealth,
@@ -315,6 +324,7 @@ impl Journal {
             explicit: false.into(),
             publishing: Mutex::default(),
             failed: false.into(),
+            bound: false.into(),
             travel: 0.into(),
             dependencies: Mutex::default(),
             health: StorageHealth::default(),
@@ -457,6 +467,17 @@ impl Journal {
         stage: Option<&Arc<Stage>>,
     ) -> io::Result<Blob> {
         self.staged.store(true, Ordering::Release);
+        if let Key::Region(dir, ..) = &key
+            && !self.bound.load(Ordering::Relaxed)
+            && owner::outside(&self.base, &self.level, dir)
+            && !self.bound.swap(true, Ordering::Relaxed)
+            && let Err(e) = owner::bind(&self.base, &self.level)
+        {
+            log::warn!(
+                "Cannot mark {} as a world of this server: {e}",
+                self.level.display()
+            );
+        }
         let mut group = lock(&self.open);
         if let (Key::Region(dir, ..), Some(stage)) = (&key, stage) {
             group

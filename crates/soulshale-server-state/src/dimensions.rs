@@ -478,6 +478,11 @@ impl Dimensions {
         self.all().filter(|&w| self.is_loaded(w))
     }
 
+    /// The worlds that were loaded before and are not now.
+    pub fn unloaded(&self) -> impl Iterator<Item = WorldId> + '_ {
+        self.all().filter(|&w| !self.is_loaded(w))
+    }
+
     /// The dimension keys of the loaded worlds in tick order.
     pub fn names(&self) -> impl Iterator<Item = &str> + '_ {
         self.worlds().filter_map(|w| self.name(w))

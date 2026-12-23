@@ -164,6 +164,12 @@ the embedder's defaults through `Config::adapt_default`, values it fixes by assi
   again, later each time. A chunk that cannot be encoded is left out of the group and stays in
   memory (`SaveFence::take_left_out`), and its world is not unloaded. `StorageHealth` tells the
   owner per source, and shutdown ends with a failure code while something is not on disk.
+- A value set aside from a record that is too large (`set_aside`) leaves a mark with the hash of
+  its content in the record. Reading the record puts back the content of exactly that hash, so it
+  is part of the record's version and never appears twice.
+- A redo log with records outside the level folder is replayed only for the server that wrote it:
+  the server folder and the world hold the same id then (`journal::owner`), so a copied world
+  never writes into the other worlds of the server it was copied to.
 - Synchronous plugin saves can commit an independent world. While a transfer links owners,
   `save_player_data` and `restore_saved` return `DENIED` and request a joint save. Keep
   the source and receipt. After a successful global player save or world flush, retry the
@@ -171,6 +177,12 @@ the embedder's defaults through `Config::adapt_default`, values it fixes by assi
 - Shutdown (Ctrl-C, SIGTERM, `stop`): stops ticking, saves every world with flush on its
   owner thread, joins the world threads, drains the compute pool, releases `session.lock`
   (held with an OS file lock so a second server cannot open the same world).
+- After a panic the crashed world is not saved, after one of the server thread none is: the unwind
+  may have dropped what a phase had taken out of a world. With the journal all worlds and players
+  keep the last common save; without it (a plugin's store) the other worlds are saved.
+- A scheduled restore reads and checks the whole backup before it empties a folder, and marks the
+  folders until they are filled (`restore-unfinished.txt`): a start on a half restored world is
+  refused.
 - Watchdog: compares the clock with the current tick deadline. After
   `watchdog.early-warning-after` seconds it warns every `watchdog.warning-interval` seconds
   and names the busy threads with their tick phase (server thread: start, commands, joins,

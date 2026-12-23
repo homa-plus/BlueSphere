@@ -7,25 +7,28 @@ use crate::global::Global;
 use crate::world::ServerWorld;
 
 impl ServerWorld {
-    /// Stops the world. With `save`, the entities still waiting for the chunks of their
+    /// Stops the world and saves it: the entities still waiting for the chunks of their
     /// destination are placed first (Vanilla teleports them in the tick they enter the portal),
     /// players waiting to leave stay, then the players leave like at a disconnect
     /// (`PlayerList.removeAll`: their crafting grid and cursor drop, they and their vehicle are
     /// saved) before the world saves.
-    pub(crate) fn stop(
-        &mut self,
-        global: &Global,
-        frame: &std::sync::Arc<crate::frame::Frame>,
-        save: bool,
-    ) {
-        if save {
-            self.leave_all(global, frame);
-        }
+    pub(crate) fn stop(&mut self, global: &Global, frame: &std::sync::Arc<crate::frame::Frame>) {
+        self.leave_all(global, frame);
         self.level.chunks.stop_generator();
-        self.save(true, !save, true);
+        self.save(true, false, true);
         if let Some(j) = global.world.level.writer().journal()
-            && (!save || self.in_transit())
+            && self.in_transit()
         {
+            j.abort();
+        }
+    }
+
+    /// Stops the world without saving anything of it, its players included: after a crash it may
+    /// be half a tick, with its entities or players missing. With the journal every world and
+    /// player keeps the last common save then.
+    pub(crate) fn abandon(&mut self, global: &Global) {
+        self.level.chunks.stop_generator();
+        if let Some(j) = global.world.level.writer().journal() {
             j.abort();
         }
     }
