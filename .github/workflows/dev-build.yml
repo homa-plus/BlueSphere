@@ -15,8 +15,9 @@ name: Dev build
 # its script runs it as a dry run (built, nothing published), so a broken dev build shows at once;
 # only while there is no dev build yet it publishes the first one (a manual run is possible only
 # once the workflow is on the default branch). Built like the release (scripts/release/), from
-# source without restored caches. Windows is signed only when the repository variable
-# DEV_BUILD_SIGNING is true and the release-signing environment admits dev; otherwise unsigned.
+# source without restored caches. Windows is signed only in a run that publishes, and
+# only when the repository variable DEV_BUILD_SIGNING is true; its secrets come from an environment
+# of its own (dev-signing), so nothing here reaches release-signing. Otherwise it is unsigned.
 on:
   push:
     branches: [dev]
@@ -365,16 +366,18 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Signs the Windows server like release.yml's job sign, only when the repository
-  # variable DEV_BUILD_SIGNING is true (the release-signing environment must then admit dev). A
-  # failure here leaves the dev build unsigned, it does not stop it.
+  # Signs the Windows server like release.yml's job sign, only when the repository variable
+  # DEV_BUILD_SIGNING is true and the run publishes: a dry run never enters the environment, so
+  # it never reaches the signing account. The environment dev-signing admits only dev;
+  # release-signing stays with the release tags. A failure here leaves the dev build unsigned, it
+  # does not stop it.
   sign:
     name: Sign the Windows build
-    needs: [package]
-    if: ${{ !cancelled() && vars.DEV_BUILD_SIGNING == 'true' && needs.package.result == 'success' }}
+    needs: [plan, package]
+    if: ${{ !cancelled() && vars.DEV_BUILD_SIGNING == 'true' && needs.plan.outputs.publish == 'true' && needs.package.result == 'success' }}
     runs-on: windows-latest
     timeout-minutes: 20
-    environment: release-signing
+    environment: dev-signing
     outputs:
       signed: ${{ steps.upload.outcome == 'success' }}
     defaults:
