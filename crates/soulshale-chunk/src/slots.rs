@@ -342,6 +342,10 @@ pub struct ProtoChunk {
     /// `blending_data`): new chunks around it blend their terrain and biomes into it. Its tag
     /// stays in [`Self::extra`] as stored.
     pub blending: Option<Arc<OldGeneration>>,
+    /// [`Self::extra`] holds Vanilla's `UpgradeData`: blocks of a version before 1.13 whose
+    /// states depend on their neighbours. The world works them out once the chunk ticks and
+    /// then drops the tag; until then it is stored as it was.
+    pub upgrade_pending: bool,
 }
 
 /// Vanilla's `RetroGen` of a chunk of a version whose overworld ended at Y 0: it is stored at an
@@ -501,6 +505,7 @@ impl ProtoChunk {
             retrogen: None,
             block_entities_pending: false,
             blending: None,
+            upgrade_pending: false,
         }
     }
 }
