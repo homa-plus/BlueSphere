@@ -3725,6 +3725,10 @@ struct SoulPickupEvent {
      * How many it takes.
      */
     uint32_t count;
+    /**
+     * Since 1.61. One of `pickup_animation`; changeable, read for a player only.
+     */
+    uint32_t animation;
 };
 
 /**
@@ -13231,7 +13235,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 60
+#define SOUL_EVENTS_MINOR 61
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -17626,6 +17630,14 @@ struct SoulTranslations {
 #define SOUL_LEVEL_FATE_WITH_INVENTORY 0u
 #define SOUL_LEVEL_FATE_KEEP 1u
 #define SOUL_LEVEL_FATE_RESET 2u
+
+/**
+ * Since 1.61. When the clients show an item flying to the player that picks it up
+ * (`PickupEvent::animation`).
+ */
+#define SOUL_PICKUP_ANIMATION_WITH_PICKUP 0u
+#define SOUL_PICKUP_ANIMATION_ALWAYS 1u
+#define SOUL_PICKUP_ANIMATION_NEVER 2u
 
 /**
  * Since 1.59. What the water of a breaking potion does to an entity besides hurting it

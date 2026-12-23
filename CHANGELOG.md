@@ -185,6 +185,9 @@ version shows its section.
   Paper. Before, a block it set could be overwritten by the block that was just reacting. Reading a
   container there rolls its loot table (plugin ABI `soulshale.events` 1.60; for `BlockPhysicsEvent`
   in Java plugins with the next Open Bukkit Layer).
+- `setFlyAtPlayer` of `PlayerAttemptPickupItemEvent` and `PlayerPickupItemEvent` works as on Paper:
+  a plugin can hide that a picked up item flies to the player, or show it although it cancelled the
+  event (plugin ABI `soulshale.events` 1.61, for Java plugins with the next Open Bukkit Layer).
 
 ### Tunnel
 

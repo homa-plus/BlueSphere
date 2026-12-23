@@ -15,6 +15,7 @@ use soulshale_config::GameMode;
 use soulshale_data::names;
 use soulshale_game::entities::{Entities, PERSISTENT_DATA};
 use soulshale_game::gameplay_actions::remove_cause::PICKUP as PICKED_UP;
+use soulshale_game::hooks::codes::pickup_animation;
 use soulshale_game::hooks::{GameHooks, StatEventsExt as _};
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
@@ -205,6 +206,7 @@ impl WorldPlayers {
         let level_data = level.game_data_arc().cloned();
         let TickLists {
             taken,
+            shown_pickups,
             equipment,
             attributes,
             taken_orbs,
@@ -287,6 +289,9 @@ impl WorldPlayers {
         }
         let mut pickers: Vec<EntityId> = taken.iter().map(|take| take.picker).collect();
         pickers.dedup();
+        for (item, picker, amount) in shown_pickups {
+            show_pickup(&level.entities, item, picker, amount);
+        }
         for take in taken {
             take.deliver(level);
         }
@@ -777,6 +782,8 @@ struct TakenItem {
     item: EntityId,
     picker: EntityId,
     amount: i32,
+    /// Whether the clients show it flying to the picker.
+    shown: bool,
     // A later player can take the remainder before either packet goes out.
     emptied: bool,
 }
@@ -784,20 +791,8 @@ struct TakenItem {
 impl TakenItem {
     fn deliver(self, level: &mut Level) {
         let entities = &mut level.entities;
-        if let (Some(item), Some(player)) = (
-            entities.store.get(self.item),
-            entities.store.get(self.picker),
-        ) {
-            let packet = SharedPacket::of(&TakeItemEntity {
-                item_id: item.network_id().0,
-                player_id: player.network_id().0,
-                amount: self.amount,
-            });
-            for viewer in super::trackers_of(entities, self.item) {
-                if let Some(p) = entities.player(*viewer) {
-                    p.connection.sink.send_shared(&packet);
-                }
-            }
+        if self.shown {
+            show_pickup(entities, self.item, self.picker, self.amount);
         }
         if self.emptied {
             level.despawn_for(self.item, PICKED_UP);
@@ -807,10 +802,30 @@ impl TakenItem {
     }
 }
 
+/// `Player.take(item, amount)`: the item's viewers see it fly to the picker.
+fn show_pickup(entities: &Entities, item: EntityId, picker: EntityId, amount: i32) {
+    let (Some(taken), Some(player)) = (entities.store.get(item), entities.store.get(picker)) else {
+        return;
+    };
+    let packet = SharedPacket::of(&TakeItemEntity {
+        item_id: taken.network_id().0,
+        player_id: player.network_id().0,
+        amount,
+    });
+    for viewer in super::trackers_of(entities, item) {
+        if let Some(p) = entities.player(*viewer) {
+            p.connection.sink.send_shared(&packet);
+        }
+    }
+}
+
 /// What [`WorldPlayers::tick_players`] collects in the players' loop for after it.
 #[derive(Default)]
 struct TickLists {
     taken: Vec<TakenItem>,
+    /// Items a plugin kept a player from taking but shows flying to it: the item, the player and
+    /// the item's count.
+    shown_pickups: Vec<(EntityId, EntityId, i32)>,
     equipment: Vec<(EntityId, SetEquipment)>,
     attributes: Vec<(EntityId, UpdateAttributes)>,
     taken_orbs: Vec<(EntityId, EntityId)>,
@@ -1121,11 +1136,17 @@ fn pick_up_items(
     for item_id in near {
         // Bukkit's `EntityPickupItemEvent` with what fits: cancelled, the item stays.
         let mut removed = None;
+        let mut shown = true;
         if let Some(hooks) = pickup_hooks {
             match pickup_event(hooks, level, (players, row), uuid, item_id) {
                 PickupEvent::Cancelled => continue,
+                PickupEvent::Shown(count) => {
+                    lists.shown_pickups.push((item_id, id, count));
+                    continue;
+                }
                 PickupEvent::Removed(data, uuid) => removed = Some((data, uuid)),
                 PickupEvent::Taken => {}
+                PickupEvent::Hidden => shown = false,
             }
         }
         // Its handlers may have changed the player and the item: both are read again.
@@ -1155,6 +1176,7 @@ fn pick_up_items(
                 item: item_id,
                 picker: id,
                 amount: pickup.amount,
+                shown,
                 emptied: item.stack.is_empty(),
             }));
             if let Some((thrower, stack)) = pickup.thrown {
@@ -1191,8 +1213,12 @@ fn pickable(item: &soulshale_game::item_entity::ItemData, uuid: u128) -> bool {
 enum PickupEvent {
     /// A handler cancelled it: the item stays.
     Cancelled,
+    /// Cancelled, but the clients see the item of this count fly to the player.
+    Shown(i32),
     /// The pickup goes on with the item as it is now (also when none fired).
     Taken,
+    /// As `Taken`, but the clients do not see the item fly to the player.
+    Hidden,
     /// A handler removed the item (its UUID): the pickup goes on with the item's data as the
     /// handlers left it, as Paper's `playerTouch` keeps the removed entity's stack.
     Removed(Box<soulshale_game::item_entity::ItemData>, u128),
@@ -1228,6 +1254,7 @@ fn pickup_event(
         return PickupEvent::Taken;
     }
     let item_uuid = entity.uuid();
+    let count = data.stack.count;
     let mut event = soulshale_game::hooks::Event {
         entity: uuid,
         entity_type: names::entity_type::PLAYER.to_owned(),
@@ -1249,9 +1276,12 @@ fn pickup_event(
     let removed = entities.release_held(item);
     level.return_entities(entities);
     *players = level.entities.lend_players();
+    let animation = u32::try_from(event.extra).unwrap_or(pickup_animation::WITH_PICKUP);
     match (event.cancelled, last.filter(|_| removed)) {
+        (true, _) if animation == pickup_animation::ALWAYS => PickupEvent::Shown(count),
         (true, _) => PickupEvent::Cancelled,
         (false, Some(last)) => PickupEvent::Removed(last, item_uuid),
+        (false, None) if animation == pickup_animation::NEVER => PickupEvent::Hidden,
         (false, None) => PickupEvent::Taken,
     }
 }
