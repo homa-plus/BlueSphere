@@ -37,6 +37,13 @@ on:
         type: boolean
         required: false
         default: false
+      texts:
+        description: >-
+          With release_tag: only set the texts of both Docker Hub pages (this branch's
+          deploy/docker-hub/) to the versions of that release. Builds and moves nothing.
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -48,7 +55,7 @@ concurrency:
 jobs:
   dry-run:
     name: Dry run (nothing pushed)
-    if: inputs.dry_run
+    if: inputs.dry_run && !inputs.texts
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -96,10 +103,27 @@ jobs:
           echo "::error::Docker Hub images are published only from main or dev, not from $GITHUB_REF (dry_run works from any ref)."
           exit 1
 
+  # The texts of a release come from release.yml; this is for a changed text in between.
+  texts:
+    name: Set the Docker Hub texts
+    if: ${{ !inputs.dry_run && inputs.texts && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: docker-hub
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          git ls-remote --exit-code origin "refs/tags/$TAG" > /dev/null || { echo "::error::release_tag '$TAG' is not a tag"; exit 1; }
+          scripts/release/docker-hub-text.sh push "$TAG"
+
   publish:
     name: Build and push to Docker Hub (${{ matrix.image }})
     # The docker-hub environment (its secrets) only for main and dev.
-    if: ${{ !inputs.dry_run && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') }}
+    if: ${{ !inputs.dry_run && !inputs.texts && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
