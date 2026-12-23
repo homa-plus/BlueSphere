@@ -336,12 +336,15 @@ pub fn constructor_y_rot(seed: i64) -> f32 {
     LegacyRandom::new(seed).next_float() * CONSTRUCTOR_YAW_SCALE
 }
 
+/// `remove_cause::DISCARD` as a mob keeps it.
+#[allow(clippy::cast_possible_truncation, reason = "the codes are below 256")]
+const DISCARDED: u8 = crate::gameplay_actions::remove_cause::DISCARD as u8;
+
 impl MobData {
     /// `discard(cause)` (`remove_cause`): the world takes the mob out after its tick.
     pub fn remove_for(&mut self, cause: u32) {
         self.removed = true;
-        self.removed_for =
-            u8::try_from(cause).unwrap_or(crate::gameplay_actions::remove_cause::DISCARD as u8);
+        self.removed_for = u8::try_from(cause).unwrap_or(DISCARDED);
     }
 
     /// A fresh mob of `kind` (`EntityType.create` without `finalizeSpawn`).
@@ -363,7 +366,7 @@ impl MobData {
             death_time: 0,
             dead: false,
             removed: false,
-            removed_for: crate::gameplay_actions::remove_cause::DISCARD as u8,
+            removed_for: DISCARDED,
             killed: false,
             no_action_time: 0,
             fall_distance: 0.0,

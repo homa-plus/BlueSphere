@@ -395,7 +395,7 @@ pub fn tick(
     let checks_first = !kind.moves_before_shot() && kind != MissileKind::Trident;
     if checks_first && lost_below_world(level, ents, cx, id) {
         if kind == MissileKind::FishingBobber {
-            crate::fishing::discard(ents, id);
+            discard_bobber(ents, id);
         }
         discard_removed(cx, id);
         return;
@@ -448,6 +448,19 @@ pub fn tick(
     }
     if ents.missile(id).is_some_and(|d| d.removed) {
         discard_removed(cx, id);
+    }
+}
+
+/// Removes a fishing bobber and clears the owner's `fishing`.
+pub(crate) fn discard_bobber(ents: &mut Entities, bobber: EntityId) {
+    let owner = ents.missile(bobber).and_then(|d| d.owner);
+    if let Some(m) = ents.missile_mut(bobber) {
+        m.removed = true;
+    }
+    if let Some(p) = owner.and_then(|o| ents.player_mut(o))
+        && p.survival.fishing == Some(bobber)
+    {
+        p.survival.fishing = None;
     }
 }
 

@@ -101,7 +101,7 @@ impl Connection {
             if play
                 .level
                 .level()
-                .is_some_and(|l| l.plugin_safe_point_due())
+                .is_some_and(crate::level::Level::plugin_safe_point_due)
             {
                 play.lend_level(|level| {
                     if let Some(level) = level.level_mut() {

@@ -1033,7 +1033,7 @@ fn player_destroy_blocks(
     // `TurtleEggBlock.playerDestroy`: one egg less (`decreaseEggs`).
     if state.block() == soulshale_data::block::ids::TURTLE_EGG {
         lend(ctx, |level| {
-            crate::block::eggs::decrease_eggs(level, pos, state)
+            crate::block::eggs::decrease_eggs(level, pos, state);
         });
     }
     lend(ctx, |level| {

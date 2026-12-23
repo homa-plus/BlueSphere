@@ -284,19 +284,6 @@ fn should_stop(ents: &Entities, bobber: EntityId, owner: EntityId) -> bool {
     !(usable && holds && near)
 }
 
-/// Removes the bobber and clears the owner's `fishing`.
-pub(crate) fn discard(ents: &mut Entities, bobber: EntityId) {
-    let owner = ents.missile(bobber).and_then(|d| d.owner);
-    if let Some(m) = ents.missile_mut(bobber) {
-        m.removed = true;
-    }
-    if let Some(p) = owner.and_then(|o| ents.player_mut(o))
-        && p.survival.fishing == Some(bobber)
-    {
-        p.survival.fishing = None;
-    }
-}
-
 /// The water height at `pos` (`FluidState.getHeight` of water), 0 elsewhere.
 fn water_height(level: &Level, pos: BlockPos) -> f32 {
     let fluid = level.block(pos).fluid_state();
@@ -317,7 +304,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
         return;
     };
     let Some(mut b) = d.bobber.take().map(|b| *b) else {
-        discard(t.ents, id);
+        missile::discard_bobber(t.ents, id);
         return;
     };
     let Some(e) = t.core() else {
@@ -340,19 +327,19 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     }
     let Some(owner) = player_owner(t.ents, &d) else {
         store(t, d, b, &own);
-        discard(t.ents, id);
+        missile::discard_bobber(t.ents, id);
         return;
     };
     if should_stop(t.ents, id, owner) {
         store(t, d, b, &own);
-        discard(t.ents, id);
+        missile::discard_bobber(t.ents, id);
         return;
     }
     if on_ground {
         b.ground_life += 1;
         if b.ground_life >= 1200 {
             store(t, d, b, &own);
-            discard(t.ents, id);
+            missile::discard_bobber(t.ents, id);
             return;
         }
     } else {
@@ -983,7 +970,7 @@ fn retrieve(
 ) -> i32 {
     let _ = cx;
     if should_stop(ents, bobber, owner) {
-        discard(ents, bobber);
+        missile::discard_bobber(ents, bobber);
         return 0;
     }
     let Some(d) = ents.missile(bobber).cloned() else {
@@ -1122,7 +1109,7 @@ fn retrieve(
     if on_ground {
         damage = 2;
     }
-    discard(ents, bobber);
+    missile::discard_bobber(ents, bobber);
     damage
 }
 
@@ -1234,6 +1221,6 @@ pub fn drop_player_bobber(ents: &mut Entities, player: EntityId) {
         .and_then(|p| p.survival.fishing.take())
         && active_owner(ents, b) == Some(player)
     {
-        discard(ents, b);
+        missile::discard_bobber(ents, b);
     }
 }

@@ -613,6 +613,8 @@ struct Landing {
 /// lets it fall on. Returns whether the entity was removed (with [`Landing::keep`]: would
 /// have been) and its velocity.
 fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
+    // `DESPAWN` once it is a block again, `DROP` when it breaks or expires.
+    use crate::gameplay_actions::remove_cause::{DESPAWN, DROP};
     let Landing {
         mut velocity,
         from,
@@ -621,8 +623,6 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
         time,
         keep,
     } = l;
-    // `DESPAWN` once it is a block again, `DROP` when it breaks or expires.
-    use crate::gameplay_actions::remove_cause::{DESPAWN, DROP};
     let remove = |level: &mut Level, cause: u32| {
         if !keep {
             level.despawn_for(id, cause);
