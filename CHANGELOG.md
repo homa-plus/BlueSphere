@@ -11,6 +11,10 @@ version shows its section.
 - When a plugin cancels an event, for example a protection plugin, all plugins after it see that,
   no matter whether they are Java, native or WebAssembly plugins. If you use plugins of more than
   one kind, please update.
+- Items a plugin drops right after it removed the entity of an event (an arrow that hit, a potion,
+  TNT, landing sand, a destroyed minecart) are no longer lost.
+- Icebergs in frozen oceans that a cave cuts through have packed ice where Vanilla has it. Some of
+  these blocks were snow. Only newly generated chunks change.
 - Programs that embed the server: a world whose stop could not save a player can be started again
   in the same process, and the new start saves as usual.
 
