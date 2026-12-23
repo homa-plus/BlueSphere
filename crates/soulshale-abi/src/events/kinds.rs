@@ -457,10 +457,13 @@ decl! {
             BLOCK_BURN = 0x50A,
             /// A block catches fire ([`IgniteEvent`](crate::events::IgniteEvent)); cancellable.
             BLOCK_IGNITE = 0x50B,
-            /// A player uses bone meal ([`PlayerBlockEvent`](crate::events::PlayerBlockEvent)); cancellable.
+            /// A player, a dispenser or a plugin uses bone meal
+            /// ([`PlayerBlockEvent`](crate::events::PlayerBlockEvent)); cancellable. Since 1.69 also in water,
+            /// where it grows seagrass and corals. The blocks it changes: `GROWTH_BLOCKS`.
             BLOCK_FERTILIZE = 0x50C,
             /// A sapling or mushroom grows into a tree or huge mushroom
-            /// ([`StructureGrowEvent`](crate::events::StructureGrowEvent)); cancellable.
+            /// ([`StructureGrowEvent`](crate::events::StructureGrowEvent)); cancellable. The blocks it
+            /// changes: `GROWTH_BLOCKS`.
             STRUCTURE_GROW = 0x50D,
             /// A piston extends or retracts ([`PistonEvent`](crate::events::PistonEvent)); cancellable:
             /// it stays as it is.
@@ -573,6 +576,13 @@ decl! {
             /// subscribed to `BLOCK_PHYSICS` with [`subscribe_flag::BATCH`]. Not subscribable
             /// itself ([`crate::status::UNSUPPORTED`]) and not among the fired kinds.
             BLOCK_PHYSICS_BATCH = 0x532,
+            /// Since 1.69. A sapling, mushroom or fungus that grows, or bone meal, is about to
+            /// change blocks: all of them, before the first one changes
+            /// ([`GrowthBlocksEvent`](crate::events::GrowthBlocksEvent)). A handler can take
+            /// single blocks out. Cancellable: nothing grows and no bone meal is taken. After
+            /// `BLOCK_FERTILIZE`, `STRUCTURE_GROW` and, for a stem's fruit, `BLOCK_GROW`; not when nothing
+            /// changes (a tree without room, a flower that only drops).
+            GROWTH_BLOCKS = 0x533,
             /// A player's menu opens ([`MenuEvent`](crate::events::MenuEvent)); cancellable: it stays closed.
             INVENTORY_OPEN = 0x601,
             /// A player clicks in its open menu ([`ClickEvent`](crate::events::ClickEvent)); cancellable: nothing changes

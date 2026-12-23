@@ -646,6 +646,30 @@ decl! {
             /// Since 1.52. By how many levels it rises, 0 for none; changeable.
             pub levels: i32,
         }
+        /// `GROWTH_BLOCKS`. Since 1.69.
+        pub struct GrowthBlocksEvent {
+            /// Header; cancellable: nothing grows and no bone meal is taken.
+            pub header: EventHeader,
+            /// The world.
+            pub world: WorldHandle,
+            /// The sapling, plant or block that grows; for bone meal in water, that water.
+            pub pos: BlockPos,
+            /// Its state.
+            pub state: BlockState,
+            /// The player that used bone meal ([`Uuid::NIL`] for none).
+            pub player: Uuid,
+            /// Whether bone meal did it, a player's or not.
+            pub bone_meal: Bool,
+            /// The blocks that change, each once: the plants, and the ground they change.
+            pub blocks: Items<BlockPos>,
+            /// The state each of `blocks` gets. Neighbour updates may still adapt it: the middle of
+            /// a vine, the leaves of bamboo.
+            pub states: Items<BlockState>,
+            /// Per block: 1 changes it; a handler sets 0 to leave it as it is. What cannot be
+            /// without a block left out stays out too: the other half of a double plant, a vine
+            /// without its support, the whole of a growing bamboo.
+            pub keep: ItemsMut<Bool>,
+        }
         /// `BLOCK_RECEIVE_GAME_EVENT`. Since 1.3.
         pub struct BlockGameEvent {
             /// Header; cancellable: the block ignores the game event.

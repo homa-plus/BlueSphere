@@ -413,6 +413,13 @@ version shows its section.
 - World editing plugins that write whole chunk sections (`chunks.write`) change blocks two to four
   times as fast. The work later in the tick is also less, most of all where no player sees the
   blocks. A write that changes nothing costs far less. Nothing changes for the plugins.
+- **Protection plugins can let a tree grow up to the border of a region.** Before a tree or huge
+  mushroom grows, or bone meal changes grass, moss, water or a plant, plugins see all blocks that will
+  change and can take single ones out (`GROWTH_BLOCKS`, plugin ABI `soulshale.events` 1.69). Before,
+  they could only refuse the whole tree. More in
+  [Growing trees and bone meal](docs/plugins-events.md#growing-trees-and-bone-meal).
+- Plugins are asked before bone meal in water grows seagrass and corals, as for other bone meal
+  (`BLOCK_FERTILIZE`).
 
 ### Tunnel
 

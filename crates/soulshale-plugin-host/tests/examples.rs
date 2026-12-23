@@ -210,6 +210,18 @@ fn respawns_move(host: &PluginHost) {
     );
 }
 
+/// The `protect` example takes the blocks inside its region (up to x 16) out of a growing tree.
+fn trees_stop_at_a_border(host: &PluginHost) {
+    let mut e = soulshale_plugin_host::GameEvent {
+        kind: soulshale_abi::events::event::GROWTH_BLOCKS,
+        text: "16,70,0,10;17,70,0,11;18,70,0,12",
+        ..Default::default()
+    };
+    host.game_event(None, &mut e);
+    assert!(!e.cancelled);
+    assert_eq!(e.text_out, Some(NewText::Plain("17,70,0;18,70,0".into())));
+}
+
 #[test]
 fn examples_and_conformance_load_through_the_abi() {
     let mut packages: Vec<String> = EXAMPLES
@@ -313,6 +325,7 @@ fn examples_and_conformance_load_through_the_abi() {
     );
 
     respawns_move(&host);
+    trees_stop_at_a_border(&host);
 
     let results = std::fs::read_to_string(&results).expect("the conformance plugin ran");
     for line in ["late events.subscribe 0", "late events.handler 0"] {

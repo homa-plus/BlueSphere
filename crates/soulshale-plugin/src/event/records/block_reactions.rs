@@ -1201,3 +1201,78 @@ impl<'a> PhysicsBatchEvent<'a> {
         self.raw.reserved
     }
 }
+
+///  `GROWTH_BLOCKS`. Since 1.69.
+///
+/// The record of [`GrowthBlocks`](super::super::GrowthBlocks).
+#[derive(Debug)]
+pub struct GrowthBlocksEvent<'a> {
+    raw: &'a mut abi::events::GrowthBlocksEvent,
+    lent: crate::event::Lent,
+}
+
+impl<'a> Event<'a> for GrowthBlocksEvent<'a> {
+    type Raw = abi::events::GrowthBlocksEvent;
+
+    fn wrap(raw: &'a mut abi::events::GrowthBlocksEvent, lent: crate::event::Lent) -> Self {
+        Self { raw, lent }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> GrowthBlocksEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::GrowthBlocksEvent {
+        self.raw
+    }
+
+    ///  The world.
+    pub fn world(&self) -> abi::WorldHandle {
+        self.raw.world
+    }
+
+    ///  The sapling, plant or block that grows; for bone meal in water, that water.
+    pub fn pos(&self) -> abi::BlockPos {
+        self.raw.pos
+    }
+
+    ///  Its state.
+    pub fn state(&self) -> abi::BlockState {
+        self.raw.state
+    }
+
+    ///  The player that used bone meal (`Uuid::NIL` for none).
+    pub fn player(&self) -> abi::Uuid {
+        self.raw.player
+    }
+
+    ///  Whether bone meal did it, a player's or not.
+    pub fn bone_meal(&self) -> bool {
+        self.raw.bone_meal != 0
+    }
+
+    ///  The blocks that change, each once: the plants, and the ground they change.
+    pub fn blocks(&self) -> &'a [abi::BlockPos] {
+        self.lent.items(self.raw.blocks)
+    }
+
+    ///  The state each of `blocks` gets. Neighbour updates may still adapt it: the middle of
+    ///  a vine, the leaves of bamboo.
+    pub fn states(&self) -> &'a [abi::BlockState] {
+        self.lent.items(self.raw.states)
+    }
+
+    ///  Per block: 1 changes it; a handler sets 0 to leave it as it is. What cannot be
+    ///  without a block left out stays out too: the other half of a double plant, a vine
+    ///  without its support, the whole of a growing bamboo.
+    pub fn keep(&mut self) -> &mut [abi::Bool] {
+        self.lent.items_mut(self.raw.keep)
+    }
+}

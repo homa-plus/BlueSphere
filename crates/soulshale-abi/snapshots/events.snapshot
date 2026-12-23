@@ -1,4 +1,4 @@
-abi 1.68
+abi 1.69
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -179,6 +179,7 @@ const event::TARGET_HIT: u32 = 1327
 const event::BLOCK_DESTROY: u32 = 1328
 const event::COMPOST_ITEM: u32 = 1329
 const event::BLOCK_PHYSICS_BATCH: u32 = 1330
+const event::GROWTH_BLOCKS: u32 = 1331
 const event::INVENTORY_OPEN: u32 = 1537
 const event::INVENTORY_CLICK: u32 = 1538
 const event::INVENTORY_DRAG: u32 = 1539
@@ -1537,6 +1538,16 @@ struct CompostEvent size=64 align=8
   item: ItemStack @48
   raise: Bool @56
   levels: i32 @60
+struct GrowthBlocksEvent size=112 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  state: BlockState @32
+  player: Uuid @40
+  bone_meal: Bool @56
+  blocks: Items<BlockPos> @64
+  states: Items<BlockState> @80
+  keep: ItemsMut<Bool> @96
 struct BlockGameEvent size=56 align=8
   header: EventHeader @0
   world: WorldHandle @12

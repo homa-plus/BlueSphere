@@ -468,6 +468,7 @@ fn bone_meal(ctx: &mut PlayContext<'_>, click: Click) -> Used {
                 relative,
                 Some(click.face),
                 &mut stack,
+                uuid,
             )
         {
             Some(relative)

@@ -26,6 +26,7 @@ use soulshale_worldgen::proto::ProtoChunk;
 use soulshale_worldgen::random_state::RandomState;
 
 use super::block_tags;
+use super::growing::{self, Grow, Plan};
 use crate::state::Level;
 
 /// `ServerLevel.setBlock` flags of `removeSapling` (818) and `resetSaplings` (260).
@@ -417,21 +418,21 @@ fn biome_flower_features(
 
 /// `Holder<Feature>.value().place(level, generator, level.random, origin)` of a bone meal
 /// feature ([`BONEMEAL_FEATURES`]); `None` without it.
-pub fn place_named(level: &mut Level, name: &str, origin: BlockPos) -> Option<bool> {
-    let trees = level.tree_features().cloned()?;
+pub(super) fn place_named<L: Grow>(level: &mut L, name: &str, origin: BlockPos) -> Option<bool> {
+    let trees = level.base().tree_features().cloned()?;
     let id = *trees.ids.get(name)?;
     Some(place(level, &trees, id, origin))
 }
 
 /// `GRASS_BONEMEAL.place(level, generator, level.random, origin)`.
-pub fn place_grass_bonemeal(level: &mut Level, origin: BlockPos) -> bool {
-    let Some(trees) = level.tree_features().cloned() else {
+pub(super) fn place_grass_bonemeal<L: Grow>(level: &mut L, origin: BlockPos) -> bool {
+    let Some(trees) = level.base().tree_features().cloned() else {
         return false;
     };
     let Some(id) = trees.grass_bonemeal else {
         return false;
     };
-    place_with(level, &trees, origin, |ctx| ctx.place_placed(id, origin))
+    level.place_with(&trees, origin, |ctx| ctx.place_placed(id, origin))
 }
 
 /// `getBoneMealFeatures()` of the biome at `pos` is empty.
@@ -445,11 +446,11 @@ pub fn biome_flowers_empty(level: &Level, pos: BlockPos) -> bool {
 
 /// `Util.getRandom(getBoneMealFeatures(), random).place(level, generator, random, pos)` of the
 /// biome at `pos`.
-pub fn place_biome_flower(level: &mut Level, pos: BlockPos) {
-    let Some(trees) = level.tree_features().cloned() else {
+pub(super) fn place_biome_flower<L: Grow>(level: &mut L, pos: BlockPos) {
+    let Some(trees) = level.base().tree_features().cloned() else {
         return;
     };
-    let biome = usize::from(level.biome(pos));
+    let biome = usize::from(level.base().biome(pos));
     let Some(list) = trees.biome_flowers.get(biome).filter(|l| !l.is_empty()) else {
         return;
     };
@@ -475,9 +476,19 @@ fn pick(list: Weighted, random: &mut LegacyRandom) -> Option<&'static str> {
     None
 }
 
-/// `TreeGrower.growTree(level, generator, pos, state, level.random)`.
+/// `TreeGrower.growTree(level, generator, pos, state, level.random)` of a random tick, which
+/// plugins may stop or take blocks out of (`GROWTH_BLOCKS`).
 pub fn grow_tree(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
-    grow_tree_by(level, pos, state, 0)
+    if !growing::watched(level) {
+        return grow_tree_by(level, pos, state, 0);
+    }
+    let cause = growing::Cause {
+        pos,
+        state,
+        player: 0,
+        bone_meal: false,
+    };
+    growing::ask(level, &cause, |plan| grow_tree_by(plan, pos, state, 0)).unwrap_or(false)
 }
 
 /// Whether plugins let the sapling, mushroom or fungus `state` at `pos` grow into its tree or
@@ -500,19 +511,24 @@ pub fn structure_may_grow(level: &Level, pos: BlockPos, state: BlockState, playe
 
 /// [`grow_tree`] by `player`'s bone meal (0 for a random tick); plugins may cancel it
 /// ([`structure_may_grow`]) after the tree is chosen: the sapling stays.
-pub fn grow_tree_by(level: &mut Level, pos: BlockPos, state: BlockState, player: u128) -> bool {
+pub(super) fn grow_tree_by<L: Grow>(
+    level: &mut L,
+    pos: BlockPos,
+    state: BlockState,
+    player: u128,
+) -> bool {
     let Some(grower) = grower(state.block()) else {
         return false;
     };
-    let Some(trees) = level.tree_features().cloned() else {
+    let Some(trees) = level.base().tree_features().cloned() else {
         return false;
     };
     let mega = pick(grower.mega_trees, level.random());
     if let Some(name) = mega
         && let Some(&id) = trees.ids.get(name)
-        && let Some((dx, dz)) = two_by_two(level, state, pos)
+        && let Some((dx, dz)) = two_by_two(level.base(), state, pos)
     {
-        if !structure_may_grow(level, pos, state, player) {
+        if !structure_may_grow(level.base(), pos, state, player) {
             return false;
         }
         let saplings: Vec<(BlockState, BlockPos)> = [(0, 0), (1, 0), (0, 1), (1, 1)]
@@ -533,7 +549,7 @@ pub fn grow_tree_by(level: &mut Level, pos: BlockPos, state: BlockState, player:
         }
         return false;
     }
-    let flowers = has_flowers(level, pos);
+    let flowers = has_flowers(level.base(), pos);
     let list = if flowers && !grower.flower_trees.is_empty() {
         grower.flower_trees
     } else {
@@ -545,7 +561,7 @@ pub fn grow_tree_by(level: &mut Level, pos: BlockPos, state: BlockState, player:
     let Some(&id) = trees.ids.get(name) else {
         return false;
     };
-    if !structure_may_grow(level, pos, state, player) {
+    if !structure_may_grow(level.base(), pos, state, player) {
         return false;
     }
     remove_sapling(level, pos);
@@ -607,7 +623,7 @@ fn two_by_two(level: &Level, state: BlockState, pos: BlockPos) -> Option<(i32, i
 }
 
 /// `removeSapling`: the sapling's fluid (water or air) replaces it.
-fn remove_sapling(level: &mut Level, pos: BlockPos) {
+fn remove_sapling<L: Grow>(level: &mut L, pos: BlockPos) {
     let fluid = level.block(pos).fluid_state();
     let empty = if fluid.is_empty() {
         BlockState::AIR
@@ -626,36 +642,49 @@ fn has_flowers(level: &Level, pos: BlockPos) -> bool {
 }
 
 /// `ConfiguredFeature.place(level, generator, level.random, origin)` in the live level.
-fn place(level: &mut Level, trees: &TreeFeatures, id: FeatureId, origin: BlockPos) -> bool {
-    place_with(level, trees, origin, |ctx| ctx.place_feature(id, origin))
+fn place<L: Grow>(level: &mut L, trees: &TreeFeatures, id: FeatureId, origin: BlockPos) -> bool {
+    level.place_with(trees, origin, |ctx| ctx.place_feature(id, origin))
 }
 
 /// Runs `f` on a feature context of the live level around `origin` with the level random.
-fn place_with(
+pub(super) fn place_live(
     level: &mut Level,
     trees: &TreeFeatures,
     origin: BlockPos,
     f: impl FnOnce(&mut FeatureContext<'_, '_>) -> bool,
 ) -> bool {
-    let Some(mut copies) = copy_area(level, origin) else {
-        return false;
-    };
     let random = std::mem::replace(level.random(), LegacyRandom::new(0));
-    let mut random = DecorationRandom::legacy(random);
-    let placed = {
-        let live = LiveWorld {
-            shared_random: true,
-            mark: level.chunks.block_change_mark(),
-            level: &mut *level,
-        };
-        run_live(trees, &mut copies, Box::new(live), &mut random, f)
-    };
-    *level.random() = random.into_legacy().unwrap_or_else(|| LegacyRandom::new(0));
+    let (placed, random) = place_drawing(level, trees, origin, random, true, f);
+    *level.random() = random;
     placed
 }
 
+/// [`place_live`] with `random`, which comes back; `shared`: it is the level random, which
+/// neighbour updates draw from too.
+fn place_drawing(
+    level: &mut Level,
+    trees: &TreeFeatures,
+    origin: BlockPos,
+    random: LegacyRandom,
+    shared: bool,
+    f: impl FnOnce(&mut FeatureContext<'_, '_>) -> bool,
+) -> (bool, LegacyRandom) {
+    let Some(mut copies) = copy_area(level, origin) else {
+        return (false, random);
+    };
+    let mut random = DecorationRandom::legacy(random);
+    let live = LiveWorld {
+        shared_random: shared,
+        mark: level.chunks.block_change_mark(),
+        level,
+    };
+    let placed = run_live(trees, &mut copies, Box::new(live), &mut random, f);
+    let random = random.into_legacy();
+    (placed, random.unwrap_or_else(|| LegacyRandom::new(0)))
+}
+
 /// Copies of the 3 × 3 live chunks around `origin`; `None` when one is not loaded.
-fn copy_area(level: &Level, origin: BlockPos) -> Option<Vec<ProtoChunk>> {
+pub(super) fn copy_area(level: &Level, origin: BlockPos) -> Option<Vec<ProtoChunk>> {
     let center = origin.chunk();
     let mut copies = Vec::with_capacity(9);
     for dz in -1..=1 {
@@ -675,7 +704,7 @@ fn copy_area(level: &Level, origin: BlockPos) -> Option<Vec<ProtoChunk>> {
 }
 
 /// Runs `f` on a feature context over `copies` in live mode, writing into `live`.
-fn run_live<'a>(
+pub(super) fn run_live<'a>(
     trees: &TreeFeatures,
     copies: &'a mut [ProtoChunk],
     live: Box<dyn LiveLevel + 'a>,
@@ -712,92 +741,36 @@ pub fn place_feature(
 ) -> Option<Vec<(BlockPos, BlockState)>> {
     let trees = level.tree_features().cloned()?;
     let id = *trees.ids.get(&*qualify(name))?;
-    let Some(mut copies) = copy_area(level, origin) else {
-        return Some(Vec::new());
-    };
     let own = seed.is_some();
     let random = match seed {
         Some(seed) => LegacyRandom::new(seed),
         None => std::mem::replace(level.random(), LegacyRandom::new(0)),
     };
-    let mut random = DecorationRandom::legacy(random);
     let grow = |ctx: &mut FeatureContext<'_, '_>| ctx.place_feature(id, origin);
-    let mut changes = Vec::new();
-    let placed = if capture {
-        let capture = Capture {
-            level: &*level,
-            writes: &mut changes,
-            index: FxHashMap::default(),
-            new: Vec::new(),
-        };
-        run_live(&trees, &mut copies, Box::new(capture), &mut random, grow)
+    let (placed, mut changes, random) = if capture {
+        let mut plan = Plan::new(level, random);
+        let placed = plan.place_with(&trees, origin, grow);
+        let (blocks, random) = plan.into_blocks();
+        (placed, blocks, random)
     } else {
         let mark = level.chunks.block_change_mark();
-        let live = LiveWorld {
-            shared_random: !own,
-            mark,
-            level: &mut *level,
-        };
-        let placed = run_live(&trees, &mut copies, Box::new(live), &mut random, grow);
+        let (placed, random) = place_drawing(level, &trees, origin, random, !own, grow);
         let mut listed = soulshale_base::hash::FxHashSet::default();
-        for pos in level.chunks.block_changes_since(mark) {
-            if listed.insert(pos) {
-                changes.push((pos, level.block(pos)));
-            }
-        }
-        placed
+        let changes = level
+            .chunks
+            .block_changes_since(mark)
+            .filter(|&pos| listed.insert(pos))
+            .map(|pos| (pos, level.block(pos)))
+            .collect();
+        (placed, changes, random)
     };
     if !own {
-        *level.random() = random.into_legacy().unwrap_or_else(|| LegacyRandom::new(0));
+        *level.random() = random;
     }
     if !placed {
         changes.clear();
     }
     Some(changes)
-}
-
-/// The level as the world of a feature that only records what it would set.
-struct Capture<'l> {
-    level: &'l Level,
-    /// Each position once, in the order first set, with its last state.
-    writes: &'l mut Vec<(BlockPos, BlockState)>,
-    /// Index of each position in `writes`.
-    index: FxHashMap<BlockPos, usize>,
-    /// Writes the region has not mirrored yet.
-    new: Vec<(BlockPos, BlockState)>,
-}
-
-impl LiveLevel for Capture<'_> {
-    fn set_block(&mut self, pos: BlockPos, state: BlockState, _flags: i32) -> bool {
-        if pos.y < self.level.min_y() || pos.y > self.level.max_y() {
-            return false;
-        }
-        if self.block(pos) == state {
-            return false;
-        }
-        if let Some(&i) = self.index.get(&pos) {
-            self.writes[i].1 = state;
-        } else {
-            self.index.insert(pos, self.writes.len());
-            self.writes.push((pos, state));
-        }
-        self.new.push((pos, state));
-        true
-    }
-
-    fn schedule_block_tick(&mut self, _pos: BlockPos, _block: BlockId, _delay: i32) {}
-
-    fn schedule_fluid_tick(&mut self, _pos: BlockPos, _fluid: u16, _delay: i32) {}
-
-    fn block(&self, pos: BlockPos) -> BlockState {
-        self.index
-            .get(&pos)
-            .map_or_else(|| self.level.block(pos), |&i| self.writes[i].1)
-    }
-
-    fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>) {
-        out.append(&mut self.new);
-    }
 }
 
 /// The level as the live world of a feature.

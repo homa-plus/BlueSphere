@@ -431,6 +431,9 @@ event_kinds! {
     BlockDestroy = 0x530,
     /// Since 1.7. An item is about to be composted by a hopper, villager or player; cancellable.
     CompostItem = 0x531,
+    /// Since 1.69. A growing tree or huge plant, or bone meal, is about to change blocks;
+    /// cancellable: nothing grows, no bone meal is taken.
+    GrowthBlocks = 0x533,
     /// A player's menu opens; cancellable: it stays closed.
     InventoryOpen = 0x601,
     /// A player clicks in its open menu; cancellable: nothing changes

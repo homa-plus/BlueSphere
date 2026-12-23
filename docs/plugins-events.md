@@ -157,6 +157,40 @@ load.on::<event::PlayerChat>().handle(|_, ctx, e| {
 })?;
 ```
 
+## Growing trees and bone meal
+
+`event::GrowthBlocks` (events 1.69) fires before a tree, a huge mushroom or fungus, or bone meal
+changes the world. It names every block that would change and the state it would get: logs, leaves,
+vines and bee nests, the ground below, the saplings of a 2 × 2 tree, and the grass, flowers, moss or
+corals that bone meal spreads. `keep` takes single blocks out, so a protected region stays as it is
+while the rest of the tree grows:
+
+```rust
+load.on::<event::GrowthBlocks>().handle(|this, _ctx, e| {
+    let blocks = e.blocks();
+    for (keep, pos) in e.keep().iter_mut().zip(blocks) {
+        if this.protected(*pos) {
+            *keep = 0;
+        }
+    }
+    Ok(())
+})?;
+```
+
+- **What cannot be without a block left out stays out too:** the other half of a double plant, a vine
+  or cocoa pod without its support, the whole of a growing bamboo. Leaves find their distance to the
+  nearest log that is there, so those without one decay.
+- **Cancelled**, nothing grows and no bone meal is taken. With every block taken out nothing grows
+  either, but the bone meal is used up.
+- `BlockFertilize` and `StructureGrow` come first and name only the block that grows: cancel there
+  what needs no list. `BlockFertilize` also fires for bone meal in water.
+- `player` is nil for trees that grow on their own, dispensers, villagers and plugins; `bone_meal`
+  tells bone meal from a tree that grows on its own.
+- Trees of world generation and of `place_feature` do not fire it, nor does a single plant that grows
+  on its own (`BlockGrow`, `BlockSpread`).
+- The list is made only while a plugin listens. Neighbour updates that follow, as after any change of
+  a block, are not in it.
+
 ## Where players appear
 
 Two events decide where a player appears before anybody sees it there and before its client gets

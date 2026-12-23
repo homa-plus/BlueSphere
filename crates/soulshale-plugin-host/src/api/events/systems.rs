@@ -492,9 +492,45 @@ fn block(
                 text.set(NewText::Plain(positions_text(kept.map(|(b, _)| *b))));
             }
         }
+        s::GROWTH_BLOCKS => growth_blocks(e, text, c, conv, h),
         _ => return block_changes(e, kind, c, conv, h),
     }
     true
+}
+
+/// `GROWTH_BLOCKS`: the blocks and their states with a keep flag each.
+fn growth_blocks(
+    e: &mut GameEvent<'_>,
+    text: &mut TextSlot,
+    c: &mut bool,
+    conv: &mut Conv,
+    h: Handlers<'_>,
+) {
+    let (blocks, states) = super::text::blocks_with_states(e.text);
+    let mut keep: Vec<Bool> = vec![1; blocks.len()];
+    let (world, state) = (conv.world(e.world), conv.state_or(e.block_state, e.state));
+    record!(
+        h,
+        c,
+        s::GROWTH_BLOCKS,
+        ev::GrowthBlocksEvent {
+            world,
+            pos: pos(e.pos),
+            state,
+            player: u(e.player),
+            bone_meal: flag(e.flags, 1),
+            blocks: Items::new(&blocks),
+            states: Items::new(&states),
+            keep: ItemsMut {
+                ptr: keep.as_mut_ptr(),
+                len: keep.len()
+            }
+        }
+    );
+    if keep.contains(&0) {
+        let kept = blocks.iter().zip(&keep).filter(|&(_, &k)| k != 0);
+        text.set(NewText::Plain(positions_text(kept.map(|(b, _)| *b))));
+    }
 }
 
 /// The block events of a block's state changes; whether `e.kind` was one of them.

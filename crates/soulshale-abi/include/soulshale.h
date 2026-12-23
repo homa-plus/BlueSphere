@@ -163,6 +163,7 @@ typedef struct SoulShearBlockEvent SoulShearBlockEvent;
 typedef struct SoulTargetHitEvent SoulTargetHitEvent;
 typedef struct SoulBlockDestroyEvent SoulBlockDestroyEvent;
 typedef struct SoulCompostEvent SoulCompostEvent;
+typedef struct SoulGrowthBlocksEvent SoulGrowthBlocksEvent;
 typedef struct SoulBlockGameEvent SoulBlockGameEvent;
 typedef struct SoulMenuLockEvent SoulMenuLockEvent;
 typedef struct SoulMenuEvent SoulMenuEvent;
@@ -5846,6 +5847,51 @@ struct SoulCompostEvent {
      * Since 1.52. By how many levels it rises, 0 for none; changeable.
      */
     int32_t levels;
+};
+
+/**
+ * `GROWTH_BLOCKS`. Since 1.69.
+ */
+struct SoulGrowthBlocksEvent {
+    /**
+     * Header; cancellable: nothing grows and no bone meal is taken.
+     */
+    SoulEventHeader header;
+    /**
+     * The world.
+     */
+    SoulWorldHandle world;
+    /**
+     * The sapling, plant or block that grows; for bone meal in water, that water.
+     */
+    SoulBlockPos pos;
+    /**
+     * Its state.
+     */
+    SoulBlockState state;
+    /**
+     * The player that used bone meal (`Uuid::NIL` for none).
+     */
+    SoulUuid player;
+    /**
+     * Whether bone meal did it, a player's or not.
+     */
+    SoulBool bone_meal;
+    /**
+     * The blocks that change, each once: the plants, and the ground they change.
+     */
+    SoulItems_BlockPos blocks;
+    /**
+     * The state each of `blocks` gets. Neighbour updates may still adapt it: the middle of
+     * a vine, the leaves of bamboo.
+     */
+    SoulItems_BlockState states;
+    /**
+     * Per block: 1 changes it; a handler sets 0 to leave it as it is. What cannot be
+     * without a block left out stays out too: the other half of a double plant, a vine
+     * without its support, the whole of a growing bamboo.
+     */
+    SoulItemsMut_Bool keep;
 };
 
 /**
@@ -13745,7 +13791,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 68
+#define SOUL_EVENTS_MINOR 69
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -18189,6 +18235,7 @@ struct SoulInterop {
 #define SOUL_EVENT_BLOCK_DESTROY 1328u
 #define SOUL_EVENT_COMPOST_ITEM 1329u
 #define SOUL_EVENT_BLOCK_PHYSICS_BATCH 1330u
+#define SOUL_EVENT_GROWTH_BLOCKS 1331u
 #define SOUL_EVENT_INVENTORY_OPEN 1537u
 #define SOUL_EVENT_INVENTORY_CLICK 1538u
 #define SOUL_EVENT_INVENTORY_DRAG 1539u

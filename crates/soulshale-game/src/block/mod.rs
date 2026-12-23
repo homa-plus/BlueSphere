@@ -43,6 +43,7 @@ pub(crate) mod fire;
 pub(crate) mod fluid;
 pub(crate) mod furnace;
 pub(crate) mod geyser;
+mod growing;
 pub(crate) mod growth;
 pub(crate) mod hook_events;
 pub(crate) mod hopper;

@@ -64,6 +64,7 @@ of Paper's API:
 | `PlayerPickBlockEvent`, `PlayerPickEntityEvent` | `event::PlayerPickBlock`, `event::PlayerPickEntity` |
 | `EntityPickupItemEvent`, `PlayerPickupItemEvent` | `event::EntityPickupItem` |
 | `PlayerAttemptPickupItemEvent` for an item that does not fit or belongs to somebody else | `event::PlayerPickupAttempt` |
+| `StructureGrowEvent`, `BlockFertilizeEvent` with `getBlocks` | `event::GrowthBlocks` ([Growing trees and bone meal](plugins-events.md#growing-trees-and-bone-meal)); `event::StructureGrow`, `event::BlockFertilize` to refuse the whole |
 | `PlayerTrackEntityEvent`, `PlayerUntrackEntityEvent` | `event::PlayerTrackEntity`, `event::PlayerUntrackEntity` |
 | `PermissionAttachment` | `raw::commands::grant`, `revoke`; `event::PermissionsChanged` |
 | `Player.retrieveCookie` | `raw::client::request_cookie`, `event::CookieResponse` |
