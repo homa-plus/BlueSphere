@@ -78,13 +78,14 @@ The first word of a command belongs to one plugin, or to the server. `load.comma
 |---|---|
 | This plugin (also from `load.command`) | `ctx.command` replaces the old command. In `load` the first one stays. |
 | The server | The plugin's command gets the name, and the server's stays as `minecraft:<name>`: with a plugin's `/tp`, Vanilla's is `/minecraft:tp`. The server gets its name back when the plugin is removed. |
-| The server, for a command that runs it: `/stop`, `/reload`, `/save-all`, `/save-on`, `/save-off`, `/op`, `/deop`, `/kick`, `/ban`, `/ban-ip`, `/banlist`, `/pardon`, `/pardon-ip`, `/whitelist` | With `commands.bukkit-commands`, which most profiles turn on, the server keeps it, and the plugin's command has no name. Without it, the plugin gets the name as above. |
 | The server, and the plugin is a WebAssembly plugin | The plugin's command becomes `<plugin id>:<name>`. |
 | Another plugin | The other plugin keeps it, and this command has no name. It gets the name once the other one is removed. |
 
 After a plugin took the name of a server command:
 
 - Players, the console and command blocks run the plugin's command, as on Paper.
+- This is so for every name, also `/stop`, `/op` and `/ban`. Hosting panels often send `stop` to the
+  console, so take such a name only on purpose ([what panels send then](commands.md#names-plugins-take)).
 - Functions of data packs still run the server's command, as on Paper. Nobody has to change a data
   pack because of a plugin.
 - `commands.blocked` blocks both commands.
