@@ -196,6 +196,13 @@ fn field(out: &mut String, f: &FieldLayout) {
                 "    pub fn {name}(&self) -> u32 {{\n        self.lent.number(self.raw.{name})\n    }}\n"
             );
         }
+        "*mutu32" => {
+            let _ = writeln!(
+                out,
+                "    pub fn set_{}(&mut self, value: u32) {{\n        self.lent.set_number(self.raw.{name}, value);\n    }}\n",
+                f.name
+            );
+        }
         "Str" => {
             let _ = writeln!(
                 out,
@@ -250,7 +257,7 @@ fn borrows(f: &FieldLayout) -> bool {
     let ty = f.ty.replace(' ', "");
     matches!(
         ty.as_str(),
-        "Str" | "Bytes" | "*constu32" | "*constTextOut" | "*constItemsOut"
+        "Str" | "Bytes" | "*constu32" | "*mutu32" | "*constTextOut" | "*constItemsOut"
     ) || ty.starts_with("Items<")
         || ty.starts_with("ItemsMut<")
 }

@@ -5247,7 +5247,8 @@ struct SoulPhysicsBatchEvent {
      */
     SoulWorldHandle world;
     /**
-     * The state of the block that changed (the `source_state` of every entry).
+     * The state of the block that changed (the `source_state` of every entry, but of the
+     * event about that block itself).
      */
     SoulBlockState source_state;
     /**
@@ -5269,6 +5270,12 @@ struct SoulPhysicsBatchEvent {
      * 0.
      */
     uint32_t reserved;
+    /**
+     * Since 1.69. Null unless the last entry is the event about the changed block itself
+     * (`subscribe_flag::BATCH_OWN`): the
+     * handler writes 1 there before it delivers that entry; valid only during the call.
+     */
+    uint32_t *own;
 };
 
 /**
@@ -5284,7 +5291,8 @@ struct SoulPhysicsEntry {
      */
     SoulBlockState state;
     /**
-     * The block that changed next to it; before 1.62 always `pos`.
+     * The block that changed next to it; before 1.62 always `pos`. Since 1.69 `pos` for the
+     * event about the changed block itself.
      */
     SoulBlockPos source;
     /**
@@ -13745,7 +13753,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 68
+#define SOUL_EVENTS_MINOR 69
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -18299,6 +18307,7 @@ struct SoulInterop {
 #define SOUL_SUBSCRIBE_FLAG_NOT_SOLE 64u
 #define SOUL_SUBSCRIBE_FLAG_BATCH_STOPS 128u
 #define SOUL_SUBSCRIBE_FLAG_GENUINE 256u
+#define SOUL_SUBSCRIBE_FLAG_BATCH_OWN 1024u
 
 /**
  * What a player does with an item frame (`ItemFrameChangeEvent::action`). Since 1.30.

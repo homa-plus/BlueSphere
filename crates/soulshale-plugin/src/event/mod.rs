@@ -130,6 +130,17 @@ impl Lent {
         self.items(one).first().copied().unwrap_or_default()
     }
 
+    /// Writes a number the lent record points to; nothing without one.
+    pub(crate) fn set_number(&mut self, number: *mut u32, value: u32) {
+        let one = abi::ItemsMut {
+            ptr: number,
+            len: usize::from(!number.is_null()),
+        };
+        if let Some(number) = self.items_mut(one).first_mut() {
+            *number = value;
+        }
+    }
+
     /// Bytes of the lent record.
     pub(crate) fn bytes<'a>(&self, bytes: abi::Bytes) -> &'a [u8] {
         // SAFETY: as `str`.

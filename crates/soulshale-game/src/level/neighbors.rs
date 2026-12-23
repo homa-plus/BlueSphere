@@ -83,6 +83,10 @@ impl NeighborUpdater {
             count: 0,
             faces: FaceReads::NONE,
             batch: Vec::new(),
+            batch_hooks: crate::state::entities::EntityHooks(None),
+            own: None,
+            own_passed: None,
+            own_last: false,
         }
     }
 
@@ -114,6 +118,38 @@ impl Level {
         self.updater.count == 0
             && self.updater.max_chained != 0
             && self.idle_shape_step(direction, pos, neighbour_pos)
+    }
+
+    /// The neighbour updates around the changed block `own` (its physics event; `source` the
+    /// block before) while no update runs and a plugin listens to physics events, with `own`
+    /// in one call with its neighbours' events where nothing happens between them. Whether
+    /// `own` passed; `None` when it was not fired: the caller fires it.
+    pub(super) fn update_neighbors_with_own(
+        &mut self,
+        own: PhysicsEntry,
+        source: BlockId,
+    ) -> Option<bool> {
+        self.updater.own = Some(own);
+        self.updater.own_passed = None;
+        self.queue_and_run(Update::multi(own.pos, source, None));
+        self.updater.own = None;
+        self.updater.own_passed.take()
+    }
+
+    /// Whether no update runs: a change runs its updates at once.
+    pub(super) fn updates_idle(&self) -> bool {
+        self.updater.count == 0 && self.updater.max_chained != 0
+    }
+
+    /// A handler is at the last event of a batch, that of the changed block itself
+    /// ([`GameHooks::physics_batch`](crate::hooks::GameHooks::physics_batch)): its neighbours'
+    /// updates are over, so what the handler changes runs its updates at once, as in the single
+    /// event.
+    pub fn end_batched_updates(&mut self) {
+        if std::mem::take(&mut self.updater.own_last) {
+            self.updater.stack.clear();
+            self.updater.count = 0;
+        }
     }
 
     /// The rest of [`Level::add_and_run`] once no idle step ran `new` to its end.
@@ -339,26 +375,48 @@ impl Level {
     /// update is added, and the plugin ends the batch at an event whose handlers wrote the level
     /// (the updates of that write run next, then the rest in a new batch), so each event sees
     /// the state its own step would read; the last neighbour's `neighborChanged` runs after the
-    /// events, where its step runs it. `false` when nothing was batched (the step runs alone).
+    /// events, where its step runs it. The event of the changed block itself
+    /// ([`Level::update_neighbors_with_own`]) goes along after its last neighbour's. `false` when
+    /// nothing was batched (the step runs alone).
     fn physics_batch_step(&mut self) -> bool {
         let mut entries = std::mem::take(&mut self.updater.batch);
         entries.clear();
         let source = self.collect_physics_batch(&mut entries);
+        // Taken out: a handler's own changes may bring theirs.
+        let own = self.updater.own.take();
+        let mut with_own = own.is_some_and(|own| entries.last() == Some(&own));
         let fired = source.and_then(|source| {
             if entries.len() < 2 {
                 return None;
             }
-            let hooks = std::sync::Arc::clone(self.hooks.as_ref()?);
+            let hooks = self.updater.batch_hooks.0.take();
+            let hooks = hooks.or_else(|| self.hooks.clone())?;
             let (dropped, read_only) = (self.blocks_dropped, self.moves_items());
-            let fired =
-                hooks.physics_batch(self, read_only, source.default_state(), &mut entries)?;
-            let fired = fired.clamp(1, entries.len());
-            Some((source, dropped, fired, entries[fired - 1]))
+            let fired = loop {
+                self.updater.own_last = with_own;
+                let state = source.default_state();
+                let fired = hooks.physics_batch(self, read_only, state, &mut entries);
+                self.updater.own_last = false;
+                if let Some(fired) = fired {
+                    let fired = fired.clamp(1, entries.len());
+                    break Some((source, dropped, fired, entries[fired - 1]));
+                }
+                if !with_own || entries.len() < 3 {
+                    break None;
+                }
+                with_own = false;
+                entries.pop();
+            };
+            self.updater.batch_hooks.0 = Some(hooks);
+            fired
         });
+        let whole = with_own && fired.is_some_and(|(_, _, fired, _)| fired == entries.len());
         self.updater.batch = entries;
+        self.updater.own = own.filter(|_| !whole);
         let Some((source, dropped, fired, last)) = fired else {
             return false;
         };
+        let fired = fired - usize::from(whole);
         #[cfg(test)]
         STEPS.with(|s| s.set(s.get() + fired as u64));
         for _ in 0..fired {
@@ -369,7 +427,9 @@ impl Level {
                 }
             }
         }
-        if !last.cancelled
+        if whole {
+            self.updater.own_passed = Some(!last.cancelled);
+        } else if !last.cancelled
             && !crate::block::hook_events::dropped_since(self, dropped, last.pos, last.state)
             && let Some(f) = self.behaviours.get(last.state.block()).neighbor_changed
         {
@@ -432,7 +492,12 @@ impl Level {
             }
             self.note_faces(source_pos, &read);
             if ends {
-                break;
+                return batch_source;
+            }
+            if at == 0
+                && let Some(own) = self.updater.own
+            {
+                entries.push(own);
             }
         }
         batch_source

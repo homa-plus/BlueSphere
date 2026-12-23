@@ -177,13 +177,15 @@ impl PluginHost {
     /// ([`soulshale_abi::events::subscribe_flag::BATCH`]): the caller fires the single events.
     pub fn physics_batch_taker(&self) -> Option<bus::BatchTaker> {
         let kind = soulshale_abi::events::event::BLOCK_PHYSICS;
-        bus::BatchTaker::of(self.inner.events.list(bus::Slot::of(kind)?)?)
+        bus::BatchTaker::of(&self.inner.events, bus::Slot::of(kind)?)
     }
 
     /// Fires the `BLOCK_PHYSICS` events of one block change's neighbours (`entries`, at least
     /// 2, in their order; `source` the world's index and the changed block's state) in one
     /// call. `world` as in [`PluginHost::game_event`], writable only for a `taker` that
-    /// [`bus::BatchTaker::stops`]: the world sets `changed` with the first write. Writes each
+    /// [`bus::BatchTaker::stops`]: the world sets `changed` with the first write. With `own`
+    /// (only for a `taker` that [`bus::BatchTaker::takes_own`]) the last entry is the event of the
+    /// changed block itself, and the handler sets it before that one. Writes each
     /// entry's outcome to its `cancelled` (0 when it comes in); returns how many entries were
     /// fired, fewer than all when a handler's write ended the batch.
     pub fn physics_batch(
@@ -191,7 +193,10 @@ impl PluginHost {
         taker: &bus::BatchTaker,
         world: Option<&mut dyn crate::api::World>,
         source: (u32, u32),
-        changed: &std::sync::atomic::AtomicU32,
+        (changed, own): (
+            &std::sync::atomic::AtomicU32,
+            Option<&std::sync::atomic::AtomicU32>,
+        ),
         entries: &mut [soulshale_abi::events::PhysicsEntry],
     ) -> usize {
         use soulshale_abi::events::{self as ev, event};
@@ -216,6 +221,7 @@ impl PluginHost {
                         changed: changed.as_ptr().cast_const(),
                         fired: 0,
                         reserved: 0,
+                        own: own.map_or(std::ptr::null_mut(), |own| own.as_ptr()),
                     }
                 );
                 if taker.stops() && record.fired != 0 {
