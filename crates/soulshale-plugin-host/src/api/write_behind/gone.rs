@@ -161,6 +161,7 @@ impl TooLate {
     /// entity the game took is done.
     pub(super) fn note(&mut self, world: &dyn World, writes: &mut Vec<Write>) {
         writes.retain_mut(|write| {
+            let callback = write.callback();
             let Some(taken) = &mut write.take else {
                 return true;
             };
@@ -168,13 +169,13 @@ impl TooLate {
                 return true;
             };
             if taken.unchanged(world) {
-                self.copies(write.callback, entity, std::mem::take(&mut taken.parts));
+                self.copies(callback, entity, std::mem::take(&mut taken.parts));
                 return true;
             }
             // What is not known bars only the writes after it ([`TooLate::add`]).
             let carried = taken.carried.clone();
             if let Some(copies) = taken.elsewhere(world) {
-                self.copies(write.callback, entity, copies);
+                self.copies(callback, entity, copies);
                 return false;
             }
             taken.carried = carried;
@@ -185,7 +186,8 @@ impl TooLate {
     /// Whether `write` may not apply. A write that hands out copies and something else goes on
     /// without the copies.
     pub(super) fn bars(&mut self, world: &dyn World, write: &mut Write) -> bool {
-        for (_, barred) in self.0.iter_mut().filter(|(c, _)| *c == write.callback) {
+        let callback = write.callback();
+        for (_, barred) in self.0.iter_mut().filter(|(c, _)| *c == callback) {
             let Barred::Copies(entity, carried) = barred else {
                 return true;
             };
@@ -199,7 +201,7 @@ impl TooLate {
             log::error!(
                 "Plugin {}: it removed an entity in an event and handed out again what the game had \
                  made of it ({}); the copy was dropped",
-                super::plugin_name(write.plugin),
+                super::plugin_name(write.plugin()),
                 copies.names.join(", ")
             );
             match copies.rest {
@@ -283,7 +285,7 @@ impl WriteBehind {
         };
         let callback = calling_callback();
         self.lock().writes.iter().any(|w| {
-            w.callback == callback
+            w.callback() == callback
                 && matches!(&w.take, Some(Taken { take: Take::Entity(e), .. }) if e.to_u128() == entity.to_u128())
         })
     }
@@ -311,7 +313,7 @@ impl WriteBehind {
             .lock()
             .writes
             .iter()
-            .filter(|w| w.callback == callback)
+            .filter(|w| w.callback() == callback)
             .filter_map(|w| w.take.as_ref()?.carried.as_ref())
             .flatten()
             .cloned()
@@ -327,5 +329,5 @@ impl WriteBehind {
 
 /// The number of the calling callback.
 fn calling_callback() -> u64 {
-    crate::context::calling_callback().map_or(0, |(_, callback)| callback)
+    crate::context::calling_callback().map_or(0, |caller| caller.callback)
 }

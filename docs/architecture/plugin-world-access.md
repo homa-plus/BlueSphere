@@ -141,6 +141,11 @@ flowchart TD
   slots, which lends only the player's inventory. That menu's tick applies both queues at once
   (`LentWorlds::tick_menus`). A taking write does not move: the later writes of its callback stay
   here and could not be dropped with it (no dupes).
+- **Whose write it is.** A write applies when no callback of its plugin runs, so it carries its
+  `context::Caller`: the plugin, its build and the callback. World functions ask for them with
+  `api::calling_plugin_id`, never for the plugin whose code the thread runs. What a write registers
+  for its plugin (a chunk ticket) it leaves out when `api::calling_build_stopped`: the plugin was
+  turned off, restarted or reloaded in between, and the server dropped its registrations.
 - **Why this is safe.** The step that fired the event finishes on the state it started with, as
   every entity's step does under Rule 1. No hook site needs re-validation code, and a write can
   never break the invariants of the code that is suspended in the event.

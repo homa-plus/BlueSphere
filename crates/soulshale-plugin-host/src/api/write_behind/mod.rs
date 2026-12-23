@@ -25,6 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use soulshale_abi::{self as abi, BlockPos, Uuid, WorldHandle};
 
 use super::{Result, Subject, World};
+use crate::context::Caller;
 use crate::lockcheck::CheckedMutex;
 use gone::{Taken, TooLate};
 use keep::CallArgs;
@@ -58,10 +59,12 @@ struct Write {
     seq: u64,
     /// What it writes to.
     subject: Subject,
-    /// The plugin that made it.
-    plugin: abi::PluginId,
-    /// The callback that made it: a failed take drops the callback's later writes ([`TooLate`]).
-    callback: u64,
+    /// The plugin and the callback that made it: a failed take drops the callback's later writes
+    /// ([`TooLate`]).
+    caller: Option<Caller>,
+    /// Whether the callback was a command that ran for a child plugin ([`super::run_sandboxed`]):
+    /// so do the commands other plugins run in the write's events.
+    sandboxed: bool,
     /// The type of the host call that made it, for its error line ([`call_name`]).
     call: &'static str,
     /// What it takes, as it was when the plugin made the write.
@@ -71,6 +74,18 @@ struct Write {
     /// its step wins, as it would after the write on Paper.
     guard: Vec<(Aspect, Option<u64>)>,
     apply: QueuedWrite,
+}
+
+impl Write {
+    /// The plugin that made it; 0 for none.
+    fn plugin(&self) -> abi::PluginId {
+        self.caller.map_or(0, |caller| caller.plugin)
+    }
+
+    /// The callback that made it.
+    fn callback(&self) -> u64 {
+        self.caller.map_or(0, |caller| caller.callback)
+    }
 }
 
 /// The queue and its overlay, under the lock of [`WriteBehind`].
@@ -168,13 +183,12 @@ impl WriteBehind {
         seen: Vec<(Aspect, Seen)>,
         apply: QueuedWrite,
     ) {
-        let (plugin, callback) = crate::context::calling_callback().unwrap_or((0, 0));
         self.add(
             Write {
                 seq: 0,
                 subject,
-                plugin,
-                callback,
+                caller: crate::context::calling_callback().map(Caller::queued),
+                sandboxed: super::runs_sandboxed(),
                 call,
                 take,
                 guard,
@@ -349,14 +363,14 @@ impl WriteBehind {
                 return Some(kept(write, writes, &*world, &written));
             }
             if let Some(taken) = write.take.take_if(|t| !t.unchanged(&*world)) {
-                too_late.add(&*world, write.plugin, write.callback, taken);
+                too_late.add(&*world, write.plugin(), write.callback(), taken);
                 continue;
             }
             if let Some(aspect) = game_changed(&write.guard, &*world, &written, &lost) {
                 log::debug!(
                     "Plugin {}: the game changed {aspect:?} after the plugin's write in an event; \
                      the write was dropped, the game's change stays",
-                    plugin_name(write.plugin)
+                    plugin_name(write.plugin())
                 );
                 lost.extend(write.guard.iter().map(|(a, _)| a.clone()));
                 continue;
@@ -370,8 +384,10 @@ impl WriteBehind {
                 }
             }
             let result = {
-                let _calling = crate::context::Calling::new(write.plugin, write.callback);
-                super::route::applied(world, &write.subject, &mut write.apply)
+                let _calling = crate::context::Calling::new(write.caller);
+                super::run_sandboxed(write.sandboxed, || {
+                    super::route::applied(world, &write.subject, &mut write.apply)
+                })
             };
             match result {
                 Ok(()) => written.extend(write.guard.iter().map(|(a, _)| a.clone())),
@@ -384,19 +400,19 @@ impl WriteBehind {
                     log::debug!(
                         "Plugin {}: the entity of a write made in an event is gone; the write was \
                          dropped",
-                        plugin_name(write.plugin)
+                        plugin_name(write.plugin())
                     );
                 }
                 // Another listener did not want it (the spawn of a copy): Paper prints nothing either.
                 Err(e) if e.is_cancelled() => log::debug!(
                     "Plugin {}: a write made in an event ({}) was refused: {}",
-                    plugin_name(write.plugin),
+                    plugin_name(write.plugin()),
                     call_name(write.call),
                     e.message()
                 ),
                 Err(e) => log::warn!(
                     "Plugin {}: a write made in an event ({}) failed at the end of the step: {}",
-                    plugin_name(write.plugin),
+                    plugin_name(write.plugin()),
                     call_name(write.call),
                     e.message()
                 ),
@@ -409,7 +425,9 @@ impl WriteBehind {
     /// shows a container of this world), to that world's queue with what reads see of it; the
     /// write back when that world is gone.
     fn hand_over(&self, write: Write, index: u32) -> Option<Write> {
-        let (inner, _) = crate::Inner::resolve(write.plugin)?;
+        let Some((inner, _)) = crate::Inner::resolve_stopped(write.plugin()) else {
+            return Some(write);
+        };
         let seen = self.lock().overlay.of(write.seq);
         let mut moved = Some((write, seen));
         if let Some(handover) = inner.server().and_then(|server| server.handover()) {
@@ -445,7 +463,7 @@ fn other_world(world: &dyn World, write: &Write) -> Option<u32> {
     if world.owns(&write.subject) {
         return None;
     }
-    let (inner, _) = crate::Inner::resolve(write.plugin)?;
+    let (inner, _) = crate::Inner::resolve_stopped(write.plugin())?;
     let index = inner.server()?.handover()?.entity_world(entity.to_u128())?;
     (index != world.handle().index).then_some(index)
 }
@@ -515,7 +533,8 @@ fn call_name(call: &'static str) -> &'static str {
 
 /// The id of a plugin for a log line.
 fn plugin_name(plugin: abi::PluginId) -> String {
-    crate::Inner::resolve(plugin).map_or_else(|| format!("#{plugin}"), |(_, p)| p.id().to_owned())
+    crate::Inner::resolve_stopped(plugin)
+        .map_or_else(|| format!("#{plugin}"), |(_, p)| p.id().to_owned())
 }
 
 impl Take {
