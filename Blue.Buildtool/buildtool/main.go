@@ -173,16 +173,18 @@ func run() error {
 // build пытается открыть пакеты через WinFsp/cgofuse. При любой ошибке
 // инициализации или монтирования возвращается к прежней физической распаковке.
 func build(r *bt.Runner, prof bt.Profile, enableVrFs bool, buildDir, distDir string, pkgs, order []*bt.Package, info []byte, say bt.Printer) (resultErr error) {
-	stamps := bt.LoadStamps(buildDir)
-	times, err := stamps.Packages(pkgs)
-	if err != nil {
-		return err
+	var mounted *mountedPQFS
+	var err error
+
+	if enableVrFs {
+		mounted, err = mountPQFS(buildDir, pkgs)
 	}
 
 	if !enableVrFs || err != nil {
 		if !enableVrFs {
 			say(-1, "virtual filesystem unavailable: %v; falling back to package extraction", err)
 		}
+
 		if err := unpackTree(buildDir); err != nil {
 			return fmt.Errorf("unpacking build cache: %w", err)
 		}
@@ -258,10 +260,6 @@ func buildInDir(r *bt.Runner, prof bt.Profile, workDir, distDir string, pkgs, or
 	if err := bt.RunTools(r, workDir, order, bt.PhaseGenerate, say); err != nil {
 		return err
 	}
-	// Времена изменения фиксируются после всех правок и до запуска cargo.
-	if err := settle(); err != nil {
-		return fmt.Errorf("restoring file times: %w", err)
-	}
 	say(3, "build: %s", prof.Build.Command)
 	if err := r.Shell(prof.Build.Command, workDir); err != nil {
 		return err
@@ -273,6 +271,7 @@ func buildInDir(r *bt.Runner, prof bt.Profile, workDir, distDir string, pkgs, or
 	say(3, "completed: %s, distinfo injected", dst)
 	return nil
 }
+
 
 // diffCreationTimes calculates the creation time that each diff result must expose.
 // The later of the diff package time and the current source file creation time wins.

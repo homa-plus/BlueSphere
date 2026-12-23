@@ -11,16 +11,11 @@ import (
 )
 
 // Platforms without a cgofuse build use the legacy package extraction path.
-type pqFS struct{}
-
-func (p *pqFS) pin(map[string]time.Time) {}
-
 type mountedPQFS struct {
-	filesystem *pqFS
 	mountpoint string
 }
 
-func mountPQFS(buildDir string, pkgs []*bt.Package, times map[string]time.Time) (*mountedPQFS, error) {
+func mountPQFS(buildDir string, pkgs []*bt.Package) (*mountedPQFS, error) {
 	return nil, fmt.Errorf("cgofuse is unavailable with CGO disabled on %s", runtime.GOOS)
 }
 
