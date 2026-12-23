@@ -236,7 +236,7 @@ fn place(name: &str, site: &Site, feature: &CommandFeature, origin: BlockPos, li
         let writes = region.take_writes().into_iter();
         reported
             .borrow_mut()
-            .extend(writes.map(|(pos, state, _)| (pos, state)));
+            .extend(writes.map(|w| (w.pos, w.state)));
     }
     let changed = changed(&site.chunks, &chunks);
     let reported: BTreeMap<_, _> = reported

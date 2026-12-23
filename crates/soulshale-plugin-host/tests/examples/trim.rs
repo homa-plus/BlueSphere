@@ -315,7 +315,7 @@ impl ServerHost for TrimServer {
 }
 
 /// The command key of `path` (literals and argument names) in the plugin's trees.
-fn command_key(host: &PluginHost, path: &[&str]) -> u32 {
+fn command_key(host: &PluginHost, path: &[&str]) -> u64 {
     let trees = host.command_trees();
     let root = &trees.iter().find(|t| t.root.name == path[0]).unwrap().root;
     let node = path[1..].iter().fold(root, |node: &CommandNode, name| {

@@ -468,6 +468,9 @@ macro_rules! shim {
             /// Whether the call may change what a session replay compares.
             #[allow(dead_code, reason = "only `[global]` and `[host]` functions read it")]
             const CHANGES: bool = $crate::api::effects::changes(stringify!($table), stringify!($f));
+            /// Whether the call answers before the server runs.
+            #[allow(dead_code, reason = "only `[global]` functions read it")]
+            const AT_LOAD: bool = $crate::api::at_load::at_load(stringify!($table), stringify!($f));
             $crate::api::generate::run(concat!(stringify!($table), ".", stringify!($f)), || {
                 $(
                     #[allow(unused_unsafe, reason = "only some conversions read pointers")]
@@ -480,7 +483,7 @@ macro_rules! shim {
     };
 
     (@owner [$g:ident $r:ident $w:ident $h:ident] [global] $first:ident $out:ident $f:ident $args:tt $ret:tt $types:tt) => {
-        $crate::api::global($first, CHANGES, |server, caller| {
+        $crate::api::global($first, CHANGES, AT_LOAD, |server, caller| {
             $crate::api::generate::shim!(@call [<dyn $crate::api::Server as $g>::$f] (server, caller) $out $args $ret)
         })
     };

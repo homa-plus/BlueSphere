@@ -62,6 +62,8 @@ nix = { workspace = true, features = ["time"] }
 soulshale-release = { workspace = true, features = ["test-support"] }
 # The command entry points of the server's own command tests.
 soulshale-command-exec = { workspace = true, features = ["test-support"] }
+# The plugin of the console text test.
+soulshale-plugin.workspace = true
 
 [lints]
 workspace = true

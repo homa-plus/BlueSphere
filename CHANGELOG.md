@@ -35,6 +35,7 @@ version shows its section.
   that are too old to be upgraded completely (from before 1.9).
 - Players who last joined before 1.20, and maps, raids and scoreboards from that time, are upgraded
   completely in worlds that a newer version has already opened.
+- A player who joins no longer holds up the world while a busy disk writes `usercache.json`.
 - A chest boat or mount whose chunk unloads while exactly one player rides it no longer disappears.
 - Creating a world (for example with Multiverse) no longer stops the server while a slow disk writes
   its files. If the power fails in that moment, the next start creates what is missing again.
@@ -51,6 +52,28 @@ version shows its section.
 
 ### Plugins
 
+- Plugins written in Rust get safe calls for what needed hand-built records before: NPCs, players
+  without a client, sounds and particles for a whole world, recipes, toasts, chat types, resource
+  packs, pause menu links, map drawings, trees, the search for biomes, blocks with their data, HTTP
+  on the game port and changes to registries. Existing plugins keep compiling. More in
+  [Worlds, blocks and entities](docs/plugins-worlds.md) and
+  [Recipes](docs/plugins-items.md#recipes).
+- Plugins written in Rust add and remove commands while the server runs (`Ctx::command`,
+  `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
+  once, and a removed command leaves nothing in memory. More in
+  [Commands and permissions](docs/plugins-commands.md#commands-while-the-plugin-runs).
+- Command suggestions of a Rust plugin can begin at any place of the typed text
+  (`SuggestRequest::set_start`), so `/place max n` offers `north` and not `max north`. Slow ones are
+  found off the tick (`Command::suggests_async`, `Command::async_suggestions`). WebAssembly plugins
+  get this and the commands above with the next version of their layer, without a permission. More in
+  [Suggestions](docs/plugins-commands.md#suggestions).
+- When the last command with slow suggestions is removed, the server answers suggestions on the tick
+  again. A development reload also takes over new, changed and removed commands.
+- The server no longer hangs when two plugins, or two worlds that tick at the same time, wait for
+  each other: a Java or native plugin whose event handler waits for another world while a third
+  thread uses its own world, two plugins whose handlers call each other in two worlds (one of the
+  calls was dropped before), and WebAssembly plugins in the same places. For WebAssembly plugins this
+  also needs the next version of the WebAssembly layer; the current one keeps working as before.
 - A world with a plugin's generator keeps the terrain that generator chose when another plugin
   registers a chunk populator (`slots::populator`). Before, such a world also got the server's
   surface, caves, decorations or structures its generator had turned off, and a plugin that replaces
@@ -87,6 +110,11 @@ version shows its section.
   Linux, Windows and macOS. More in
   [Tick times, memory and CPU use](docs/plugins-items.md#tick-times-memory-and-cpu-use). Plugin ABI
   `soulshale.server` 1.12.
+- Plugins can tell whether a permission was allowed or denied to a player on purpose or is just not
+  set (`Player::permission_state`, plugin ABI `soulshale.commands` 1.10). More in
+  [Permissions](docs/plugins-commands.md#permissions).
+- Plugins can rotate and mirror single block states or whole palettes the way structures are placed
+  (`BlockState::transformed`, `transform_states`, plugin ABI `soulshale.blocks` 1.17).
 - What a plugin changes in `InventoryPickupItemEvent` (the hopper's or hopper minecart's slots, the
   lying item) applies at once, like on Paper. Before, a slot it wrote could stay unwritten, with
   "an event changed ..." in the console.
@@ -233,10 +261,19 @@ version shows its section.
   for a world that is not loaded. Reading light, setting biomes, reading and setting block properties
   and spawning an item or armor stand in an event do the same. Chunk coordinates outside the world
   are always refused: the world's chunks are -1,875,000 to 1,874,999.
+- The console, the log and RCON show the translated texts of native and WebAssembly plugins
+  (`lang/en_us.json`) in English. Before, only the arguments or the key appeared there. The log also
+  says in words why a player was kicked, as in Vanilla, not with the key of the text.
+- Native and WebAssembly plugins read the server's version, its memory and CPU use, the settings of
+  `soulshale.toml` and the facts about blocks, items, entity types and attributes already in `load`.
+  Before, these calls failed there with `WrongPhase`.
 - A chunk a plugin captures (`capture_chunk`, `capture_chunks`) holds the current contents of chests
   and other block entities, also of those placed a moment ago. Before, they were as of the last save.
   A chunk that has just unloaded is captured with its last changes too. This also applies to Java
   plugins that read chunks through `ChunkMap.read`, for example map plugins.
+- Plugins place large structure templates in parts, so the world no longer has to wait for the whole
+  template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
+  same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
 
 ### Tunnel
 

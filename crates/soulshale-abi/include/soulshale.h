@@ -357,6 +357,7 @@ typedef struct SoulPlayerDataSpec SoulPlayerDataSpec;
 typedef struct SoulHostedPlugin SoulHostedPlugin;
 typedef struct SoulChildPlugin SoulChildPlugin;
 typedef struct SoulHangReport SoulHangReport;
+typedef struct SoulHostedLock SoulHostedLock;
 typedef struct SoulBedrockPlayer SoulBedrockPlayer;
 typedef struct SoulLootParams SoulLootParams;
 typedef struct SoulRaidInfo SoulRaidInfo;
@@ -1061,6 +1062,12 @@ typedef SoulStatus (*SoulGeneratorCarversFn)(void *instance, const SoulListSink_
  * `set_hang_report`).
  */
 typedef void (*SoulHangReportFn)(void *user, const SoulByteSink *sink);
+
+/**
+ * Since 1.4. A step of a wait for a lock (see `HostedLock`): 1 when it did what it is
+ * for, else 0.
+ */
+typedef SoulBool (*SoulHostedLockFn)(void *user);
 
 /**
  * A block transformer: the block `current` (the structure's, or what an earlier
@@ -11777,6 +11784,39 @@ struct SoulHangReport {
 };
 
 /**
+ * Since 1.4. A lock of a hosting plugin a thread found held (`wait_lock`).
+ */
+struct SoulHostedLock {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The context of the callback that needs the lock; null for none.
+     */
+    SoulContext *ctx;
+    /**
+     * The lock's holder: the `lock_token` of the thread that holds it, 0 while it is
+     * free. The host reads it atomically; it names the lock for `wake_lock`.
+     */
+    const uint64_t *holder;
+    /**
+     * Takes the lock for the calling thread if it is free, without waiting.
+     */
+    SoulHostedLockFn try_lock;
+    /**
+     * Makes the call that needs the lock, on the thread that holds it, nested in the
+     * call that waits there; 0 without having done anything when it cannot run there.
+     * Null: it never can.
+     */
+    SoulHostedLockFn call;
+    /**
+     * Passed to `try_lock` and `call`.
+     */
+    void *user;
+};
+
+/**
  * What the Bedrock frontend knows about a player (`player`).
  */
 struct SoulBedrockPlayer {
@@ -13166,6 +13206,7 @@ struct SoulData {
     /**
      * The value of a `soulshale.toml` rule as TOML text (e.g.
      * `chat.max-pending-messages`).
+     * Also in `load`.
      */
     /* Tier: extension. */
     SoulStatus (*server_rule)(SoulPluginId plugin, SoulStr name, SoulStrBuf *out);
@@ -13226,25 +13267,30 @@ struct SoulData {
     SoulStatus (*data_packs)(SoulPluginId plugin, const SoulListSink_Str *out);
     /**
      * Static facts of a block type; `status::NOT_FOUND` for an unknown block.
+     * Also in `load`.
      */
     SoulStatus (*block_type)(SoulPluginId plugin, SoulKey block, SoulBlockTypeInfo *out);
     /**
      * Static facts of an item type; `status::NOT_FOUND` for an unknown item.
+     * Also in `load`.
      */
     SoulStatus (*item_type)(SoulPluginId plugin, SoulKey item, SoulItemTypeInfo *out);
     /**
      * Since 1.1. Static facts of a block state (light, map colour, piston reaction,
      * sounds, flags), as `BlockData` reports them.
+     * Also in `load`.
      */
     SoulStatus (*block_state_info)(SoulPluginId plugin, SoulBlockState state, SoulBlockStateInfo *out);
     /**
      * Since 1.3. Static facts of an entity type (`minecraft:entity_type`);
      * `status::NOT_FOUND` for an unknown type.
+     * Also in `load`.
      */
     SoulStatus (*entity_type)(SoulPluginId plugin, SoulKey kind, SoulEntityTypeInfo *out);
     /**
      * Since 1.3. Static facts of an attribute (`minecraft:attribute`);
      * `status::NOT_FOUND` for an unknown attribute.
+     * Also in `load`.
      */
     SoulStatus (*attribute)(SoulPluginId plugin, SoulKey attribute, SoulAttributeInfo *out);
     /**
@@ -13344,7 +13390,7 @@ struct SoulEvents {
 /* Tier: core. */
 #define SOUL_COMMANDS_NAME "soulshale.commands"
 #define SOUL_COMMANDS_MAJOR 1
-#define SOUL_COMMANDS_MINOR 9
+#define SOUL_COMMANDS_MINOR 10
 struct SoulCommands {
     uint32_t size;
     uint16_t major;
@@ -13460,6 +13506,19 @@ struct SoulCommands {
      * already.
      */
     SoulStatus (*release_answer)(SoulPluginId plugin, uint64_t hold);
+    /**
+     * Since 1.10. Whether a permission node was allowed or denied to a player on purpose:
+     * `ALLOW`, `DENY` or `UNDEFINED` of `permission`, from the same grants and permission
+     * provider as `has_permission`, on the same threads. A value the provider finds through
+     * a wildcard, a group or a parent node counts as set. `UNDEFINED`: nobody set the
+     * node, `has_permission` answers by a default. What an operator may do by being one and
+     * the defaults of nodes (`register_permission`, `plugin.yml`) never count as set. The
+     * provider answers for players who are offline as it does in `has_permission`; one that
+     * cannot tell answers `UNDEFINED`. `status::ERROR` when the provider fails (then
+     * `has_permission` denies): do not take that as `UNDEFINED`. An Open Bukkit Layer built
+     * before 1.10 reports the defaults of registered Bukkit permissions as set.
+     */
+    SoulStatus (*permission_state)(SoulPluginId plugin, SoulUuid player, SoulStr node, uint32_t *out);
 };
 
 /**
@@ -14223,7 +14282,8 @@ struct SoulServer {
     SoulStatus (*tick_window)(SoulPluginId plugin, uint32_t ticks, double percentile, SoulTickWindowStats *out);
     /**
      * Since 1.11. The Minecraft version and the software the server runs (one element);
-     * constant while the server runs.
+     * constant while the server runs. Also in `load` (servers up to 0.1.0-beta.38:
+     * `status::WRONG_PHASE` there).
      */
     SoulStatus (*version)(SoulPluginId plugin, const SoulListSink_ServerVersion *out);
     /**
@@ -14237,7 +14297,8 @@ struct SoulServer {
      * Since 1.12. The latest reading of the server's memory and CPU use. Never waits: the
      * first call of any plugin starts the readings, one per second for all plugins, also
      * while the server is paused. The memory is there a moment after that call, `cpu_used`
-     * a second later; until then they are -1.
+     * a second later; until then they are -1. Also in `load` (servers up to
+     * 0.1.0-beta.38: `status::WRONG_PHASE` there).
      */
     SoulStatus (*resources)(SoulPluginId plugin, SoulServerResources *out);
 };
@@ -14966,21 +15027,24 @@ struct SoulWorlds {
 /* Tier: common. */
 #define SOUL_BLOCKS_NAME "soulshale.blocks"
 #define SOUL_BLOCKS_MAJOR 1
-#define SOUL_BLOCKS_MINOR 16
+#define SOUL_BLOCKS_MINOR 17
 struct SoulBlocks {
     uint32_t size;
     uint16_t major;
     uint16_t minor;
     /**
      * The state of a text (`minecraft:stone`, `minecraft:oak_log[axis=x]`).
+     * Also in `load`.
      */
     SoulStatus (*parse_state)(SoulPluginId plugin, SoulStr text, SoulBlockState *out);
     /**
      * The text of a state, e.g. `minecraft:oak_log[axis=y]`.
+     * Also in `load`.
      */
     SoulStatus (*state_text)(SoulPluginId plugin, SoulBlockState state, SoulStrBuf *out);
     /**
      * The block type of a state.
+     * Also in `load`.
      */
     SoulStatus (*state_type)(SoulPluginId plugin, SoulBlockState state, SoulKey *out);
     /**
@@ -15088,12 +15152,14 @@ struct SoulBlocks {
     /**
      * Since 1.4. Whether a face of a state gives a support (`isFaceSturdy` on an empty
      * level; `face` from `face`, `support` from `support_type`).
+     * Also in `load`.
      */
     SoulStatus (*face_sturdy)(SoulPluginId plugin, SoulBlockState state, uint32_t face, uint32_t support, SoulBool *out);
     /**
      * Since 1.4. The collision boxes of a state at `pos` without an entity
      * (`getCollisionShape`), relative to the block's corner: the random offset of bamboo
      * and pointed dripstone at `pos` included.
+     * Also in `load`.
      */
     SoulStatus (*state_shape)(SoulPluginId plugin, SoulBlockState state, SoulBlockPos pos, const SoulListSink_Aabb *out);
     /**
@@ -15189,8 +15255,19 @@ struct SoulBlocks {
      * Since 1.14. The outline (selection) boxes of a state at `pos` without an entity
      * (`getShape`, Bukkit's `Block.getBoundingBox`), relative to the block's corner: the
      * random offset of flowers and other offset outlines at `pos` included.
+     * Also in `load`.
      */
     SoulStatus (*state_outline)(SoulPluginId plugin, SoulBlockState state, SoulBlockPos pos, const SoulListSink_Aabb *out);
+    /**
+     * Since 1.17. Mirrors and then rotates block states, as placing a structure template
+     * does (`state.mirror(mirror).rotate(rotation)`): `out[i]` is `states[i]` turned;
+     * `rotation` and `mirror` as in a `PlaceSpec` of `soulshale.structures`.
+     * `block_state::NONE` stays, and so does a state without a direction. `out` has the length of `states` and does not overlap it.
+     * `status::INVALID_ARGUMENT` for another length, an unknown state, rotation or mirror;
+     * nothing is written then. Reads no world. It turns only the states: positions, block
+     * entity data (e.g. the text of a sign, a jigsaw's joint) and entities are the caller's.
+     */
+    SoulStatus (*transform_states)(SoulPluginId plugin, SoulItems_BlockState states, uint32_t rotation, uint32_t mirror, SoulItemsMut_BlockState out);
 };
 
 /**
@@ -16203,7 +16280,7 @@ struct SoulSlots {
 /* Tier: extension. */
 #define SOUL_HOSTING_NAME "soulshale.hosting"
 #define SOUL_HOSTING_MAJOR 1
-#define SOUL_HOSTING_MINOR 3
+#define SOUL_HOSTING_MINOR 4
 struct SoulHosting {
     uint32_t size;
     uint16_t major;
@@ -16259,6 +16336,27 @@ struct SoulHosting {
      * asked again meanwhile. `drop` may run on any thread, after the last `write` returned.
      */
     SoulStatus (*set_hang_report)(SoulPluginId plugin, const SoulHangReport *report);
+    /**
+     * Since 1.4. The calling thread's identity for a lock's holder: never 0, the same as
+     * long as the thread lives.
+     */
+    SoulStatus (*lock_token)(SoulPluginId plugin, uint64_t *out);
+    /**
+     * Since 1.4. Waits for a lock of the hosting plugin that another thread holds, as the
+     * host waits for the lock of a serialized plugin, and writes how the wait ended
+     * (`lock_wait`). Only for a held lock: a free one is taken without the host.
+     *
+     * A lock held during calls into the host needs this wait, or the server can hang: the
+     * holder may wait for the world the waiting thread is in, or for the lock of a plugin
+     * it is in. The wait lends that world, and where that does not help the holder runs
+     * `call`. Of two threads that wait for each other at least one goes on.
+     */
+    SoulStatus (*wait_lock)(SoulPluginId plugin, const SoulHostedLock *lock, uint32_t *out);
+    /**
+     * Since 1.4. Wakes the threads waiting for the lock with this `HostedLock::holder`,
+     * after it was set free. Not needed while no thread is in `wait_lock` for it.
+     */
+    SoulStatus (*wake_lock)(SoulPluginId plugin, const void *holder);
 };
 
 /**
@@ -16646,7 +16744,7 @@ struct SoulClient {
 /* Tier: common. */
 #define SOUL_STRUCTURES_NAME "soulshale.structures"
 #define SOUL_STRUCTURES_MAJOR 1
-#define SOUL_STRUCTURES_MINOR 0
+#define SOUL_STRUCTURES_MINOR 1
 struct SoulStructures {
     uint32_t size;
     uint16_t major;
@@ -16673,7 +16771,8 @@ struct SoulStructures {
      * A template of the blocks (with their block entities' data) of an area of a world,
      * structure voids left out, and with `capture_flag::ENTITIES` of the entities in it
      * (players excepted), as a structure block saves it; writes its handle. The world is
-     * not changed.
+     * not changed, but it waits for the whole call, roughly 0.2 µs per block of the area:
+     * `soulshale.chunks` reads large areas chunk by chunk.
      */
     SoulStatus (*capture)(SoulContext *ctx, SoulWorldHandle world, SoulBlockBox area, uint32_t flags, uint64_t *out);
     /**
@@ -16681,7 +16780,9 @@ struct SoulStructures {
      * entities' data (what a block there held before is cleared, not dropped), entities
      * with new UUIDs, neighbours updated. Only loaded chunks change. Writes whether
      * anything was placed. `status::INVALID` for an unknown rotation, mirror or
-     * palette, or an integrity outside 0 to 1.
+     * palette, or an integrity outside 0 to 1. The world waits for the whole call, roughly
+     * 0.3 to 0.6 µs per block: `Structures::place_begin` places a large template in
+     * parts.
      */
     SoulStatus (*place)(SoulContext *ctx, SoulWorldHandle world, uint64_t template, const SoulPlaceSpec *spec, SoulBool *out);
     /**
@@ -16704,6 +16805,32 @@ struct SoulStructures {
      * with `forget_flag::DELETE` also deletes its file in `generated/`.
      */
     SoulStatus (*forget)(SoulPluginId plugin, SoulStr key, uint32_t flags);
+    /**
+     * Since 1.1. Begins to place a template in parts, so that the world does not wait for
+     * all of it: copies the loaded chunks it goes to and plans the placement on a thread
+     * of the server; writes the placement's handle for `Structures::place_part`, to be freed with
+     * `Structures::place_release`. The
+     * world does not change yet. Fails as `Structures::place` does, and with
+     * `status::LIMIT` while too many placements are held.
+     */
+    SoulStatus (*place_begin)(SoulContext *ctx, SoulWorldHandle world, uint64_t template, const SoulPlaceSpec *spec, uint64_t *out);
+    /**
+     * Since 1.1. Places the next part of a placement in its world: about `max_blocks`
+     * blocks, or entities once the blocks are done. Writes whether the placement is
+     * complete; otherwise call it again, e.g. in the next tick. Changes nothing while the placement is still being planned. All parts together
+     * do what one `Structures::place` does, in the same order (full blocks from the
+     * bottom up, then the others, then fluids and connections, entities last), however
+     * they are cut. The world goes on between two parts: fluids and falling blocks move
+     * (`place_flag::STRICT` keeps them still), and a block changed meanwhile that the
+     * placement would only connect or fill with water is not put back.
+     * `status::INVALID` for no blocks or another world.
+     */
+    SoulStatus (*place_part)(SoulContext *ctx, SoulWorldHandle world, uint64_t placement, uint32_t max_blocks, SoulBool *out);
+    /**
+     * Since 1.1. Frees a placement's handle, complete or not: what it placed stays, the
+     * rest is not placed.
+     */
+    SoulStatus (*place_release)(SoulPluginId plugin, uint64_t placement);
 };
 
 /**
@@ -18204,11 +18331,13 @@ struct SoulTranslations {
 #define SOUL_SENDER_ENTITY 3u
 
 /**
- * Answers of a permission provider and of `has_permission`.
+ * Answers of a permission provider and of `Commands::permission_state`.
  */
 #define SOUL_PERMISSION_DENY 0u
 #define SOUL_PERMISSION_ALLOW 1u
 #define SOUL_PERMISSION_UNDEFINED 2u
+#define SOUL_PERMISSION_ALLOW_BY_DEFAULT 3u
+#define SOUL_PERMISSION_DENY_BY_DEFAULT 4u
 
 /**
  * Flags of `CommandSpec::flags`. Since 1.4.
@@ -19287,6 +19416,13 @@ struct SoulTranslations {
 #define SOUL_CHILD_STATE_ENABLED 1u
 #define SOUL_CHILD_STATE_DISABLED 2u
 #define SOUL_CHILD_STATE_CRASHED 3u
+
+/**
+ * Since 1.4. How a wait for a lock ended (`wait_lock`).
+ */
+#define SOUL_LOCK_WAIT_TAKEN 0u
+#define SOUL_LOCK_WAIT_RAN 1u
+#define SOUL_LOCK_WAIT_REFUSED 2u
 
 /**
  * Limits of forms.

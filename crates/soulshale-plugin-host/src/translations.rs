@@ -592,6 +592,19 @@ impl Translations {
     }
 }
 
+impl crate::PluginHost {
+    /// The plugins' English pattern of a text key, for texts the server shows itself (console,
+    /// log, RCON); `None` when no plugin has the key.
+    pub fn english_pattern(&self, key: &str) -> Option<String> {
+        let translations = &self.inner.packets.translations;
+        if !translations.active() {
+            return None;
+        }
+        let catalog = translations.catalog.load();
+        catalog.pattern(key, FALLBACK).map(|p| p.raw().to_owned())
+    }
+}
+
 impl crate::Inner {
     /// Reads a package's `lang/` folder for the plugin `local`, right before its `load`.
     pub(crate) fn translations_of_package(&self, local: u32, package: &Path) {
