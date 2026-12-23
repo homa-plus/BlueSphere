@@ -10,6 +10,11 @@ use soulshale_platform::time::{self, Duration, Instant};
 
 use crate::Plugin;
 
+/// What a handler answered that could not run, though its event needs an answer: the lock's
+/// holder should have run it nested in the plugin's own call, but the plugin's state is in use
+/// there (the SDK's `Serialized`). Only within the host.
+pub(crate) const UNDECIDED: abi::Status = abi::Status::MAX;
+
 /// How often the console tells of a handler that keeps panicking.
 const REPEAT: Duration = Duration::from_secs(60);
 
@@ -104,6 +109,6 @@ impl Plugin {
     /// Whether the event of `kind` must end cancelled after a handler of the plugin answered
     /// `result`.
     pub(crate) fn fails_closed(&self, result: abi::Status, kind: u32) -> bool {
-        result == status::PANICKED && self.survives_events() && cancels(kind)
+        matches!(result, status::PANICKED | UNDECIDED) && self.survives_events() && cancels(kind)
     }
 }

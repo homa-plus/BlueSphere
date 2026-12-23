@@ -1148,9 +1148,20 @@ unsafe impl Send for Help {}
 unsafe impl Sync for Help {}
 
 /// Whether this thread, waiting for the lock of the thread of `helper`, should hand its call to
-/// it: requests wait for worlds this thread holds or owns, and `helper` waits for this thread.
+/// it: `helper` waits for this thread to go on (it lent this thread the world its call uses, or
+/// waits for a lock this thread holds), or for a world this thread holds or owns and does not
+/// lend it.
 pub(crate) fn needs_help(helper: &Arc<Doorbell>) -> bool {
-    let pending = local(|l| {
+    match bell::way_to(helper, bell::bell().rank).map(|way| way.last) {
+        None => false,
+        Some(bell::Hop::Thread) => true,
+        Some(bell::Hop::World) => requested(),
+    }
+}
+
+/// Whether requests wait for worlds this thread holds or owns.
+fn requested() -> bool {
+    local(|l| {
         let holds = l.holds.borrow();
         holds
             .iter()
@@ -1160,8 +1171,7 @@ pub(crate) fn needs_help(helper: &Arc<Doorbell>) -> bool {
                 .iter()
                 .any(|core| core.pending.load(Ordering::Relaxed))
     })
-    .unwrap_or(false);
-    pending && bell::reaches(helper, bell::bell().rank)
+    .unwrap_or(false)
 }
 
 /// [`crate::offer_help`]: hands `run` to `helper` and waits without serving until it ran, did

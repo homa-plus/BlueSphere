@@ -21,7 +21,7 @@ Paper and Spigot plugins run too: see [Paper and Spigot plugins](#paper-and-spig
 | [Concepts](plugins-concepts.md) | Owners and contexts, handles and keys, lifecycle, threading, errors. |
 | [Events](plugins-events.md) | Subscribing, priorities, cancelling and changing events, plugin events. |
 | [Commands and permissions](plugins-commands.md) | Command trees, arguments, suggestions, permission nodes. |
-| [Items and inventories](plugins-items.md) | Item stacks, components, persistent data, inventories and menus; names, server version, tick times, memory and CPU use. |
+| [Items and inventories](plugins-items.md) | Item stacks, components, persistent data, recipes, inventories and menus; names, server version, tick times, memory and CPU use. |
 | [Worlds, blocks and entities](plugins-worlds.md) | Blocks, boxes of blocks, chunks, entities, AI, extra worlds. |
 | [Scheduler](plugins-scheduler.md) | Tasks on owners, periodic and background tasks. |
 | [Packets](plugins-packets.md) | Packet listeners, sending packets, plugin channels, services off the tick (voice, web), transactions, anti-cheat checks. |

@@ -164,6 +164,27 @@ pub(crate) fn forget_live(addr: Option<usize>) {
     });
 }
 
+/// Runs `f`, a call another thread handed to this one, with that thread's context at `raw`
+/// (null for none), whose callback has `world`: it is this thread's meanwhile.
+pub(crate) fn live_here<R>(
+    raw: *mut abi::Context,
+    world: Option<abi::WorldHandle>,
+    f: impl FnOnce() -> R,
+) -> R {
+    struct Forget(Option<usize>);
+    impl Drop for Forget {
+        fn drop(&mut self) {
+            forget_live(self.0);
+        }
+    }
+    let addr = (!raw.is_null()).then(|| raw.addr());
+    if let Some(addr) = addr {
+        LIVE.with_borrow_mut(|live| live.push((addr, world)));
+    }
+    let _forget = Forget(addr);
+    f()
+}
+
 impl Held for () {
     fn hold(&mut self, wait: &mut dyn FnMut()) {
         wait();
