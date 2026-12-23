@@ -418,13 +418,15 @@ macro_rules! record {
             },
             $($field $(: $value)?),*
         };
-        let mut slot = std::mem::MaybeUninit::<$($ty)::+>::zeroed();
+        let mut slot = std::mem::MaybeUninit::<$($ty)::+>::uninit();
         let ptr = slot.as_mut_ptr();
-        // SAFETY: `ptr` points to the zeroed slot; every field is written before the bytes are
-        // read or the handlers run, so all of them (padding too) are initialised, and the
-        // record is plain data: its bitwise copy `before` is initialised as well. The byte
-        // views do not outlive the comparison.
+        // SAFETY: `ptr` points to the slot, zeroed where it lies (`MaybeUninit::zeroed` returns
+        // it by value, which loses the padding); every field is written before the bytes are
+        // read or the handlers run and no field type has padding of its own, so all bytes are
+        // initialised, and the record is plain data: its bitwise copy `before` is initialised
+        // as well. The byte views do not outlive the comparison.
         let record = unsafe {
+            ptr.write_bytes(0, 1);
             (&raw mut (*ptr).header).write(init.header);
             $((&raw mut (*ptr).$field).write(init.$field);)*
             let mut before = std::mem::MaybeUninit::<$($ty)::+>::uninit();
