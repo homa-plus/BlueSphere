@@ -365,6 +365,21 @@ flowchart TD
   waits instead and wakes the lock waiter. Running the call on the holder rather than lending
   the lock to the owner keeps the plugin's own monitors reentrant, as on Paper. Only with
   contention: an uncontended lock runs no new code.
+  The same way out ends every other cycle through a plugin's lock: two threads that each hold
+  the lock the other waits for, and a thread that uses a world the lock's holder lent and enters
+  the plugin there (the holder cannot go on before it has its world back). A call is refused only
+  once every thread of the cycle has checked its wait again and still waits, so a thread that is
+  about to go on never costs another one its call.
+  A serialized plugin of the Rust SDK has its state borrowed by the call that waits, so it cannot
+  run nested; its event is cancelled then (`events::failure::UNDECIDED`), never let through.
+- **Locks of hosting plugins.** A plugin that hosts plugins has locks of its own around their
+  calls (the WebAssembly layer: one for all shared plugins). It takes a free one itself, with the
+  server's thread id as the holder (`soulshale.hosting` 1.4 `lock_token`), and waits for a held
+  one in the server (`wait_lock`, `hosted_lock.rs`), which treats it like the lock of a
+  serialized plugin. The hosted plugin may be unable to run nested in itself (a WebAssembly
+  instance): then the wait ends as refused when nothing else can end the cycle
+  (`owner_wait_or_refuse`), and the layer cancels the event instead of skipping its handler. A
+  layer from before 1.4 waits on its own, unseen by the server: it can still hang.
 - **Watchdog.** A wait over 1 ms is logged at debug level; a wait over 1 s logs the whole
   chain of waiting threads and the worlds they wait for, at debug level (a slow tick, which
   "Can't keep up!" shows, as on Paper) or as a warning if the chain is a cycle; a wait over

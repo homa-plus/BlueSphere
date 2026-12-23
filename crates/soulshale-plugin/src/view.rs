@@ -73,7 +73,7 @@ impl<'a> PlayerView<'a> {
 
     /// Calls `f` with the viewers, unless there are none (an empty list means "everyone" or
     /// "nearby" to the host).
-    fn with_viewers(&self, f: impl FnOnce(&[Uuid]) -> Result<()>) -> Result<()> {
+    pub(crate) fn with_viewers(&self, f: impl FnOnce(&[Uuid]) -> Result<()>) -> Result<()> {
         let viewers = self.viewers();
         if viewers.is_empty() {
             return Ok(());
@@ -871,7 +871,7 @@ impl TabEntry {
 }
 
 /// The profile properties of a skin as JSON.
-fn textures_json(value: &str, signature: Option<&str>) -> String {
+pub(crate) fn textures_json(value: &str, signature: Option<&str>) -> String {
     let mut out = String::from(r#"[{"name":"textures","value":"#);
     push_json(&mut out, value);
     if let Some(signature) = signature {

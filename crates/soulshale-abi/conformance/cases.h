@@ -271,6 +271,10 @@ static void conf_cb_HangReportFn(void *user, const SoulByteSink *sink) {
     (void)sink;
     conf_callback(user, "HangReportFn");
 }
+static SoulBool conf_cb_HostedLockFn(void *user) {
+    conf_callback(user, "HostedLockFn");
+    return 0;
+}
 static SoulStatus conf_cb_HttpFn(void *user, SoulContext *ctx, const SoulHttpEvent *event) {
     (void)ctx;
     (void)event;
@@ -473,6 +477,7 @@ static void conf_fill_GroupsListener(ConfCall *c, SoulGroupsListener *r);
 static void conf_fill_GroupsSpec(ConfCall *c, SoulGroupsSpec *r);
 static void conf_fill_HangReport(ConfCall *c, SoulHangReport *r);
 static void conf_fill_Holder(ConfCall *c, SoulHolder *r);
+static void conf_fill_HostedLock(ConfCall *c, SoulHostedLock *r);
 static void conf_fill_HostedPlugin(ConfCall *c, SoulHostedPlugin *r);
 static void conf_fill_HttpSpec(ConfCall *c, SoulHttpSpec *r);
 static void conf_fill_LevelEventSpec(ConfCall *c, SoulLevelEventSpec *r);
@@ -966,6 +971,15 @@ static void conf_fill_Holder(ConfCall *c, SoulHolder *r) {
     r->pos = conf_pos(c);
     r->world = conf_world(c);
     r->container = (uint64_t)conf_uint(c, sizeof(uint64_t));
+}
+static void conf_fill_HostedLock(ConfCall *c, SoulHostedLock *r) {
+    memset(r, 0, sizeof *r);
+    r->size = (uint32_t)sizeof *r;
+    r->ctx = NULL;
+    r->holder = NULL;
+    r->try_lock = conf_cb_HostedLockFn;
+    r->call = conf_cb_HostedLockFn;
+    r->user = conf_user(c);
 }
 static void conf_fill_HostedPlugin(ConfCall *c, SoulHostedPlugin *r) {
     memset(r, 0, sizeof *r);
@@ -6873,6 +6887,33 @@ static SoulStatus conf_call_Hosting_set_hang_report(ConfCall *c, const void *tab
     return conf_done(c, t->set_hang_report(c->plugin, a1));
 }
 
+static SoulStatus conf_call_Hosting_lock_token(ConfCall *c, const void *table) {
+    const SoulHosting *t = (const SoulHosting *)table;
+    struct { uint64_t v; uint8_t canary[CONF_CANARY]; } o;
+    uint64_t *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->lock_token(c->plugin, out));
+}
+
+static SoulStatus conf_call_Hosting_wait_lock(ConfCall *c, const void *table) {
+    const SoulHosting *t = (const SoulHosting *)table;
+    const SoulHostedLock *a1;
+    { SoulHostedLock *p1 = (SoulHostedLock *)conf_alloc(c, sizeof *p1);
+    conf_fill_HostedLock(c, &(*p1));
+    a1 = p1; }
+    struct { uint32_t v; uint8_t canary[CONF_CANARY]; } o;
+    uint32_t *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->wait_lock(c->plugin, a1, out));
+}
+
+static SoulStatus conf_call_Hosting_wake_lock(ConfCall *c, const void *table) {
+    const SoulHosting *t = (const SoulHosting *)table;
+    const void *a1;
+    a1 = conf_pointer(c);
+    return conf_done(c, t->wake_lock(c->plugin, a1));
+}
+
 static SoulStatus conf_call_Bedrock_player(ConfCall *c, const void *table) {
     const SoulBedrock *t = (const SoulBedrock *)table;
     SoulUuid a1;
@@ -8301,7 +8342,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.translations", SOUL_TRANSLATIONS_MAJOR, SOUL_TRANSLATIONS_MINOR, sizeof(SoulTranslations), CONF_TIER_COMMON},
 };
 
-#define CONF_FUNCTIONS 646
+#define CONF_FUNCTIONS 649
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -8819,6 +8860,9 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {22, "remove_child", offsetof(SoulHosting, remove_child), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_remove_child},
     {22, "set_child_state", offsetof(SoulHosting, set_child_state), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_set_child_state},
     {22, "set_hang_report", offsetof(SoulHosting, set_hang_report), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_set_hang_report},
+    {22, "lock_token", offsetof(SoulHosting, lock_token), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_lock_token},
+    {22, "wait_lock", offsetof(SoulHosting, wait_lock), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_wait_lock},
+    {22, "wake_lock", offsetof(SoulHosting, wake_lock), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_wake_lock},
     {23, "player", offsetof(SoulBedrock, player), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Bedrock_player},
     {23, "send_form", offsetof(SoulBedrock, send_form), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Bedrock_send_form},
     {24, "roll", offsetof(SoulLoot, roll), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Loot_roll},

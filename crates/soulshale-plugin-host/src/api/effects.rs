@@ -306,6 +306,9 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "remove_child",
             "set_child_state",
             "set_hang_report",
+            "lock_token",
+            "wait_lock",
+            "wake_lock",
         ],
     ),
     (

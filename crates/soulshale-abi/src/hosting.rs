@@ -8,6 +8,9 @@ decl! {
         /// Since 1.2. Writes a plugin's report about a hang into `sink` (see
         /// `set_hang_report`).
         pub type HangReportFn = unsafe extern "C" fn(user: *mut c_void, sink: *const ByteSink);
+        /// Since 1.4. A step of a wait for a lock (see [`HostedLock`]): 1 when it did what it is
+        /// for, else 0.
+        pub type HostedLockFn = unsafe extern "C" fn(user: *mut c_void) -> Bool;
     }
     consts {
         /// Limits of hosting.
@@ -30,6 +33,18 @@ decl! {
             /// counts as not running: `/plugins` lists it as disabled, and `plugins.required`
             /// lets only operators join.
             CRASHED = 3,
+        }
+        /// Since 1.4. How a wait for a lock ended (`wait_lock`).
+        pub mod lock_wait: u32 {
+            /// The thread has the lock: the last `try_lock` took it.
+            TAKEN = 0,
+            /// The thread holding the lock ran the call (`call`) under it. The waiting thread
+            /// does not have the lock and must not make the call.
+            RAN = 1,
+            /// The lock never comes free while this thread waits: its holder waits for this
+            /// thread, and `call` cannot run there. The call has to fail. A handler that
+            /// protects something cancels its event.
+            REFUSED = 2,
         }
     }
     structs {
@@ -89,6 +104,24 @@ decl! {
             /// Passed to `write` and `drop`.
             pub user: *mut c_void,
         }
+        /// Since 1.4. A lock of a hosting plugin a thread found held (`wait_lock`).
+        pub struct HostedLock {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The context of the callback that needs the lock; null for none.
+            pub ctx: Ctx,
+            /// The lock's holder: the `lock_token` of the thread that holds it, 0 while it is
+            /// free. The host reads it atomically; it names the lock for `wake_lock`.
+            pub holder: *const u64,
+            /// Takes the lock for the calling thread if it is free, without waiting.
+            pub try_lock: HostedLockFn,
+            /// Makes the call that needs the lock, on the thread that holds it, nested in the
+            /// call that waits there; 0 without having done anything when it cannot run there.
+            /// Null: it never can.
+            pub call: Option<HostedLockFn>,
+            /// Passed to `try_lock` and `call`.
+            pub user: *mut c_void,
+        }
     }
 }
 
@@ -101,7 +134,7 @@ interface! {
     /// its id) and drops what it registered when it is removed. The hosting plugin calls into
     /// the host with the child's id and passes the contexts the host hands to the child's
     /// callbacks; it runs the child's lifecycle itself.
-    pub interface Hosting = "soulshale.hosting" (1, 3), export soulshale_hosting {
+    pub interface Hosting = "soulshale.hosting" (1, 4), export soulshale_hosting {
         /// Replaces the plugins this plugin hosts (at most
         /// [`hosting_limits::MAX_HOSTED_PLUGINS`]; none clears them), from any thread. On
         /// [`status::INVALID_ARGUMENT`] (bad UTF-8, too long, too many) the previous list stays.
@@ -139,6 +172,21 @@ interface! {
         /// and keeps the first MiB of each; a report still running when the next is due is not
         /// asked again meanwhile. `drop` may run on any thread, after the last `write` returned.
         fn set_hang_report(plugin: PluginId, report: Opt<HangReport>) [host];
+        /// Since 1.4. The calling thread's identity for a lock's holder: never 0, the same as
+        /// long as the thread lives.
+        fn lock_token(plugin: PluginId) -> u64 [host];
+        /// Since 1.4. Waits for a lock of the hosting plugin that another thread holds, as the
+        /// host waits for the lock of a serialized plugin, and writes how the wait ended
+        /// ([`lock_wait`]). Only for a held lock: a free one is taken without the host.
+        ///
+        /// A lock held during calls into the host needs this wait, or the server can hang: the
+        /// holder may wait for the world the waiting thread is in, or for the lock of a plugin
+        /// it is in. The wait lends that world, and where that does not help the holder runs
+        /// `call`. Of two threads that wait for each other at least one goes on.
+        fn wait_lock(plugin: PluginId, lock: In<HostedLock>) -> u32 [host];
+        /// Since 1.4. Wakes the threads waiting for the lock with this [`HostedLock::holder`],
+        /// after it was set free. Not needed while no thread is in `wait_lock` for it.
+        fn wake_lock(plugin: PluginId, holder: Ptr) [host];
     }
 }
 

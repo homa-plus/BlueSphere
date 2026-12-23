@@ -8,6 +8,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub use soulshale_base::date::{parse_date, utc};
 
+use soulshale_storage::writer::FileWriter;
+
 use crate::player_list::Uuid;
 
 /// File of the operators.
@@ -190,10 +192,12 @@ struct Lists {
 }
 
 /// Operators and whitelist. Cold data behind a mutex; every change is written at once like
-/// Vanilla.
+/// Vanilla, except the user cache: it changes with joins, inside a world's tick, so the
+/// storage writer writes it.
 #[derive(Debug)]
 pub struct Access {
     dir: PathBuf,
+    writer: FileWriter,
     lists: Mutex<Lists>,
     /// `op-permission-level`: the level of new operators.
     pub op_permission_level: u8,
@@ -204,9 +208,11 @@ pub struct Access {
 }
 
 impl Access {
-    /// Loads both files from `dir` (missing files are empty lists).
+    /// Loads the files from `dir` (missing files are empty lists); `writer` writes the user
+    /// cache.
     pub fn load(
         dir: &Path,
+        writer: FileWriter,
         whitelist_enabled: bool,
         op_permission_level: i32,
         enforce_whitelist: bool,
@@ -236,6 +242,7 @@ impl Access {
                 .unwrap_or(0);
         Access {
             dir: dir.to_owned(),
+            writer,
             lists: Mutex::new(lists),
             op_permission_level: u8::try_from(op_permission_level.clamp(1, 4)).unwrap_or(4),
             enforce_whitelist: AtomicBool::new(enforce_whitelist),
@@ -660,32 +667,46 @@ impl Access {
         self.write_list(lists, WHITELIST_FILE, &json);
     }
 
+    /// Queues the user cache as it is now on the storage writer: replacing a file can block for
+    /// seconds on a busy disk, which must not hold up the tick a player joins in.
     fn save_users(&self, lists: &Lists) {
-        let json: Vec<serde_json::Value> = lists
-            .users
-            .iter()
-            .map(|u| {
-                serde_json::json!({
-                    "name": u.name,
-                    "uuid": u.uuid.to_string(),
-                    "expiresOn": soulshale_base::date::format_date(u.expires),
+        let Some(path) = self.writable(lists, USERCACHE_FILE) else {
+            return;
+        };
+        let users = lists.users.clone();
+        self.writer.submit(move || {
+            let json: Vec<serde_json::Value> = users
+                .iter()
+                .map(|u| {
+                    serde_json::json!({
+                        "name": u.name,
+                        "uuid": u.uuid.to_string(),
+                        "expiresOn": soulshale_base::date::format_date(u.expires),
+                    })
                 })
-            })
-            .collect();
-        self.write_list(lists, USERCACHE_FILE, &json);
+                .collect();
+            write_list(&path, &json);
+        });
     }
 
-    /// Writes a list file, unless it could not be read (its entries would be lost).
     fn write_list(&self, lists: &Lists, file: &'static str, items: &[serde_json::Value]) {
+        if let Some(path) = self.writable(lists, file) {
+            write_list(&path, items);
+        }
+    }
+
+    /// The path of a list file to write, unless it could not be read (its entries would be
+    /// lost).
+    fn writable(&self, lists: &Lists, file: &'static str) -> Option<PathBuf> {
         let path = self.dir.join(file);
         if lists.unreadable.contains(&file) {
             log::error!(
                 "Not writing {}: it could not be read at startup; fix or remove it",
                 path.display()
             );
-            return;
+            return None;
         }
-        write_list(&path, items);
+        Some(path)
     }
 }
 
@@ -831,16 +852,21 @@ fn write_list(path: &Path, items: &[serde_json::Value]) {
 mod tests {
     use super::*;
 
+    fn load(dir: &Path, whitelist: bool) -> Access {
+        let writer = FileWriter::start().expect("writer thread");
+        Access::load(dir, writer, whitelist, 4, false)
+    }
+
     #[test]
     fn ops_and_whitelist_round_trip() {
         let dir = std::env::temp_dir().join(format!("vl-access-{}", std::process::id()));
         soulshale_platform::fs::create_dir_all(&dir).ok();
-        let access = Access::load(&dir, false, 4, false);
+        let access = load(&dir, false);
         let alice = 0x10920508_d5d8_3eed_93d2_92f193afe7d7;
         assert!(access.op(alice, "Alice"));
         assert!(!access.op(alice, "Alice"));
         assert!(access.whitelist_add(alice, "Alice"));
-        let reloaded = Access::load(&dir, true, 4, false);
+        let reloaded = load(&dir, true);
         assert_eq!(reloaded.op_level(alice), Some(4));
         assert_eq!(reloaded.whitelisted_names(), vec!["Alice".to_owned()]);
         assert!(reloaded.is_whitelisted(alice));
@@ -855,7 +881,7 @@ mod tests {
     fn bans_round_trip() {
         let dir = std::env::temp_dir().join(format!("vl-bans-{}", std::process::id()));
         soulshale_platform::fs::create_dir_all(&dir).ok();
-        let access = Access::load(&dir, false, 4, false);
+        let access = load(&dir, false);
         access.ban(UserBan {
             uuid: Uuid(7),
             name: "Bob".into(),
@@ -865,7 +891,7 @@ mod tests {
             ip: "10.0.0.1".into(),
             ban: Ban::now("Server", None),
         });
-        let reloaded = Access::load(&dir, false, 4, false);
+        let reloaded = load(&dir, false);
         assert_eq!(
             reloaded.ban_of(7).and_then(|b| b.ban.reason),
             Some("griefing".into())
@@ -903,7 +929,7 @@ mod tests {
         assert_eq!(canonical_ip("[::1]"), "::1");
         let dir = std::env::temp_dir().join(format!("vl-ipban-{}", std::process::id()));
         soulshale_platform::fs::create_dir_all(&dir).ok();
-        let access = Access::load(&dir, false, 4, false);
+        let access = load(&dir, false);
         access.ban_ip(IpBan {
             ip: "2001:db8:0::1".into(),
             ban: Ban::now("Server", None),
@@ -919,7 +945,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vl-broken-{}", std::process::id()));
         soulshale_platform::fs::create_dir_all(&dir).ok();
         soulshale_platform::fs::write(dir.join(OPS_FILE), "[{broken").ok();
-        let access = Access::load(&dir, false, 4, false);
+        let access = load(&dir, false);
         assert!(access.op(7, "Bob"));
         assert_eq!(
             soulshale_platform::fs::read_to_string(dir.join(OPS_FILE))
@@ -930,7 +956,7 @@ mod tests {
         // The other lists are written through a temporary file.
         assert!(access.whitelist_add(7, "Bob"));
         assert!(!dir.join("whitelist.json.tmp").exists());
-        assert_eq!(Access::load(&dir, true, 4, false).whitelisted(), vec![7]);
+        assert_eq!(load(&dir, true).whitelisted(), vec![7]);
         soulshale_platform::fs::remove_dir_all(&dir).ok();
     }
 
@@ -938,16 +964,25 @@ mod tests {
     fn names_resolve_exact_spelling_first() {
         let dir = std::env::temp_dir().join(format!("vl-names-{}", std::process::id()));
         soulshale_platform::fs::create_dir_all(&dir).ok();
-        let access = Access::load(&dir, false, 4, false);
+        let access = load(&dir, false);
         access.remember_user(1, "Notch");
         access.remember_user(2, "notch");
         assert_eq!(access.find_name("notch"), Some((2, "notch".to_owned())));
         assert_eq!(access.find_name("Notch"), Some((1, "Notch".to_owned())));
         // Two players spelt like it in other cases: nobody.
         assert_eq!(access.find_name("NOTCH"), None);
+        // A join does not wait for the disk: the writer is busy until the name is known.
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        access.writer.submit(move || {
+            let _ = wait.recv();
+        });
         access.remember_user(3, "Alex");
+        assert_eq!(access.find_name("alex"), Some((3, "Alex".to_owned())));
+        assert_eq!(load(&dir, false).find_name("alex"), None);
+        drop(go);
+        access.writer.flush();
         assert_eq!(
-            Access::load(&dir, false, 4, false).find_name("alex"),
+            load(&dir, false).find_name("alex"),
             Some((3, "Alex".to_owned()))
         );
         soulshale_platform::fs::remove_dir_all(&dir).ok();
