@@ -64,6 +64,13 @@ version shows its section.
 
 ### Plugins
 
+- **Protection plugins see every block a sticky piston pulls.** The event of a retracting piston
+  named no blocks. Now it names exactly those that move or break.
+- **Plugins can keep an ender dragon from destroying blocks.** The blocks it flies through come as
+  an explosion event of the dragon (`EntityExplodeEvent` for Java plugins): cancel it, or keep
+  single blocks. The same goes for changes that had no event yet: crops a ravager tramples, a
+  copper golem that becomes a statue, frogspawn, cobwebs of the Weaving effect and the rose of a
+  wither's victim.
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
   (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
   in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).

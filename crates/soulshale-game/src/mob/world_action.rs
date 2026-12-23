@@ -133,6 +133,13 @@ impl WorldAction {
             WorldAction::DestroyBlockBy(pos, drop, id) => {
                 level.destroy_block(pos, drop, Some(id));
             }
+            WorldAction::DragonWalls {
+                dragon,
+                ref blocks,
+                effect,
+            } => {
+                crate::mob::boss::dragon::walls::break_walls(level, dragon, blocks.clone(), effect);
+            }
             WorldAction::PiglinAnger(player) => {
                 level.output().piglin_anger.push((player, true));
             }
