@@ -274,7 +274,9 @@ impl OreFeature {
             (level.min_y(), level.max_y()),
         );
         let min_section = level.min_y() >> 4;
-        let plain = self.config.plain_table();
+        // `/place` and plugins: every block goes to the live world or the record.
+        let reported = level.reports_writes();
+        let plain = self.config.plain_table().filter(|_| !reported);
         let mut placed = 0;
         // The chunk of the last column as `(x, z, slot if writable)`: a blob touches few chunks.
         let mut chunk = (i32::MIN, i32::MIN, None);
@@ -316,12 +318,20 @@ impl OreFeature {
                     let block_getter = |p: BlockPos| shared.chunk(p).block(p.x, p.y, p.z);
                     let target = self.config.target_for(state, block_getter, *random, pos);
                     if let Some(replacement) = target.map(|target| target.state) {
-                        level
-                            .chunk_at_mut(slot)
-                            .set_section_block(section, x, y, z, replacement);
-                        // `getSection` of a read-only chunk is its own: the ore lands in it.
-                        if level.is_read_only_slot(slot) {
-                            level.note_read_only_write(pos, replacement);
+                        if reported {
+                            level.set_reported_section_block(pos, replacement);
+                        } else {
+                            level.chunk_at_mut(slot).set_section_block(
+                                section,
+                                x,
+                                y,
+                                z,
+                                replacement,
+                            );
+                            // `getSection` of a read-only chunk is its own: the ore lands in it.
+                            if level.is_read_only_slot(slot) {
+                                level.note_read_only_write(pos, replacement);
+                            }
                         }
                         placed += 1;
                     }

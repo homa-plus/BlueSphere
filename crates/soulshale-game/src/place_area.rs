@@ -1,6 +1,6 @@
 //! `/place` on the live world: the live chunks around a placement are copied into generation
-//! chunks, the generation runs there with its `setBlock` calls recorded, and the record is
-//! replayed on the level (every `setBlock` in call order with its flags), followed by the block
+//! chunks, the generation runs there with its block writes recorded, and the record is
+//! replayed on the level (every write in call order with its flags), followed by the block
 //! entity data, the entities and the scheduled ticks the generation left. Chunks of the area
 //! that are not loaded take part as empty chunks and keep nothing.
 

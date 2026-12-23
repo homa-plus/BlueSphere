@@ -29,6 +29,11 @@ pub mod flags {
     pub const INVISIBLE: i32 = 4;
     /// `UPDATE_KNOWN_SHAPE`: no post-processing mark.
     pub const KNOWN_SHAPE: i32 = 16;
+    /// A block an ore writes straight into its section, as a live world gets it: clients see
+    /// it, but it updates no neighbours or shapes, runs no `onPlace` and drops nothing
+    /// (`UPDATE_CLIENTS`, `UPDATE_KNOWN_SHAPE`, `UPDATE_SUPPRESS_DROPS`,
+    /// `UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS`, `UPDATE_SKIP_ON_PLACE`).
+    pub const SECTION: i32 = CLIENTS | KNOWN_SHAPE | 32 | 256 | 512;
 }
 
 /// A live world a feature places into (`ServerLevel` as the feature's level, e.g. a growing
@@ -94,7 +99,7 @@ pub struct WorldGenRegion<'a> {
     mobs: Option<(&'a dyn StructureMobs, &'a StructureRegistry)>,
     /// The structure whose pieces are being placed.
     placing: Option<StructureId>,
-    /// Every successful `setBlock` in call order (position, state, flags), when recorded.
+    /// Every block write in call order (position, state, flags), when recorded.
     journal: Option<Vec<(BlockPos, BlockState, i32)>>,
     /// The entities added while the writes are recorded, in call order.
     entity_journal: Vec<NewEntity>,
@@ -200,7 +205,29 @@ impl<'a> WorldGenRegion<'a> {
         self.far = far;
     }
 
-    /// Records every following successful `setBlock` (`/place` replays them on a live world).
+    /// Whether every block write must be reported: to the live world or the record. Writes
+    /// straight into a section then go through [`Self::set_reported_section_block`].
+    pub(crate) fn reports_writes(&self) -> bool {
+        self.live.is_some() || self.journal.is_some()
+    }
+
+    /// A block written straight into a section (`LevelChunkSection.setBlockState`) while
+    /// [`Self::reports_writes`]: it goes to the live world or into the record with
+    /// [`flags::SECTION`].
+    pub(crate) fn set_reported_section_block(&mut self, pos: BlockPos, state: BlockState) {
+        if let Some(live) = self.live.as_deref_mut() {
+            live.set_block(pos, state, flags::SECTION);
+            self.mirror_live();
+            return;
+        }
+        self.chunk_mut(pos)
+            .set_block_in_section(pos.x, pos.y, pos.z, state);
+        if let Some(journal) = &mut self.journal {
+            journal.push((pos, state, flags::SECTION));
+        }
+    }
+
+    /// Records every following block write (`/place` replays them on a live world).
     pub fn record_writes(&mut self) {
         self.journal = Some(Vec::new());
     }
