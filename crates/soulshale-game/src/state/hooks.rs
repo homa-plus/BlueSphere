@@ -453,6 +453,12 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         false
     }
 
+    /// Whether a plugin removed `entity` in an event and the removal still waits: nothing picks
+    /// it up any more, and no event fires for it.
+    fn removal_waits(&self, _entity: u128) -> bool {
+        false
+    }
+
     /// Paper's `PlayerAdvancementDoneEvent` of `player` completing `advancement`, whose chat
     /// announcement is `message` (JSON, empty for none): the announcement a handler set
     /// instead, `None` when none did.

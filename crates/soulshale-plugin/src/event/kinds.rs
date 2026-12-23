@@ -689,7 +689,7 @@ impl EventKind for EntityExplode {
 }
 
 ///  An entity picks up an item, arrow or trident (`PickupEvent`); cancellable.
-///  Since 1.62 also for a mob that does not want the item: then it arrives cancelled, and
+///  Since 1.64 also for a mob that does not want the item: then it arrives cancelled, and
 ///  uncancelled the mob takes it all the same, in place of what it holds or wears.
 #[derive(Debug)]
 pub enum EntityPickupItem {}
@@ -1294,7 +1294,7 @@ impl EventKind for PlayerPickEntity {
     type Event<'a> = PickItemEvent<'a>;
 }
 
-///  Since 1.62. A player touches an item it cannot take: nothing of it fits, or it
+///  Since 1.64. A player touches an item it cannot take: nothing of it fits, or it
 ///  belongs to somebody else
 ///  (`PickupAttemptEvent`). Every tick while it
 ///  touches the item. Cancelling changes nothing but the animation: the item stays

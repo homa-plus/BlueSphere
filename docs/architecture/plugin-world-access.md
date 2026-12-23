@@ -198,15 +198,29 @@ flowchart TD
   - *Nothing is left*: it hit something or exploded, a projectile went otherwise than by a pickup,
     the landing was cancelled, or a plugin removed it. All later writes of the callback apply.
   - *Something is elsewhere*: it was picked up, merged, landed, broke into its drops, or went for
-    any other reason. The later writes apply, except those that hand out an item, block or entity
-    the entity was or carried when the plugin removed it (`Owned::carried`, containers included).
-    `Owned::hands_out` finds them: it runs the write on a world that takes none and only notes what
-    it is asked to write. Each dropped write logs an error line naming the plugin. Paper has both
-    then; here it exists once.
+    any other reason. The later writes apply without copies of what the entity was or carried when
+    the plugin removed it (`Owned::carried`, containers included). An item is a copy when its data
+    is the same, and only as often as the entity had it; a block, a vehicle or its item counts by
+    name. `Owned::copies` finds them: it runs the write on a world that takes none and only notes
+    what it is asked to write. A spawn goes on with what is left of it (more items than the entity
+    had, a box without the copied stack), any other write with a copy is dropped whole. Each copy
+    logs an error line naming the plugin. Paper has both then; here it exists once.
+  - *The entity stayed, but the game took a part of it* (an almost full hopper): the removal
+    applies, and the part counts as elsewhere (`Taken::settle`).
+  - *Removed at once, but taken all the same*: `EntityPickupItemEvent` lends the entities writable,
+    and as on Paper the player still gets the stack of an item its handlers removed. The removal
+    leaves a note in the queue (`WriteBehind::note_removed`), and the pickup notes how many the
+    player got (`Entities::note_picked_up`): that many are copies.
   - *Not known*: the entity lives on (its chunk unloaded, it is in another world), or it is a mob,
     whose loot is not known. The callback's remaining writes are dropped, as for every other take.
 
-  Every callback that removed the entity is checked, also at a later apply point.
+  Every callback that removed the entity is checked, also at a later apply point. Where an event
+  lends its level writable (`InventoryPickupItemEvent`), a removal waits but a drop could apply at
+  once. A write that would copy what a waiting removal of the same callback took waits as well
+  (`WriteBehind::holds_back`); every other write still applies at once. While the removal waits,
+  no hopper and no player picks the entity up and no pickup event fires for it again
+  (`GameHooks::removal_waits`): on Paper it is gone. Not covered: a drop made
+  before the removal, and writes to the acting player's own inventory, which the game reads next.
 - **Known limits.** A write that needs the mob's tick (a piglin's dance, a sniffer's state) or a
   player's connection (view and simulation distance) waits for the phase boundary. Made in an
   event of the entity phase, it lands after the mob may have ticked once more; Paper applies it
@@ -438,7 +452,7 @@ microseconds.
 
 | Hook kind (sweep rows) | Examples | Way |
 |---|---|---|
-| Block updates and redstone (1) | BlockRedstone, BlockPhysics | L (`LentLevel`): the site goes on with the state it read, as Vanilla does, but leaves a block alone that was dropped in the event. A batch of physics events ends after a handler's write, so the write's own updates run first. While stacks are between two places (`Level::while_moving_items`: comparator updates of a container that changes, a dispenser's behaviour, a placed container before its contents) and for entities W |
+| Block updates and redstone (1) | BlockRedstone, BlockPhysics | L (`LentLevel`): the site goes on with the state it read, as Vanilla does, but leaves a block alone that was dropped in the event (measured on Paper 26.4.1: a lamp broken with its drops in its own physics event is placed again, so there are two). BlockPhysics also comes for the changed block itself, between its neighbour updates and its neighbours' shape updates, and for a plant that cannot stay; W for the changed block when a different block is set without neighbour updates outside `/setblock` and `/fill` (a part of a larger change may hold blocks it read before). A batch of physics events ends after a handler's write, so the write's own updates run first. While stacks are between two places (`Level::while_moving_items`: comparator updates of a container that changes, a dispenser's behaviour, a placed container before its contents, the blocks a piston moves, a jumping dragon egg, a golem's or wither's pattern) and for entities W |
 | Scheduled ticks, pistons, explosions, game events (1, 2) | BlockPistonExtend, EntityExplode | W, applied after the scheduled tick or block event with its cascade; dispensing, pistons and explosions lend the level (L), and the blocks to move or destroy are read again after the event |
 | Growth, spread, fade, fluid flow (3) | BlockGrow, BlockSpread, BlockFromTo | Leaf decay and burning blocks L, the block is read again after the event; the others chunk plugin data L and everything else W: the game writes the same block right after the event, as on Paper |
 | Chunk loads | ChunkLoad, ChunkPopulate | L (`LentWrites::World`) from the chunk runtime, between ticks and loads a plugin asks for (its task or a lent level), as on Paper; a synchronous load inside a running game action (block physics, fluids, travel) lends chunk plugin data only, everything else W |

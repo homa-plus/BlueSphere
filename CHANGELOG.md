@@ -42,6 +42,15 @@ version shows its section.
 
 ### Plugins
 
+- A world with a plugin's generator keeps the terrain that generator chose when another plugin
+  registers a chunk populator (`slots::populator`). Before, such a world also got the server's
+  surface, caves, decorations or structures its generator had turned off, and a plugin that replaces
+  the server's generator changed it in the same way. Only newly generated chunks change: chunks that
+  were already generated stay as they are.
+- **Changed for native plugins:** in a world with a plugin's generator, chunk populators run after the
+  generator's own steps, and also when the generator uses none of the server's steps, like a
+  `BlockPopulator` on Paper. Before, they ran between its steps or not at all. More in
+  [Chunk generators](docs/plugins-providers.md#chunk-generators).
 - `/soulshale plugins disable <plugin>` and `enable <plugin>` work for native and WebAssembly plugins
   too, not only for Java plugins, while the server runs and players stay online. A plugin that is off
   stays off after a restart until you enable it. `enable` also starts a plugin that crashed. A few
@@ -96,6 +105,14 @@ version shows its section.
   the level and experience after the respawn, apart from the inventory, and the text of the death
   screen (plugin ABI `soulshale.events` 1.50). Bukkit plugins get this with the next Open Bukkit
   Layer.
+- Plugins hear of every craft of a shift-click or Ctrl+Q on a crafting result, with its amount and in
+  the order of the statistics (`ITEM_CRAFTED`, plugin ABI `soulshale.events` 1.63). In the player's own
+  2x2 grid the result is prepared again after each craft, so one that a plugin refuses is not taken.
+  Bukkit plugins get every `ItemCraftedEvent` with the next Open Bukkit Layer.
+- What a plugin puts on the cursor, into the hotbar or into the grid during a craft stays: the click no
+  longer brings the old stack back or adds to the new one.
+- The statistic of crafted items counts like Vanilla when a result is thrown with Q or taken with a
+  right-click, and no longer counts results a number key takes out of a furnace.
 - Plugins are asked before a player or mob loads a crossbow (`ENTITY_LOAD_CROSSBOW`, plugin ABI
   `soulshale.events` 1.52): they can cancel it, or let it cost no arrow or rocket. Bukkit plugins get
   `EntityLoadCrossbowEvent` with the next Open Bukkit Layer.
@@ -191,16 +208,26 @@ version shows its section.
 - Backpack plugins can react when the inventory is full: `PlayerAttemptPickupItemEvent` also comes
   every tick for an item that does not fit, and with `EntityPickupItemEvent` for one that belongs to
   another player, as on Paper. Native plugins use the new event `PLAYER_PICKUP_ATTEMPT` (plugin ABI
-  `soulshale.events` 1.62, for Java plugins with the next Open Bukkit Layer).
+  `soulshale.events` 1.64, for Java plugins with the next Open Bukkit Layer).
 - `EntityPickupItemEvent` of a mob that does not want an item starts cancelled, as on Paper, and a
   plugin can allow it: then the mob takes the item in place of what it holds.
 - Zombies leave glow ink sacs, young pandas pick up bamboo, and every mob with `CanPickUpLoot` picks
   up equipment, as in Vanilla.
+- `BlockPhysicsEvent` also comes for the placed or changed block itself, for plants that lose their
+  ground and for every block next to a redstone wire that changed, and it names the block that caused
+  it, as on Paper (plugin ABI `soulshale.events` 1.62, for Java plugins with the next Open Bukkit
+  Layer).
+- A placed block that a plugin sets again in `BlockPlaceEvent` updates itself and its neighbours:
+  redstone dust gets its power, fences connect, fire burns. Before, it stayed as the plugin set it.
 - **Changed for native and WebAssembly plugins:** `chunks.read` and `chunks.write` answer
   `NOT_LOADED` for a chunk that is not loaded, as documented. Before, it was `NOT_FOUND`, the same as
   for a world that is not loaded. Reading light, setting biomes, reading and setting block properties
   and spawning an item or armor stand in an event do the same. Chunk coordinates outside the world
   are always refused: the world's chunks are -1,875,000 to 1,874,999.
+- A chunk a plugin captures (`capture_chunk`, `capture_chunks`) holds the current contents of chests
+  and other block entities, also of those placed a moment ago. Before, they were as of the last save.
+  A chunk that has just unloaded is captured with its last changes too. This also applies to Java
+  plugins that read chunks through `ChunkMap.read`, for example map plugins.
 
 ### Tunnel
 
@@ -244,6 +271,8 @@ version shows its section.
 
 - Items a plugin drops right after it removed an entity in an event (a projectile that hit, a potion,
   TNT, falling sand, a destroyed minecart) are no longer lost.
+- An item is no longer duplicated when a plugin removes it while a hopper, a hopper minecart or a
+  player picks it up and then drops the same item again. Everything else the plugin drops stays.
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many
   players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
   loaded area. That chunk is generated first now, before the players' views.

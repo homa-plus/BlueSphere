@@ -150,7 +150,11 @@ pub(crate) fn on_owner_or_queue<R>(
             .is_some_and(|b| b.is_draft(subject) || w.owns(subject))
     }) {
         Some(world) => {
-            if !is_draft(world, subject) {
+            if !is_draft(world, subject)
+                && !world
+                    .write_behind()
+                    .is_some_and(|b| b.holds_back(world, subject, &mut |w| f(w).map(drop)))
+            {
                 match f(world) {
                     Err(e) if e.code == status::WRONG_OWNER => {}
                     done => return done,

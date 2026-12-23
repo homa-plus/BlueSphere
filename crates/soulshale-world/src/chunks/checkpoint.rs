@@ -25,14 +25,27 @@ impl Chunks {
             fluid_ticks,
             inhabited_time: chunk.inhabited_time.saturating_add(holder.inhabited),
             last_update: self.game_time,
+            block_entities: None,
         })
     }
 
     /// A chunk for a reader on another thread (plugins' map renderers): a full chunk is shared
-    /// as [`Chunks::checkpoint`] shares it; any other is read from the store later (its last
-    /// save).
+    /// as [`Chunks::checkpoint`] shares it, with the block entities last written back (the
+    /// level adds the live ones); any other is its last save, read from the store later
+    /// unless that save is still being encoded.
     pub fn capture_for_reader(&self, pos: ChunkPos) -> ChunkCapture {
-        match self.checkpoint(pos) {
+        let saving = || {
+            let chunk = self.save.encoding(pos)?;
+            Some(CheckpointChunk {
+                block_ticks: chunk.block_ticks.clone(),
+                fluid_ticks: chunk.fluid_ticks.clone(),
+                inhabited_time: chunk.inhabited_time,
+                last_update: chunk.last_update,
+                block_entities: None,
+                chunk,
+            })
+        };
+        match self.checkpoint(pos).or_else(saving) {
             Some(live) => ChunkCapture::Live(live),
             None => ChunkCapture::Stored {
                 store: Arc::clone(&self.slots.store),

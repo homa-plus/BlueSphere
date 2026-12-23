@@ -156,15 +156,12 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     }
 
     println!("robustness: building soulshale and loadbot");
-    let mut build = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
-    build
-        .current_dir(root)
-        .args(["build", "-q", "-p", "soulshale", "-p", "loadbot"]);
-    if !debug {
-        build.args(["--profile", "release-fast"]);
-    }
-    crate::vanilla::run(&mut build)?;
-    let bin_dir = crate::target_dir(root).join(if debug { "debug" } else { "release-fast" });
+    let bin_dir = crate::devenv::build_programs(
+        root,
+        if debug { "dev" } else { "release-fast" },
+        &["-q", "-p", "soulshale", "-p", "loadbot"],
+        &["soulshale", "loadbot"],
+    )?;
     let out = crate::target_dir(root).join("robustness");
     unlock_tree(&out);
     remove_dir(&out)?;

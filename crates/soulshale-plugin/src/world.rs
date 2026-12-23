@@ -457,7 +457,8 @@ impl<'c> WorldMut<'c> {
     }
 
     /// Captures a chunk for reading on another thread ([`ChunkCapture::nbt`]): a loaded one
-    /// as it is now (a shared copy, cheap), any other as it is saved.
+    /// as it is now with its current block entities (the blocks are a shared copy, only the
+    /// block entities are copied here), any other as it was last saved.
     pub fn capture_chunk(&self, x: i32, z: i32) -> Result<ChunkCapture> {
         raw::chunks::capture(self.ctx, self.world, x, z).map(ChunkCapture)
     }

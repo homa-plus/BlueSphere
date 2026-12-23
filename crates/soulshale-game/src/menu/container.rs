@@ -510,10 +510,9 @@ impl ContainerView<'_> {
         item: u16,
         count: i32,
     ) {
-        if count > 0 && item != 0 {
-            let stat = crate::stats::Stat::of(crate::stats::StatType::Crafted, item);
-            self.inv.awards.push(Award::Stat(stat, count));
-        }
+        // Also when nothing is left to count, as Vanilla.
+        let stat = crate::stats::Stat::of(crate::stats::StatType::Crafted, item);
+        self.inv.awards.push(Award::Stat(stat, count));
         let Storage::Block(pos) = self.menu.storage else {
             return;
         };
@@ -574,53 +573,6 @@ impl ContainerView<'_> {
             hooks.event_lent(crate::hooks::HookWorld::NONE, &mut ev, player, self);
             let xp = i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0);
             self.level.award_experience_by(at, xp, cause);
-        }
-    }
-
-    /// `ResultSlot.onTake` of the crafting table.
-    fn take_crafted(
-        &mut self,
-        game_data: Option<&soulshale_gamedata::GameData>,
-        taken: &ItemStack,
-        ctx: ClickContext,
-        drops: &mut Vec<Drop>,
-    ) {
-        let Some(data) = game_data else {
-            return;
-        };
-        let grid: Vec<ItemStack> = self.menu.local.get(1..10).unwrap_or_default().to_vec();
-        let input = CraftingInput::of(3, 3, &grid);
-        let recipe = data.recipes.crafting_for_in(&input, &|m| {
-            crate::map::info(self.level, m).map(|i| i.scale)
-        });
-        let counted = if std::mem::take(&mut self.menu.quick_crafted) {
-            &ItemStack::EMPTY
-        } else {
-            taken
-        };
-        self.inv.crafted.push(crate::inventory::crafted(
-            game_data,
-            counted,
-            recipe,
-            grid.clone(),
-        ));
-        let remaining = data.recipes.remainders(recipe, &input);
-        for y in 0..input.height {
-            for x in 0..input.width {
-                let slot = x + input.left + (y + input.top) * 3;
-                let replacement = remaining
-                    .get(x + y * input.width)
-                    .cloned()
-                    .unwrap_or_default();
-                crate::inventory::take_ingredient(
-                    game_data,
-                    self,
-                    1 + slot,
-                    replacement,
-                    ctx,
-                    drops,
-                );
-            }
         }
     }
 }
@@ -831,7 +783,7 @@ fn built_menu(
         last_input: ItemStack::EMPTY,
         recipes: Vec::new(),
         last_sound: 0,
-        quick_crafted: false,
+        remove_count: 0,
         crafter_grid: Vec::new(),
         crafter_seen: Vec::new(),
         may_build: true,

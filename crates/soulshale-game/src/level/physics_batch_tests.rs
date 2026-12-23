@@ -8,7 +8,7 @@
 use soulshale_data::block::property::LIT;
 use std::sync::{Arc, Mutex};
 
-use soulshale_base::BlockPos;
+use soulshale_base::{BlockPos, Direction};
 use soulshale_block::PosExt;
 use soulshale_data::block::{BlockId, BlockState, ids};
 
@@ -57,8 +57,13 @@ impl GameHooks for Recorder {
         kind == crate::hooks::EventKind::BlockPhysics
     }
 
+    /// Only the event of a changed block itself may come without a writable level.
     fn event(&self, _world: HookWorld<'_>, event: &mut Event) {
-        panic!("a physics event without a writable level: {event:?}");
+        let (Some(state), Some(source)) = (event.state, event.key_state) else {
+            panic!("a physics event without states: {event:?}");
+        };
+        assert_eq!(state, source, "{event:?}");
+        self.seen.lock().unwrap().push((event.pos, state, source));
     }
 
     fn event_level(&self, lent: &mut LentLevel<'_>, event: &mut Event) {
@@ -85,6 +90,10 @@ impl GameHooks for Recorder {
         for (i, e) in entries.iter_mut().enumerate() {
             // The world a handler reads is the one its single event would see.
             assert_eq!(level.block(e.pos), e.state, "{e:?}");
+            assert!(
+                UPDATE_ORDER.iter().any(|&d| e.source.relative(d) == e.pos),
+                "{e:?}"
+            );
             self.seen.lock().unwrap().push((e.pos, e.state, source));
             e.cancelled = self.cancel.contains(&e.pos);
             if self.written(level, e.pos) {
@@ -245,4 +254,42 @@ fn physics_events_of_a_changing_container_cannot_write() {
     level.update_neighbors_at(CENTER, ids::STONE);
     assert!(hooks.writable.lock().unwrap()[1..].iter().all(|&w| w));
     assert_eq!(hooks.writable.lock().unwrap().len(), 1 + UPDATE_ORDER.len());
+}
+
+/// The changed block has an event of its own, before its neighbours' shapes follow: cancelled,
+/// they stay. A change that may be part of a larger one lends the level read-only, a wire's
+/// updates fire for every neighbour.
+#[test]
+fn a_changed_block_has_its_own_physics_event() {
+    let fence = ids::OAK_FENCE.default_state();
+    let (west, east) = (Direction::West, Direction::East);
+    for cancelled in [false, true] {
+        let mut level = flat_level();
+        level.set_block(CENTER.relative(east), fence, update::ALL);
+        let hooks = Arc::new(Recorder {
+            batch: false,
+            cancel: if cancelled { vec![CENTER] } else { Vec::new() },
+            write: Mutex::new(None),
+            seen: Mutex::new(Vec::new()),
+            batches: Mutex::new(Vec::new()),
+        });
+        level.set_hooks(hooks.clone());
+        level.set_block(CENTER, fence, update::CLIENTS | update::LEND);
+        let seen = hooks.seen.lock().unwrap().clone();
+        assert_eq!(seen[0], (CENTER, fence, fence));
+        // The neighbour connects and then this one, two changes with their own events.
+        assert_eq!(seen.len(), if cancelled { 1 } else { 3 });
+        let side = level.block(CENTER.relative(east));
+        assert_eq!(side != fence, !cancelled);
+    }
+    let mut level = flat_level();
+    let hooks = Arc::new(Breaker::default());
+    level.set_hooks(hooks.clone());
+    level.set_block(CENTER, fence, update::CLIENTS);
+    assert_eq!(*hooks.writable.lock().unwrap(), [false]);
+    let wire = ids::REDSTONE_WIRE.default_state();
+    level.set_block(CENTER.relative(west), wire, update::NONE);
+    hooks.writable.lock().unwrap().clear();
+    level.update_neighbors_at(CENTER.relative(west), ids::REDSTONE_WIRE);
+    assert_eq!(hooks.writable.lock().unwrap().len(), UPDATE_ORDER.len());
 }

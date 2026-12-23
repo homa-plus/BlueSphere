@@ -148,19 +148,7 @@ pub fn worlds(root: &Path, args: &[&str]) -> Result<()> {
     }
 
     let result = run(
-        Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
-            .current_dir(root)
-            .args([
-                "run",
-                "-q",
-                "--profile",
-                "release-fast",
-                "-p",
-                "soulshale-test",
-                "--bin",
-                "parity_soak",
-                "--",
-            ])
+        crate::devenv::test_program(root, "release-fast", "parity_soak")?
             .arg("--java")
             .arg(java_tool("java"))
             .arg("--agent")

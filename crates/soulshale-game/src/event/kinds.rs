@@ -517,6 +517,8 @@ event_kinds! {
     TradeResultUpdate = 0x628,
     /// Since 1.43. A player is about to open the menu of a block that can be locked.
     MenuLock = 0x629,
+    /// Since 1.63. A player crafted a stack in a crafting table or its own grid.
+    ItemCrafted = 0x62A,
     /// A chunk was loaded.
     ChunkLoad = 0x701,
     /// A chunk is about to be unloaded.
@@ -586,7 +588,7 @@ event_kinds! {
     PlayerPickBlock = 0x13E,
     /// Since 1.32. A player picks an entity (middle click); cancellable.
     PlayerPickEntity = 0x13F,
-    /// Since 1.62. A player touches an item it cannot take (nothing fits, or it belongs to
+    /// Since 1.64. A player touches an item it cannot take (nothing fits, or it belongs to
     /// somebody else), every tick; cancellable, the item stays either way.
     PlayerPickupAttempt = 0x148,
     /// Since 1.30. The entities of a chunk were loaded.

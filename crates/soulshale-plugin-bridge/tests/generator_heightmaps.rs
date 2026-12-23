@@ -352,14 +352,20 @@ fn heightmaps_match_the_blocks_plugins_write_while_chunks_generate() {
             let named = host.named_generator(name).expect("registered");
             let built_in = BuiltIn(terrain.clone());
             let generator = create_named(&named, &info, ("world", 1), "", &built_in).unwrap();
+            if name == "terrain" {
+                generators.push((
+                    format!("{world} {name} populators"),
+                    with_populators(Arc::clone(&generator), &info, host.chunk_populators()),
+                ));
+            }
             generators.push((format!("{world} {name}"), generator));
         }
         let populators = host.chunk_populators();
         assert_eq!(populators.len(), 2);
-        let provider = with_populators(Box::new(BuiltIn(terrain)), populators);
+        let generator = BuiltIn(terrain).create(&info).unwrap();
         generators.push((
             format!("{world} populators"),
-            provider.create(&info).unwrap(),
+            with_populators(generator, &info, populators),
         ));
     }
     let wrong: Vec<String> = std::thread::scope(|scope| {

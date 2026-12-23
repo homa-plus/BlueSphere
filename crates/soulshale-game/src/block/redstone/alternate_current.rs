@@ -298,7 +298,11 @@ fn run(level: &mut Level, net: &mut Network, pos: BlockPos, removed: Option<i32>
                 );
                 // As Vanilla's wire: what a handler put in its place stays.
                 if writes == level.plugin_writes() || level.block(node.pos) == state {
-                    level.set_block(node.pos, with_power(state, power), update::CLIENTS);
+                    level.set_block(
+                        node.pos,
+                        with_power(state, power),
+                        update::CLIENTS | update::NO_OWN_EVENT,
+                    );
                 }
             }
         }

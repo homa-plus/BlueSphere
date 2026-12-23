@@ -135,8 +135,9 @@ interface! {
         /// Adds (non-zero) or removes the plugin's ticket on a chunk: it stays loaded and
         /// ticking while a plugin holds one (not saved; dropped when the plugin is disabled).
         fn set_ticket(ctx: Ctx, world: WorldHandle, x: i32, z: i32, held: Bool) [write(world)];
-        /// Captures a chunk for `capture_nbt`: a full chunk in memory as it is now (a shared
-        /// copy, cheap), any other its saved record. Writes the capture's handle.
+        /// Captures a chunk for `capture_nbt`: a full chunk in memory as it is now, with its
+        /// current block entities (the blocks are a shared copy, only the block entities are
+        /// copied on the owner), any other as it was last saved. Writes the capture's handle.
         /// [`status::INVALID_ARGUMENT`] outside the world's coordinate limits.
         fn capture(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> u64 [read(world)];
         /// Completes a capture: the chunk as Vanilla's chunk NBT, as a region file holds it (a

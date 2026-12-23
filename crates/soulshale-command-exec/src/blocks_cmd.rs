@@ -100,7 +100,7 @@ pub fn place(level: &mut Level, pos: BlockPos, input: &BlockStateArg, flags: u32
             }
         }
     }
-    let mut affected = level.set_block(pos, placed, flags);
+    let mut affected = level.set_block(pos, placed, flags | update::LEND);
     if let Some(tag) = &input.nbt
         && let Some(before) = level.block_entity_nbt(pos)
     {

@@ -345,7 +345,7 @@ decl! {
             /// Since 1.61. One of [`pickup_animation`]; changeable, read for a player only.
             pub animation: u32,
         }
-        /// `PLAYER_PICKUP_ATTEMPT`. Since 1.62.
+        /// `PLAYER_PICKUP_ATTEMPT`. Since 1.64.
         pub struct PickupAttemptEvent {
             /// Header; cancellable.
             pub header: EventHeader,

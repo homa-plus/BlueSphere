@@ -119,6 +119,13 @@ pub(crate) fn neighbor_changed_known(
     }
 }
 
+/// Whether [`neighbor_changed`] of the wire `state` at `pos` does nothing: it survives and has
+/// the power the blocks around it give. Only known while reads are pure.
+pub(crate) fn settled(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
+    Neighbourhood::of(level, pos)
+        .is_some_and(|n| n.survives && n.target_strength(level, pos) == wire_power(state))
+}
+
 /// `useWithoutItem`: a cross becomes a dot and a dot a cross.
 pub(super) fn use_without_item(
     level: &mut Level,

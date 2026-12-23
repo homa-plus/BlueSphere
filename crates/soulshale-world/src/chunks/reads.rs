@@ -401,6 +401,9 @@ impl<'a, W: LoadWait> Running<'a, W> {
             let alone = *jobs == Jobs::Wanted && last_progress.elapsed() > OTHER_JOBS_AFTER;
             let mut helped = false;
             waiter.lend(&mut || {
+                // Before each job, too: without a core for the workers this thread runs all of
+                // them itself and never sleeps.
+                waiting.answer();
                 helped = told.as_ref().is_some_and(|executor| {
                     if executor.help(*jobs) {
                         return true;

@@ -164,11 +164,14 @@ decl! {
         ) -> Status;
     }
     consts {
-        /// When a chunk populator runs ([`PopulatorSpec::stage`]).
+        /// When a chunk populator runs ([`PopulatorSpec::stage`]), in every world: also in one of
+        /// a plugin generator, after the generator's own parts of the stage and whichever built-in
+        /// parts it runs.
         pub mod gen_stage: u32 {
-            /// After the terrain, surface and carvers, before the features.
+            /// After the terrain, surface, bedrock and carvers, before the features.
             AFTER_SURFACE = 1,
-            /// After the features (trees, ores, structures' pieces).
+            /// After the features (trees, ores, structures' pieces) and a plugin generator's
+            /// [`gen_step::POPULATE`].
             AFTER_FEATURES = 2,
         }
         /// The generation steps of a plugin generator ([`GenStepMask`]): flags of the masks and

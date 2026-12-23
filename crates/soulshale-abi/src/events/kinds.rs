@@ -209,7 +209,7 @@ decl! {
             /// An explosion is about to happen ([`ExplodeEvent`](crate::events::ExplodeEvent)); cancellable.
             ENTITY_EXPLODE = 0x206,
             /// An entity picks up an item, arrow or trident ([`PickupEvent`](crate::events::PickupEvent)); cancellable.
-            /// Since 1.62 also for a mob that does not want the item: then it arrives cancelled, and
+            /// Since 1.64 also for a mob that does not want the item: then it arrives cancelled, and
             /// uncancelled the mob takes it all the same, in place of what it holds or wears.
             ENTITY_PICKUP_ITEM = 0x207,
             /// An animal is about to be tamed ([`TameEvent`](crate::events::TameEvent)); cancellable.
@@ -491,6 +491,8 @@ decl! {
             FLUID_LEVEL_CHANGE = 0x519,
             /// Since 1.7. A block is about to react to a change next to it
             /// ([`PhysicsEvent`](crate::events::PhysicsEvent)); cancellable: it keeps its state. Very frequent.
+            /// Since 1.62 also for a block that changed itself, before its neighbours' shapes follow, for a
+            /// plant that cannot stay, and for every block next to a redstone wire that changed.
             BLOCK_PHYSICS = 0x51A,
             /// Since 1.7. A player starts to break a block ([`BlockDamageEvent`](crate::events::BlockDamageEvent));
             /// cancellable.
@@ -681,6 +683,11 @@ decl! {
             /// ([`MenuLockEvent`](crate::events::MenuLockEvent)): once for each half of a
             /// chest, the second only when the first may open.
             MENU_LOCK = 0x629,
+            /// Since 1.63. A player crafted a stack in a crafting table or its own grid
+            /// ([`PlayerItemEvent`](crate::events::PlayerItemEvent): the stack, to read): during
+            /// the click `CRAFT_ITEM` asked about, once per craft of a shift-click, once more
+            /// for the part of a stack that found no room.
+            ITEM_CRAFTED = 0x62A,
             /// A chunk was loaded ([`ChunkEvent`](crate::events::ChunkEvent)).
             CHUNK_LOAD = 0x701,
             /// A chunk is about to be unloaded ([`ChunkEvent`](crate::events::ChunkEvent)).
@@ -813,7 +820,7 @@ decl! {
             /// Since 1.32. A player picks an entity (middle click)
             /// ([`PickItemEvent`](crate::events::PickItemEvent)); cancellable.
             PLAYER_PICK_ENTITY = 0x13F,
-            /// Since 1.62. A player touches an item it cannot take: nothing of it fits, or it
+            /// Since 1.64. A player touches an item it cannot take: nothing of it fits, or it
             /// belongs to somebody else
             /// ([`PickupAttemptEvent`](crate::events::PickupAttemptEvent)). Every tick while it
             /// touches the item. Cancelling changes nothing but the animation: the item stays

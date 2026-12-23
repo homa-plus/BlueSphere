@@ -27,7 +27,7 @@ use crate::survival::Survival;
 
 /// The events whose handlers read the acting player from the level, or change it through the
 /// menu their event lends.
-const EVENTS: [EventKind; 48] = [
+const EVENTS: [EventKind; 49] = [
     EventKind::InventoryOpen,
     EventKind::InventoryClose,
     EventKind::InventoryClick,
@@ -35,6 +35,7 @@ const EVENTS: [EventKind; 48] = [
     EventKind::MenuLock,
     EventKind::CraftItem,
     EventKind::CraftPrepare,
+    EventKind::ItemCrafted,
     EventKind::AnvilPrepare,
     EventKind::AnvilDamage,
     EventKind::PrepareResult,

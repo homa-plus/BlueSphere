@@ -264,6 +264,10 @@ fn upgraded(nbt: Vec<u8>, version: i64, list: &str) -> io::Result<Arc<[u8]>> {
     }
 }
 
+#[deny(
+    clippy::missing_trait_methods,
+    reason = "a wrapper: a default here would hide the inner one's answer"
+)]
 impl<C: ChunkCodec> ChunkCodec for KeepUnreadable<C> {
     fn decode(
         &self,

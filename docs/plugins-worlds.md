@@ -69,9 +69,11 @@ owner while the chunk is held loaded (`chunk_state` tells whether it could be lo
 ### Reading chunks on other threads
 
 Work that reads many chunks (rendering, indexing, exports) belongs on the plugin's own threads,
-not on a world's owner. A capture is a cheap shared copy of a loaded chunk as it is now, or the
-saved record of one that is not loaded; it is completed into Vanilla's chunk NBT (blocks,
-biomes, block entities, heightmaps, light) on any thread:
+not on a world's owner. A capture is a loaded chunk as it is now, with the current contents of its
+chests and other block entities, or the last save of one that is not loaded. The blocks are a cheap
+shared copy; only the block entities are copied on the owner. Entities are not part of it. It is
+completed into Vanilla's chunk NBT (blocks, biomes, block entities, heightmaps, light) on any
+thread:
 
 ```rust
 // On one of the plugin's own threads, never inside a callback:

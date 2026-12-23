@@ -315,9 +315,12 @@ decl! {
             pub pos: BlockPos,
             /// Its state.
             pub state: BlockState,
-            /// The block that changed next to it.
+            /// The block that changed next to it; before 1.62 always `pos`. Since 1.62 it is `pos`
+            /// for the update of a single block and for the event about the block itself: it
+            /// changed (`source_state` is then `state`; cancelled, its neighbours keep their
+            /// shapes) or it is a plant that cannot stay (cancelled, it stays).
             pub source: BlockPos,
-            /// That block's state.
+            /// The default state of that block's type before the change.
             pub source_state: BlockState,
         }
         /// `BLOCK_PHYSICS_BATCH`. Since 1.29. The `BLOCK_PHYSICS` events of one block change's
@@ -350,7 +353,7 @@ decl! {
             pub pos: BlockPos,
             /// Its state.
             pub state: BlockState,
-            /// The block that changed next to it.
+            /// The block that changed next to it; before 1.62 always `pos`.
             pub source: BlockPos,
             /// Cancelled (in: 0; out: the handlers' decision): it keeps its state.
             pub cancelled: u32,

@@ -791,7 +791,7 @@ impl<'a> PickItemEvent<'a> {
     }
 }
 
-///  `PLAYER_PICKUP_ATTEMPT`. Since 1.62.
+///  `PLAYER_PICKUP_ATTEMPT`. Since 1.64.
 ///
 /// The record of [`PlayerPickupAttempt`](super::super::PlayerPickupAttempt).
 #[derive(Debug)]

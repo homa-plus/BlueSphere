@@ -242,16 +242,8 @@ pub(crate) fn soulshale_binary(
     let binary = if let Some(b) = binary {
         b.to_owned()
     } else {
-        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-        crate::devenv::run(Command::new(&cargo).current_dir(root).args([
-            "build",
-            "--locked",
-            "--profile",
-            profile,
-            "-p",
-            "soulshale",
-        ]))?;
-        crate::target_dir(root).join(profile).join("soulshale")
+        crate::devenv::build_programs(root, profile, &["-p", "soulshale"], &["soulshale"])?
+            .join("soulshale")
     };
     std::fs::canonicalize(&binary).map_err(|e| format!("{}: {e}", binary.display()))
 }

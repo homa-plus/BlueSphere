@@ -2386,11 +2386,11 @@ struct SoulInteractEntityEvent {
 };
 
 /**
- * `PLAYER_DROP_ITEM` and `PLAYER_ITEM_CONSUME`.
+ * `PLAYER_DROP_ITEM`, `PLAYER_ITEM_CONSUME` and `ITEM_CRAFTED`.
  */
 struct SoulPlayerItemEvent {
     /**
-     * Header; cancellable.
+     * Header; cancellable (not for `ITEM_CRAFTED`).
      */
     SoulEventHeader header;
     /**
@@ -3733,7 +3733,7 @@ struct SoulPickupEvent {
 };
 
 /**
- * `PLAYER_PICKUP_ATTEMPT`. Since 1.62.
+ * `PLAYER_PICKUP_ATTEMPT`. Since 1.64.
  */
 struct SoulPickupAttemptEvent {
     /**
@@ -5156,11 +5156,14 @@ struct SoulPhysicsEvent {
      */
     SoulBlockState state;
     /**
-     * The block that changed next to it.
+     * The block that changed next to it; before 1.62 always `pos`. Since 1.62 it is `pos`
+     * for the update of a single block and for the event about the block itself: it
+     * changed (`source_state` is then `state`; cancelled, its neighbours keep their
+     * shapes) or it is a plant that cannot stay (cancelled, it stays).
      */
     SoulBlockPos source;
     /**
-     * That block's state.
+     * The default state of that block's type before the change.
      */
     SoulBlockState source_state;
 };
@@ -5219,7 +5222,7 @@ struct SoulPhysicsEntry {
      */
     SoulBlockState state;
     /**
-     * The block that changed next to it.
+     * The block that changed next to it; before 1.62 always `pos`.
      */
     SoulBlockPos source;
     /**
@@ -13268,7 +13271,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 62
+#define SOUL_EVENTS_MINOR 64
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -15220,8 +15223,9 @@ struct SoulChunks {
      */
     SoulStatus (*set_ticket)(SoulContext *ctx, SoulWorldHandle world, int32_t x, int32_t z, SoulBool held);
     /**
-     * Captures a chunk for `capture_nbt`: a full chunk in memory as it is now (a shared
-     * copy, cheap), any other its saved record. Writes the capture's handle.
+     * Captures a chunk for `capture_nbt`: a full chunk in memory as it is now, with its
+     * current block entities (the blocks are a shared copy, only the block entities are
+     * copied on the owner), any other as it was last saved. Writes the capture's handle.
      * `status::INVALID_ARGUMENT` outside the world's coordinate limits.
      */
     /* Tier: extension. */
@@ -17508,6 +17512,7 @@ struct SoulTranslations {
 #define SOUL_EVENT_LECTERN_PAGE 1575u
 #define SOUL_EVENT_TRADE_RESULT_UPDATE 1576u
 #define SOUL_EVENT_MENU_LOCK 1577u
+#define SOUL_EVENT_ITEM_CRAFTED 1578u
 #define SOUL_EVENT_CHUNK_LOAD 1793u
 #define SOUL_EVENT_CHUNK_UNLOAD 1794u
 #define SOUL_EVENT_WORLD_SAVE 1795u
@@ -19222,7 +19227,9 @@ struct SoulTranslations {
 #define SOUL_HTTP_LIMITS_IDLE_SECONDS 30u
 
 /**
- * When a chunk populator runs (`PopulatorSpec::stage`).
+ * When a chunk populator runs (`PopulatorSpec::stage`), in every world: also in one of
+ * a plugin generator, after the generator's own parts of the stage and whichever built-in
+ * parts it runs.
  */
 #define SOUL_GEN_STAGE_AFTER_SURFACE 1u
 #define SOUL_GEN_STAGE_AFTER_FEATURES 2u

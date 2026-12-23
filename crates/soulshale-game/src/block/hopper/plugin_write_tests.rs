@@ -314,3 +314,43 @@ fn pickup_goes_on_with_what_the_handler_left() {
         assert!(level.entities.item(drop).is_none());
     }
 }
+
+/// An item whose removal by a plugin still waits is gone for a hopper: no event, nothing taken.
+#[test]
+fn an_item_a_plugin_removed_already_is_not_picked_up() {
+    use crate::block::container::ContainerRef;
+    use crate::item_entity::ItemData;
+    use soulshale_base::Vec3;
+    use soulshale_world::entity::NetworkIds;
+
+    struct Removed(bool);
+
+    impl GameHooks for Removed {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::InventoryPickupItem
+        }
+        fn event_level(&self, _: &mut LentLevel<'_>, _: &mut Event) {
+            assert!(!self.0, "no event for an item that is gone");
+        }
+        fn removal_waits(&self, entity: u128) -> bool {
+            self.0 && entity == 1
+        }
+    }
+
+    for waits in [true, false] {
+        let mut level = flat_level();
+        place(&mut level, HOPPER, ids::HOPPER);
+        let drop = level.entities.spawn_item(
+            NetworkIds::new().next(),
+            1,
+            Vec3::new(4.5, -58.0, 4.5),
+            Vec3::ZERO,
+            0.0,
+            ItemData::new(ItemStack::new(items::STONE.0, 8), 0, None, 0),
+        );
+        level.set_hooks(Arc::new(Removed(waits)));
+        let into = ContainerRef::Block(HOPPER);
+        assert_eq!(super::add_item_entity(&mut level, into, drop), !waits);
+        assert_eq!(count(&level, HOPPER), if waits { 0 } else { 8 });
+    }
+}
