@@ -111,7 +111,7 @@ fn a_brew_goes_on_with_what_its_handler_left() {
     let removed = brewed(|level, _| {
         level.set_block(POS, blocks::AIR.default_state(), update::ALL);
     });
-    assert!(removed.is_empty());
+    assert_eq!(removed, []);
 }
 
 /// The slots of a furnace with two raw iron and two coal after the tick in which `kind` fires,
@@ -150,7 +150,7 @@ fn a_furnace_goes_on_with_what_its_handler_left() {
     let out = smelted(burn, |level, _| put(level, 1, ItemStack::EMPTY));
     assert_eq!(out, [raw(2), none.clone(), none.clone()]);
     let out = smelted(burn, |level, _| {
-        put(level, 1, ItemStack::new(items::COAL.0, 9))
+        put(level, 1, ItemStack::new(items::COAL.0, 9));
     });
     assert_eq!(out, [raw(2), coal(8), none.clone()]);
 
@@ -167,7 +167,7 @@ fn a_furnace_goes_on_with_what_its_handler_left() {
     assert_eq!(out, [none.clone(), coal(2), none.clone()]);
     // No room is left for the result.
     let out = smelted(smelt, |level, _| {
-        put(level, 2, ItemStack::new(items::IRON_INGOT.0, 64))
+        put(level, 2, ItemStack::new(items::IRON_INGOT.0, 64));
     });
     assert_eq!(out, [raw(2), coal(2), iron(64)]);
 
@@ -175,6 +175,6 @@ fn a_furnace_goes_on_with_what_its_handler_left() {
         let out = smelted(kind, |level, _| {
             level.set_block(POS, blocks::AIR.default_state(), update::ALL);
         });
-        assert!(out.is_empty());
+        assert_eq!(out, []);
     }
 }

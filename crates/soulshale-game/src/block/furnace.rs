@@ -273,7 +273,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     if is_lit || (has_fuel && has_ingredient) {
         if has_ingredient {
             if let Some(recipe) = recipes.cooking_for(furnace.kind, &furnace.items[0]) {
-                let result = recipe.result.clone();
+                let result = &recipe.result;
                 // The input `recipe` is for, which the handlers of an event may replace.
                 let input =
                     if burn_hooks.is_some() || start_hooks.is_some() || smelt_hooks.is_some() {
@@ -282,7 +282,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
                         ItemStack::EMPTY
                     };
                 let mut plugin_burn_time = None;
-                let mut burns = !result.is_empty() && can_burn(&furnace.items, &result);
+                let mut burns = !result.is_empty() && can_burn(&furnace.items, result);
                 if burns
                     && !is_lit
                     && let Some(hooks) = &burn_hooks
@@ -309,19 +309,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
                         if let Some(time) = plugin_burn_time {
                             value.burn_time = time;
                         }
-                        furnace.lit_time_remaining = value.burn_time;
-                        furnace.lit_total_time = value.burn_time;
-                        furnace.speed = value.speed;
-                        if furnace.cooking_total_time > 0
-                            && furnace.cooking_timer < furnace.cooking_total_time
-                        {
-                            let ratio =
-                                furnace.cooking_timer as f32 / furnace.cooking_total_time as f32;
-                            furnace.cooking_total_time =
-                                furnace.total_cook_time(recipe.cooking_time);
-                            let timer = (ratio * furnace.cooking_total_time as f32).ceil() as i32;
-                            furnace.cooking_timer = timer;
-                        }
+                        light(furnace, &value, recipe.cooking_time);
                         if value.burn_time > 0 {
                             // `consumeFuel`.
                             is_lit = true;
@@ -369,27 +357,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
                             furnace.cooking_timer = 0;
                             furnace.cooking_total_time =
                                 furnace.total_cook_time(recipe.cooking_time);
-                            // Plugins may cancel `burn` or change its result (Bukkit's
-                            // `FurnaceSmeltEvent`): a cancelled item stays in the input.
-                            let result = if let Some(hooks) = &smelt_hooks {
-                                let result =
-                                    smelt_event(level, &**hooks, pos, state, &input, recipe);
-                                let Some(f) = furnace_at(level, pos) else {
-                                    return;
-                                };
-                                furnace = f;
-                                // What the handlers left in the furnace counts: without the
-                                // input, or with no room for the result, nothing smelts.
-                                result.filter(|r| {
-                                    same_kind(&furnace.items[0], &input)
-                                        && (r.is_empty() || can_burn(&furnace.items, r))
-                                })
-                            } else {
-                                Some(result)
-                            };
-                            if let Some(result) = result {
-                                burn(furnace, &result, &recipe.id);
-                            }
+                            finish(level, smelt_hooks.as_deref(), pos, state, &input, recipe);
                             changed = true;
                         }
                     } else {
@@ -417,6 +385,48 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     if changed {
         level.block_entities.mark_changed(pos);
         super::container::set_changed(level, pos);
+    }
+}
+
+/// Lights the furnace with a fuel: an item already cooking keeps its share of the new cook time.
+fn light(furnace: &mut Furnace, fuel: &crate::recipe::Fuel, cooking_time: i32) {
+    furnace.lit_time_remaining = fuel.burn_time;
+    furnace.lit_total_time = fuel.burn_time;
+    furnace.speed = fuel.speed;
+    if furnace.cooking_total_time > 0 && furnace.cooking_timer < furnace.cooking_total_time {
+        let ratio = furnace.cooking_timer as f32 / furnace.cooking_total_time as f32;
+        furnace.cooking_total_time = furnace.total_cook_time(cooking_time);
+        furnace.cooking_timer = (ratio * furnace.cooking_total_time as f32).ceil() as i32;
+    }
+}
+
+/// An item is done: [`burn`] of `recipe`. Plugins may cancel it or change its result (Bukkit's
+/// `FurnaceSmeltEvent`); a cancelled item stays in the input. What the handlers left in the
+/// furnace counts: without the `input`, or with no room for the result, nothing smelts.
+fn finish(
+    level: &mut Level,
+    hooks: Option<&(dyn crate::hooks::GameHooks + Send)>,
+    pos: BlockPos,
+    state: BlockState,
+    input: &ItemStack,
+    recipe: &crate::recipe::Cooking,
+) {
+    let changed = match hooks {
+        None => None,
+        Some(hooks) => match smelt_event(level, hooks, pos, state, input, recipe) {
+            None => return,
+            result => result,
+        },
+    };
+    let Some(furnace) = furnace_at(level, pos) else {
+        return;
+    };
+    let result = changed.as_ref().unwrap_or(&recipe.result);
+    if hooks.is_none()
+        || same_kind(&furnace.items[0], input)
+            && (result.is_empty() || can_burn(&furnace.items, result))
+    {
+        burn(furnace, result, &recipe.id);
     }
 }
 
