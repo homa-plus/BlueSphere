@@ -216,6 +216,11 @@ crate::props::action_constructors! {
     /// (0 main, 1 off hand) as `retrieve` (the fish event included). Writes the rod
     /// damage as an INT; `status::INVALID_ARGUMENT` when the owner holds no rod there.
     hook_retrieve = entity_action::HOOK_RETRIEVE;
+    /// Since 1.28, for `act_text` too. The name a command block minecart runs its
+    /// command as (`BaseCommandBlock.customName`), not the minecart's own name.
+    /// `act_text` writes it in JSON, empty for none; `act` sets it to the JSON text
+    /// `data` (empty removes it) and writes true.
+    command_block_name = entity_action::COMMAND_BLOCK_NAME;
     /// Since 1.11, for `act_text`. The entries of a living entity's combat tracker as
     /// an SNBT list of compounds: `type` (the damage type), `causing` and `direct`
     /// (UUIDs as int arrays, missing for none), `pos` (the source position as a double

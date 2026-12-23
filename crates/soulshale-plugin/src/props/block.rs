@@ -71,4 +71,19 @@ crate::props::prop_methods! {
     set set_clear_exit_portal: bool = block_prop::CLEAR_EXIT_PORTAL;
     /// Since 1.11. Write true to clear a beehive's flower position.
     set set_clear_flower: bool = block_prop::CLEAR_FLOWER;
+    /// Since 1.16. The loot table seed of a container or brushable block, an INT. It
+    /// stays when the table is rolled or removed, but is saved only next to a table.
+    get loot_seed: i64 = block_prop::LOOT_SEED;
+    /// Sets [`loot_seed`](Self::loot_seed).
+    set set_loot_seed: i64 = block_prop::LOOT_SEED;
+    /// Since 1.16. When a container last rolled a loot table (Paper's `lastFilled`),
+    /// an INT of milliseconds since 1970, -1 never; read only. Saved in
+    /// `Paper.LootableData`, as on Paper only next to a table.
+    get loot_last_filled: i64 = block_prop::LOOT_LAST_FILLED;
+    /// Since 1.16. When a container may be filled again (Paper's `nextRefill`), an INT
+    /// of milliseconds since 1970, -1 for none. Only kept and saved like
+    /// `LOOT_LAST_FILLED`: the server refills nothing.
+    get loot_next_refill: i64 = block_prop::LOOT_NEXT_REFILL;
+    /// Sets [`loot_next_refill`](Self::loot_next_refill).
+    set set_loot_next_refill: i64 = block_prop::LOOT_NEXT_REFILL;
 }

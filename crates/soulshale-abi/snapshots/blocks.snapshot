@@ -1,4 +1,4 @@
-abi 1.15
+abi 1.16
 const set_mode::UPDATE: u32 = 0
 const set_mode::NO_PHYSICS: u32 = 1
 const set_mode::SKIP_BLOCK_ENTITY_DROPS: u32 = 256
@@ -20,6 +20,9 @@ const block_prop::CLEAR_PROFILE: u32 = 12
 const block_prop::CLEAR_NOTE_BLOCK_SOUND: u32 = 13
 const block_prop::CLEAR_EXIT_PORTAL: u32 = 14
 const block_prop::CLEAR_FLOWER: u32 = 15
+const block_prop::LOOT_SEED: u32 = 16
+const block_prop::LOOT_LAST_FILLED: u32 = 17
+const block_prop::LOOT_NEXT_REFILL: u32 = 18
 const block_action::JUKEBOX_START: u32 = 1
 const block_action::JUKEBOX_EJECT: u32 = 2
 const block_action::POT_WOBBLE: u32 = 3

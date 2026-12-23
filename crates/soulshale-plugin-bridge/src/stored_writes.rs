@@ -11,7 +11,7 @@ use soulshale_plugin_host::api::{Error, Result, keys};
 
 use super::{
     body_props, combat_props, entity_gaps, entity_objects, mob_more_props, mob_state_props,
-    object_state_props, player_props,
+    object_state_props, player_props, vehicle_props,
 };
 
 /// Writes `p` of `entity`, `None` where it needs more than the entity store.
@@ -29,6 +29,7 @@ pub(super) fn set(ents: &mut Entities, entity: u128, p: u32, value: &Value) -> O
         .or_else(|| mob_state_props::set_stored(ents, entity, p, value))
         .or_else(|| mob_more_props::set(ents, entity, p, value))
         .or_else(|| object_state_props::set(ents, entity, p, value))
+        .or_else(|| vehicle_props::set(ents, entity, p, value))
         .map(|r| r.map_err(Error::code))
 }
 

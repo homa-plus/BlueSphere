@@ -187,6 +187,7 @@ pub(crate) mod furnace;
 pub(crate) mod hopper;
 pub(crate) mod jukebox;
 pub(crate) mod lectern;
+pub(crate) mod loot;
 pub(crate) mod piston;
 pub(crate) mod portal;
 pub(crate) mod pot;

@@ -32,8 +32,7 @@ impl Default for Hopper {
             custom_name: None,
             cooldown_time: -1,
             ticked_game_time: 0,
-            loot_table: None,
-            loot_seed: 0,
+            loot: None,
             lock: None,
             sleep: sleep::Sleep::default(),
         }

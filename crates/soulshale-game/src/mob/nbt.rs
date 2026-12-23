@@ -17,6 +17,7 @@ use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::{EntityFlags, EntityRef, Rotation};
 
 use super::{Kind, MobData, entity_nbt};
+use crate::state::block::loot::Loot;
 use crate::state::experience_orb::ExperienceOrbData;
 
 fn doubles(v: Vec3) -> List {
@@ -827,7 +828,7 @@ pub fn save_boat(
         out.insert("CustomName", tag);
     }
     if b.kind.chest {
-        save_chest_vehicle(&b.items, b.loot_table.as_ref(), &mut out);
+        save_chest_vehicle(&b.items, b.loot.as_deref(), &mut out);
     }
     match leash {
         Some(super::LeashRef::Entity(u)) => {
@@ -864,7 +865,7 @@ pub fn load_boat(
     b.fire_ticks = int(tag, "Fire").unwrap_or(0);
     b.pending_leash = leash_ref(tag);
     if kind.chest {
-        *b.loot_table = load_chest_vehicle(tag, &mut b.items);
+        *b.loot = load_chest_vehicle(tag, None, &mut b.items);
     }
     Some((e, b))
 }
@@ -877,41 +878,31 @@ pub fn apply_boat(b: &mut crate::state::vehicle::BoatData, tag: &Compound) {
         b.items
             .iter_mut()
             .for_each(|s| *s = crate::item::ItemStack::EMPTY);
-        *b.loot_table = load_chest_vehicle(tag, &mut b.items);
+        *b.loot = load_chest_vehicle(tag, b.loot.as_deref(), &mut b.items);
     }
 }
 
 /// `ContainerEntity.addChestVehicleSaveData`: the loot table with the stacks next to it (like
-/// Paper, see `chest_loot::load`), or the items.
-fn save_chest_vehicle(
-    items: &[crate::item::ItemStack],
-    loot_table: Option<&(String, i64)>,
-    out: &mut Compound,
-) {
-    match loot_table {
-        Some((table, seed)) => {
-            out.insert("LootTable", table.clone());
-            if *seed != 0 {
-                out.insert("LootTableSeed", *seed);
-            }
-            crate::block::container::save_items(items, out);
-        }
-        None => crate::block::container::save_items_always(items, out),
+/// Paper, see `Loot::load`), or the items.
+fn save_chest_vehicle(items: &[crate::item::ItemStack], loot: Option<&Loot>, out: &mut Compound) {
+    if Loot::save(loot, out) {
+        crate::block::container::save_items(items, out);
+    } else {
+        crate::block::container::save_items_always(items, out);
     }
 }
 
-/// `ContainerEntity.readChestVehicleSaveData`.
+/// `ContainerEntity.readChestVehicleSaveData`; `live` is the loot of the entity it is read into.
 fn load_chest_vehicle(
     tag: &Compound,
+    live: Option<&Loot>,
     items: &mut [crate::item::ItemStack],
-) -> Option<(String, i64)> {
-    // The stacks also next to a table, like Paper (`chest_loot::load`).
+) -> Option<Box<Loot>> {
+    // The stacks also next to a table, like Paper (`Loot::load`).
     crate::block::container::load_items(tag, items);
-    let Some(Tag::String(table)) = tag.get("LootTable") else {
-        return None;
-    };
-    let seed = tag.get("LootTableSeed").and_then(Tag::as_i64).unwrap_or(0);
-    Some((table.clone(), seed))
+    let mut loot = Loot::load(tag);
+    Loot::keep_records(live, &mut loot);
+    loot
 }
 
 /// A minecart as entity NBT (`AbstractMinecart.addAdditionalSaveData` and the kinds').
@@ -940,7 +931,7 @@ pub fn save_minecart(core: &EntityRef<'_>, m: &crate::state::minecart::MinecartD
     out.insert("HasTicked", m.first_tick);
     match m.kind {
         MinecartKind::Chest | MinecartKind::Hopper => {
-            save_chest_vehicle(&m.items, m.loot_table.as_ref(), &mut out);
+            save_chest_vehicle(&m.items, m.loot.as_deref(), &mut out);
             if m.kind == MinecartKind::Hopper {
                 out.insert("Enabled", m.enabled);
             }
@@ -1008,7 +999,7 @@ pub fn apply_minecart(m: &mut crate::state::minecart::MinecartData, tag: &Compou
     m.first_tick = tag.get_bool_or("HasTicked", false);
     match kind {
         MinecartKind::Chest | MinecartKind::Hopper => {
-            *m.loot_table = load_chest_vehicle(tag, &mut m.items);
+            *m.loot = load_chest_vehicle(tag, m.loot.as_deref(), &mut m.items);
             if kind == MinecartKind::Hopper {
                 m.enabled = tag.get_bool_or("Enabled", true);
             }

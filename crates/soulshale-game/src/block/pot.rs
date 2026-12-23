@@ -26,6 +26,7 @@ const EVENT_WOBBLE: i32 = 1;
 const WOBBLE_POSITIVE: i32 = 0;
 const WOBBLE_NEGATIVE: i32 = 1;
 
+use crate::state::block::loot::Loot;
 pub use crate::state::block::pot::DecoratedPot;
 
 impl DecoratedPot {
@@ -33,11 +34,7 @@ impl DecoratedPot {
     pub fn load(&mut self, nbt: &Compound) {
         self.sherds = Game::load_component(nbt, "sherds", components::POT_DECORATIONS)
             .filter(|v| !is_empty_decorations(v));
-        self.loot_table = match nbt.get("LootTable") {
-            Some(Tag::String(t)) => Some(t.clone()),
-            _ => None,
-        };
-        self.loot_seed = nbt.get("LootTableSeed").and_then(Tag::as_i64).unwrap_or(0);
+        self.loot = Loot::load(nbt);
         // Also next to a table, like Paper (`super::chest_loot::load`).
         self.item = match nbt.get("item") {
             Some(Tag::Compound(c)) => crate::inventory::stack_from_nbt(c),
@@ -50,12 +47,7 @@ impl DecoratedPot {
         if let Some(sherds) = &self.sherds {
             Game::save_component(out, "sherds", components::POT_DECORATIONS, sherds);
         }
-        if let Some(table) = &self.loot_table {
-            out.insert("LootTable", Tag::String(table.clone()));
-            if self.loot_seed != 0 {
-                out.insert("LootTableSeed", Tag::Long(self.loot_seed));
-            }
-        }
+        Loot::save(self.loot.as_deref(), out);
         if !self.item.is_empty() {
             out.insert("item", crate::inventory::stack_to_nbt(&self.item));
         }

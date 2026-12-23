@@ -83,12 +83,14 @@ pub(crate) mod tripwire;
 pub(crate) mod vault;
 pub(crate) mod weather;
 
+pub use crate::state::block::loot::Loot;
 pub use bed::BedRule;
 pub use beehive::{hive, is_smokey_pos, release_bees_forced};
 pub use bell::attempt_to_ring;
 pub use bonemeal::{apply as bonemeal_apply, grow_crop};
 pub use brewing::{BREW_TIME, RECIPE_TIME_KEY};
 pub use campfire::STOPPED_KEY;
+pub use chest_loot::{loot_mut, loot_ref};
 pub use composter::load_providers;
 pub use contact::push_up_deferred;
 pub use container::{

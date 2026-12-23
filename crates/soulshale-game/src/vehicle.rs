@@ -22,6 +22,7 @@ use crate::output::Effect;
 use crate::rules::Rule;
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::block::loot::Loot;
 use crate::state::context::Env;
 use crate::state::damage::DamageSource;
 
@@ -92,7 +93,7 @@ impl BoatData {
             } else {
                 Vec::new()
             }),
-            loot_table: None.into(),
+            loot: None.into(),
             paddle_positions: [0.0; 2],
             random: LegacyRandom::new(seed),
             bubble_time: 0,
@@ -1175,7 +1176,7 @@ pub fn hurt_boat(
         Vec::new()
     };
     let loot = if destroy || creative {
-        b.loot_table.take()
+        b.loot.as_deref_mut().and_then(Loot::take)
     } else {
         None
     };

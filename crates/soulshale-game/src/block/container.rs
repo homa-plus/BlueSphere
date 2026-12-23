@@ -44,6 +44,7 @@ mod access_tests;
 const BLOCKS: u8 = 4;
 
 pub use crate::state::block::container::{Container, LidStatus, ShulkerLid};
+use crate::state::block::loot::Loot;
 
 impl Container {
     /// An empty container with `size` slots.
@@ -51,8 +52,7 @@ impl Container {
         Container {
             items: vec![ItemStack::EMPTY; size].into_boxed_slice(),
             custom_name: None,
-            loot_table: None,
-            loot_seed: 0,
+            loot: None,
             openers: 0,
             lock: None,
             lid: None,
@@ -1192,11 +1192,11 @@ pub fn component(entity: &BlockEntity, id: u16) -> Option<Box<[u8]>> {
     if id == ids::CONTAINER_LOOT {
         // `RandomizableContainerBlockEntity.collectImplicitComponents`.
         let (table, seed) = match entity {
-            BlockEntity::Container(c) => (c.loot_table.as_deref(), c.loot_seed),
-            BlockEntity::Hopper(h) => (h.loot_table.as_deref(), h.loot_seed),
-            _ => (None, 0),
+            BlockEntity::Container(c) => c.loot.as_deref()?.unrolled()?,
+            BlockEntity::Hopper(h) => h.loot.as_deref()?.unrolled()?,
+            _ => return None,
         };
-        return Some(super::chest_loot::component(table?, seed));
+        return Some(super::chest_loot::component(table, seed));
     }
     if id == ids::CUSTOM_NAME {
         let mut out = Vec::new();
@@ -1229,8 +1229,8 @@ pub fn apply_item_components(level: &mut Level, pos: BlockPos, stack: &ItemStack
     if let Some((table, seed)) = loot {
         // `RandomizableContainerBlockEntity.applyImplicitComponents`.
         match level.block_entity_mut(pos) {
-            Some(BlockEntity::Container(c)) => (c.loot_table, c.loot_seed) = (Some(table), seed),
-            Some(BlockEntity::Hopper(h)) => (h.loot_table, h.loot_seed) = (Some(table), seed),
+            Some(BlockEntity::Container(c)) => c.loot = Loot::of(table, seed),
+            Some(BlockEntity::Hopper(h)) => h.loot = Loot::of(table, seed),
             _ => {}
         }
     }
@@ -1310,7 +1310,7 @@ impl Container {
     pub fn load(&mut self, nbt: &Compound) {
         self.custom_name = load_name(nbt);
         self.lock = super::lock::load(nbt);
-        (self.loot_table, self.loot_seed) = super::chest_loot::load(nbt);
+        self.loot = Loot::load(nbt);
         load_items(nbt, &mut self.items);
     }
 
@@ -1319,7 +1319,7 @@ impl Container {
     pub fn save(&self, out: &mut Compound, also_when_empty: bool) {
         super::lock::save(&self.lock, out);
         save_name(&self.custom_name, out);
-        let table = super::chest_loot::save(self.loot_table.as_deref(), self.loot_seed, out);
+        let table = Loot::save(self.loot.as_deref(), out);
         if also_when_empty && !table {
             save_items_always(&self.items, out);
         } else {

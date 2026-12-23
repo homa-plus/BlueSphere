@@ -13,10 +13,8 @@ pub struct Crafter {
     pub crafting_ticks: i32,
     /// `CustomName`.
     pub custom_name: Option<soulshale_protocol::text::Component>,
-    /// `LootTable` not rolled yet.
-    pub loot_table: Option<String>,
-    /// `LootTableSeed`.
-    pub loot_seed: i64,
+    /// The loot table that fills it.
+    pub loot: Option<Box<super::loot::Loot>>,
     /// `lock` (`LockCode`).
     pub lock: Option<soulshale_nbt::Tag>,
 }

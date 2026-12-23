@@ -252,7 +252,7 @@ pub const PERSISTENT_DATA: &str = "BukkitValues";
 /// one of a mod ([`mod_data_key`]). Soulshale keeps them on the entity and saves them again, so
 /// a world goes back to Paper or the mod's server with them (#461).
 pub fn foreign_entity_key(key: &str) -> bool {
-    key.starts_with("Paper.")
+    key.starts_with("Paper.") && key != crate::block::chest_loot::RECORDS_KEY
         || key.starts_with("Bukkit.")
         || key.starts_with("Spigot.")
         || key == "WorldUUIDMost"

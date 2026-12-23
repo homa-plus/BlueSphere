@@ -159,6 +159,12 @@ version shows its section.
 - Plugins make camels, pandas, foxes, cats, dogs and parrots sit down and stand up like on Paper, with
   the event and a camel's sound (`SITTING`), and let a player jump on the server until they stop it
   (`JUMPING`, plugin ABI `soulshale.entities` 1.27).
+- Plugins read when a chest, minecart or chest boat was filled from its loot table, and its seed stays
+  readable after that, as on Paper (`LOOT_SEED`, `LOOT_LAST_FILLED` and `LOOT_NEXT_REFILL` of plugin ABI
+  `soulshale.blocks` 1.16 and `soulshale.entities` 1.28). Who looted a container on Paper stays
+  saved next to its loot table.
+- Plugins name the command block of a command block minecart without renaming the minecart
+  (`COMMAND_BLOCK_NAME`), and changing other data of the minecart no longer mixes up the two names.
 - Plugins can change the message of `/say`, `/me`, `/msg` and `/teammsg` also when another command
   such as `/execute` runs them (`COMMAND_MESSAGE`, plugin ABI `soulshale.events` 1.55).
 - Plugins hear that a dying player's menu closes before its death counts in the statistics, as on

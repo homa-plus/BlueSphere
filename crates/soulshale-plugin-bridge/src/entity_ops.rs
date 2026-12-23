@@ -376,8 +376,10 @@ pub(super) fn merge_nbt_into(
     if merged == old {
         return Ok(());
     }
+    let unsaved = super::vehicle_props::Unsaved::of(entities, id, nbt);
     soulshale_command_exec::apply_entity_nbt(seeds, data, entities, id, &merged)
         .map_err(|_| status::INVALID_ARGUMENT)?;
+    unsaved.restore(entities, id, &merged);
     // Keys Vanilla never reads (`Paper.…`, `Bukkit.…`) stay on the entity, each as it was given.
     for (key, value) in nbt.iter() {
         if soulshale_game::entities::foreign_entity_key(key) {
