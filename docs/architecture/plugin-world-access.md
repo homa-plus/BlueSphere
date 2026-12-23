@@ -420,7 +420,8 @@ microseconds.
 
 | Hook kind (sweep rows) | Examples | Way |
 |---|---|---|
-| Block updates, redstone, scheduled ticks, pistons, explosions, game events (1, 2) | BlockRedstone, BlockPhysics, BlockPistonExtend, EntityExplode | W, applied after the scheduled tick or block event with its cascade; dispensing lends the level (L) |
+| Block updates and redstone (1) | BlockRedstone, BlockPhysics | L (`LentLevel`): the site goes on with the state it read, as Vanilla does, but leaves a block alone that was dropped in the event. A batch of physics events ends after a handler's write, so the write's own updates run first. While stacks are between two places (`Level::while_moving_items`: comparator updates of a container that changes, a dispenser's behaviour, a placed container before its contents) and for entities W |
+| Scheduled ticks, pistons, explosions, game events (1, 2) | BlockPistonExtend, EntityExplode | W, applied after the scheduled tick or block event with its cascade; dispensing lends the level (L) |
 | Growth, spread, fade, fluid flow (3) | BlockGrow, BlockSpread, BlockFromTo | Chunk plugin data L as before; everything else W |
 | Chunk loads | ChunkLoad, ChunkPopulate | L (`LentWrites::World`) from the chunk runtime, between ticks and loads a plugin asks for (its task or a lent level), as on Paper; a synchronous load inside a running game action (block physics, fluids, travel) lends chunk plugin data only, everything else W |
 | Loot of a container | LootGenerate | L for its plugin data, the slots of that container and the inventory of the player who opens it (`LentWrites::Slots`), which are read again after the event; everything else W |

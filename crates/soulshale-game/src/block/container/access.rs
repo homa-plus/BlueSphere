@@ -162,7 +162,9 @@ impl ContainerRef {
         }
         if let ContainerRef::Composter(pos, state) = self {
             if composter_level(state) < 7 {
-                super::super::composter::hopper_insert(level, pos, state, &stack);
+                level.while_moving_items(|level| {
+                    super::super::composter::hopper_insert(level, pos, state, &stack);
+                });
             }
             return;
         }
@@ -172,12 +174,16 @@ impl ContainerRef {
         if let Some(BlockEntity::Furnace(f)) = level.block_entity_mut(p) {
             f.set_item(level_data.as_deref(), i, stack);
         } else if let Some(BlockEntity::ChiseledBookshelf(_)) = level.block_entity(p) {
-            super::super::bookshelf::set_item(level, p, i, stack);
+            level.while_moving_items(|level| {
+                super::super::bookshelf::set_item(level, p, i, stack);
+            });
         } else if let Some(BlockEntity::Crafter(c)) = level.block_entity_mut(p) {
             c.set_item(i, stack);
         } else if let Some(BlockEntity::Jukebox(_)) = level.block_entity(p) {
             // `JukeboxBlockEntity.setTheItem`: the disc plays.
-            super::super::jukebox::set_the_item(level, p, stack);
+            level.while_moving_items(|level| {
+                super::super::jukebox::set_the_item(level, p, stack);
+            });
         } else if let Some(target) = items_mut(level, p).and_then(|items| items.get_mut(i)) {
             *target = stack;
         }
@@ -202,10 +208,12 @@ impl ContainerRef {
             return;
         };
         if let Some(BlockEntity::ChiseledBookshelf(_)) = level.block_entity(p) {
-            super::super::bookshelf::remove_item(level, p, i);
+            level.while_moving_items(|level| super::super::bookshelf::remove_item(level, p, i));
         } else if let Some(BlockEntity::Jukebox(_)) = level.block_entity(p) {
             // `JukeboxBlockEntity.splitTheItem`: the whole disc leaves, the song stops.
-            super::super::jukebox::set_the_item(level, p, ItemStack::EMPTY);
+            level.while_moving_items(|level| {
+                super::super::jukebox::set_the_item(level, p, ItemStack::EMPTY);
+            });
         } else if let Some(s) = items_mut(level, p).and_then(|items| items.get_mut(i)) {
             s.shrink(1);
         }
@@ -275,7 +283,9 @@ impl ContainerRef {
             // item into a layer when it was set.
             ContainerRef::Composter(pos, state) => {
                 if composter_level(state) == 8 {
-                    super::super::composter::empty(level, None, state, pos);
+                    level.while_moving_items(|level| {
+                        super::super::composter::empty(level, None, state, pos);
+                    });
                 }
             }
         }

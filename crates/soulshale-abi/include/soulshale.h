@@ -5132,7 +5132,8 @@ struct SoulPhysicsEvent {
  * `BLOCK_PHYSICS_BATCH`. Since 1.29. The `BLOCK_PHYSICS` events of one block change's
  * neighbours, in the order the single events would fire, for a handler with
  * `subscribe_flag::BATCH`. Each entry is one
- * event; the world does not change between them.
+ * event; the world does not change between them, unless the handler changes it
+ * (`subscribe_flag::BATCH_STOPS`).
  */
 struct SoulPhysicsBatchEvent {
     /**
@@ -5151,6 +5152,21 @@ struct SoulPhysicsBatchEvent {
      * The events (at least 2); valid only during the call.
      */
     SoulItemsMut_PhysicsEntry entries;
+    /**
+     * Since 1.60. Not 0 once a call of the handler changed the world; valid only
+     * during the call.
+     */
+    const uint32_t *changed;
+    /**
+     * Since 1.60. Out: how many entries were delivered (from the first on), with
+     * `subscribe_flag::BATCH_STOPS`; 0 for
+     * all.
+     */
+    uint32_t fired;
+    /**
+     * 0.
+     */
+    uint32_t reserved;
 };
 
 /**
@@ -13215,7 +13231,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 59
+#define SOUL_EVENTS_MINOR 60
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -17514,6 +17530,7 @@ struct SoulTranslations {
 #define SOUL_SUBSCRIBE_FLAG_BATCH_ONCE 16u
 #define SOUL_SUBSCRIBE_FLAG_SOLE 32u
 #define SOUL_SUBSCRIBE_FLAG_NOT_SOLE 64u
+#define SOUL_SUBSCRIBE_FLAG_BATCH_STOPS 128u
 
 /**
  * What a player does with an item frame (`ItemFrameChangeEvent::action`). Since 1.30.

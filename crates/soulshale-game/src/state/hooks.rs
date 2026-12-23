@@ -398,14 +398,17 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// Fires the `BLOCK_PHYSICS` events of one block change's neighbours (`entries`, in the
     /// order of their single events; `source` the state of the block that changed) in one
     /// call when the plugins take them as a batch, writing each outcome to its `cancelled`.
-    /// `false` when they do not: nothing was fired, the caller fires the single events.
+    /// How many of them were fired: fewer than all when a handler wrote the level, which is
+    /// lent writable unless `read_only` (the caller fires the rest anew). `None` when the
+    /// plugins take no batch: nothing was fired, the caller fires the single events.
     fn physics_batch(
         &self,
-        _world: HookWorld<'_, C>,
+        _level: &mut C::Level,
+        _read_only: bool,
         _source: BlockState,
         _entries: &mut [PhysicsEntry],
-    ) -> bool {
-        false
+    ) -> Option<usize> {
+        None
     }
 
     /// [`Self::event`] of the player `player`'s own click: its inventory and open menu are

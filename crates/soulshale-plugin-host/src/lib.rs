@@ -77,9 +77,9 @@ pub use commands::{Arg, ArgValue, CommandNode, CommandTree, SUGGEST_PREFIX, Send
 pub use density::PluginDensity;
 pub use entity_views::EntityView;
 pub use events::{
-    ChatLine, ChatRenderer, ConfiguringPlayer, DamageReductions, DeathSound, EntityDying,
-    EventWorlds, GameEvent, InteractTarget, LoginOutcome, NewText, OfferedPack, PingStatus,
-    PlaceFacts, PlayerDeath, RespawnPlace, TextDecision, Victim, check_resource_pack,
+    BatchTaker, ChatLine, ChatRenderer, ConfiguringPlayer, DamageReductions, DeathSound,
+    EntityDying, EventWorlds, GameEvent, InteractTarget, LoginOutcome, NewText, OfferedPack,
+    PingStatus, PlaceFacts, PlayerDeath, RespawnPlace, TextDecision, Victim, check_resource_pack,
 };
 pub use generator::{
     GeneratorFailure, GeneratorInstance, GeneratorProvider, GeneratorWorld, Marks,

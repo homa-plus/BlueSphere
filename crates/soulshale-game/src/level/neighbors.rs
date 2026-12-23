@@ -331,11 +331,12 @@ impl Level {
     /// The next steps of the multi-neighbour update `update` (on top of the stack) with one
     /// batch of `BLOCK_PHYSICS` events when a plugin listens and takes batches: from its next
     /// neighbour on, those without `neighborChanged` (whose steps do nothing but their event)
-    /// and the first one with it, which ends the batch. Between those steps no update is added
-    /// and handlers cannot write the world (they get it read-only), so each event sees the
-    /// state its own step would read; the last neighbour's `neighborChanged` runs after the
-    /// events, where its step runs it. `None` when nothing was batched (the step runs alone);
-    /// else whether more steps of the update follow.
+    /// and the first one with it, which ends the batch. Between those steps no update is added,
+    /// and the plugin ends the batch at an event whose handlers wrote the level (the updates of
+    /// that write run next, then the rest in a new batch), so each event sees the state its own
+    /// step would read; the last neighbour's `neighborChanged` runs after the events, where its
+    /// step runs it. `None` when nothing was batched (the step runs alone); else whether more
+    /// steps of the update follow.
     fn physics_batch_step(&mut self, update: Update) -> Option<bool> {
         let Update::Multi {
             source_pos,
@@ -361,6 +362,8 @@ impl Level {
             state: BlockState::AIR,
             cancelled: false,
         }; UPDATE_ORDER.len()];
+        // The update's next neighbour after each entry.
+        let mut follow = [index; UPDATE_ORDER.len()];
         let (mut n, mut next, mut live) = (0, index, false);
         let mut read = FaceReads::NONE;
         while next < UPDATE_ORDER.len() {
@@ -384,11 +387,12 @@ impl Level {
                 state,
                 cancelled: false,
             };
-            n += 1;
             next += 1;
             if next < UPDATE_ORDER.len() && Some(UPDATE_ORDER[next]) == skip {
                 next += 1;
             }
+            follow[n] = next;
+            n += 1;
             if self
                 .behaviours
                 .get(state.block())
@@ -401,18 +405,15 @@ impl Level {
         }
         self.note_faces(source_pos, &read);
         let batch = entries.get_mut(..n).filter(|b| b.len() >= 2)?;
-        // Borrowed, not cloned like `hooks_for`: handlers get the level read-only.
-        let hooks = self.hooks.as_ref()?;
-        if !hooks.physics_batch(
-            crate::hooks::HookWorld::of(self),
-            source.default_state(),
-            batch,
-        ) {
-            return None;
-        }
+        let hooks = std::sync::Arc::clone(self.hooks.as_ref()?);
+        let (dropped, read_only) = (self.blocks_dropped, self.moves_items());
+        let fired = hooks.physics_batch(self, read_only, source.default_state(), batch)?;
+        let fired = fired.clamp(1, n);
         #[cfg(test)]
-        STEPS.with(|s| s.set(s.get() + n as u64));
-        let last = batch[n - 1];
+        STEPS.with(|s| s.set(s.get() + fired as u64));
+        let last = batch[fired - 1];
+        live &= fired == n;
+        next = follow[fired - 1];
         let more = next < UPDATE_ORDER.len();
         match self.updater.stack.last_mut() {
             Some(Update::Multi { index, .. }) if more => *index = next,
@@ -422,6 +423,7 @@ impl Level {
         }
         if live
             && !last.cancelled
+            && !crate::block::hook_events::dropped_since(self, dropped, last.pos, last.state)
             && let Some(f) = self.behaviours.get(last.state.block()).neighbor_changed
         {
             f(self, last.state, last.pos, source, false);

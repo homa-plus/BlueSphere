@@ -501,6 +501,9 @@ impl LevelWrite for LevelView<'_> {
         if self.level_mut.is_some() && self.writes != LentWrites::World {
             return Err(soulshale_abi::status::WRONG_OWNER);
         }
+        if let Some(changed) = self.changed {
+            changed.store(1, std::sync::atomic::Ordering::Relaxed);
+        }
         let level = self.plugin_data_level()?;
         level.note_plugin_write();
         Ok(level)
@@ -629,6 +632,8 @@ pub struct LevelView<'a> {
     level_mut: Option<&'a mut Level>,
     /// What plugins may change through `level_mut`.
     writes: LentWrites,
+    /// Set to 1 with the first write through `level_mut` (a batch of events ends there).
+    changed: Option<&'a std::sync::atomic::AtomicU32>,
     spawn: Option<&'a SpawnReader>,
     /// The world's own spawn, for a view without the level.
     own_spawn: Option<&'a soulshale_game::level::OwnSpawn>,
@@ -658,6 +663,7 @@ impl<'a> LevelView<'a> {
             packet_frame: None,
             level_mut: None,
             writes: LentWrites::World,
+            changed: None,
             spawn: None,
             own_spawn: None,
             values: None,
@@ -1062,19 +1068,19 @@ impl GameHooks for Hooks<'_> {
 
     fn physics_batch(
         &self,
-        world: HookWorld<'_>,
+        level: &mut Level,
+        read_only: bool,
         source: BlockState,
         entries: &mut [soulshale_game::hooks::PhysicsEntry],
-    ) -> bool {
+    ) -> Option<usize> {
+        let taker = self.host.physics_batch_taker()?;
         let mut batch = [soulshale_abi::events::PhysicsEntry {
             pos: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
             state: 0,
             source: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
             cancelled: 0,
         }; 6];
-        let Some(batch) = batch.get_mut(..entries.len()) else {
-            return false;
-        };
+        let batch = batch.get_mut(..entries.len())?;
         for (out, e) in batch.iter_mut().zip(entries.iter()) {
             let pos = soulshale_abi::BlockPos {
                 x: e.pos.x,
@@ -1089,17 +1095,26 @@ impl GameHooks for Hooks<'_> {
                 cancelled: 0,
             };
         }
-        let mut view = self.view(world);
-        if !self
-            .host
-            .physics_batch(Some(&mut view), self.world, u32::from(source.0), batch)
-        {
-            return false;
-        }
+        let changed = std::sync::atomic::AtomicU32::new(0);
+        let mut lent = LentLevel::of(level);
+        let mut view = if taker.stops() && !read_only {
+            let mut view = self.lent_view(&mut lent);
+            view.changed = Some(&changed);
+            view
+        } else {
+            self.view(HookWorld::of(lent.level))
+        };
+        let fired = self.host.physics_batch(
+            &taker,
+            Some(&mut view),
+            (self.world, u32::from(source.0)),
+            &changed,
+            batch,
+        );
         for (e, out) in entries.iter_mut().zip(batch.iter()) {
             e.cancelled = out.cancelled != 0;
         }
-        true
+        Some(fired)
     }
 
     fn event_lent(

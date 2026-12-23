@@ -323,7 +323,8 @@ decl! {
         /// `BLOCK_PHYSICS_BATCH`. Since 1.29. The `BLOCK_PHYSICS` events of one block change's
         /// neighbours, in the order the single events would fire, for a handler with
         /// [`subscribe_flag::BATCH`](crate::events::subscribe_flag::BATCH). Each entry is one
-        /// event; the world does not change between them.
+        /// event; the world does not change between them, unless the handler changes it
+        /// ([`subscribe_flag::BATCH_STOPS`](crate::events::subscribe_flag::BATCH_STOPS)).
         pub struct PhysicsBatchEvent {
             /// Header; `cancelled` is unused and stays 0: each entry has its own.
             pub header: EventHeader,
@@ -333,6 +334,15 @@ decl! {
             pub source_state: BlockState,
             /// The events (at least 2); valid only during the call.
             pub entries: ItemsMut<PhysicsEntry>,
+            /// Since 1.60. Not 0 once a call of the handler changed the world; valid only
+            /// during the call.
+            pub changed: *const u32,
+            /// Since 1.60. Out: how many entries were delivered (from the first on), with
+            /// [`subscribe_flag::BATCH_STOPS`](crate::events::subscribe_flag::BATCH_STOPS); 0 for
+            /// all.
+            pub fired: u32,
+            /// 0.
+            pub reserved: u32,
         }
         /// One event of a [`PhysicsBatchEvent`]. Since 1.29.
         pub struct PhysicsEntry {

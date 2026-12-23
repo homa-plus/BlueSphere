@@ -156,22 +156,57 @@ pub fn passes(level: &Level, kind: EventKind, build: impl FnOnce(Event) -> Event
     fire(level, kind, build).is_none_or(|ev| !ev.cancelled)
 }
 
-/// The power a redstone component at `pos` gets (`BLOCK_REDSTONE`, Bukkit's
-/// `BlockRedstoneEvent`): `new` unless a plugin changes it.
+/// [`fire`] of an event in the middle of block updates about `state` at `pos`: the handlers get
+/// the level writable, as on Paper, unless stacks are on their way
+/// ([`Level::while_moving_items`]). The site goes on with `state`, as Vanilla does with the state
+/// it read. With the event comes whether that block was broken with its drops in it
+/// ([`dropped_since`]): the site then leaves it alone, as placing or dropping it again would copy
+/// it.
 #[inline]
-pub fn redstone(level: &Level, pos: BlockPos, state: BlockState, old: i32, new: i32) -> i32 {
-    fire(level, crate::hooks::EventKind::BlockRedstone, |base| {
-        Event {
-            pos,
-            state: Some(state),
-            value: i64::from(old),
-            extra: i64::from(new),
-            ..base
-        }
-    })
-    .map_or(new, |ev| {
-        i32::try_from(ev.extra.clamp(0, 15)).unwrap_or(new)
-    })
+fn fire_update(
+    level: &mut Level,
+    kind: EventKind,
+    pos: BlockPos,
+    state: BlockState,
+    build: impl FnOnce(Event) -> Event,
+) -> Option<(Event, bool)> {
+    let hooks = level.hooks_for(kind)?;
+    let mut ev = build(Event {
+        pos,
+        state: Some(state),
+        ..Event::new(kind)
+    });
+    if level.moves_items() {
+        hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
+        return Some((ev, false));
+    }
+    let dropped = level.blocks_dropped;
+    hooks.event_level(&mut crate::hooks::LentLevel::of(level), &mut ev);
+    Some((ev, dropped_since(level, dropped, pos, state)))
+}
+
+/// Whether the block `state` at `pos` is gone and blocks dropped since `dropped` was
+/// [`Level::blocks_dropped`].
+#[inline]
+pub(crate) fn dropped_since(level: &Level, dropped: u64, pos: BlockPos, state: BlockState) -> bool {
+    dropped != level.blocks_dropped && level.block(pos).block() != state.block()
+}
+
+/// The power a redstone component at `pos` gets (`BLOCK_REDSTONE`, Bukkit's
+/// `BlockRedstoneEvent`): `new` unless a plugin changes it, `old` when the block was
+/// broken in the event.
+#[inline]
+pub fn redstone(level: &mut Level, pos: BlockPos, state: BlockState, old: i32, new: i32) -> i32 {
+    let kind = crate::hooks::EventKind::BlockRedstone;
+    match fire_update(level, kind, pos, state, |base| Event {
+        value: i64::from(old),
+        extra: i64::from(new),
+        ..base
+    }) {
+        None => new,
+        Some((_, true)) => old,
+        Some((ev, false)) => i32::try_from(ev.extra.clamp(0, 15)).unwrap_or(new),
+    }
 }
 
 /// The UUID of an entity for an event (0 for none or unknown).
@@ -188,17 +223,17 @@ pub fn uuid(level: &Level, id: Option<soulshale_world::entity::EntityId>) -> u12
 
 /// Whether plugins let the block at `pos` react to a neighbour update from a `source` block
 /// (`BLOCK_PHYSICS`, Bukkit's `BlockPhysicsEvent`; the source position is not known: `from` is
-/// `pos`, `key` the source block's default state). `true` when no plugin listens.
+/// `pos`, `key` the source block's default state). `true` when no plugin listens, `false` when
+/// the block was broken in the event.
 #[inline]
 pub fn physics(
-    level: &Level,
+    level: &mut Level,
     pos: BlockPos,
     state: BlockState,
     source: soulshale_data::block::BlockId,
 ) -> bool {
-    passes(level, crate::hooks::EventKind::BlockPhysics, |base| Event {
-        pos,
-        state: Some(state),
+    let kind = crate::hooks::EventKind::BlockPhysics;
+    fire_update(level, kind, pos, state, |base| Event {
         key_state: Some(source.default_state()),
         from: crate::hooks::Place {
             pos: [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)],
@@ -206,6 +241,7 @@ pub fn physics(
         },
         ..base
     })
+    .is_none_or(|(ev, broken)| !ev.cancelled && !broken)
 }
 
 /// `BLOCK_DISPENSE_LOOT` (Bukkit's `BlockDispenseLootEvent`) of a trial spawner or vault at

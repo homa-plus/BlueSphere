@@ -293,6 +293,10 @@ version shows its section.
   that were hit, and the first two also come for potions without effects. `WaterBottleSplashEvent`
   comes for every potion that breaks, as on Paper; cancelled, no fire goes out (plugin ABI
   `soulshale.events` 1.59, for Java plugins with the next Open Bukkit Layer).
+- What a plugin changes in `BlockRedstoneEvent` and `BlockPhysicsEvent` applies at once, as on
+  Paper. Before, a block it set could be overwritten by the block that was just reacting. Reading a
+  container there rolls its loot table (plugin ABI `soulshale.events` 1.60; for `BlockPhysicsEvent`
+  in Java plugins with the next Open Bukkit Layer).
 
 ### Bedrock
 

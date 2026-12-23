@@ -1,4 +1,4 @@
-abi 1.59
+abi 1.60
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -277,6 +277,7 @@ const subscribe_flag::BATCH: u32 = 8
 const subscribe_flag::BATCH_ONCE: u32 = 16
 const subscribe_flag::SOLE: u32 = 32
 const subscribe_flag::NOT_SOLE: u32 = 64
+const subscribe_flag::BATCH_STOPS: u32 = 128
 const item_frame_action::PLACE: u32 = 0
 const item_frame_action::REMOVE: u32 = 1
 const item_frame_action::ROTATE: u32 = 2
@@ -1348,11 +1349,14 @@ struct PhysicsEvent size=52 align=4
   state: BlockState @32
   source: BlockPos @36
   source_state: BlockState @48
-struct PhysicsBatchEvent size=40 align=8
+struct PhysicsBatchEvent size=56 align=8
   header: EventHeader @0
   world: WorldHandle @12
   source_state: BlockState @20
   entries: ItemsMut<PhysicsEntry> @24
+  changed: *constu32 @40
+  fired: u32 @48
+  reserved: u32 @52
 struct PhysicsEntry size=32 align=4
   pos: BlockPos @0
   state: BlockState @12
