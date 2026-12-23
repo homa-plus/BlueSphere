@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"os"
+	"time"
 
 	applydiff "diffapply"
 	"packq"
@@ -57,5 +59,15 @@ func loadPQ(path, role string) (*bt.Package, error) {
 			Read: fe.Read,
 		})
 	}
-	return bt.LoadPackage(role, filepath.Base(path), entries)
+	pkg, err := bt.LoadPackage(role, filepath.Base(path), entries)
+	if err != nil {
+		return nil, err
+	}
+	if arc.Meta.Timestamp != 0 {
+		pkg.Timestamp = time.Unix(0, arc.Meta.Timestamp)
+	} else if info, statErr := os.Stat(path); statErr == nil {
+		// Старые архивы не содержат timestamp: используем время самого файла.
+		pkg.Timestamp = info.ModTime()
+	}
+	return pkg, nil
 }

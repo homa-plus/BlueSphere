@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func tmpArchive(t *testing.T) string {
@@ -58,6 +59,37 @@ func checkFiles(t *testing.T, pq PackQ, files []WFileEntry, want map[string][]by
 		if !bytes.Equal(got, want[fe.Name]) {
 			t.Fatalf("Read(%q): содержимое не совпало (len %d, want %d)", fe.Name, len(got), len(want[fe.Name]))
 		}
+	}
+}
+
+func TestTimestampRoundTrip(t *testing.T) {
+	path := tmpArchive(t)
+	want := int64(1_765_000_000_123_456_789)
+	if err := WritePQ(path, MetaData{Timestamp: want}, nil); err != nil {
+		t.Fatalf("WritePQ: %v", err)
+	}
+	pq, err := ReadPQ(path)
+	if err != nil {
+		t.Fatalf("ReadPQ: %v", err)
+	}
+	if pq.Meta.Timestamp != want {
+		t.Fatalf("timestamp: got %d, want %d", pq.Meta.Timestamp, want)
+	}
+}
+
+func TestWritePQSetsTimestampWhenMissing(t *testing.T) {
+	path := tmpArchive(t)
+	before := time.Now().UnixNano()
+	if err := WritePQ(path, MetaData{}, nil); err != nil {
+		t.Fatalf("WritePQ: %v", err)
+	}
+	after := time.Now().UnixNano()
+	pq, err := ReadPQ(path)
+	if err != nil {
+		t.Fatalf("ReadPQ: %v", err)
+	}
+	if pq.Meta.Timestamp < before || pq.Meta.Timestamp > after {
+		t.Fatalf("timestamp %d outside [%d, %d]", pq.Meta.Timestamp, before, after)
 	}
 }
 
