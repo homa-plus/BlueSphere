@@ -204,7 +204,7 @@ impl MenuTargetsWrite for PluginWorld<'_> {
             .player_by_uuid(player.to_u128())
             .ok_or_else(|| Error::not_found("missing viewer"))?;
         Ok(session != 0
-            && menu::open_container(level, id).is_some_and(|m| m.session == session)
+            && menu::open_container(&level.entities, id).is_some_and(|m| m.session == session)
             && menu::close_for(level, id))
     }
 }

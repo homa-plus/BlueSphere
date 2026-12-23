@@ -101,7 +101,7 @@ fn clicks_into_a_plugin_container_follow_its_max_stack() {
         let inside: i32 = store.lock().items.iter().map(count).sum();
         let inventory = &level.entities.player(viewer).expect("viewer").inventory;
         let kept: i32 = inventory.items.iter().map(count).sum();
-        let cursor = super::cursor(level, viewer).map_or(0, |s| count(&s));
+        let cursor = super::cursor(&level.entities, viewer).map_or(0, |s| count(&s));
         assert_eq!(inside + kept + cursor, 40, "slot {slot} {input:?}");
     };
     let slots = || {

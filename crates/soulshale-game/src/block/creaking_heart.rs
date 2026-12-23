@@ -222,12 +222,10 @@ fn home_of(m: &crate::state::mob::MobData) -> Option<BlockPos> {
 
 /// Whether the creaking with `uuid` is loaded and bound to a heart other than `pos`: a stale
 /// link a rebinding left behind.
-fn bound_elsewhere(level: &Level, pos: BlockPos, uuid: u128) -> bool {
-    level
-        .entities
-        .store
+fn bound_elsewhere(ents: &crate::state::Entities, pos: BlockPos, uuid: u128) -> bool {
+    ents.store
         .by_uuid(uuid)
-        .and_then(|id| level.entities.mob(id))
+        .and_then(|id| ents.mob(id))
         .and_then(home_of)
         .is_some_and(|h| h != pos)
 }
@@ -382,11 +380,15 @@ fn bind_spawned(level: &mut Level, pos: BlockPos, id: EntityId) {
 
 /// The UUID of the creaking the heart at `pos` knows (`creakingInfo`); `None` for a block
 /// that is no creaking heart.
-pub fn creaking_of(level: &Level, pos: BlockPos) -> Option<Option<u128>> {
+pub fn creaking_of(
+    level: &Level,
+    ents: &crate::state::Entities,
+    pos: BlockPos,
+) -> Option<Option<u128>> {
     heart(level, pos).map(|h| {
         h.creaking
             .map(|l| l.uuid)
-            .filter(|&u| !bound_elsewhere(level, pos, u))
+            .filter(|&u| !bound_elsewhere(ents, pos, u))
     })
 }
 
@@ -948,11 +950,11 @@ mod tests {
             .expect("creaking");
         assert!(set_creaking(&mut level, a, Some(id)));
         assert!(set_creaking(&mut level, b, Some(id)));
-        assert_eq!(creaking_of(&level, a), Some(None));
-        assert_eq!(creaking_of(&level, b), Some(Some(uuid)));
+        assert_eq!(creaking_of(&level, &level.entities, a), Some(None));
+        assert_eq!(creaking_of(&level, &level.entities, b), Some(Some(uuid)));
         // A stale link as saved before: the old heart neither reports nor removes it.
         heart_mut(&mut level, a).expect("heart").creaking = Some(Link { uuid, entity: None });
-        assert_eq!(creaking_of(&level, a), Some(None));
+        assert_eq!(creaking_of(&level, &level.entities, a), Some(None));
         remove_protector(&mut level, a, None);
         assert!(level.entities.mob(id).is_some_and(|m| !m.removed));
         assert!(is_protector(&level, b, uuid));
