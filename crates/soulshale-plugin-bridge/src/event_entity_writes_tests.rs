@@ -470,9 +470,8 @@ fn acting_player_is_changed_at_the_next_apply_point() {
     assert_eq!(at(&level), soulshale_base::Vec3::new(5.5, -60.0, 6.5));
     // Only once: the next apply point leaves the player where it went since.
     let since = soulshale_base::Vec3::new(1.5, -60.0, 1.5);
-    let mut entity = level.entities.store.get_mut(me).expect("player");
-    entity.set_pos(since);
-    drop(entity);
+    let entity = level.entities.store.get_mut(me);
+    entity.expect("player").set_pos(since);
     let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
     view.damage = Some(DamageWorld::Level(&mut level));
     behind.apply(&mut view, false, None);
