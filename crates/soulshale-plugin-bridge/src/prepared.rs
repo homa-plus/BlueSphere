@@ -200,7 +200,7 @@ pub(super) fn spawn(
     let parts = w.1.parts();
     soulshale_command_exec::spawn_prepared(&mut env(w, &parts), &source, draft.mob, pos, &nbt)
         .map(|target| Uuid::from_u128(target.uuid))
-        .map_err(|_| Error::invalid("could not spawn prepared mob"))
+        .map_err(|e| super::entity_ops::spawn_error(&e, "could not spawn prepared mob"))
 }
 
 fn slot(index: u32) -> Result<EquipmentSlot> {

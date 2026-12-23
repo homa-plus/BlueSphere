@@ -385,6 +385,13 @@ impl WriteBehind {
                         plugin_name(write.plugin)
                     );
                 }
+                // Another listener did not want it (the spawn of a copy): Paper prints nothing either.
+                Err(e) if e.is_cancelled() => log::debug!(
+                    "Plugin {}: a write made in an event ({}) was refused: {}",
+                    plugin_name(write.plugin),
+                    call_name(write.call),
+                    e.message()
+                ),
                 Err(e) => log::warn!(
                     "Plugin {}: a write made in an event ({}) failed at the end of the step: {}",
                     plugin_name(write.plugin),
