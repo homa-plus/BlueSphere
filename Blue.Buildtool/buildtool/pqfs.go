@@ -40,10 +40,11 @@ type pqHandle struct {
 type pqFS struct {
 	fuse.FileSystemBase
 
-	root    string
+	root      string
 	entries   map[string]bt.Entry
 	entryTime map[string]time.Time
 	dirs      map[string]struct{}
+	pinned    map[string]time.Time // guarded by mu
 
 	mu       sync.RWMutex
 	deleted  map[string]struct{}
@@ -84,6 +85,7 @@ func newPQFS(root string, pkgs []*bt.Package) (*pqFS, error) {
 		entries:   make(map[string]bt.Entry),
 		entryTime: make(map[string]time.Time),
 		dirs:      map[string]struct{}{"": {}},
+		pinned:    make(map[string]time.Time),
 		deleted: make(map[string]struct{}),
 		handles: make(map[uint64]*pqHandle),
 
@@ -172,6 +174,27 @@ func (p *pqFS) hidden(rel string) bool {
 	return ok
 }
 
+func (p *pqFS) pin(times map[string]time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for rel, t := range times {
+		p.pinned[rel] = t
+	}
+}
+
+func (p *pqFS) unpin(rel string) {
+	p.mu.Lock()
+	delete(p.pinned, rel)
+	p.mu.Unlock()
+}
+
+func (p *pqFS) pinnedTime(rel string) (time.Time, bool) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	t, ok := p.pinned[rel]
+	return t, ok
+}
+
 func (p *pqFS) setDeleted(rel string, deleted bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -257,6 +280,7 @@ func statFromInfo(info fs.FileInfo, stat *fuse.Stat_t) {
 		mode |= fuse.S_IFREG
 	}
 	fillPQStat(stat, mode, info.Size(), info.ModTime())
+	stat.Birthtim = fuse.NewTimespec(bt.FileCreationTime(info))
 	if info.IsDir() {
 		stat.Nlink = 2
 	}
@@ -270,6 +294,19 @@ func pqMode(name string) uint32 {
 }
 
 func (p *pqFS) getattr(rel string, stat *fuse.Stat_t, fh uint64) int {
+	rc := p.rawAttr(rel, stat, fh)
+	if rc == 0 {
+		if t, ok := p.pinnedTime(rel); ok {
+			tm := fuse.NewTimespec(t)
+			// Cargo uses mtime for incremental rebuilds; Birthtim exposes the
+			// same logical timestamp as the file's creation time on Windows.
+			stat.Mtim, stat.Ctim, stat.Birthtim = tm, tm, tm
+		}
+	}
+	return rc
+}
+
+func (p *pqFS) rawAttr(rel string, stat *fuse.Stat_t, fh uint64) int {
 	if h := p.getHandle(fh); h != nil {
 		switch {
 		case h.node != nil:
@@ -410,6 +447,7 @@ func (p *pqFS) openBacking(rel string, flags int) (int, uint64) {
 	}
 	h := &pqHandle{node: n, append: flags&fuse.O_APPEND != 0}
 	if flags&fuse.O_TRUNC != 0 {
+		p.unpin(rel)
 		n.mu.Lock()
 		err := n.truncate(p, 0)
 		n.mu.Unlock()
@@ -585,6 +623,7 @@ func (p *pqFS) Write(name string, buff []byte, offset int64, fh uint64) int {
 	}
 
 	n := h.node
+	p.unpin(n.rel)
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if err := n.makeRaw(p, false); err != nil {
@@ -629,6 +668,7 @@ func (p *pqFS) Truncate(name string, size int64, fh uint64) int {
 	if h != nil {
 		n = h.node
 	}
+	p.unpin(rel)
 	if n == nil {
 		if err := p.materialize(rel); err != nil {
 			return pqErr(err)
@@ -811,6 +851,7 @@ func (p *pqFS) Unlink(name string) int {
 	if p.isDir(rel) {
 		return -fuse.EISDIR
 	}
+	p.unpin(rel)
 	p.memMu.Lock()
 	delete(p.memFiles, rel)
 	p.memMu.Unlock()
@@ -942,6 +983,12 @@ func (p *pqFS) Rename(oldName, newName string) int {
 	}
 	p.setDeleted(oldRel, true)
 	p.setDeleted(newRel, false)
+	if t, ok := p.pinnedTime(oldRel); ok {
+		p.mu.Lock()
+		delete(p.pinned, oldRel)
+		p.pinned[newRel] = t
+		p.mu.Unlock()
+	}
 	return 0
 }
 
@@ -987,6 +1034,7 @@ func (p *pqFS) Utimens(name string, times []fuse.Timespec) int {
 		}
 		return 0
 	}
+	p.unpin(rel)
 	if err := p.materialize(rel); err != nil {
 		return pqErr(err)
 	}
