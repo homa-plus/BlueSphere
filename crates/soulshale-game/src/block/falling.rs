@@ -685,6 +685,9 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
                 if !crate::hook_events::change_block_in(level, id, block_pos, state) {
                     // Bukkit's `EntityChangeBlockEvent` cancelled: the entity goes, no block,
                     // no drop.
+                    if !keep {
+                        level.entities.note_remains(id, false);
+                    }
                     remove(level);
                     removed = true;
                 } else if level.set_block_and_update(block_pos, state) {

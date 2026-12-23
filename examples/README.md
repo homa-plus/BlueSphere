@@ -18,7 +18,8 @@ source. See [Plugin development](../docs/plugins.md).
 | [`service`](service) | A greeting service other plugins call |
 | [`c-plugin`](c-plugin) | A plugin in C against `soulshale.h` |
 
-WebAssembly examples (Rust, C, Go, C#, Java) are in
+To start a plugin of your own, native and WebAssembly from one project, see
+[A first plugin](../docs/plugins.md#a-first-plugin). WebAssembly examples (Rust, C, Go, C#, Java) are in
 [soulshale-wasm](https://github.com/hthoene/soulshale-wasm/tree/main/examples).
 
 **Building a plugin with an AI agent?** Read

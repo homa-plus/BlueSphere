@@ -11,10 +11,10 @@ with examples.
 
 ## This plugin
 
-- Kind: native (Rust | C) | WebAssembly (Rust | C | Go | C# | Java)
+- Kind: Rust, native and WebAssembly | native (Rust | C) | WebAssembly (C | Go | C# | Java)
 - Oldest Soulshale release supported: `<tag>` (the SDK is pinned to it in `Cargo.toml`)
-- Build: `cargo build --release` | `cargo build --release --target wasm32-wasip2` and
-  `soulshale-wasm pack <file>.wasm --manifest wasm-plugin.toml`
+- Build: `soulshale-wasm build` (`dist/<id>.soul` and `dist/<id>.wasm`) | `cargo build --release` |
+  the SDK's build script and `soulshale-wasm pack <file>.wasm --manifest wasm-plugin.toml`
 - Test: `cargo test` for the logic; on a local server with
   [soulshale-bots](https://github.com/hthoene/soulshale-bots)
 

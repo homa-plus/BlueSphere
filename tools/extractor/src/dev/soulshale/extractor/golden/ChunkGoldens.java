@@ -64,6 +64,12 @@ public final class ChunkGoldens {
         new int[][] {{0, 0}, {1, -1}, {-7, 13}, {37, -52}, {-150, 90}, {400, -1000}}),
     new Dimension("minecraft:overworld", NoiseGeneratorSettings.OVERWORLD, -7302402383914416L, -64, 384,
         new int[][] {{0, 0}, {-3, 8}, {64, 64}, {-500, 250}}),
+    // Frozen ocean icebergs with carved snow: it counts towards the snow depth although the
+    // column does not place it, so the blocks below are packed ice.
+    new Dimension("minecraft:overworld", NoiseGeneratorSettings.OVERWORLD, 3903571330794824665L, -64, 384,
+        new int[][] {{-3, 4}, {-2, 4}}),
+    new Dimension("minecraft:overworld", NoiseGeneratorSettings.OVERWORLD, 5780429649182468871L, -64, 384,
+        new int[][] {{4, -1}, {6, 0}}),
     new Dimension("minecraft:nether", NoiseGeneratorSettings.NETHER, 42L, 0, 256,
         new int[][] {{0, 0}, {3, -5}, {-20, 11}}),
     // Floor lava of the material rules in carved blocks below the lava level, which the

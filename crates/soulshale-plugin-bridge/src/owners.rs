@@ -3,7 +3,7 @@
 use std::hash::BuildHasher;
 
 use soulshale_abi::WorldHandle;
-use soulshale_plugin_host::api::write_behind::{Take, WriteBehind};
+use soulshale_plugin_host::api::write_behind::{QueuedWrite, Remains, Take, WriteBehind};
 use soulshale_plugin_host::api::{BlocksRead, InventoriesRead, Owned, Subject, WorldRead};
 
 use super::{LevelView, PluginWorld, ReadWorld, goals};
@@ -118,6 +118,18 @@ impl Owned for PluginWorld<'_> {
         stamp(self, &self.1.plugin().item_stacks, take)
     }
 
+    fn carried(&self, entity: soulshale_abi::Uuid) -> Option<Vec<String>> {
+        crate::copies::carried(self, entity)
+    }
+
+    fn remains(&self, entity: soulshale_abi::Uuid) -> Option<Remains> {
+        crate::copies::remains(self, entity)
+    }
+
+    fn hands_out(&self, write: &mut QueuedWrite, carried: &[String]) -> bool {
+        crate::copies::hands_out(&self.1.plugin().item_stacks, write, carried)
+    }
+
     fn stack_stamp(&self, stack: soulshale_abi::ItemStack) -> Option<u64> {
         held_stack_stamp(&self.1.plugin().item_stacks, stack)
     }
@@ -224,6 +236,18 @@ impl Owned for LevelView<'_> {
 
     fn stamp(&self, take: &Take) -> Option<u64> {
         stamp(self, self.stacks, take)
+    }
+
+    fn carried(&self, entity: soulshale_abi::Uuid) -> Option<Vec<String>> {
+        crate::copies::carried(self, entity)
+    }
+
+    fn remains(&self, entity: soulshale_abi::Uuid) -> Option<Remains> {
+        crate::copies::remains(self, entity)
+    }
+
+    fn hands_out(&self, write: &mut QueuedWrite, carried: &[String]) -> bool {
+        crate::copies::hands_out(self.stacks, write, carried)
     }
 
     fn stack_stamp(&self, stack: soulshale_abi::ItemStack) -> Option<u64> {
