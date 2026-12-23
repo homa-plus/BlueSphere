@@ -488,7 +488,7 @@ fn check_burn_out(level: &mut Level, pos: BlockPos, chance: i32, age: i32) {
             state: Some(old),
             ..crate::hooks::Event::new(EventKind::BlockBurn)
         };
-        hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
+        hooks.event_level(&mut crate::hooks::LentLevel::of(level), &mut ev);
         if ev.cancelled {
             return;
         }

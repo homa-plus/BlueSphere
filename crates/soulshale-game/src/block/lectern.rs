@@ -5,14 +5,14 @@
 use crate::hooks::EventKind;
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction};
-use soulshale_block::{PosExt, StateExt};
+use soulshale_block::PosExt;
 use soulshale_data::block::property::{FACING, HAS_BOOK, POWERED};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::game_events::events;
-use crate::hooks::HookWorld;
+use crate::hooks::LentLevel;
 use crate::inventory_events;
 use crate::item::ItemStack;
 use crate::output::GameEventContext;
@@ -31,13 +31,16 @@ impl Lectern {
         } else {
             1.0
         };
-        // `hasBook()`: the stack holds writable or written book content.
-        let has_book = crate::book::has_writable_content(&self.book)
+        jcast::f2i((progress * 14.0).floor()) + i32::from(self.has_book())
+    }
+
+    /// `hasBook()`: the stack holds writable or written book content.
+    fn has_book(&self) -> bool {
+        crate::book::has_writable_content(&self.book)
             || self
                 .book
                 .component(soulshale_protocol::components::ids::WRITTEN_BOOK_CONTENT)
-                .is_some();
-        jcast::f2i((progress * 14.0).floor()) + i32::from(has_book)
+                .is_some()
     }
 
     /// `loadAdditional`.
@@ -167,40 +170,42 @@ fn use_item_on(
             .item(stack.item, soulshale_data::tags::item::LECTERN_BOOKS)
     });
     if is_book {
-        // Paper's `PlayerInsertLecternBookEvent`: a cancelled book stays in the hand, plugins
-        // may change the book placed.
-        let mut placed = None;
-        if let Some(hooks) = level.hooks_for(EventKind::LecternInsert) {
-            let player = level.entities.store.get(ctx.player).map_or(0, |e| e.uuid());
-            let one = stack.with_count(1);
-            let world = HookWorld::of(level);
-            match inventory_events::lectern(
-                &*hooks,
-                world,
-                EventKind::LecternInsert,
-                player,
-                pos,
-                &one,
-                0,
-                0,
-            ) {
-                Some((_, book)) => placed = book.filter(|b| !b.is_empty()),
-                None => return ItemInteraction::Pass,
-            }
-        }
-        let book = stack.split(1);
-        let book = placed.unwrap_or(book);
-        return if place_book(level, Some(ctx.player), pos, book) {
-            ItemInteraction::Done(Interaction::Success)
-        } else {
-            ItemInteraction::Pass
-        };
+        insert_book(level, pos, ctx.player, stack);
+        // `tryPlaceBook` of a lectern without a book, whatever a plugin did.
+        return ItemInteraction::Done(Interaction::Success);
     }
     if stack.is_empty() {
         ItemInteraction::Pass
     } else {
         ItemInteraction::TryWithEmptyHand
     }
+}
+
+/// A book of `player`'s `stack` goes on the lectern, behind Paper's
+/// `PlayerInsertLecternBookEvent`: a cancelled one stays in the hand, plugins may change the
+/// book placed. It takes the place of a book the handlers put on the lectern, as on Paper;
+/// it stays in the hand when they took the lectern away (Paper loses it).
+fn insert_book(level: &mut Level, pos: BlockPos, player: EntityId, stack: &mut ItemStack) {
+    let mut placed = None;
+    if let Some(hooks) = level.hooks_for(EventKind::LecternInsert) {
+        let uuid = level.entities.store.get(player).map_or(0, |e| e.uuid());
+        match inventory_events::lectern(
+            |ev| hooks.event_level(&mut LentLevel::of(level), ev),
+            EventKind::LecternInsert,
+            uuid,
+            pos,
+            &stack.with_count(1),
+            (0, 0),
+        ) {
+            Some((_, book)) => placed = book.filter(|b| !b.is_empty()),
+            None => return,
+        }
+    }
+    if !matches!(level.block_entity(pos), Some(BlockEntity::Lectern(_))) {
+        return;
+    }
+    let book = stack.split(1);
+    set_book(level, Some(player), pos, placed.unwrap_or(book));
 }
 
 /// `LecternBlockEntity.preRemoveSideEffects`: the book drops on the lectern's front.
@@ -262,24 +267,33 @@ fn reset_book_state(level: &mut Level, source: Option<EntityId>, pos: BlockPos, 
 
 /// `LecternBlock.placeBook`: a book goes on the lectern. Returns whether it was placed
 /// (`tryPlaceBook`).
+#[cfg(test)]
 pub fn place_book(
     level: &mut Level,
     source: Option<EntityId>,
     pos: BlockPos,
     book: ItemStack,
 ) -> bool {
-    if !level.block(pos).is(ids::LECTERN) || level.block(pos).flag(HAS_BOOK) {
+    if level.block(pos).flag(HAS_BOOK) {
         return false;
     }
-    let Some(BlockEntity::Lectern(lectern)) = level.block_entity_mut(pos) else {
+    if !matches!(level.block_entity(pos), Some(BlockEntity::Lectern(_))) {
         return false;
+    }
+    set_book(level, source, pos, book);
+    true
+}
+
+/// `LecternBlock.placeBook` on the lectern at `pos`, over the book it has.
+fn set_book(level: &mut Level, source: Option<EntityId>, pos: BlockPos, book: ItemStack) {
+    let Some(BlockEntity::Lectern(lectern)) = level.block_entity_mut(pos) else {
+        return;
     };
     lectern.page_count = page_count(&book);
     lectern.book = book;
     lectern.page = 0;
     reset_book_state(level, source, pos, true);
     level.play_block_sound(None, pos, sound_id("item.book.put"), SOUND_BLOCKS, 1.0, 1.0);
-    true
 }
 
 /// `removeItemNoUpdate(0)` + `onBookItemRemove`: the book is taken.

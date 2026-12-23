@@ -79,10 +79,11 @@ pub fn vehicle_damage(
 }
 
 /// `VehicleDestroyEvent`: `vehicle` is about to break from `damage` of `damage_type` by
-/// `attacker` and `direct`, as in [`vehicle_damage`]. `false` cancels it: it stays.
+/// `attacker` and `direct`, as in [`vehicle_damage`]. `false` cancels it: it stays. The handlers
+/// may change the entities: what the vehicle holds is read again afterwards.
 pub fn vehicle_destroy(
     hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
+    (level, entities): (Option<&crate::state::Level>, &mut crate::state::Entities),
     vehicle: u128,
     vehicle_type: &str,
     (attacker, direct): (u128, u128),
@@ -92,18 +93,17 @@ pub fn vehicle_destroy(
     if !hooks.wants(EventKind::VehicleDestroy) {
         return true;
     }
-    hooks.cancellable(
-        world,
-        Event {
-            entity: vehicle,
-            entity_type: vehicle_type.to_owned(),
-            other: attacker,
-            source: direct,
-            key: damage_type.to_owned(),
-            amount: f64::from(damage),
-            ..Event::new(EventKind::VehicleDestroy)
-        },
-    )
+    let mut ev = Event {
+        entity: vehicle,
+        entity_type: vehicle_type.to_owned(),
+        other: attacker,
+        source: direct,
+        key: damage_type.to_owned(),
+        amount: f64::from(damage),
+        ..Event::new(EventKind::VehicleDestroy)
+    };
+    hooks.event_entities(level, entities, &mut ev);
+    !ev.cancelled
 }
 
 /// `VehicleMoveEvent`: `vehicle` moved from `from` to `to` this tick (check
@@ -361,21 +361,16 @@ pub fn crafter_craft(
 /// `PlayerTakeLecternBookEvent`, `PlayerInsertLecternBookEvent` or
 /// `PlayerLecternPageChangeEvent` (`kind`): `player` at the lectern `pos` with `book` on
 /// `page`, turning to `new_page`. The new page and the book to insert (`LECTERN_INSERT`,
-/// changed or not), `None` when cancelled.
-#[allow(clippy::too_many_arguments, reason = "one parameter per field")]
+/// changed or not), `None` when cancelled. `call` posts the event with what its site lends: the
+/// caller reads the lectern again afterwards.
 pub fn lectern(
-    hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
+    call: impl FnOnce(&mut Event),
     kind: crate::hooks::EventKind,
     player: u128,
     pos: BlockPos,
     book: &ItemStack,
-    page: i32,
-    new_page: i32,
+    (page, new_page): (i32, i32),
 ) -> Option<(i32, Option<ItemStack>)> {
-    if !hooks.wants(kind) {
-        return Some((new_page, None));
-    }
     let mut ev = Event {
         entity: player,
         pos,
@@ -384,7 +379,7 @@ pub fn lectern(
         value: i64::from(new_page),
         ..Event::new(kind)
     };
-    hooks.event(world, &mut ev);
+    call(&mut ev);
     (!ev.cancelled).then(|| (clamp_i32(ev.value), item_out(&ev)))
 }
 
@@ -530,29 +525,22 @@ pub fn trade_select(hooks: &dyn GameHooks, player: u128, merchant: u128, index: 
 /// Paper's `PlayerTradeEvent`: `player` is about to take trade `index` (`offer`: Vanilla's
 /// offer SNBT) of `merchant`. Whether it rewards experience and counts as a use, `None` when
 /// cancelled.
-#[allow(clippy::too_many_arguments, reason = "one parameter per field")]
 pub fn player_trade(
-    hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
+    call: impl FnOnce(&mut Event),
     player: u128,
     merchant: u128,
     index: i32,
     offer: &str,
-    reward_exp: bool,
-    increase_uses: bool,
 ) -> Option<(bool, bool)> {
-    if !hooks.wants(EventKind::PlayerTrade) {
-        return Some((reward_exp, increase_uses));
-    }
     let mut ev = Event {
         entity: player,
         other: merchant,
         value: i64::from(index),
         text: offer.to_owned(),
-        flags: u32::from(reward_exp) | u32::from(increase_uses) << 1,
+        flags: 3,
         ..Event::new(EventKind::PlayerTrade)
     };
-    hooks.event(world, &mut ev);
+    call(&mut ev);
     (!ev.cancelled).then_some((ev.flags & 1 != 0, ev.flags & 2 != 0))
 }
 
@@ -762,16 +750,12 @@ pub fn bundle_select(
 /// `damage` (0 undamaged, 1 chipped, 2 damaged, 3 breaks). The state to set, `None` when
 /// cancelled.
 pub fn anvil_damage(
-    hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
+    call: impl FnOnce(&mut Event),
     player: u128,
     pos: BlockPos,
     state: BlockState,
     damage: i32,
 ) -> Option<i32> {
-    if !hooks.wants(EventKind::AnvilDamage) {
-        return Some(damage);
-    }
     let mut ev = Event {
         entity: player,
         pos,
@@ -779,6 +763,6 @@ pub fn anvil_damage(
         value: i64::from(damage),
         ..Event::new(EventKind::AnvilDamage)
     };
-    hooks.event(world, &mut ev);
+    call(&mut ev);
     (!ev.cancelled).then(|| clamp_i32(ev.value).clamp(0, 3))
 }

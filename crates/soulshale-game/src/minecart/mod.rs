@@ -259,6 +259,12 @@ impl Entities {
             .map(|b| b.items.as_slice())
     }
 
+    /// Whether the loot table of a container entity is not rolled yet.
+    pub fn container_loot_waits(&self, id: EntityId) -> bool {
+        (self.minecart(id)).is_some_and(|m| m.loot_table.is_some())
+            || self.boat(id).is_some_and(|b| b.loot_table.is_some())
+    }
+
     /// `LootTable` and `LootTableSeed` of a container entity that still has its loot to roll.
     #[inline]
     pub fn container_loot_mut(&mut self, id: EntityId) -> Option<&mut Option<(String, i64)>> {

@@ -974,10 +974,14 @@ fn pickup<S: MenuSlots + ?Sized>(
                 (clicked.count + 1) / 2
             };
             if let Some(mut taken) = try_remove(data, s, index, amount, i32::MAX) {
+                let before = taken.clone();
                 s.state().carried = taken.clone();
                 s.on_take(data, index, &mut taken, ctx, drops);
-                // `onTake` changed the carried stack itself (map post-processing).
-                s.state().carried = taken;
+                // `onTake` changed the carried stack itself (map post-processing), unless a
+                // plugin put another one there meanwhile.
+                if taken != before && s.state_ref().carried == before {
+                    s.state().carried = taken;
+                }
             }
         } else if s.may_place(data, index, &carried) {
             if clicked.same_item_same_components(&carried) {
@@ -992,9 +996,14 @@ fn pickup<S: MenuSlots + ?Sized>(
         } else if clicked.same_item_same_components(&carried) {
             let space = item::max_stack_size(&carried) - carried.count;
             if let Some(mut taken) = try_remove(data, s, index, clicked.count, space) {
-                // `onTake` first: a cancelled trade takes the stack back.
+                let count = taken.count;
+                s.state().carried.grow(count);
+                let grown = s.state_ref().carried.clone();
                 s.on_take(data, index, &mut taken, ctx, drops);
-                s.state().carried.grow(taken.count);
+                // A cancelled trade takes the stack back.
+                if taken.count != count && s.state_ref().carried == grown {
+                    s.state().carried.shrink(count - taken.count);
+                }
             }
         }
     }
@@ -1019,9 +1028,7 @@ fn swap<S: MenuSlots + ?Sized>(
             s.inventory().set(source_index, target.clone());
             s.on_swap_craft(index, target.count);
             set_by_player(data, s, index, ItemStack::EMPTY);
-            let mut taken = target;
-            s.on_take(data, index, &mut taken, ctx, drops);
-            s.inventory().set(source_index, taken);
+            take_swapped(data, s, index, source_index, &target, ctx, drops);
         }
     } else if target.is_empty() {
         if s.may_place(data, index, &source) {
@@ -1052,10 +1059,26 @@ fn swap<S: MenuSlots + ?Sized>(
         } else {
             s.inventory().set(source_index, target.clone());
             set_by_player(data, s, index, source);
-            let mut taken = target;
-            s.on_take(data, index, &mut taken, ctx, drops);
-            s.inventory().set(source_index, taken);
+            take_swapped(data, s, index, source_index, &target, ctx, drops);
         }
+    }
+}
+
+/// `onTake` of the stack a number key moved to `source_index` of the inventory: what it
+/// changed about the stack goes there, unless a plugin put another one there meanwhile.
+fn take_swapped<S: MenuSlots + ?Sized>(
+    data: Option<&soulshale_gamedata::GameData>,
+    s: &mut S,
+    index: usize,
+    source_index: usize,
+    target: &ItemStack,
+    ctx: ClickContext,
+    drops: &mut Vec<Drop>,
+) {
+    let mut taken = target.clone();
+    s.on_take(data, index, &mut taken, ctx, drops);
+    if taken != *target && *s.inventory().get(source_index) == *target {
+        s.inventory().set(source_index, taken);
     }
 }
 
@@ -1089,7 +1112,10 @@ fn pickup_all<S: MenuSlots + ?Sized>(
                 && (pass != 0 || target.count != item::max_stack_size(&target))
             {
                 let taken = safe_take(data, s, i, target.count, max - carried.count, ctx, drops);
-                s.state().carried.grow(taken.count);
+                // Vanilla grows the stack it carried before, also when a plugin replaced it.
+                if s.state_ref().carried == carried {
+                    s.state().carried.grow(taken.count);
+                }
             }
         }
     }

@@ -638,9 +638,11 @@ impl ContainerView<'_> {
             };
             // Paper's `AnvilDamagedEvent`: cancelled, the anvil stays (without a sound).
             if let Some(hooks) = self.level.hooks_for(EventKind::AnvilDamage) {
-                let world = crate::hooks::HookWorld::of(self.level);
                 let player = self.menu.player;
-                match inventory_events::anvil_damage(&*hooks, world, player, pos, state, damage) {
+                let call = |ev: &mut crate::hooks::Event| {
+                    hooks.event_lent(crate::hooks::HookWorld::NONE, ev, player, self);
+                };
+                match inventory_events::anvil_damage(call, player, pos, state, damage) {
                     Some(d) => damage = d,
                     None => return,
                 }

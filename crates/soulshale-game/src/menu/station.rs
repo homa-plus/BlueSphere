@@ -675,7 +675,7 @@ impl ContainerView<'_> {
                 let new = if id == 1 { p - 1 } else { p + 1 };
                 // Paper's `PlayerLecternPageChangeEvent`: plugins may cancel the turn or
                 // change the new page.
-                let Some((new, _)) = self.lectern_event(EventKind::LecternPage, pos, p, new) else {
+                let Some(new) = self.lectern_event(EventKind::LecternPage, pos, p, new) else {
                     return false;
                 };
                 crate::block::lectern::set_page(self.level, pos, new);
@@ -693,9 +693,10 @@ impl ContainerView<'_> {
                 {
                     return false;
                 }
+                // The book as the handlers left it, none when they took it or the lectern.
                 let mut book = crate::block::lectern::remove_book(self.level, pos);
                 crate::block::container::set_changed(self.level, pos);
-                if !self.inv.add(None, &mut book, false) {
+                if !book.is_empty() && !self.inv.add(None, &mut book, false) {
                     drops.push(Drop {
                         stack: book,
                         thrown: false,
@@ -708,23 +709,32 @@ impl ContainerView<'_> {
     }
 
     /// A lectern event (`kind`) of this menu's player at the lectern `pos` on `page`, turning
-    /// to `new_page`: what [`inventory_events::lectern`] gives, `Some` when no plugin listens.
+    /// to `new_page`: the new page, `None` when cancelled or when the handlers, which may change
+    /// the lectern and the inventory at once, left another block entity there.
     fn lectern_event(
-        &self,
+        &mut self,
         kind: crate::hooks::EventKind,
         pos: BlockPos,
         page: i32,
         new_page: i32,
-    ) -> Option<(i32, Option<ItemStack>)> {
+    ) -> Option<i32> {
         let Some(hooks) = self.level.hooks_for(kind) else {
-            return Some((new_page, None));
+            return Some(new_page);
         };
         let book = match self.level.block_entity(pos) {
             Some(BlockEntity::Lectern(l)) => l.book.clone(),
             _ => ItemStack::EMPTY,
         };
-        let world = crate::hooks::HookWorld::of(self.level);
+        let before = self.level.block_entity_identity(pos);
         let player = self.menu.player;
-        inventory_events::lectern(&*hooks, world, kind, player, pos, &book, page, new_page)
+        let (new, _) = inventory_events::lectern(
+            |ev| hooks.event_lent(crate::hooks::HookWorld::NONE, ev, player, self),
+            kind,
+            player,
+            pos,
+            &book,
+            (page, new_page),
+        )?;
+        (self.level.block_entity_identity(pos) == before).then_some(new)
     }
 }

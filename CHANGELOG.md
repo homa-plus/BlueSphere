@@ -11,6 +11,10 @@ version shows its section.
 - When a plugin cancels an event, for example a protection plugin, all plugins after it see that,
   no matter whether they are Java, native or WebAssembly plugins. If you use plugins of more than
   one kind, please update.
+- When a plugin takes away or changes a book, block or item while the game is about to move it,
+  nothing is doubled or lost any more: books on a lectern, explosions, pistons, decaying leaves,
+  burning blocks, destroyed chest minecarts and boats, broken item frames, and what is taken out of
+  a furnace, from a villager or an anvil.
 - Items a plugin drops right after it removed the entity of an event (an arrow that hit, a potion,
   TNT, landing sand, a destroyed minecart) are no longer lost.
 - Icebergs in frozen oceans that a cave cuts through have packed ice where Vanilla has it. Some of

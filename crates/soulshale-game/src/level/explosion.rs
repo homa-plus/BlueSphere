@@ -308,10 +308,11 @@ impl Level {
 
     /// The plugins' explosion event (`crate::hooks::EventKind::EntityExplode`): `None` when a
     /// plugin cancelled it, else the radius, block interaction and fire it may have changed,
-    /// and the blocks it left to blow up when it changed the list (`targets` without air).
+    /// and the blocks it left to blow up when it changed the list (`targets` without air). Its
+    /// handlers may change the level: the blocks and what they hold are read as they left them.
     #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn explode_event(
-        &self,
+        &mut self,
         hooks: &dyn crate::hooks::GameHooks,
         source: Option<EntityId>,
         center: Vec3,
@@ -351,7 +352,7 @@ impl Level {
             ),
             ..crate::hooks::Event::new(crate::hooks::EventKind::EntityExplode)
         };
-        hooks.event(crate::hooks::HookWorld::of(self), &mut ev);
+        hooks.event_level(&mut crate::hooks::LentLevel::of(self), &mut ev);
         if ev.cancelled {
             return None;
         }

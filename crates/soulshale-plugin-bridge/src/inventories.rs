@@ -792,8 +792,48 @@ impl LevelView<'_> {
                 slots.map(|i| lent.slots().item(i).clone()).collect()
             }
             Some(_) => return Err(Error::invalid("the slots go beyond the holder")),
-            None => holders::read(self.level()?, self.stacks, holder, first, len)?,
+            None => match self.lent_container(holder) {
+                Some((entities, id)) => entities
+                    .container_items(id)
+                    .and_then(|items| items.get(slots))
+                    .ok_or_else(|| Error::invalid("the slots go beyond the holder"))?
+                    .to_vec(),
+                None => holders::read(self.level()?, self.stacks, holder, first, len)?,
+            },
         })
+    }
+
+    /// The minecart or boat with slots `holder` names among the entities the event lends apart
+    /// from their level; not while its loot table waits, which needs the level to be rolled.
+    fn lent_container(&self, holder: &Holder) -> Option<(&Entities, EntityId)> {
+        if holder.kind != soulshale_abi::inventories::holder::ENTITY || self.peers.is_some() {
+            return None;
+        }
+        let entities = self.lent_entities.as_deref()?;
+        let id = entities.store.by_uuid(holder.entity.to_u128())?;
+        entities.container_items(id)?;
+        (!entities.container_loot_waits(id)).then_some((entities, id))
+    }
+
+    /// Writes slots of a [`Self::lent_container`].
+    fn write_lent_container(
+        &mut self,
+        id: EntityId,
+        first: usize,
+        new: Vec<ItemStack>,
+    ) -> Result<()> {
+        let slots = self
+            .event_entities()?
+            .container_items_mut(id)
+            .and_then(|items| items.get_mut(first..first.saturating_add(new.len())))
+            .ok_or_else(|| Error::invalid("the slots go beyond the holder"))?;
+        for (slot, mut stack) in slots.iter_mut().zip(new) {
+            stack.count = stack
+                .count
+                .min(soulshale_game::item::max_stack_size(&stack));
+            *slot = stack;
+        }
+        Ok(())
     }
 
     /// Writes the stacks into `new.len()` slots of a holder from `first` on.
@@ -812,6 +852,10 @@ impl LevelView<'_> {
         let uuid = holder.entity.to_u128();
         match holder.kind {
             soulshale_abi::inventories::holder::ENTITY => {
+                if let Some((_, id)) = self.lent_container(holder) {
+                    store.link_inventory(world);
+                    return self.write_lent_container(id, start, new);
+                }
                 let inventory = self.event_inventory(uuid)?;
                 if end > PLAYER_INVENTORY_SLOTS {
                     return Err(Error::invalid("the slots go beyond the holder"));

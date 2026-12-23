@@ -479,3 +479,51 @@ fn loaded_data_replaces_the_entitys() {
     assert_eq!(level.entities.store.by_uuid(7), Some(id));
     assert_eq!(level.entities.store.by_uuid(8), None);
 }
+
+/// The slots of a chest minecart in an event that lends the entities (it is about to break):
+/// what a handler takes out is gone from it at once. Loot not rolled yet stays untouched.
+#[test]
+fn slots_of_a_lent_minecart_change_at_once() {
+    use soulshale_abi::inventories::{Holder, SlotContent, holder};
+    use soulshale_plugin_host::api::{InventoriesRead, InventoriesWrite};
+
+    let mut level = crate::test_level::flat_level();
+    for (uuid, data) in [
+        (31, r#"Items:[{Slot:0b,id:"minecraft:stone",count:3}]"#),
+        (32, r#"LootTable:"minecraft:chests/simple_dungeon""#),
+    ] {
+        let kind = names::entity_type::CHEST_MINECART;
+        let cart = parse_snbt(&format!(r#"{{id:"{kind}",Pos:[0.5d,-59.0d,0.5d],{data}}}"#))
+            .expect("cart")
+            .with("UUID", Tag::uuid(uuid));
+        assert!(level.load_entity(cart));
+    }
+    let slots = |uuid| Holder {
+        size: u32::try_from(size_of::<Holder>()).expect("size"),
+        kind: holder::ENTITY,
+        entity: Uuid::from_u128(uuid),
+        pos: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
+        world: soulshale_abi::WorldHandle {
+            index: 0,
+            generation: 0,
+        },
+        container: 0,
+    };
+    let nothing = SlotContent {
+        item: 0,
+        count: 0,
+        stack: soulshale_abi::item_stack::EMPTY,
+    };
+    let stacks = crate::items::Stacks::default();
+    let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+    view.lent_entities = Some(&mut level.entities);
+    let mut out = [nothing];
+    view.slot_contents(&slots(31), 0, &mut out).expect("read");
+    assert_eq!(out[0].count, 3);
+    view.set_slot_contents(&slots(31), 0, &[nothing])
+        .expect("write");
+    view.slot_contents(&slots(31), 0, &mut out).expect("read");
+    assert_eq!(out[0].count, 0);
+    assert!(view.set_slot_contents(&slots(31), 27, &[nothing]).is_err());
+    assert!(view.set_slot_contents(&slots(32), 0, &[nothing]).is_err());
+}
