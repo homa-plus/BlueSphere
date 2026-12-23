@@ -143,6 +143,9 @@ impl StructuresGlobal for Services {
     fn load(&self, caller: &Caller<'_>, nbt: &[u8]) -> Result<u64> {
         let template = StructureTemplate::from_file_bytes(nbt)
             .map_err(|e| Error::invalid(format!("no structure file: {e}")))?;
+        if let Some(reason) = template.too_old() {
+            log::warn!("A structure file a plugin loads {reason}");
+        }
         self.stacks().templates.add(caller.id(), Arc::new(template))
     }
 

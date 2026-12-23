@@ -26,6 +26,12 @@ version shows its section.
 - A world folder with symbolic links is refused before anything is written into it.
 - Broken data packs are reported instead of stopping the server: very long chains of density
   functions or advancements, and flat worlds with layers above the height limit.
+- Structure files saved by Minecraft versions before 1.16.1 load with the right blocks, block contents,
+  entities and items, as in Vanilla, wherever they come from: data packs, structure blocks, `/place
+  template` or plugins. Before, a sign from 1.13 became air, for example. The console names files
+  that are too old to be upgraded completely (from before 1.9).
+- Players who last joined before 1.20, and maps, raids and scoreboards from that time, are upgraded
+  completely in worlds that a newer version has already opened.
 - A chest boat or mount whose chunk unloads while exactly one player rides it no longer disappears.
 - Creating a world (for example with Multiverse) no longer stops the server while a slow disk writes
   its files. If the power fails in that moment, the next start creates what is missing again.
