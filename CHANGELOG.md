@@ -56,6 +56,7 @@ version shows its section.
   screen are kept.
 - `InventoryClickEvent.getAction()` names clicks as precisely as Paper: for example `PLACE_SOME`,
   the bundle actions, and `NOTHING` where a click does nothing. Native plugins read it as `action`.
+- `/item modify entity` and `/loot replace entity` also change players and entities in another world.
 - A console command that gives, replaces, enchants or clears something on a player in another world
   lets the plugins that listen to its events reach the overworld.
 - A world with a plugin's generator keeps the terrain that generator chose when another plugin

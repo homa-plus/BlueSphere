@@ -112,6 +112,21 @@ pub fn sync_inventory(entities: &mut Entities, id: EntityId) {
     soulshale_game::player::sync_inventory(entities, id);
 }
 
+/// `broadcastChanges` fires `inventory_changed` at once: the awards of the players of `targets`
+/// come before the command's feedback.
+fn settle_awards(env: &mut Env<'_>, targets: &[Target]) {
+    let mut worlds: Vec<_> = targets.iter().map(|t| t.world).collect();
+    worlds.sort_unstable();
+    worlds.dedup();
+    for world in worlds {
+        env.at(world, |env| {
+            let global = env.global;
+            let dimension = super::entities_cmd::dimension_of(global, env.world);
+            env.frame.settle_advancements(env, dimension);
+        });
+    }
+}
+
 // --- Item stacks ------------------------------------------------------------------------------
 
 /// The translation key of an item's default name (`Item.getDescriptionId`).
@@ -499,10 +514,7 @@ pub fn give(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i3
         });
         tracker.track(&player.display(env.global), 1);
     }
-    // `broadcastChanges` fires `inventory_changed` at once: its awards come before the feedback.
-    let global = env.global;
-    env.frame
-        .settle_advancements(env, super::entities_cmd::dimension_of(global, env.world));
+    settle_awards(env, &players);
     tracker.feedback(source, env, true, false, None, |one, n, _| match one {
         Some(player) => Component::translatable_args(
             "commands.give.success.single",

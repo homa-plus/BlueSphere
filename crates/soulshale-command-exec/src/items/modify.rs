@@ -7,8 +7,8 @@ use super::super::source::CommandSource;
 use super::super::tracker::Tracker;
 use super::{
     EntitySlot, Known, Provider, SlotsArg, block_container, count_int, entity_slot, error,
-    hover_name, is_block, item_block, item_entities, item_with_source, missing, slot_get,
-    slot_range, slot_set, slots_arg, source_items, sync_inventory,
+    hover_name, is_block, item_block, item_entities, item_with_source, missing, settle_awards,
+    slot_get, slot_range, slot_set, slots_arg, source_items, sync_inventory,
 };
 use crate::syntax::ItemOp;
 use select::Target;
@@ -90,6 +90,7 @@ pub fn item(
             vec![ErrArg::Str(slots_name)],
         ));
     }
+    settle_awards(env, &targets);
     replace_feedback(&tracker, known, source, env)
 }
 
@@ -158,29 +159,34 @@ fn modify_items(
     let mut selected = 0usize;
     let mut tracker = Tracker::<Component>::default();
     for target in targets {
-        let Some(id) = target.entity else {
-            continue;
-        };
-        let here: Vec<EntitySlot> = slots
-            .iter()
-            .filter_map(|&i| entity_slot(&env.level.entities, id, i))
-            .collect();
-        let mut changed = 0i32;
-        for slot in here {
-            let stack = slot_get(&env.level.entities, id, slot);
-            if stack.is_empty() {
-                continue;
+        let changed = env.at_target(target, |env, target| {
+            let Some(id) = target.entity else {
+                return Ok(None);
+            };
+            let here: Vec<EntitySlot> = slots
+                .iter()
+                .filter_map(|&i| entity_slot(&env.level.entities, id, i))
+                .collect();
+            let mut changed = 0i32;
+            for slot in here {
+                let stack = slot_get(&env.level.entities, id, slot);
+                if stack.is_empty() {
+                    continue;
+                }
+                selected = selected.saturating_add(1);
+                let result = loot_cmd::apply_modifier(env, source, &modifier, &stack)?;
+                if slot_set(env.level, id, slot, result) {
+                    changed = changed.saturating_add(1);
+                }
             }
-            selected = selected.saturating_add(1);
-            let result = loot_cmd::apply_modifier(env, source, &modifier, &stack)?;
-            if slot_set(env.level, id, slot, result) {
-                changed = changed.saturating_add(1);
+            if changed > 0 {
+                sync_inventory(&mut env.level.entities, id);
             }
+            Ok(Some(changed))
+        })?;
+        if let Some(changed) = changed {
+            tracker.track(&target.display(env.global), changed);
         }
-        if changed > 0 {
-            sync_inventory(&mut env.level.entities, id);
-        }
-        tracker.track(&target.display(env.global), changed);
     }
     if selected == 0 {
         return Err(error(
