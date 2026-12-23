@@ -730,7 +730,7 @@ pub fn tick(
         ents.despawn_in(
             Some(level),
             id,
-            crate::gameplay_actions::remove_cause::DISCARD,
+            crate::gameplay_actions::remove_cause::DESPAWN,
         );
         return;
     }
@@ -752,7 +752,7 @@ pub fn tick(
             ents.despawn_in(
                 Some(level),
                 id,
-                crate::gameplay_actions::remove_cause::DISCARD,
+                crate::gameplay_actions::remove_cause::DESPAWN,
             );
             return;
         }
@@ -918,7 +918,7 @@ impl Pass<'_> {
                 ents.despawn_in(
                     Some(level),
                     id,
-                    crate::gameplay_actions::remove_cause::DISCARD,
+                    crate::gameplay_actions::remove_cause::DESPAWN,
                 );
                 return false;
             }
@@ -933,7 +933,7 @@ impl Pass<'_> {
                 ents.despawn_in(
                     Some(level),
                     id,
-                    crate::gameplay_actions::remove_cause::DISCARD,
+                    crate::gameplay_actions::remove_cause::DESPAWN,
                 );
                 return false;
             }

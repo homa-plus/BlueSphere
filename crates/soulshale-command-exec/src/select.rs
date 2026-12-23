@@ -226,7 +226,7 @@ fn set_name(target: &mut Target, entities: &Entities, id: EntityId) {
         let block = soulshale_item::item_name::block_description_id(d.state.block());
         format!("Falling {}", title_words(last_part(&block)))
     });
-    let own_key = own.as_ref().map(|c| c.plain());
+    let own_key = own.as_ref().map(Component::plain);
     let name = match own_key.as_deref().map(last_part) {
         _ if item_key.is_some() => item_key.as_deref().map(last_part).map_or(name, title_words),
         _ if falling.is_some() => falling.unwrap_or(name),

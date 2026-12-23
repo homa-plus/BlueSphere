@@ -654,6 +654,8 @@ fn egg_or_bottle_hit(
         d.random_state = random.state();
         d.removed = true;
     }
+    t.cx.discard_causes
+        .insert(t.id, crate::gameplay_actions::remove_cause::HIT);
 }
 
 /// The unit normal of the face of block `b` the point `at` lies on.
