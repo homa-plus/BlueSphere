@@ -603,6 +603,7 @@ impl LentWorlds<'_> {
                     item: &action.item,
                     other_item: &action.other_item,
                     text: &action.text,
+                    amount: action.amount,
                     value: action.value,
                     extra: action.extra,
                     flags: action.flags,

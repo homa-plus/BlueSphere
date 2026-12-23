@@ -131,6 +131,10 @@ pub trait MenuSlots {
     fn slot_max(&self, _slot: usize) -> i32 {
         CONTAINER_MAX
     }
+    /// `Container.getMaxStackSize()` of the slot's container, whatever the slot itself takes.
+    fn container_max(&self, slot: usize) -> i32 {
+        self.slot_max(slot)
+    }
     /// `Slot.getMaxStackSize(stack)`.
     fn max_stack(&self, slot: usize, stack: &ItemStack) -> i32 {
         self.slot_max(slot).min(item::max_stack_size(stack))
@@ -208,6 +212,13 @@ pub trait MenuSlots {
     }
     /// The player's inventory (`player.getInventory()`).
     fn inventory(&mut self) -> &mut PlayerInventory;
+    /// [`Self::inventory`], read only.
+    fn inventory_ref(&self) -> &PlayerInventory;
+    /// Whether the slot is part of the menu's container or of the player's hotbar and storage:
+    /// where a double click finds something to collect.
+    fn collects_from(&self, _slot: usize) -> bool {
+        true
+    }
     /// Number of data slots.
     fn data_count(&self) -> usize {
         0

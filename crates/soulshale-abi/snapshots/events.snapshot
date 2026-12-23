@@ -1,4 +1,4 @@
-abi 1.64
+abi 1.65
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -573,6 +573,30 @@ const click::CLONE: u32 = 3
 const click::THROW: u32 = 4
 const click::QUICK_CRAFT: u32 = 5
 const click::PICKUP_ALL: u32 = 6
+const click_action::UNKNOWN: u32 = 0
+const click_action::NOTHING: u32 = 1
+const click_action::PICKUP_ALL: u32 = 2
+const click_action::PICKUP_SOME: u32 = 3
+const click_action::PICKUP_HALF: u32 = 4
+const click_action::PICKUP_ONE: u32 = 5
+const click_action::PLACE_ALL: u32 = 6
+const click_action::PLACE_SOME: u32 = 7
+const click_action::PLACE_ONE: u32 = 8
+const click_action::SWAP_WITH_CURSOR: u32 = 9
+const click_action::DROP_ALL_CURSOR: u32 = 10
+const click_action::DROP_ONE_CURSOR: u32 = 11
+const click_action::DROP_ALL_SLOT: u32 = 12
+const click_action::DROP_ONE_SLOT: u32 = 13
+const click_action::MOVE_TO_OTHER_INVENTORY: u32 = 14
+const click_action::HOTBAR_SWAP: u32 = 15
+const click_action::CLONE_STACK: u32 = 16
+const click_action::COLLECT_TO_CURSOR: u32 = 17
+const click_action::PICKUP_FROM_BUNDLE: u32 = 18
+const click_action::PICKUP_ALL_INTO_BUNDLE: u32 = 19
+const click_action::PICKUP_SOME_INTO_BUNDLE: u32 = 20
+const click_action::PLACE_FROM_BUNDLE: u32 = 21
+const click_action::PLACE_ALL_INTO_BUNDLE: u32 = 22
+const click_action::PLACE_SOME_INTO_BUNDLE: u32 = 23
 const drag_type::SPLIT: u32 = 0
 const drag_type::ONE_EACH: u32 = 1
 const drag_type::CLONE: u32 = 2
@@ -1537,6 +1561,7 @@ struct ClickEvent size=88 align=8
   item: ItemStack @64
   cursor: ItemStack @72
   flags: u32 @80
+  action: u32 @84
 struct DragEvent size=112 align=8
   header: EventHeader @0
   player: Uuid @16
@@ -1553,13 +1578,14 @@ struct CraftPrepareEvent size=64 align=8
   recipe: Str @32
   result: ItemStack @48
   flags: u32 @56
-struct CraftEvent size=64 align=8
+struct CraftEvent size=72 align=8
   header: EventHeader @0
   player: Uuid @16
   recipe: Str @32
   result: ItemStack @48
   click: u32 @56
   button: i32 @60
+  action: u32 @64
 struct AnvilPrepareEvent size=64 align=8
   header: EventHeader @0
   player: Uuid @16

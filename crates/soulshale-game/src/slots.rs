@@ -472,6 +472,7 @@ pub(crate) fn click_record(
     use crate::hooks::EventKind;
     let st = s.state_ref();
     let (mut slot, mut button, mut input) = (slot, button, input);
+    let ends_drag = input != ContainerInput::QuickCraft && st.quickcraft_status != 0;
     if input == ContainerInput::QuickCraft {
         let ends = i32::from(button) & 3 == 2 && st.quickcraft_status == 1;
         if !ends || st.quickcraft_slots.is_empty() {
@@ -507,6 +508,12 @@ pub(crate) fn click_record(
         if !hooks.wants(EventKind::InventoryClick) {
             return None;
         }
+        // A click ends an unfinished drag and does nothing else.
+        let action = if ends_drag {
+            crate::hooks::codes::click_action::NOTHING
+        } else {
+            crate::click_action::of(data, s, slot, button, input)
+        };
         let item = usize::try_from(slot)
             .ok()
             .filter(|&i| i < s.slot_count())
@@ -520,6 +527,7 @@ pub(crate) fn click_record(
             item,
             other_item: crate::hooks::item_snbt(&st.carried),
             flags: info.flags,
+            amount: f64::from(action),
             ..crate::hooks::Event::new(EventKind::InventoryClick)
         }
     };
@@ -577,6 +585,7 @@ pub fn craft_item_event<L: crate::hooks::LentMenu>(
     if !takes || !hooks.wants(crate::hooks::EventKind::CraftItem) {
         return true;
     }
+    let action = crate::click_action::of(data, lent.slots(), slot, button, input);
     let (result, carried, grid) = parts(lent);
     if result.is_empty() {
         return true;
@@ -590,6 +599,7 @@ pub fn craft_item_event<L: crate::hooks::LentMenu>(
         item: crate::hooks::item_snbt(result),
         other_item: crate::hooks::item_snbt(carried),
         flags: info.flags,
+        amount: f64::from(action),
         ..crate::hooks::Event::new(crate::hooks::EventKind::CraftItem)
     };
     hooks.event_lent(info.world, &mut ev, info.player, lent);
