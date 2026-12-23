@@ -18,7 +18,7 @@ use soulshale_datapack::LoadedPacks;
 use soulshale_world::chunks::Chunks;
 use soulshale_worldgen::anchor::WorldGenerationContext;
 use soulshale_worldgen::biome::BiomeRegistry;
-use soulshale_worldgen::feature::region::{LiveLevel, Write};
+use soulshale_worldgen::feature::region::{FarBlocks, LiveLevel, Write};
 use soulshale_worldgen::feature::{
     FeatureContext, FeatureEnv, FeatureId, FeatureParser, WorldGenRegion,
 };
@@ -154,9 +154,28 @@ pub const BONEMEAL_FEATURES: [&str; 7] = [
     names::worldgen::feature::NYLIUM_BONEMEAL,
 ];
 
+/// Why [`TreeFeatures::plan_feature`] plans nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlanError {
+    /// No such tree-like feature.
+    UnknownFeature,
+    /// The area is not 3 by 3 chunks of block states, or the origin is not in its middle chunk.
+    InvalidArea,
+}
+
+/// Beyond a population snapshot there is only air.
+struct NothingBeyond;
+
+impl FarBlocks for NothingBeyond {
+    fn far_block(&self, _pos: BlockPos) -> Option<BlockState> {
+        Some(BlockState::AIR)
+    }
+}
+
 impl TreeFeatures {
     /// Plans a configured tree on a population snapshot, including earlier edits by
-    /// populators. The area starts at `min` and stores 48 by 48 layers in row order.
+    /// populators. The area starts at `min` and stores 48 by 48 layers in row order; `origin`
+    /// lies in its middle chunk, since a feature reaches up to a chunk around it.
     pub fn plan_feature(
         &self,
         name: &str,
@@ -164,8 +183,24 @@ impl TreeFeatures {
         seed: i64,
         min: BlockPos,
         states: &[u32],
+    ) -> Result<Vec<(BlockPos, BlockState)>, PlanError> {
+        let id = *self
+            .ids
+            .get(&*qualify(name))
+            .ok_or(PlanError::UnknownFeature)?;
+        self.plan_in_area(id, origin, seed, min, states)
+            .ok_or(PlanError::InvalidArea)
+    }
+
+    /// [`Self::plan_feature`]; `None` for an invalid area or origin.
+    fn plan_in_area(
+        &self,
+        id: FeatureId,
+        origin: BlockPos,
+        seed: i64,
+        min: BlockPos,
+        states: &[u32],
     ) -> Option<Vec<(BlockPos, BlockState)>> {
-        let id = *self.ids.get(&*qualify(name))?;
         let height = i32::try_from(states.len() / (48 * 48)).ok()?;
         if !states.len().is_multiple_of(48 * 48 * 16)
             || !(16..=4064).contains(&height)
@@ -174,8 +209,8 @@ impl TreeFeatures {
             || min.x.unsigned_abs() > 30_000_048
             || min.z.unsigned_abs() > 30_000_048
             || (min.x | min.y | min.z) & 15 != 0
-            || !(min.x..min.x + 48).contains(&origin.x)
-            || !(min.z..min.z + 48).contains(&origin.z)
+            || !(min.x + 16..min.x + 32).contains(&origin.x)
+            || !(min.z + 16..min.z + 32).contains(&origin.z)
             || !(min.y..min.y + height).contains(&origin.y)
         {
             return None;
@@ -216,6 +251,7 @@ impl TreeFeatures {
             self.sea_level,
         );
         region.record_writes();
+        region.set_far_blocks(Some(&NothingBeyond));
         let mut random = DecorationRandom::legacy(LegacyRandom::new(seed));
         let mut ctx = FeatureContext {
             level: &mut region,
@@ -736,11 +772,7 @@ impl LiveLevel for Capture<'_> {
         if pos.y < self.level.min_y() || pos.y > self.level.max_y() {
             return false;
         }
-        let now = self
-            .index
-            .get(&pos)
-            .map_or_else(|| self.level.block(pos), |&i| self.writes[i].1);
-        if now == state {
+        if self.block(pos) == state {
             return false;
         }
         if let Some(&i) = self.index.get(&pos) {
@@ -756,6 +788,12 @@ impl LiveLevel for Capture<'_> {
     fn schedule_block_tick(&mut self, _pos: BlockPos, _block: BlockId, _delay: i32) {}
 
     fn schedule_fluid_tick(&mut self, _pos: BlockPos, _fluid: u16, _delay: i32) {}
+
+    fn block(&self, pos: BlockPos) -> BlockState {
+        self.index
+            .get(&pos)
+            .map_or_else(|| self.level.block(pos), |&i| self.writes[i].1)
+    }
 
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>) {
         out.append(&mut self.new);
@@ -785,6 +823,10 @@ impl LiveLevel for LiveWorld<'_> {
 
     fn schedule_fluid_tick(&mut self, pos: BlockPos, fluid: u16, delay: i32) {
         self.level.schedule_fluid_tick(pos, fluid, delay);
+    }
+
+    fn block(&self, pos: BlockPos) -> BlockState {
+        self.level.block(pos)
     }
 
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>) {
