@@ -806,7 +806,6 @@ fn copies_of_an_item_removed_at_once_are_what_the_player_took() {
         view.behind = Some(&behind);
         view.lent_entities = Some(&mut level.entities);
         view.remove(Uuid::from_u128(ITEM)).expect("removed");
-        drop(view);
         assert!(level.entities.store.by_uuid(ITEM).is_none());
         behind.push(
             Subject::World(WORLD),
