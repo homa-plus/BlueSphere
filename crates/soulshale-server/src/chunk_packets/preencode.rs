@@ -22,7 +22,7 @@ use soulshale_chunk::ProtoChunk;
 use soulshale_game::player::PlayerChunks;
 use soulshale_protocol::SharedPacket;
 
-use super::{BlockEntityTag, Encoder, add_stored_tags, encode_packet};
+use super::{BlockEntityTag, Encoder, add_stored_chunk_tags, encode_packet};
 use crate::compute::Compute;
 
 /// Most chunks one round encodes ahead.
@@ -274,7 +274,7 @@ fn run(snapshots: Vec<Snapshot>, trim: bool, stop: &AtomicBool, tx: &mpsc::Sende
             return;
         }
         let mut tags = snapshot.live.clone();
-        add_stored_tags(&mut tags, &snapshot.chunk);
+        add_stored_chunk_tags(&mut tags, &snapshot.chunk);
         let chunk = &snapshot.chunk.chunk;
         let packet = encode_packet(snapshot.pos, chunk, chunk.sections(), &mut tags, trim);
         if tx.send(Done { snapshot, packet }).is_err() {
