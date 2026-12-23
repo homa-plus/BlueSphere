@@ -304,6 +304,25 @@ WebAssembly (WASM) plugins for Soulshale. To get a plugin listed:
 2. Add the topic **`soulshale-plugin`** to the repository (the gear next to "About" on the
    repository page).
 3. Give the repository a short description of what the plugin does. It is shown in the directory.
+4. Optional: add a file `soulshale-plugin.toml` to the main folder of the repository. It sets the
+   name, description, authors, links and image the directory shows:
+
+   ```toml
+   #:schema https://soulshale.org/schemas/soulshale-plugin-1.json
+   format = 1
+   name = "Night Lanterns"
+   description = "Lanterns light up at dusk and go out at sunrise."
+   # Everything below is optional.
+   authors = ["Mira", "Tom"]
+   image = "assets/icon.png"
+   category = "gameplay"
+   website = "https://example.org/night-lanterns"
+   support = "https://example.org/night-lanterns/help"
+   ```
+
+   All fields and the rules for the image: [soulshale.org/plugin-info](https://soulshale.org/plugin-info).
+   Try your file and image at [soulshale.org/plugins/check](https://soulshale.org/plugins/check).
+   It is not the `plugin.toml` of the package, which the server reads.
 
 Nothing else is needed: there is no form and no account to create. The directory finds the
 repository by its topic, a moderator reviews it and assigns a category, and it appears in the
@@ -316,6 +335,7 @@ directory. This takes up to 48 hours. If it is not listed after 48 hours, ask on
 - Renaming the repository or changing its description sends the listing back to review until a
   moderator approves it again. Removing the topic, making the repository private or deleting it
   removes the listing.
+- A changed `soulshale-plugin.toml` is reviewed too; the approved version stays online until then.
 
 ## WebAssembly plugins
 
