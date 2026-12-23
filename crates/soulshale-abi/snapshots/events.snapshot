@@ -1,4 +1,4 @@
-abi 1.57
+abi 1.58
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -1541,13 +1541,14 @@ struct AnvilPrepareEvent size=64 align=8
   result: ItemStack @32
   cost: i32 @40
   name: Str @48
-struct SmeltEvent size=56 align=8
+struct SmeltEvent size=72 align=8
   header: EventHeader @0
   world: WorldHandle @12
   pos: BlockPos @20
   state: BlockState @32
   input: ItemStack @40
   result: ItemStack @48
+  recipe: Str @56
 struct FuelBurnEvent size=56 align=8
   header: EventHeader @0
   world: WorldHandle @12

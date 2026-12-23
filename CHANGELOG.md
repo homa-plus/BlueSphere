@@ -268,6 +268,15 @@ version shows its section.
 - Plugins see the longer reach of creative mode and the speed of sprinting as attribute modifiers,
   as on Paper. `/attribute` counts them too, like Vanilla: `block_interaction_range` is 5 in
   creative mode, not 4.5.
+- `BrewEvent` reaches Java plugins: before, it failed with "the context does not own the
+  subject" as soon as a brew finished. Cancelling it and changing the results work as on Paper, also
+  with an empty bottle slot.
+- Plugins can read and change the block in the furnace and brewing events, as on Paper, and the
+  player and its menu as it picks a trade, a stonecutter or loom recipe, a beacon power or a bundle
+  item, or gets into bed. A furnace or brewing stand goes on with what a plugin left in its slots:
+  what a plugin took out does not come back.
+- `FurnaceSmeltEvent` and `BlockCookEvent` name their recipe (plugin ABI `soulshale.events` 1.58),
+  for Java plugins with the next Open Bukkit Layer.
 - The event of an unknown command says which RCON client sent it (plugin ABI `soulshale.events`
   1.56).
 
@@ -295,6 +304,26 @@ version shows its section.
   off; the `vanilla` and `spigot` profiles let both play, like Vanilla and Paper.
 - The console shows the chat message of a completed advancement ("Steve has made the advancement
   [Diamonds!]"), as on Paper.
+
+### Updates and settings
+
+- `/soulshale update`, `updates.auto-update` and the downloads of the plugin build check that a
+  release was built and signed by the project before anything of it runs. A release without a
+  valid signature is not installed, and the answer says why. All releases since 0.1.0-beta.8 are
+  signed, development builds since 23 December 2026.
+- The install script writes `server.properties` and `eula.txt` as the server's own user. With
+  `cosign` on the machine it accepts only a release signed for exactly the chosen version, else it
+  says that the signature was not checked. `--require-signature` stops without `cosign`.
+- `commands.blocked` covers every name of a command (`teleport` also blocks `/tp`) and the commands
+  of plugins. If you block `soulshale restart` or `soulshale backup`, nobody can add or run a
+  scheduled task for it by command; the tasks in `soulshale.toml` still run. The list itself is
+  changed in the file or by the source `admin` of the control socket.
+- Where backups are uploaded (`backup.remote`) is changed from the console only, like secrets and
+  folders. Commands of scheduled tasks and plugins do not count as the console for this.
+- `/soulshale dump` leaves out seeds, the address of the resource pack and IPv6 addresses.
+- `plugins.openbukkit.pins` checks every `*.jar` file in `plugins/`, also damaged ones.
+- A session recording (`debug.session-recording`) starts at most every ten minutes and not when the
+  disk has too little space for the copy of the worlds.
 
 ### Fixes
 

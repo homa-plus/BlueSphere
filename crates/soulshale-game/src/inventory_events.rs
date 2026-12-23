@@ -10,6 +10,7 @@ use soulshale_data::block::BlockState;
 
 use crate::hooks::{Event, GameHooks, HookWorld, LentLevel, Place, item_snbt, parse_item};
 use crate::item::ItemStack;
+use crate::state::Level;
 
 /// A stack a handler put in place of the event's (`None`: unchanged or bad SNBT).
 fn item_out(ev: &Event) -> Option<ItemStack> {
@@ -210,26 +211,62 @@ pub fn cook_start(
     if !hooks.wants(kind) {
         return ticks;
     }
-    let mut ev = Event {
+    let mut ev = cook_start_event(kind, pos, state, input, recipe, ticks);
+    hooks.event(world, &mut ev);
+    clamp_i32(ev.value).max(1)
+}
+
+/// [`cook_start`] whose handlers get `level` lent writable: the caller looks its block entity
+/// up again afterwards.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the event's fields, as `cook_start`"
+)]
+pub fn cook_start_in(
+    hooks: &dyn GameHooks,
+    level: &mut Level,
+    kind: EventKind,
+    pos: BlockPos,
+    state: BlockState,
+    input: &ItemStack,
+    recipe: &str,
+    ticks: i32,
+) -> i32 {
+    if !hooks.wants(kind) {
+        return ticks;
+    }
+    let mut ev = cook_start_event(kind, pos, state, input, recipe, ticks);
+    hooks.event_level(&mut LentLevel::of(level), &mut ev);
+    clamp_i32(ev.value).max(1)
+}
+
+fn cook_start_event(
+    kind: EventKind,
+    pos: BlockPos,
+    state: BlockState,
+    input: &ItemStack,
+    recipe: &str,
+    ticks: i32,
+) -> Event {
+    Event {
         pos,
         state: Some(state),
         item: item_snbt(input),
         key: recipe.to_owned(),
         value: i64::from(ticks),
         ..Event::new(kind)
-    };
-    hooks.event(world, &mut ev);
-    clamp_i32(ev.value).max(1)
+    }
 }
 
-/// `BlockCookEvent` of a campfire: it finishes cooking `input` into `result`. The result to
+/// `BlockCookEvent` of a campfire: it finishes cooking `input` into `result` (`recipe`, empty
+/// without one). The result to
 /// drop, `None` when cancelled (the item stays).
 pub fn campfire_cook(
     hooks: &dyn GameHooks,
     world: HookWorld<'_>,
-    pos: BlockPos,
-    state: BlockState,
+    (pos, state): (BlockPos, BlockState),
     input: &ItemStack,
+    recipe: &str,
     result: ItemStack,
 ) -> Option<ItemStack> {
     if !hooks.wants(EventKind::CampfireCook) {
@@ -240,6 +277,7 @@ pub fn campfire_cook(
         state: Some(state),
         other_item: item_snbt(input),
         item: item_snbt(&result),
+        key: recipe.to_owned(),
         ..Event::new(EventKind::CampfireCook)
     };
     hooks.event(world, &mut ev);
@@ -253,7 +291,7 @@ pub fn campfire_cook(
 /// brews. The power and whether the fuel is used up, `None` when cancelled.
 pub fn brewing_fuel(
     hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
+    level: &mut Level,
     pos: BlockPos,
     fuel: &ItemStack,
     power: i32,
@@ -268,7 +306,7 @@ pub fn brewing_fuel(
         flags: 1,
         ..Event::new(EventKind::BrewingFuel)
     };
-    hooks.event(world, &mut ev);
+    hooks.event_level(&mut LentLevel::of(level), &mut ev);
     (!ev.cancelled).then(|| (clamp_i32(ev.value).max(0), ev.flags & 1 != 0))
 }
 
@@ -508,20 +546,25 @@ pub fn creative_slot(
 }
 
 /// `TradeSelectEvent`: `player` selects trade `index` of `merchant` (0 for a plugin's
-/// merchant). `false` cancels it.
-pub fn trade_select(hooks: &dyn GameHooks, player: u128, merchant: u128, index: i32) -> bool {
+/// merchant). `false` cancels it. The handlers read and write the merchant's menu `lent` and
+/// its world.
+pub fn trade_select(
+    hooks: &dyn GameHooks,
+    (player, lent): (u128, &mut dyn crate::hooks::LentMenu),
+    merchant: u128,
+    index: i32,
+) -> bool {
     if !hooks.wants(EventKind::TradeSelect) {
         return true;
     }
-    hooks.cancellable(
-        HookWorld::NONE,
-        Event {
-            entity: player,
-            other: merchant,
-            value: i64::from(index),
-            ..Event::new(EventKind::TradeSelect)
-        },
-    )
+    let mut ev = Event {
+        entity: player,
+        other: merchant,
+        value: i64::from(index),
+        ..Event::new(EventKind::TradeSelect)
+    };
+    hooks.event_lent(HookWorld::NONE, &mut ev, player, lent);
+    !ev.cancelled
 }
 
 /// Paper's `PlayerTradeEvent`: `player` is about to take trade `index` (`offer`: Vanilla's
@@ -665,10 +708,11 @@ pub fn recipe_discover(
 
 /// Paper's `PlayerStonecutterRecipeSelectEvent` or `PlayerLoomPatternSelectEvent`: `player`
 /// selects `index` (`key`: the recipe or pattern) in `menu_type`. `None` when cancelled; else
-/// the recipe or pattern a plugin selected instead, if any.
+/// the recipe or pattern a plugin selected instead, if any. The handlers read and write the
+/// menu `lent` and its world.
 pub fn menu_select(
     hooks: &dyn GameHooks,
-    player: u128,
+    (player, lent): (u128, &mut dyn crate::hooks::LentMenu),
     menu_type: &str,
     index: i32,
     key: &str,
@@ -683,7 +727,7 @@ pub fn menu_select(
         text: key.to_owned(),
         ..Event::new(EventKind::MenuSelect)
     };
-    hooks.event(HookWorld::NONE, &mut ev);
+    hooks.event_lent(HookWorld::NONE, &mut ev, player, lent);
     (!ev.cancelled).then(|| ev.text_out.map(|t| t.as_str().to_owned()))
 }
 
@@ -692,9 +736,10 @@ pub type BeaconChoice = (Option<String>, Option<String>, bool);
 
 /// Paper's `PlayerChangeBeaconEffectEvent`: `player` confirms `primary` and `secondary` at the
 /// beacon `pos`. The effects to set and whether the payment is used up, `None` when cancelled.
+/// The handlers read and write the beacon's menu `lent` and its world.
 pub fn beacon_effect(
     hooks: &dyn GameHooks,
-    player: u128,
+    (player, lent): (u128, &mut dyn crate::hooks::LentMenu),
     pos: BlockPos,
     primary: Option<&str>,
     secondary: Option<&str>,
@@ -716,7 +761,7 @@ pub fn beacon_effect(
         flags: 1,
         ..Event::new(EventKind::BeaconEffect)
     };
-    hooks.event(HookWorld::NONE, &mut ev);
+    hooks.event_lent(HookWorld::NONE, &mut ev, player, lent);
     if ev.cancelled {
         return None;
     }
@@ -731,10 +776,12 @@ pub fn beacon_effect(
 }
 
 /// Paper's `PlayerBundleItemSelectEvent`: `player` selects `selected` (-1 none) in the bundle in
-/// `slot` of its open menu, `previous` selected before. The index to select.
+/// `slot` of its open menu, `previous` selected before. The index to select. `fire` calls the
+/// handlers with the world the site lends.
 pub fn bundle_select(
     hooks: &dyn GameHooks,
     player: u128,
+    fire: impl FnOnce(&mut Event),
     slot: i32,
     bundle: &ItemStack,
     previous: i32,
@@ -751,7 +798,7 @@ pub fn bundle_select(
         value: i64::from(selected),
         ..Event::new(EventKind::BundleSelect)
     };
-    hooks.event(HookWorld::NONE, &mut ev);
+    fire(&mut ev);
     clamp_i32(ev.value).max(-1)
 }
 

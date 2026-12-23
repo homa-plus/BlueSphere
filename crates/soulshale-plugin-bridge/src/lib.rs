@@ -858,10 +858,18 @@ impl<'a> Hooks<'a> {
 
 impl Hooks<'_> {
     /// A player event about a block; `false` when a plugin cancelled it.
-    fn player_block(&self, kind: u32, player: u128, pos: BlockPos, state: BlockState) -> bool {
+    fn player_block(
+        &self,
+        kind: u32,
+        world: HookWorld<'_>,
+        player: u128,
+        pos: BlockPos,
+        state: BlockState,
+    ) -> bool {
         !self.host.wants(kind)
             || self.host.player_block(
                 kind,
+                Some(&mut self.view(world)),
                 self.world,
                 player,
                 [pos.x, pos.y, pos.z],
@@ -1196,27 +1204,42 @@ impl GameHooks for Hooks<'_> {
             )
     }
 
-    fn bed_enter(&self, player: u128, pos: BlockPos, state: BlockState) -> bool {
+    fn bed_enter(
+        &self,
+        world: HookWorld<'_>,
+        player: u128,
+        pos: BlockPos,
+        state: BlockState,
+    ) -> bool {
         self.player_block(
             soulshale_abi::events::event::PLAYER_BED_ENTER,
+            world,
             player,
             pos,
             state,
         )
     }
 
-    fn bed_leave(&self, player: u128, pos: BlockPos, state: BlockState) {
+    fn bed_leave(&self, world: HookWorld<'_>, player: u128, pos: BlockPos, state: BlockState) {
         self.player_block(
             soulshale_abi::events::event::PLAYER_BED_LEAVE,
+            world,
             player,
             pos,
             state,
         );
     }
 
-    fn spawn_change(&self, player: u128, pos: BlockPos, state: BlockState) -> bool {
+    fn spawn_change(
+        &self,
+        world: HookWorld<'_>,
+        player: u128,
+        pos: BlockPos,
+        state: BlockState,
+    ) -> bool {
         self.player_block(
             soulshale_abi::events::event::PLAYER_SPAWN_CHANGE,
+            world,
             player,
             pos,
             state,

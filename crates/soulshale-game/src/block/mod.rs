@@ -50,6 +50,8 @@ pub(crate) mod interact;
 pub(crate) mod jukebox;
 pub(crate) mod lectern;
 pub(crate) mod lock;
+#[cfg(test)]
+mod machine_event_tests;
 pub(crate) mod note;
 pub(crate) mod piston;
 pub(crate) mod place;

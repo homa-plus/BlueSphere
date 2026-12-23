@@ -59,7 +59,16 @@ pub(super) fn run(
             }
         }),
         ScheduleOp::Run => on_server(frame, source, move |server, source| {
-            reply(source, run_now(server, &task));
+            let schedule = Arc::clone(&server.config().schedule);
+            let refused = match schedule.task(&task).map(|t| &t.action) {
+                Some(Action::Restart { .. }) => not_blocked(source, RESTART).err(),
+                Some(Action::Backup) => not_blocked(source, BACKUP).err(),
+                _ => None,
+            };
+            reply(
+                source,
+                refused.map_or_else(|| run_now(server, &task), |e| style::error(e.message())),
+            );
         }),
         ScheduleOp::Skip => on_server(frame, source, move |server, source| {
             reply(source, skip(server, &task));
@@ -108,6 +117,29 @@ fn unknown(task: &str) -> Component {
     ))
 }
 
+/// The commands the restart and backup tasks stand for.
+const RESTART: &str = "soulshale restart";
+const BACKUP: &str = "soulshale backup";
+
+/// Refuses a restart or backup by a task to who may not run its command
+/// (`commands.blocked`); the tasks of `soulshale.toml` run at their times.
+fn not_blocked(source: &CommandSource, command: &str) -> Result<(), CommandError> {
+    let systems = source.global().systems;
+    if source.level >= super::BLOCKED_LEVEL
+        || super::blocked_by(&systems.commands(), command, &systems.blocked).is_none()
+    {
+        return Ok(());
+    }
+    Err(CommandError::new(
+        "%s",
+        vec![soulshale_command::Arg::Component(Box::new(t(
+            "schedule.blocked",
+            "%s is blocked on this server (commands.blocked)",
+            vec![value(command)],
+        )))],
+    ))
+}
+
 /// `When` with a line that says what is wrong.
 fn parse_when(text: &str) -> Result<When, CommandError> {
     When::parse(text).map_err(|e| {
@@ -139,6 +171,11 @@ fn add(
         ));
     }
     parse_when(&when)?;
+    match op {
+        ScheduleOp::AddRestart => not_blocked(source, RESTART)?,
+        ScheduleOp::AddBackup => not_blocked(source, BACKUP)?,
+        _ => {}
+    }
     let (kind, text_key) = match op {
         ScheduleOp::AddRestart => ("restart", None),
         ScheduleOp::AddBackup => ("backup", None),

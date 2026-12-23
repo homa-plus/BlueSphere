@@ -217,6 +217,8 @@ decl! {
             pub input: ItemStack,
             /// The result; changeable.
             pub result: ItemStack,
+            /// Since 1.58. The recipe; empty for a campfire's item without one.
+            pub recipe: Str,
         }
         /// `FURNACE_BURN`.
         pub struct FuelBurnEvent {

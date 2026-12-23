@@ -882,6 +882,22 @@ struct GlobalParts<'a> {
     spawn_table: Option<&'a Arc<soulshale_game::mob::SpawnTable>>,
 }
 
+/// The commands of the server and its plugins, without what `blocked` lists.
+pub(super) fn command_tree(
+    config: &soulshale_config::Config,
+    plugins: &[soulshale_plugin_host::CommandTree],
+    blocked: &[String],
+) -> crate::commands::CommandDispatcher {
+    let mut commands = crate::commands::build_dispatcher(command_limits(config), config);
+    crate::plugins::command_tree::register(
+        &mut commands,
+        plugins,
+        soulshale_command_exec::syntax::CommandId::Plugin,
+    );
+    crate::commands::block(&mut commands, blocked);
+    commands
+}
+
 /// The shared random sequences of the worlds and `/random`.
 type RandomSequences = Arc<std::sync::Mutex<soulshale_game::random_sequences::RandomSequences>>;
 
@@ -905,12 +921,8 @@ fn new_global(
     let packs = parts.packs.map(Arc::as_ref);
     let clock = Clock::new();
     let max_players = usize::try_from(config.properties.max_players).unwrap_or(0);
-    let mut commands = crate::commands::build_dispatcher(command_limits(config), config);
-    crate::plugins::command_tree::register(
-        &mut commands,
-        &parts.plugins.command_trees(),
-        soulshale_command_exec::syntax::CommandId::Plugin,
-    );
+    let blocked = &config.server.commands.blocked;
+    let commands = command_tree(config, &parts.plugins.command_trees(), blocked);
     phases.lap("commands");
     let game = Arc::new(crate::packs::checked_game_data(packs, parts.opened_packs)?);
     let game_slot = crate::global::GameSlot::new(Arc::clone(&game));
@@ -979,6 +991,7 @@ fn new_global(
                 .with_loaded(parts.packs.cloned(), parts.harness),
             commands: std::sync::RwLock::new(Arc::new(commands)),
             answers: Arc::default(),
+            blocked: blocked.clone(),
         },
         ticking: crate::global::Ticking {
             clock,
