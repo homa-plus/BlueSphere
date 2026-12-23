@@ -628,7 +628,11 @@ fn build_limit_message(sink: &dyn PacketSink, too_high: bool, limit: i32) {
     );
 }
 
+/// `ClientboundBlockUpdatePacket(level, pos)`, not for a block Anti-Xray hides.
 pub(crate) fn block_update(sink: &dyn PacketSink, level: &dyn PlayLevel, pos: BlockPos) {
+    if level.level().is_some_and(|l| l.hides_block(pos)) {
+        return;
+    }
     sink.send(&BlockUpdate {
         pos,
         state: i32::from(level.block(pos).0),
@@ -859,6 +863,7 @@ impl Digging {
     pub fn reset_game_mode(&mut self) {
         *self = Digging {
             fast_break_check: self.fast_break_check,
+            delayed_break_check: self.delayed_break_check,
             ack_up_to: self.ack_up_to,
             drop_spam: self.drop_spam,
             ..Digging::new()

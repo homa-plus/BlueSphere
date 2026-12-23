@@ -14,6 +14,26 @@ version shows its section.
 - If something cannot be saved, everything else is. The console says what is missing, since when
   and what you can do, and repeats it at growing intervals. `stop` lists what is not saved and ends
   with exit code 1 then. More in [Worlds](docs/worlds.md#saving).
+- What does not fit into a saved chunk or player any more (above 1 GiB) still goes to a file in
+  `set-aside/`, and now it is back in its place when the chunk or player is loaded again. Keep that
+  folder with the world. Files written there by earlier versions are not read on their own.
+- Restoring a backup reads and checks the whole backup and the free disk space first. If something
+  is wrong with it, nothing is changed. A restore that was interrupted is noticed at the next
+  start: the server does not open the half restored world and says what to do.
+- A backup that is scheduled for a restore is no longer deleted by `backup.keep`.
+- Backups keep extra worlds apart whose folders have the same name, and they include extra worlds
+  that were unloaded since the start.
+- After a crash, a world that was in the middle of a tick is no longer saved: it keeps its last
+  save, together with all other worlds and the players. Before, with `parallel-dimensions = false`
+  its animals, item frames and dropped items could be missing. The console names what is not saved.
+- A world copied to another server with an unfinished `soulshale/transfer.redo` no longer changes
+  the other worlds of that server: the start stops with an explanation. The same happens once for
+  a server with extra worlds that was killed on an older version: the message names the file to
+  copy.
+- A world folder with symbolic links is refused before anything is written into it.
+- Broken data packs are reported instead of stopping the server: very long chains of density
+  functions or advancements, and flat worlds with layers above the height limit.
+- A chest boat or mount whose chunk unloads while exactly one player rides it no longer disappears.
 - Each world can have its own game rules, weather, time and difficulty, like on Paper. The new
   option `separate-values` under `[worlds]` in `soulshale.toml` decides: with `"auto"` (default)
   all worlds share them as in Vanilla, and as soon as there are Java plugins in `plugins/` each
@@ -29,6 +49,20 @@ version shows its section.
 
 ### Plugins
 
+- The commands of a WebAssembly plugin work as soon as it is loaded with `/wasm grant`,
+  `/wasm approve` or `/wasm reload`, also in the suggestions of players who are online, without a
+  restart.
+- Choose plugins your server must not run without, for example your land protection:
+  `required = ["WorldGuard"]` under `[plugins]` in `soulshale.toml`, for native, WebAssembly and Java
+  plugins. While one of them is missing, crashed or disabled, only operators can join; the console
+  says which one and why, and everyone can join again as soon as it runs. Players who are online
+  stay. Without the setting nothing changes. More in
+  [Plugins](docs/plugins.md#required-plugins).
+- **Changed for native plugins:** a panic in an event handler no longer switches the plugin off until
+  the next restart. The plugin stays enabled, and the action the event is about is cancelled, so a
+  protection plugin with a bug keeps protecting. An error a handler returns changes nothing, as
+  before. The exceptions are in [Events](docs/plugins-events.md#when-a-handler-panics).
+- Bundles the WebAssembly plugin layer 0.1.2.
 - Plugins read the plain address a player connected to again: Minecraft 26.4 clients append what
   the player typed when it leads to another address (`localhost?_o=127.0.0.1%3A25565`), and that
   no longer shows in `virtual_host` and the `hostname` of the login and server list ping events.
@@ -36,6 +70,8 @@ version shows its section.
   1.46, `soulshale.players` 1.23).
 - What piglins, allays and horses with a chest carry is part of their death's drops: plugins see
   it in the drops event and can change or clear it, and it no longer drops beside the event.
+- Bukkit plugins read and change the inventory of pillagers and piglins, as on Paper. Prism logs
+  their deaths again instead of showing an error.
 - `mob.inventory.<n>` reaches a piglin's inventory, in `/item` and for plugins, as in Vanilla. A
   piglin drops its inventory only while the `mob_drops` game rule is on.
 - When a player leaves with a menu open, plugins get the close event of that menu, before the quit
@@ -143,8 +179,23 @@ version shows its section.
 - `bedrock.lan-discovery`: players whose connection offer names no Xbox Live identity always get
   the offline UUID of their name, as the option describes. Off by default.
 
+### Tunnel
+
+- The address of a player who comes through the tunnel cannot be forged on the way: the relay signs
+  it, and the server refuses a connection whose signature is missing or wrong. This works by itself
+  as soon as the relay is up to date too. With an older relay everything stays as it was.
+
 ### Fixes
 
+- Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
+  client that clicks, digs or picks a block with no open side gets no answer about it. Blocks a
+  player can see, and those around a mined block, are sent as before.
+- A block whose digging was stopped too early breaks a moment later only if the player could still
+  dig it then: in reach, inside the world border and outside the spawn protection. A dig no longer
+  goes on in another world. The new rule `anticheat.digging.delayed-break-check` is on in every
+  profile but `vanilla`, which keeps Vanilla's behaviour.
+- Plugins get `EntityPickupItemEvent` when an allay picks up an item, with the amount that does not
+  fit, as on Paper. They can cancel it, or change or remove the item; no item is lost or doubled.
 - Allays and piglins put items they pick up onto a stack they already carry, as in Vanilla. Before,
   they did so only when both stacks had the same size: an allay soon collected nothing more, and a
   piglin filled its inventory with small stacks.
@@ -222,6 +273,9 @@ version shows its section.
 - The search for strongholds no longer holds up the server: chunks wait only for a stronghold
   right next to them, `/locate` and eyes of ender never wait for a slow world generator plugin,
   and stopping the server ends the search and keeps what it found so far.
+- Bots and tools that join with an older Minecraft version (1.20.5 to 26.3) and do not have its
+  built-in data get every registry entry complete, as from a server of their version. Before,
+  enchantments, and up to 1.21.4 also armour trims, came by name only and some bots crashed.
 - Players on 1.20 and 1.20.1 get the server's resource pack, right after they join. They were
   counted as having loaded it without ever getting it.
 - Picking up an item into an empty main hand resets the attack strength in the same tick, as in
@@ -241,6 +295,8 @@ version shows its section.
 - A server folder that goes back to Paper keeps its game time, and one that comes from Paper keeps
   the difficulty it had there. Vanilla finds the world's seed and generator again when a folder that
   was used on Paper goes to Vanilla.
+- A player who had to wait at a Nether portal until the other side was generated is no longer sent
+  back a few seconds after arriving when they stay in the portal.
 
 ## 0.1.0-beta.36
 

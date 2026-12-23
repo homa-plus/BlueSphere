@@ -68,6 +68,21 @@ pub struct Identity {
     pub client_key: p384::PublicKey,
 }
 
+impl Identity {
+    /// Leaves what others (plugins, the log) may rely on: the XUID only when Xbox Live vouched
+    /// for it, and a gamertag without control characters, of an unproven identity without
+    /// anything a Java account name or a gamertag's space is not.
+    pub(crate) fn keep_proven(&mut self) {
+        let proven = self.authenticated;
+        if !proven {
+            self.xuid.clear();
+        }
+        self.gamertag.retain(|c| {
+            !c.is_control() && (proven || c.is_ascii_alphanumeric() || matches!(c, '_' | ' '))
+        });
+    }
+}
+
 /// Signing keys of the authorization service (RSA, by key id).
 #[derive(Debug, Default)]
 pub struct TokenKeys {
@@ -431,7 +446,14 @@ pub fn java_profile(identity: &Identity, prefix: &str) -> (u128, String) {
         .chars()
         .map(|c| if c == ' ' { '_' } else { c })
         .collect();
-    let kept = |c: &char| ('!'..='~').contains(c) && *c != SUFFIX_MARK;
+    // A name nobody vouches for has only what Java account names have.
+    let kept = |c: &char| {
+        if identity.authenticated {
+            ('!'..='~').contains(c) && *c != SUFFIX_MARK
+        } else {
+            c.is_ascii_alphanumeric() || *c == '_'
+        }
+    };
     let clean: Vec<char> = tag.iter().copied().filter(kept).collect();
     let mut name: String = prefix
         .chars()
@@ -634,6 +656,31 @@ pub(crate) mod tests {
             uuid,
             soulshale_protocol::types::Uuid::offline(".Some_Tag").0
         );
+    }
+
+    #[test]
+    fn unproven_identities_keep_no_claims() {
+        let secret = <p384::SecretKey as Generate>::generate();
+        let mut id = Identity {
+            xuid: "2535400000000001".into(),
+            gamertag: "So\nme \"Tag/1".into(),
+            authenticated: false,
+            client_key: secret.public_key(),
+        };
+        let (_, name) = java_profile(&id, ".");
+        assert!(name.starts_with(".Some_Tag1-"), "{name}");
+        id.keep_proven();
+        assert_eq!((id.xuid.as_str(), id.gamertag.as_str()), ("", "Some Tag1"));
+
+        let mut proven = Identity {
+            xuid: "2535400000000001".into(),
+            gamertag: "\u{e9}t\u{e9}\n".into(),
+            authenticated: true,
+            ..id
+        };
+        proven.keep_proven();
+        assert_eq!(proven.xuid, "2535400000000001");
+        assert_eq!(proven.gamertag, "\u{e9}t\u{e9}");
     }
 
     #[test]

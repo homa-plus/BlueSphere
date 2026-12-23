@@ -1,11 +1,12 @@
 //! Packets too large to send (above the frame limits of the protocol). Vanilla leaves out the
 //! chat packets it cannot encode (`Packet.isSkippable`) and closes the connection for any
 //! other. With `security.degrade-oversized-packets` the others are left out as well, so the
-//! receiver stays connected, and a menu's content goes again slot by slot.
+//! receiver stays connected, and a menu's content goes again slot by slot. It also leaves out
+//! large item data of entities that would fill the outbound queue at once ([`without_large`]).
 
 use soulshale_protocol::Packet;
 use soulshale_protocol::codec::{Decode, Reader};
-use soulshale_protocol::frame::encode_body;
+use soulshale_protocol::frame::{encode_body, for_each_body};
 use soulshale_protocol::packets::play::clientbound as cb;
 
 /// What happens to a packet body that could not be framed.
@@ -55,6 +56,52 @@ pub(crate) fn decide(body: &[u8], play: bool, degrade: bool) -> Oversized {
     Oversized::Skip
 }
 
+/// Entity data and equipment from this size on may be left out of a full queue. Without items
+/// that hold others or long books none gets this large.
+pub(crate) const LARGE: usize = 64 << 10;
+
+/// Whether `body` is entity data or equipment with large items: what a client that lacks it
+/// shows without the item, until it sees the entity again.
+pub(crate) fn large_items(body: &[u8]) -> bool {
+    if body.len() < LARGE {
+        return false;
+    }
+    let id = Reader::new(body).varint().unwrap_or(-1);
+    id == cb::SetEntityData::ID || id == cb::SetEquipment::ID
+}
+
+/// The frames of a batch without the large item data ([`large_items`]) that does not fit into
+/// `room` bytes, and how many were left out; `None` if nothing was.
+pub(crate) fn without_large(
+    frames: &[u8],
+    threshold: Option<usize>,
+    room: usize,
+) -> Option<(Vec<u8>, usize)> {
+    let mut left_out = 0usize;
+    let mut out = Vec::with_capacity(frames.len().min(room));
+    let mut rest = Reader::new(frames);
+    while rest.remaining() > 0 {
+        let all = rest.rest();
+        let len = usize::try_from(rest.varint().ok()?).ok()?;
+        rest.skip(len).ok()?;
+        let frame = all.get(..all.len().checked_sub(rest.remaining())?)?;
+        if frame.len() >= LARGE && out.len().saturating_add(frame.len()) > room {
+            let mut large = false;
+            for_each_body(frame, threshold, |body| {
+                large = large_items(body);
+                Ok(true)
+            })
+            .ok()?;
+            if large {
+                left_out = left_out.saturating_add(1);
+                continue;
+            }
+        }
+        out.extend_from_slice(frame);
+    }
+    (left_out > 0).then_some((out, left_out))
+}
+
 /// A `container_set_content` body as one `container_set_slot` per slot and the carried stack
 /// as `set_cursor_item`.
 fn slot_by_slot(body: &[u8]) -> Option<Vec<Vec<u8>>> {
@@ -79,7 +126,45 @@ fn slot_by_slot(body: &[u8]) -> Option<Vec<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use soulshale_protocol::compress::Codec;
+    use soulshale_protocol::frame::encode_frame;
     use soulshale_protocol::item::ItemStack;
+
+    /// The large item data of a batch that does not fit is left out, the other packets stay.
+    #[test]
+    fn a_batch_loses_its_large_items_first() {
+        let data = |id: i32, len: usize| {
+            encode_body(&cb::SetEntityData {
+                entity_id: id,
+                items: soulshale_protocol::types::RawBytes(vec![7; len]),
+            })
+        };
+        for threshold in [None, Some(256)] {
+            let mut frames = Vec::new();
+            let mut codec = Codec::default();
+            for body in [data(1, 90_000), data(2, 10), data(3, 90_000), data(4, 10)] {
+                assert!(encode_frame(&body, threshold, &mut codec, &mut frames).is_ok());
+            }
+            let ids = |frames: &[u8]| {
+                let mut ids = Vec::new();
+                let _ = for_each_body(frames, threshold, |body| {
+                    let mut r = Reader::new(body);
+                    ids.push((r.varint()?, r.varint()?).1);
+                    Ok(true)
+                });
+                ids
+            };
+            assert_eq!(ids(&frames), [1, 2, 3, 4]);
+            if threshold.is_some() {
+                // Compressed well: small frames need no room.
+                assert!(without_large(&frames, threshold, 0).is_none());
+            } else {
+                let (kept, n) = without_large(&frames, threshold, 100_000).unwrap_or_default();
+                assert_eq!((ids(&kept), n), (vec![1, 2, 4], 1));
+                assert!(without_large(&frames, threshold, 200_000).is_none());
+            }
+        }
+    }
 
     #[test]
     fn chat_is_always_left_out_and_the_rest_only_when_degrading() {

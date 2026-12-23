@@ -114,7 +114,8 @@ pub(crate) fn adopt(shared: &Arc<Shared>, handed: Handed, started: u64) {
     if let Some(state) = write_cipher {
         out.control(Out::Resume(Box::new(state)));
     }
-    let mut conn = Conn::tcp(Arc::clone(shared), address, read, out, guard);
+    let deadline = tokio::time::Instant::now().checked_add(shared.config.status_timeout);
+    let mut conn = Conn::tcp(Arc::clone(shared), address, read, out, guard, deadline);
     if let Source::Tcp { decoder, .. } = &mut conn.source {
         **decoder = FrameDecoder::resume(read_cipher.as_ref(), threshold, &pending);
     }

@@ -17,6 +17,9 @@ pub struct Settings {
     pub development: bool,
     /// Pinned SHA-256 hashes: `id=hex,id=hex`.
     pub pins: String,
+    /// Names of plugins of any kind the server must not run without: while one is not running
+    /// only operators can join ([`PluginHost::review_required`](crate::PluginHost::review_required)).
+    pub required: Vec<String>,
     /// Ids of packages that are not loaded (the caller logs why).
     pub skip: Vec<String>,
     /// The server's data version (providers and plugins built for another one are refused).

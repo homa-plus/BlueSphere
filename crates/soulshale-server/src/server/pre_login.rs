@@ -169,6 +169,9 @@ impl Server {
         } else {
             refusal.clone()
         };
+        // A plugin may let in who the server refused, but not past a required plugin.
+        let test_bot = check.memory && self.test_bots.contains(&uuid);
+        let decided = decided.or_else(|| self.required_refusal(uuid, test_bot));
         if let Some(reason) = decided {
             check.refuse(reason);
         } else {

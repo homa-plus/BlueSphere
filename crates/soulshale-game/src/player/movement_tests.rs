@@ -705,3 +705,17 @@ fn a_late_accepted_teleport_starts_at_its_target() {
 fn start_body() -> Body {
     start().1
 }
+
+#[test]
+fn vehicle_moves_of_a_tick_count_from_its_first() {
+    let (mut movement, body) = start();
+    let mut ids = soulshale_base::slot_map::SlotMap::default();
+    let (boat, pig): (soulshale_world::entity::EntityId, _) = (ids.insert(()), ids.insert(()));
+    let at = |x: f64| Vec3::new(x, 64.0, 0.0);
+    assert_eq!(movement.vehicle_way(boat, at(0.0), at(9.0)), 81.0);
+    assert_eq!(movement.vehicle_way(boat, at(9.0), at(18.0)), 324.0);
+    // Another vehicle and the next tick start anew.
+    assert_eq!(movement.vehicle_way(pig, at(9.0), at(18.0)), 81.0);
+    movement.tick(&body);
+    assert_eq!(movement.vehicle_way(pig, at(18.0), at(27.0)), 81.0);
+}

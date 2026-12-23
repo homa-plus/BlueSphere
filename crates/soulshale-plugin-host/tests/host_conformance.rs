@@ -92,6 +92,7 @@ fn run_host(dir: &Path) {
         Settings {
             enabled: true,
             skip_crashed: false,
+            required: Vec::new(),
             data_version: 1,
             ..Settings::default()
         },

@@ -195,6 +195,7 @@ pub fn load<T>(
             skip_crashed: rules.skip_crashed,
             development: rules.development,
             pins: rules.pins.clone(),
+            required: rules.required.clone(),
             skip,
             data_version: soulshale_data::version::DATA_VERSION,
             server_jar: hosting::server_jar(dir, vanilla_jar),
@@ -1108,6 +1109,12 @@ impl GameHooks for Hooks<'_> {
 
     fn deferred_writes(&self) -> u64 {
         self.host.same_tick_world_tasks()
+    }
+
+    fn writes_wait(&self, player: u128) -> bool {
+        self.slot
+            .get()
+            .is_some_and(|slot| slot.writes.waits_for(player))
     }
 
     fn entity_damage(

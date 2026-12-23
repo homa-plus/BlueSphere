@@ -148,6 +148,7 @@ impl Default for LevelSettings {
             hopper_transfer_cooldown: 8,
             hopper_check_cooldown: 1,
             hopper_sleep: true,
+            hidden_below: None,
             report_partial_pickups: false,
             invulnerable_heal_exhaustion: true,
             dismount_releases_sneak: false,

@@ -113,6 +113,16 @@ impl WriteBehind {
         self.pending.load(Ordering::Relaxed)
     }
 
+    /// Whether a write to the entity waits.
+    pub fn waits_for(&self, entity: u128) -> bool {
+        self.is_pending()
+            && self
+                .lock()
+                .writes
+                .iter()
+                .any(|w| matches!(w.subject, Subject::Entity(e) if e.to_u128() == entity))
+    }
+
     fn lock(&self) -> crate::lockcheck::CheckedMutexGuard<'_, PluginWrites> {
         self.queue
             .lock()

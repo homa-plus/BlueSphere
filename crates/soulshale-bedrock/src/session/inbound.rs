@@ -33,20 +33,15 @@ impl Session {
                 return;
             }
         };
-        if let Link::Net(_) = self.link
-            && !self.udp_peer
+        if matches!(self.link, Link::Net(_))
+            && received.connected
+            && let Some(place) = self.shared.pending.admit(from.ip())
         {
-            // The player's address is where the game traffic comes from, not the signaling
-            // connection (which a proxy can make for it).
-            self.udp_peer = true;
-            if from != self.peer {
-                let before = self.shown();
-                self.peer = from;
-                log::debug!(
-                    "Bedrock NetherNet peer {before} plays from {}",
-                    self.shown()
-                );
-            }
+            // The client of a LAN discovery offer is there: it waits with the others now.
+            self.pending = Some(place);
+        }
+        if !received.game.is_empty() && !self.plays_from(from) {
+            return;
         }
         for game in received.game {
             let mut packets = std::mem::take(&mut self.scratch);
@@ -86,6 +81,31 @@ impl Session {
         // After the packets that came with it (the client's last complaint among them).
         if received.disconnected {
             self.close_silently("the client disconnected");
+        }
+    }
+
+    /// Takes the player's address from the datagrams that carry its login: not from the signaling
+    /// connection (which a proxy can make for it) nor from the first packets of the connection
+    /// (any address can send them). `false` if the address changed after the login packet.
+    pub(super) fn plays_from(&mut self, from: SocketAddr) -> bool {
+        if from == self.peer || matches!(self.link, Link::Rak(_)) {
+            return true;
+        }
+        match self.phase {
+            Phase::NetworkSettings | Phase::Login => {
+                let before = self.shown();
+                self.peer = from;
+                log::debug!(
+                    "Bedrock NetherNet peer {before} plays from {}",
+                    self.shown()
+                );
+                true
+            }
+            Phase::Handshake | Phase::Packs => {
+                self.kick("Login failed: the address changed during the login");
+                false
+            }
+            Phase::Joining | Phase::Playing => true,
         }
     }
 

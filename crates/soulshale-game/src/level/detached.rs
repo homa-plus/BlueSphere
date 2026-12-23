@@ -25,9 +25,7 @@ pub(super) fn save_common(ents: &Entities, id: EntityId, nbt: &mut Compound) {
         }
     }
     if let Some(foreign) = ents.foreign_data(id) {
-        for (key, value) in foreign.iter() {
-            nbt.insert(key, value.clone());
-        }
+        nbt.insert_all(foreign);
     }
     ents.save_spawn_info(id, nbt);
 }

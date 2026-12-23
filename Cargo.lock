@@ -1950,6 +1950,7 @@ dependencies = [
 name = "soulshale-datagen"
 version = "0.1.0-beta.36"
 dependencies = [
+ "flate2",
  "serde_json",
  "sha1",
  "sha2",
@@ -2161,7 +2162,9 @@ dependencies = [
 name = "soulshale-multiversion"
 version = "0.1.0-beta.36"
 dependencies = [
+ "flate2",
  "log",
+ "memchr",
  "serde_json",
  "soulshale-base",
  "soulshale-data",

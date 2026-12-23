@@ -69,7 +69,7 @@ use std::sync::Arc;
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::random::{LegacyRandom, RandomSource};
-use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_base::{BlockPos, ChunkPos, Direction};
 use soulshale_chunk::ProtoChunk;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::fluid::FluidState;
@@ -229,6 +229,16 @@ impl std::fmt::Debug for Level {
     }
 }
 
+/// Whether the block at `pos` touches no transparent block. Blocks that are not loaded or outside
+/// the world count as opaque.
+pub fn covered(chunks: &Chunks, pos: BlockPos) -> bool {
+    Direction::ALL.iter().all(|&side| {
+        chunks
+            .block(pos.relative(side))
+            .is_none_or(|s| BlockState(s).has(soulshale_data::block::flags::SOLID_RENDER))
+    })
+}
+
 impl Level {
     /// Installs the plugin hooks of this world (only when plugins are loaded).
     pub fn set_hooks(&mut self, hooks: Arc<dyn crate::hooks::GameHooks + Send>) {
@@ -380,6 +390,7 @@ impl Level {
             sound_seeds: LegacyRandom::new(seed ^ 0x50_4E_44_53),
             next_entity_seed: None,
             rand_value: LegacyRandom::new(seed ^ 0x5DEE_CE66).next_int(),
+            tile_key: seed,
             fluid_shapes: Arc::default(),
             random_sequences: Arc::new(std::sync::Mutex::new(
                 crate::random_sequences::RandomSequences::new(seed),
@@ -446,6 +457,23 @@ impl Level {
         &self,
     ) -> Option<&Arc<soulshale_worldgen::template::manager::StructureTemplateManager>> {
         self.templates.as_ref()
+    }
+
+    /// Starts the level's own randoms anew from unique seeds, as `Level` makes them with
+    /// `RandomSource.create()`. [`Self::new`] starts them from the world seed instead, so that
+    /// scenarios repeat; a server's worlds call this first, as clients see what they draw.
+    pub fn use_unique_randoms(&mut self) {
+        let unique = || crate::seeds::generate_unique_seed().cast_signed();
+        self.random = LegacyRandom::new(unique());
+        self.sound_seeds = LegacyRandom::new(unique());
+        self.rand_value = LegacyRandom::new(unique()).next_int();
+        self.tile_key = unique();
+    }
+
+    /// What the tiles' random streams of parallel chunk ticks are seeded with
+    /// ([`tiles::tile_seed`]).
+    pub(crate) fn tile_key(&self) -> i64 {
+        self.tile_key
     }
 
     /// `getSeed`.
@@ -865,6 +893,14 @@ impl Level {
             None if self.in_height(pos.y) => BlockState::AIR,
             None => block::VOID_AIR,
         }
+    }
+
+    /// Whether clients may not have the real block at `pos`: Anti-Xray is on and the block is
+    /// covered. A player who asks for such a block (by clicking, digging or picking it) gets no
+    /// answer, whatever the block is, so its client keeps the block it was last sent: the hidden
+    /// one, or the real one after a change nearby.
+    pub fn hides_block(&self, pos: BlockPos) -> bool {
+        self.settings.hidden_below.is_some_and(|top| pos.y < top) && covered(&self.chunks, pos)
     }
 
     /// [`Level::block`] if the position is loaded ([`Level::is_loaded`]), with one chunk

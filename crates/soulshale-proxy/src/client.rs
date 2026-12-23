@@ -291,6 +291,7 @@ async fn pre_play(
             Online {
                 name: profile.name.clone(),
                 server: None,
+                playing: false,
                 address: addr,
                 control,
                 transfer_to,

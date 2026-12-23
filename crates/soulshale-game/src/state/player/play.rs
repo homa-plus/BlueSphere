@@ -22,6 +22,9 @@ pub struct Digging {
     /// The world rule `anticheat.digging.fast-break-check`: stops are checked against the real
     /// time spent digging instead of Vanilla's start tick, too-fast breaks are rejected.
     pub fast_break_check: bool,
+    /// The world rule `anticheat.digging.delayed-break-check`: a delayed destroy breaks the
+    /// block only where the player could still start to dig it.
+    pub delayed_break_check: bool,
     /// Highest block change sequence to acknowledge this tick (`ackBlockChangesUpTo`).
     pub ack_up_to: i32,
     /// `dropSpamThrottler` for creative drops.

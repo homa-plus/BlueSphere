@@ -78,13 +78,9 @@ pub fn foreign_key(key: &str) -> bool {
 
 /// The foreign keys ([`foreign_key`]) of saved block entity data; empty compounds are dropped.
 fn foreign_of(nbt: &Compound) -> Compound {
-    let mut out = Compound::new();
-    for (key, value) in nbt.iter() {
-        if foreign_key(key) && !matches!(value, Tag::Compound(c) if c.is_empty()) {
-            out.insert(key, value.clone());
-        }
-    }
-    out
+    nbt.filtered(|key, value| {
+        foreign_key(key) && !matches!(value, Tag::Compound(c) if c.is_empty())
+    })
 }
 
 impl BlockEntities {
@@ -364,9 +360,7 @@ impl BlockEntities {
         if !kept.components.is_empty() {
             nbt.insert("components", Tag::Compound(kept.components.clone()));
         }
-        for (key, value) in kept.foreign.iter() {
-            nbt.insert(key, value.clone());
-        }
+        nbt.insert_all(&kept.foreign);
     }
 
     /// The number of block entities per chunk (`/soulshale chunks`).
@@ -1097,7 +1091,11 @@ impl Level {
             self.listener_uuids(entity, &mut nbt);
             self.block_entities.add_kept(pos, &mut nbt);
             let mut bytes = Vec::new();
-            if soulshale_nbt::write::write_stored_compound(&nbt, &mut bytes).is_err() {
+            if let Err(e) = soulshale_nbt::write::write_stored_compound(&nbt, &mut bytes) {
+                log::error!(
+                    "Cannot save the block entity {:?} at {pos:?}: {e}",
+                    nbt.get("id")
+                );
                 continue;
             }
             let kind = match nbt.get("id") {

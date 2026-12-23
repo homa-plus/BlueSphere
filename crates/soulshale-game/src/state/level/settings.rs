@@ -113,6 +113,9 @@ pub struct LevelSettings {
     pub exploits: ExploitSettings,
     /// What the world hides of the items other players see (`anticheat.obfuscation.items`).
     pub item_obfuscation: crate::item_obfuscation::ItemObfuscation,
+    /// Anti-Xray hides covered blocks below this height from clients
+    /// ([`Level::hides_block`](crate::level::Level::hides_block)); `None` without Anti-Xray.
+    pub hidden_below: Option<i32>,
     /// Book and sign limits.
     pub writing: WritingSettings,
     /// Switches of the structure searches in the tick.

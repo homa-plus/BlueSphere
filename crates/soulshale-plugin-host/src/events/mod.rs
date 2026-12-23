@@ -14,6 +14,7 @@ use crate::{Inner, PluginHost};
 
 pub(crate) mod bus;
 mod chat;
+pub(crate) mod failure;
 mod game;
 mod packs;
 pub(crate) mod removal_watch;

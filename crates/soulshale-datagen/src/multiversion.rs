@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::keep::ENTITY_FACTS;
 
+mod network_data;
 mod stand_in;
 mod tags;
 use crate::{Result, read, read_json};
@@ -97,6 +98,8 @@ struct Facts {
     packet_fields: Option<Value>,
     /// `registry_data.json` (before 1.20.5): the built-in data of the synchronised entries.
     registry_data: Option<Value>,
+    /// `network_data.json` (from 1.20.5): the network data of the synchronised entries.
+    network_data: Option<Value>,
     /// `tags.json`: the built-in tags.
     tags: tags::Tags,
 }
@@ -193,6 +196,7 @@ impl Facts {
         let entity_data = optional("entity_data.json")?;
         let packet_fields = optional("packet_fields.json")?;
         let registry_data = optional("registry_data.json")?;
+        let network_data = optional("network_data.json")?;
         let synchronized = dir
             .join("synchronized.json")
             .exists()
@@ -216,6 +220,7 @@ impl Facts {
             entity_data,
             packet_fields,
             registry_data,
+            network_data,
             tags: tags::parse(&read_json(&dir.join("tags.json"))?)?,
         })
     }
@@ -294,6 +299,8 @@ pub fn generate(current: &Path, kept_dirs: &[PathBuf]) -> Result<Vec<(String, St
         }
         module.push_str("}\n");
     }
+    module.push_str("pub mod network_data;\n");
+    files.push(("network_data.rs".to_owned(), network_data::table(&kept)?));
     files.push(("mod.rs".to_owned(), module));
     Ok(files)
 }
@@ -414,7 +421,7 @@ fn step(
          \x20   packets: [&LOGIN_CLIENTBOUND, &LOGIN_SERVERBOUND, &CONFIGURATION_CLIENTBOUND, &CONFIGURATION_SERVERBOUND, &PLAY_CLIENTBOUND, &PLAY_SERVERBOUND],\n\
          \x20   changed: [LOGIN_CLIENTBOUND_CHANGED, LOGIN_SERVERBOUND_CHANGED, CONFIGURATION_CLIENTBOUND_CHANGED, CONFIGURATION_SERVERBOUND_CHANGED, PLAY_CLIENTBOUND_CHANGED, PLAY_SERVERBOUND_CHANGED],\n\
          {kinds}\
-         \x20   remap,\n    block_state: &BLOCK_STATE,\n    synchronized: SYNCHRONIZED,\n    static_registries: STATIC_REGISTRIES,\n\
+         \x20   old_only: OLD_ONLY,\n    remap,\n    block_state: &BLOCK_STATE,\n    synchronized: SYNCHRONIZED,\n    static_registries: STATIC_REGISTRIES,\n\
          \x20   new_particle_types: NEW_PARTICLE_TYPES,\n    new_command_argument_types: NEW_COMMAND_ARGUMENT_TYPES,\n\
          \x20   new_stat_types: NEW_STAT_TYPES,\n    new_entity_types: NEW_ENTITY_TYPES,\n\
          \x20   new_data_component_types: NEW_DATA_COMPONENT_TYPES,\n\
@@ -686,6 +693,23 @@ fn named_entries(o: &mut String, old: &Facts, new: &Facts) {
         }
         o.push_str("];\n");
     }
+    // Names a text of the server is translated to for a client of the older version.
+    o.push_str(
+        "\n/// Items and entity types of the older version whose names the newer one lacks:\n\
+         /// (registry, (older id, name)).\n\
+         pub static OLD_ONLY: &[(&str, &[(u16, &str)])] = &[\n",
+    );
+    for registry in ["minecraft:item", "minecraft:entity_type"] {
+        let kept = new.entries(registry);
+        let gone: Vec<(usize, String)> = old
+            .entries(registry)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, name)| !kept.contains(name))
+            .collect();
+        let _ = writeln!(o, "    ({registry:?}, &{gone:?}),");
+    }
+    o.push_str("];\n");
     // Single entries the hand-written step code refers to, by name on both sides (-1: absent).
     for (registry, name) in NAMED {
         let id = |f: &Facts| {

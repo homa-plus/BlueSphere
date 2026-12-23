@@ -2535,7 +2535,7 @@
     },
     {
       "name": "Movement: Unsent Chunk Check",
-      "description": "Players that try to move into a chunk the server has not sent them yet (still loading or generating) are held where they are (teleported back) until it is there, so a fast flight (elytra, riptide) or a client that stopped waiting for its terrain never falls through the missing ground into the void or ends up inside the terrain once it arrives. Spectators are not held. Off in the `vanilla` profile: Vanilla accepts such moves, and its client glides on through chunks it does not have. Applies to every world. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: movement.unsent-chunk-check.",
+      "description": "Players that try to move into a chunk the server has not sent them yet (still loading or generating) are held where they are (teleported back) until it is there, so a fast flight (elytra, riptide) or a client that stopped waiting for its terrain never falls through the missing ground into the void or ends up inside the terrain once it arrives. A vehicle the player steers is held in the same way. Spectators are not held. Off in the `vanilla` profile: Vanilla accepts such moves, and its client glides on through chunks it does not have. Applies to every world. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: movement.unsent-chunk-check.",
       "env_variable": "SOULSHALE_MOVEMENT__UNSENT_CHUNK_CHECK",
       "default_value": "default",
       "user_viewable": true,
@@ -2644,8 +2644,18 @@
       "field_type": "text"
     },
     {
+      "name": "Anticheat: Digging › Delayed Break Check",
+      "description": "A block whose digging stopped too early breaks later, once the dig time is over. On, it breaks only if the player could still dig it then: in reach, inside the world border and outside the spawn protection. Otherwise the block stays (it is sent again, nothing drops), and a dig ends when the player changes the world. Vanilla checks this only when the digging starts. Applies to every world. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: anticheat.digging.delayed-break-check.",
+      "env_variable": "SOULSHALE_ANTICHEAT__DIGGING__DELAYED_BREAK_CHECK",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Anticheat: Interaction › Immobile Check",
-      "description": "Ignores digging, placing, using items, interacting with entities, dropping and menu clicks of a dead player on the death screen or a sleeping player, like Paper. Vanilla handles them, so a client that does not respawn can still act. Applies to every world. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: anticheat.interaction.immobile-check.",
+      "description": "Ignores digging, placing, using items, interacting with entities, dropping and menu clicks of a dead player on the death screen or a sleeping player, like Paper. The same goes for arm swings, steering a vehicle, changing the hotbar slot, creative slots, bundle and crafter slots, beacons, signs and books. Vanilla handles them, so a client that does not respawn can still act. Applies to every world. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: anticheat.interaction.immobile-check.",
       "env_variable": "SOULSHALE_ANTICHEAT__INTERACTION__IMMOBILE_CHECK",
       "default_value": "default",
       "user_viewable": true,
@@ -2771,6 +2781,16 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Proxy: Online Mode",
+      "description": "Whether the proxy checks its players' accounts (its own `online-mode`), like Paper's `proxies.velocity.online-mode`. With forwarding on, names in commands such as `/ban` and `/whitelist add` then stand for Minecraft accounts, also with `online-mode=false` on this server. Off, for a proxy in offline mode: for the offline-mode UUID of the name. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: proxy.online-mode.",
+      "env_variable": "SOULSHALE_PROXY__ONLINE_MODE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
       "field_type": "text"
     },
     {
@@ -2947,6 +2967,16 @@
       "name": "Plugins: Pins",
       "description": "Pinned SHA-256 hashes of plugin libraries, `id=hex,id=hex`. Empty: every plugin package loads. Set: only listed plugins load, each only with its pinned hash (also at a development reload); others are refused and named in the log. Empty: soulshale.toml decides, else the profile (balanced profile: ). soulshale.toml: plugins.pins.",
       "env_variable": "SOULSHALE_PLUGINS__PINS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Plugins: Required",
+      "description": "Plugins the server must not run without, for example your land protection: `required = [\"WorldGuard\", \"my-wasm-plugin\"]`. Native, WebAssembly and Java plugins alike, by the name `/plugins` shows (or the id), whatever the case. While one of them is not running (it did not load, crashed or was disabled, or no plugin has the name), only operators can join, and the console says which one and why. Players who are online stay. Empty: the server runs without a plugin that failed, and everyone can join. Empty: soulshale.toml decides, else the profile (balanced profile: []). soulshale.toml: plugins.required.",
+      "env_variable": "SOULSHALE_PLUGINS__REQUIRED",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,

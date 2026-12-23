@@ -243,6 +243,7 @@ fn examples_and_conformance_load_through_the_abi() {
         Settings {
             enabled: true,
             skip_crashed: false,
+            required: Vec::new(),
             development: false,
             pins: String::new(),
             skip: Vec::new(),
@@ -385,6 +386,7 @@ fn voice_plugin_runs_without_interventions() {
         Settings {
             enabled: true,
             skip_crashed: false,
+            required: Vec::new(),
             data_version: 1,
             ..Settings::default()
         },
@@ -424,6 +426,7 @@ fn tablist_plugin_runs_without_interventions() {
         Settings {
             enabled: true,
             skip_crashed: false,
+            required: Vec::new(),
             data_version: 1,
             ..Settings::default()
         },
@@ -455,6 +458,7 @@ fn distant_plugin_runs_without_interventions() {
         Settings {
             enabled: true,
             skip_crashed: false,
+            required: Vec::new(),
             data_version: 1,
             ..Settings::default()
         },

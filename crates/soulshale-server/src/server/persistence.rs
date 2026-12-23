@@ -48,7 +48,7 @@ impl LentWorlds<'_> {
     /// captured ([`soulshale_game::level::Level::unload_hidden`]): every world answers the
     /// listeners' calls meanwhile.
     fn unload_hidden(&mut self, ids: impl IntoIterator<Item = WorldId>) {
-        if !self.lent_all || self.server.crashed.is_some() {
+        if !self.lent_all || !self.server.crashed.is_empty() {
             return;
         }
         for id in ids {
@@ -59,7 +59,7 @@ impl LentWorlds<'_> {
     /// The loaded worlds if a joint cut is possible now.
     fn group_worlds(&mut self) -> Option<Vec<WorldId>> {
         if !self.lent_all
-            || self.server.crashed.is_some()
+            || !self.server.crashed.is_empty()
             || self
                 .global
                 .world
@@ -232,7 +232,7 @@ impl LentWorlds<'_> {
 
     fn check_independent(&mut self, id: WorldId) -> Result<(), Status> {
         if let Some(j) = self.global.world.level.writer().journal()
-            && (self.server.crashed.is_some()
+            && (!self.server.crashed.is_empty()
                 || j.independent(id.0).is_err()
                 || self.world(id.index()).is_none_or(|w| w.in_transit()))
         {

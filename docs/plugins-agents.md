@@ -280,7 +280,8 @@ you no longer need (`TaskId::cancel`), drop item stack handles you do not keep.
 ### Errors, input and security
 
 - **Return `Result`, never panic.** An error a handler returns is logged under the plugin's name;
-  a panic disables the plugin (native) or stops it (WASM). No `unwrap`, `expect` or indexing on
+  a panic in an event handler cancels the event, any other panic disables the plugin (native); a
+  WASM plugin stops at every panic. No `unwrap`, `expect` or indexing on
   anything from players, commands, configs, files or packets.
 - **Check every input:** command arguments, chat, item names and lore, sign text, plugin
   messages, packets, config values. Bound lengths and numbers before you use them.
@@ -346,7 +347,7 @@ ctx.player(player).give(&this.reward)?;
 | Keep `Player` or `Entity` objects | Keep UUIDs; `Player::new(uuid)` and `ctx.entity(uuid)` are cheap views. |
 | Material and block ids are stable numbers | `Key`s are numbers of one run; store names. |
 | Register listeners and commands in `onEnable` | Most registrations work only in `load`; `enable` starts tasks. |
-| An exception in a listener is harmless | A panic disables the plugin; return `Err`. |
+| An exception in a listener is harmless | Return `Err`: it is logged and the event goes on. A panic cancels the event. |
 | My own actions fire into my listeners | By default a handler does not run for an event its own plugin's call caused on the same thread; opt in with `.nested()`. |
 | Adventure's `GlobalTranslator` renders my own translation keys (`Component.translatable("myplugin.help.header")`) in each player's language | The same works natively: ship `lang/<locale>.json` in the package (WASM: `translations::register` with `include_str!`) and send `Component::translatable("myplugin.help.header")`; the server renders the key in each player's language, with Adventure's fallback ([Plugin translations](plugins.md#plugin-translations)). Item names and lore stay untranslated, as on Paper. |
 | `/reload` reloads the plugin | Native plugins load at startup; `plugins.development` reloads a build in development. |

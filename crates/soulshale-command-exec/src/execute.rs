@@ -884,7 +884,7 @@ fn load_summoned(
     // `Bat.readAdditionalSaveData` reads a missing `BatFlags` as 0: a summoned bat flies
     // unless the given data says it rests, though its constructor made it rest.
     loaded.remove("BatFlags");
-    super::data_cmd::merge_compound(&mut loaded, nbt);
+    loaded.merge(nbt);
     loaded.remove("Pos");
     data::apply_entity_nbt(seeds, game_data, entities, id, &loaded)
 }

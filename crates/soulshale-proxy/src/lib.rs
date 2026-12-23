@@ -57,6 +57,8 @@ const THROTTLE_TRACKED: usize = 16_384;
 pub(crate) struct Online {
     pub(crate) name: String,
     pub(crate) server: Option<Arc<str>>,
+    /// In play there (not configuring).
+    pub(crate) playing: bool,
     pub(crate) address: SocketAddr,
     /// Orders to the player's session (commands, plugin messages of other players).
     pub(crate) control: tokio::sync::mpsc::Sender<Control>,
@@ -387,6 +389,16 @@ impl Shared {
             && let Some(p) = players.get_mut(&id)
         {
             p.server = server;
+            p.playing = false;
+        }
+    }
+
+    /// Records whether a player is in play on their server or configuring.
+    pub(crate) fn set_playing(&self, id: Uuid, playing: bool) {
+        if let Ok(mut players) = self.players.lock()
+            && let Some(p) = players.get_mut(&id)
+        {
+            p.playing = playing;
         }
     }
 }

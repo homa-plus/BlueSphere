@@ -259,8 +259,10 @@ pub struct Server {
     /// tick. A stand-in for the metrics endpoint of architecture 3.8.
     tick_log: Option<io::BufWriter<File>>,
     running: bool,
-    /// The world whose thread crashed: the process ends with code 1.
-    crashed: Option<WorldId>,
+    /// The worlds that crashed, all of them after a panic of the tick loop: what memory holds
+    /// of them may be half a tick, so the stop does not save them ([`Server::shutdown_keeping`]),
+    /// and the process ends with code 1.
+    crashed: Vec<WorldId>,
     heartbeat: Arc<Heartbeat>,
     watch: Arc<WatchState>,
     watchdog: Option<Watchdog>,
@@ -413,11 +415,12 @@ impl Server {
         self.last_tick_nanos = self.next_tick;
         self.take_startup_messages();
         crate::operator::resume(&mut self);
-        // A panic of the server thread (sequential worlds included) ends the ticks; the stop
-        // still saves every world, like Vanilla's `runServer` after a crashed tick.
+        // A panic of the server thread (sequential worlds included) ends the ticks. Unlike
+        // Vanilla's, the stop then saves no world: the unwind may have dropped what a phase had
+        // taken out of one, its entities for example.
         let ticked = panic::catch_unwind(AssertUnwindSafe(|| self.tick_loop()));
         let crashed = match ticked {
-            Ok(()) => self.crashed.is_some(),
+            Ok(()) => !self.crashed.is_empty(),
             Err(payload) => {
                 let description = "Exception in server tick loop";
                 crash::report(
@@ -426,6 +429,7 @@ impl Server {
                     description,
                     payload.as_ref(),
                 );
+                self.crashed = self.loaded_worlds();
                 true
             }
         };
@@ -786,6 +790,9 @@ impl Server {
             self.last_join_hint = Some(self.empty_ticks);
             self.warm_up();
         }
+        if self.holds_joins() {
+            return;
+        }
         self.take_logins();
         for (joined, since) in std::mem::take(&mut self.dupe_waiting) {
             self.accept_waiting(joined, since);
@@ -876,9 +883,13 @@ impl Server {
         crate::commands::sync_rate_exempt(&self.global.parts(), uuid, arrival.details.as_deref());
         // `handleConfigurationFinished` checks `canPlayerLogin` again (a ban or a full server
         // since the login); a plugin's earlier override stands.
-        if !overridden
-            && let (_, Some(reason)) = self.can_player_login(uuid, &ip, arrival.memory_connection)
-        {
+        let memory = arrival.memory_connection;
+        let refusal = if overridden {
+            self.required_refusal(uuid, memory && self.test_bots.contains(&uuid))
+        } else {
+            self.can_player_login(uuid, &ip, memory).1
+        };
+        if let Some(reason) = refusal {
             sink.kick(reason);
             return;
         }
@@ -953,6 +964,8 @@ impl Server {
             )
         } else if let Some(reason) = crate::commands::ban_reason(access, uuid, Some(ip)) {
             (login_reason::BANNED, Some(reason))
+        } else if let Some(reason) = self.required_refusal(uuid, test_bot) {
+            (login_reason::MAINTENANCE, Some(reason))
         } else if players.count() >= players.max_players() && !access.bypasses_player_limit(uuid) {
             (
                 login_reason::FULL,
@@ -1247,15 +1260,6 @@ impl Server {
         global.plugin.plugins.run_between_ticks(&mut worlds);
     }
 
-    fn world_crashed(&mut self, id: WorldId) {
-        log::error!(
-            "The thread of world {} crashed; stopping the server",
-            self.global.world.dimensions.name(id).unwrap_or("?")
-        );
-        self.running = false;
-        self.crashed = Some(id);
-    }
-
     /// Runs a task on a world: directly in sequential mode, between its ticks on its thread in
     /// parallel mode.
     fn run_in_world(&mut self, id: WorldId, task: WorldTask) {
@@ -1466,6 +1470,8 @@ use startup::{open_tick_log, prepare_levels};
 mod plugin_reload;
 #[path = "server/pre_login.rs"]
 mod pre_login;
+/// `plugins.required`: who may join while a required plugin is not running.
+mod required;
 
 #[path = "server/crash.rs"]
 mod crash;

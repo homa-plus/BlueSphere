@@ -303,7 +303,6 @@ impl ServerBuilder {
         let level_name = config.properties.level_name.clone();
         let level_dir = dir.join(&level_name);
         let session_lock = backup::lock_and_restore(&dir, &level_dir, &config)?;
-        crate::worlds::upgrade_old_world(&dir, &level_name, &config)?;
         let layout = crate::world_format::layout(&config);
         let data = (self.player_data, &plugins, self.chunk_storage.empty());
         let (writer, player_store) = setup::player_data(data, &config, &dir, &events)?;
@@ -936,11 +935,7 @@ fn new_global(
         soulshale_game::random_sequences::RandomSequences::new(parts.seed),
     ));
     let server_icon = crate::admin::server_icon_png(dir, &config.properties.level_name);
-    let extra_worlds: Vec<&str> = config
-        .extra_worlds
-        .iter()
-        .map(|w| w.name.as_str())
-        .collect();
+    let extra_worlds: Vec<_> = config.extra_worlds.iter().map(|w| &*w.name).collect();
     let operator = crate::operator::OperatorState::load(dir, &extra_worlds);
     let journal = level.writer().journal().cloned();
     let game_systems = crate::systems::GameSystems::new(
@@ -961,7 +956,8 @@ fn new_global(
             network_ids: Arc::new(NetworkIds::new()),
             chat: parts.chat,
             chat_types: parts.chat_types,
-            online_mode: config.properties.online_mode,
+            online_mode: config.players_have_accounts(),
+            lookups: soulshale_net::profiles::PlayerLookup::default(),
             force_game_mode: config.properties.force_gamemode,
         },
         world: crate::global::WorldState {
@@ -1405,7 +1401,7 @@ impl Server {
             last_tick_nanos: 0,
             tick_log: open_tick_log(),
             running: true,
-            crashed: None,
+            crashed: Vec::new(),
             heartbeat: parts.heartbeat,
             watch,
             watchdog: Some(watchdog),
@@ -1465,6 +1461,7 @@ impl Server {
             .plugin
             .plugins
             .enable_all(&mut lent::LentWorlds::new(self));
+        self.review_required_at_start();
         phases.lap("extra worlds, plugins");
         let bots = self.config.server.debug.test_bots;
         if bots > 0

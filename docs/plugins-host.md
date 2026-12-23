@@ -144,7 +144,8 @@ ProtocolLib reach.
 5. When `load` or `enable` fails, the host logs it and disables that plugin. The others keep
    running.
 6. A plugin call that panics answers `PANICKED`. The host disables the plugin and the server
-   keeps running.
+   keeps running. An event handler that panics leaves the plugin enabled and
+   [cancels the event](plugins-events.md#when-a-handler-panics); a child plugin is disabled.
 
 ## Owners, contexts and threads
 

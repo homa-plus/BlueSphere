@@ -336,7 +336,8 @@ impl Commands {
             callbacks,
             user: Shared(user),
         });
-        if late {
+        // The server has its tree already when a child plugin loads while it runs.
+        if late || (inner.is_running() && plugin.child_loading.load(Ordering::Acquire)) {
             self.late.store(true, Ordering::Release);
         }
         Ok(())
@@ -371,6 +372,8 @@ pub struct CommandTree {
     /// tree takes the name of a built-in command (which stays reachable as
     /// `minecraft:<name>`), a later one is skipped when the name is taken.
     pub first_of_name: bool,
+    /// Whether the plugin runs inside another one: it takes no name of a built-in command.
+    pub hosted: bool,
     /// The top-level command: always a literal.
     pub root: CommandNode,
 }
@@ -471,6 +474,7 @@ impl PluginHost {
             {
                 continue;
             }
+            let hosted = plugin.as_ref().is_some_and(|p| p.parent.is_some());
             let id = plugin.map(|p| p.id().to_owned()).unwrap_or_default();
             if !root.literal {
                 log::error!(
@@ -487,6 +491,7 @@ impl PluginHost {
             out.push(CommandTree {
                 plugin: id,
                 first_of_name,
+                hosted,
                 root: export_node(tree, 0, tree_index),
             });
         }

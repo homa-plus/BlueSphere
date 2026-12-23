@@ -39,8 +39,17 @@ impl Connection {
             return Handled::Kick(reason);
         }
         let mut rest = None;
+        let mut writes_wait = false;
         let mut packets = taken.drain(..);
         while let Some(inbound) = packets.next() {
+            // A plugin closed the menu or changed the stacks in an earlier packet's events, and
+            // that applies after the packets: what would act on the old ones comes after it, in
+            // the next tick (on Paper the plugin's change was made at once).
+            if writes_wait && !disconnected && changes_inventory(&inbound.packet) {
+                self.inbound
+                    .put_back(std::iter::once(inbound).chain(packets.by_ref()));
+                break;
+            }
             if !disconnected
                 && (self.waits_for_actions(&inbound.packet)
                     || self.movement.needs_move_effects(
@@ -91,6 +100,7 @@ impl Connection {
             if let Some(level) = play.level.level_mut() {
                 level.plugin_safe_point_holding(Some(held));
             }
+            writes_wait |= play.hooks.writes_wait(held);
             #[cfg(feature = "test-support")]
             if block_use {
                 self.play.direct_block_use = false;
@@ -308,6 +318,52 @@ mod tests {
     use super::super::{ChatContext, Connection};
     use crate::player::ChatRequest;
     use crate::player::chat::ChatSettings;
+
+    /// The stacks a queued use sees are those of its packet, whatever hotbar slots were swapped
+    /// with the offhand since, and none is lost or doubled on the way back.
+    #[test]
+    fn a_queued_use_sees_the_hands_of_its_packet_after_any_swaps() {
+        use crate::inventory::PlayerInventory;
+        use crate::item::ItemStack;
+        use crate::player::{EntityAction, HeldAt};
+        let stack = |count| ItemStack {
+            item: 1,
+            count,
+            patch: None,
+        };
+        let mut inventory = PlayerInventory::default();
+        for (slot, count) in inventory.items.iter_mut().take(9).zip(1..) {
+            *slot = stack(count);
+        }
+        inventory.offhand = stack(10);
+        let at_packet = (inventory.items.clone(), inventory.offhand.clone());
+        let mut action = EntityAction::StartUsing(Hand::MainHand, HeldAt::new(0));
+        for slot in [0, 1, 0, 5, 5, 8, 1] {
+            inventory.selected = slot;
+            inventory.swap_hands();
+            action.hands_swapped(slot);
+        }
+        let now = (inventory.items.clone(), inventory.offhand.clone());
+        let held = action.held().expect("a use");
+        held.undo_swaps(&mut inventory);
+        assert_eq!(
+            (&inventory.items, &inventory.offhand),
+            (&at_packet.0, &at_packet.1)
+        );
+        // The use takes one item of the main hand.
+        inventory.items[0].count = 0;
+        held.redo_swaps(&mut inventory);
+        let mut expected = now;
+        for s in expected.0.iter_mut().chain([&mut expected.1]) {
+            if s.count == 1 {
+                s.count = 0;
+            }
+        }
+        assert_eq!(
+            (&inventory.items, &inventory.offhand),
+            (&expected.0, &expected.1)
+        );
+    }
 
     #[test]
     fn filtered_spectator_positions_resync_only_after_repeated_drops() {

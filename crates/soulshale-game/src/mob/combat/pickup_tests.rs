@@ -23,11 +23,9 @@ struct Case {
     left: i32,
     /// Whether what it took drops when it dies (a villager's inventory does not).
     drops: bool,
-    /// Whether plugins hear of the pickup.
-    event: bool,
 }
 
-const CASES: [Case; 10] = [
+const CASES: [Case; 11] = [
     Case::new("zombie", "iron_sword", 1, 0),
     Case::new("zombie", "carved_pumpkin", 3, 2),
     Case::new("skeleton", "iron_sword", 1, 0),
@@ -60,19 +58,14 @@ const CASES: [Case; 10] = [
             6,
         )
     },
+    // Room for five more of what it collects.
+    Case {
+        total: 70,
+        ..Case::new(ALLAY, "stone", 10, 5)
+    },
 ];
 
-/// An allay with room for four more of what it collects.
-const ALLAY: Case = Case {
-    total: 70,
-    event: false,
-    ..Case::new(
-        "allay\",equipment:{mainhand:{id:stone}},Inventory:[{id:stone,count:59}],x:\"",
-        "stone",
-        10,
-        5,
-    )
-};
+const ALLAY: &str = "allay\",equipment:{mainhand:{id:stone}},Inventory:[{id:stone,count:59}],x:\"";
 
 impl Case {
     const fn new(mob: &'static str, item: &'static str, count: i32, left: i32) -> Case {
@@ -83,12 +76,7 @@ impl Case {
             total: count,
             left,
             drops: true,
-            event: true,
         }
-    }
-
-    fn all() -> impl Iterator<Item = &'static Case> {
-        CASES.iter().chain([&ALLAY])
     }
 
     /// The mob (and `more` of its kind without anything) on the item.
@@ -188,7 +176,7 @@ fn run(level: &mut Level, steps: &[(EntityId, bool)]) {
 
 #[test]
 fn a_partial_pickup_and_a_second_mob_keep_the_count() {
-    for case in Case::all() {
+    for case in &CASES {
         let (mut level, mob, _) = case.level();
         run(&mut level, &[(mob, false)]);
         assert_eq!(case.on_ground(&level), case.left, "{}", case.mob);
@@ -206,7 +194,7 @@ fn a_partial_pickup_and_a_second_mob_keep_the_count() {
 
 #[test]
 fn a_death_in_the_tick_of_a_pickup_keeps_the_count() {
-    for case in Case::all() {
+    for case in &CASES {
         let after = if case.drops { case.total } else { case.left };
         let (mut level, mob, _) = case.level();
         run(
@@ -231,7 +219,7 @@ fn a_death_in_the_tick_of_a_pickup_keeps_the_count() {
 /// A mob saved and loaded again (its chunk unloaded) between the pickup and the death.
 #[test]
 fn a_reload_between_pickup_and_death_keeps_the_count() {
-    for case in Case::all() {
+    for case in &CASES {
         let (mut level, mob, _) = case.level();
         run(&mut level, &[(mob, false)]);
         let saved = level.save_entity(mob).expect("saved");
@@ -271,6 +259,9 @@ fn a_pickup_listener_keeps_the_count() {
         }
 
         fn event_entities(&self, _: Option<&Level>, entities: &mut Entities, event: &mut Event) {
+            if event.entity_type.ends_with("allay") {
+                assert_eq!(event.value, 5, "what fits");
+            }
             let mob = entities.store.by_uuid(event.entity).expect("mob");
             let item = entities.store.by_uuid(event.other).expect("item");
             match self.0 {
@@ -291,7 +282,7 @@ fn a_pickup_listener_keeps_the_count() {
         }
     }
 
-    for case in CASES.iter().filter(|c| c.event) {
+    for case in &CASES {
         for answer in [
             Answer::Cancel,
             Answer::Shrink,

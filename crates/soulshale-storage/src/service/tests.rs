@@ -12,6 +12,7 @@ use crate::blocking;
 use crate::compression::Compression;
 use soulshale_base::jcast;
 use soulshale_chunk::store::{Completion, DimensionId};
+use std::path::Path;
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("soulshale-{name}-{}", std::process::id()));
@@ -593,6 +594,72 @@ fn joint_recovery_repeats_targets_after_interrupted_replay() {
         assert!(writer.publish_now());
         assert!(disk.read_data(3).unwrap().is_some());
         fs::remove_dir_all(&base).unwrap();
+    }
+}
+
+/// A journal changes worlds outside its own world folder only if this server folder wrote it.
+#[test]
+fn a_foreign_journal_does_not_touch_other_worlds() {
+    use crate::{journal, writer::FileWriter};
+    use soulshale_platform::fs;
+    let format = WorldFormat::Soulshale;
+    let pos = ChunkPos::new(0, 0);
+    // A server with a journal that waits: the region of its extra world cannot be written.
+    let home = temp_dir("journal-home");
+    let other = Path::new("other/dimensions/minecraft/other");
+    let pool = IoPool::new(1).unwrap();
+    let open = |dir: PathBuf| RegionStore::new(dir, format, StoreSettings::default(), pool.clone());
+    let blocked = home.join(other).join("region/r.0.0.vwr");
+    fs::create_dir_all(&blocked).unwrap();
+    fs::write(home.join("other/session.lock"), "").unwrap();
+    let mut writer = FileWriter::start().unwrap();
+    writer.enable_journal(&home, &home.join("world"));
+    let mut store = open(home.join(other));
+    store.staging =
+        journal::Staging::new(store.clone(), &writer, &home.join(other), "minecraft:other")
+            .unwrap();
+    blocking::put(&store, vec![(key(pos), record(pos, 9))]);
+    assert!(!writer.publish_now());
+    let redo = "world/soulshale/transfer.redo";
+    assert!(home.join(redo).exists());
+
+    // Its world folder in another server folder that has a world of that name.
+    let away = temp_dir("journal-away");
+    fs::create_dir_all(away.join("world/soulshale")).unwrap();
+    for file in ["transfer.redo", "server-id"] {
+        let file = Path::new("world/soulshale").join(file);
+        fs::copy(home.join(&file), away.join(&file)).unwrap();
+    }
+    fs::create_dir_all(away.join(other)).unwrap();
+    fs::write(away.join("other/session.lock"), "").unwrap();
+    let theirs = open(away.join(other));
+    blocking::put(&theirs, vec![(key(pos), record(pos, 1))]);
+    blocking::commit(&theirs).unwrap();
+    let version = |base: &Path| {
+        let store = open(base.join(other));
+        let stored = blocking::get(&store, &[key(pos)]).pop().unwrap().unwrap();
+        (0..20).find(|&n| stored.as_ref() == Some(&record(pos, n)))
+    };
+    let error = journal::recover(&away, &away.join("world")).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    assert!(error.to_string().contains("other"), "{error}");
+    assert_eq!(version(&away), Some(1));
+    // The owner can say that it belongs here.
+    fs::copy(
+        away.join(".soulshale-server-id"),
+        away.join("world/soulshale/server-id"),
+    )
+    .unwrap();
+    journal::recover(&away, &away.join("world")).unwrap();
+    assert_eq!(version(&away), Some(9));
+
+    // At home it is finished as before.
+    fs::remove_dir(&blocked).unwrap();
+    journal::recover(&home, &home.join("world")).unwrap();
+    assert_eq!(version(&home), Some(9));
+    pool.shutdown();
+    for dir in [home, away] {
+        fs::remove_dir_all(&dir).unwrap();
     }
 }
 

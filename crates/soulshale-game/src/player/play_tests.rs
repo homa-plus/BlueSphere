@@ -23,6 +23,7 @@ struct TestLevel {
     world: Option<Box<Level>>,
     changed: HashMap<BlockPos, BlockState>,
     sounds: Vec<u16>,
+    outside_border: bool,
     seeds: crate::seeds::Seeds,
 }
 
@@ -48,6 +49,9 @@ impl PlayLevel for TestLevel {
     }
     fn is_loaded(&self, _: BlockPos) -> bool {
         true
+    }
+    fn within_border(&self, _: BlockPos) -> bool {
+        !self.outside_border
     }
     fn min_y(&self) -> i32 {
         -64
@@ -431,6 +435,135 @@ fn fast_break_check_accepts_dig_resumed_after_abort() {
         level.block(FLOOR).is(blocks::STONE),
         "new block broke without its dig time"
     );
+}
+
+/// `anticheat.digging.delayed-break-check`: a delayed destroy breaks the block only in reach,
+/// inside the world border and outside the spawn protection. Vanilla breaks it anyway.
+#[test]
+fn delayed_break_checks_the_place_again() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Now {
+        Same,
+        Away,
+        Protected,
+        OutsideBorder,
+    }
+    for check in [false, true] {
+        for now in [Now::Same, Now::Away, Now::Protected, Now::OutsideBorder] {
+            let mut level = TestLevel::default();
+            let sink = Sink::default();
+            let mut digging = Digging::new();
+            digging.delayed_break_check = check;
+            let survival = GameMode::Survival;
+            with_ctx(None, &mut level, survival, ItemStack::EMPTY, |ctx| {
+                digging.handle_action(ctx, DigAction::StartDestroyBlock, FLOOR, 1, 1, &sink);
+                digging.handle_action(ctx, DigAction::StopDestroyBlock, FLOOR, 1, 2, &sink);
+            });
+            level.outside_border = now == Now::OutsideBorder;
+            let sent = sink.0.lock().unwrap().len();
+            for _ in 0..160 {
+                with_ctx(None, &mut level, survival, ItemStack::EMPTY, |ctx| {
+                    if now == Now::Away {
+                        ctx.actor.pos.x += 20.0;
+                    }
+                    if now == Now::Protected {
+                        ctx.spawn_protected = &|_| true;
+                    }
+                    digging.tick(ctx, &sink);
+                });
+            }
+            let stays = check && now != Now::Same;
+            assert_eq!(!level.block(FLOOR).is_air(), stays, "{check} {now:?}");
+            assert!(!digging.is_digging(), "{check} {now:?}");
+            if stays {
+                assert_eq!(sink.0.lock().unwrap().len(), sent + 1, "{now:?}");
+            }
+        }
+    }
+}
+
+/// With Anti-Xray, a click, a dig or a pick on a covered block is not answered, whatever the
+/// block is, and redstone ore there does not light up. An open side brings the answers back.
+#[test]
+fn covered_blocks_are_not_answered_with_anti_xray() {
+    let pos = BlockPos::new(1, -63, 0);
+    let above = BlockPos::new(1, -62, 0);
+    for block in [blocks::REDSTONE_ORE, blocks::STONE] {
+        for (hidden_below, open) in [(None, false), (Some(64), false), (Some(64), true)] {
+            let mut world = crate::level::tests::flat_level();
+            world.settings.hidden_below = hidden_below;
+            // Grass blocks lie on top: no side of the block below them is open.
+            for (x, z) in [(1, 0), (0, 0), (2, 0), (1, 1), (1, -1)] {
+                for y in -64..=-62 {
+                    world.set_block_and_update(
+                        BlockPos::new(x, y, z),
+                        blocks::STONE.default_state(),
+                    );
+                }
+            }
+            world.set_block_and_update(pos, block.default_state());
+            if open {
+                world.set_block_and_update(above, BlockState::AIR);
+            }
+            let mut level = TestLevel {
+                world: Some(Box::new(world)),
+                ..TestLevel::default()
+            };
+            let sink = Sink::default();
+            let mut digging = Digging::new();
+            let ore = ItemStack::new(soulshale_data::item::ids::REDSTONE_ORE.0, 1);
+            let mut selected = 0;
+            with_ctx(
+                None,
+                &mut level,
+                GameMode::Survival,
+                ItemStack::EMPTY,
+                |ctx| {
+                    ctx.actor.pos = Vec3::new(0.5, -61.0, 0.5);
+                    digging.use_item_on(ctx, &use_on(pos, 0.5), &sink);
+                    digging.handle_action(ctx, DigAction::StartDestroyBlock, pos, 1, 1, &sink);
+                    digging.fast_break_check = true;
+                    let below = BlockPos::new(1, -64, 0);
+                    digging.handle_action(ctx, DigAction::StopDestroyBlock, below, 1, 2, &sink);
+                    ctx.inventory.set(5, ore);
+                    crate::player::PlayerData::placeholder()
+                        .connection
+                        .pick_item_from_block(pos, false, ctx);
+                    selected = ctx.inventory.selected;
+                },
+            );
+            let what = format!("{} {hidden_below:?} {open}", block.name());
+            let shown = hidden_below.is_none() || open;
+            let updates = |at: BlockPos| {
+                let packet = soulshale_protocol::packets::play::clientbound::BlockUpdate {
+                    pos: at,
+                    state: i32::from(level.block(at).0),
+                };
+                let body = SharedPacket::of(&packet).body().to_vec();
+                sink.0
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|b| **b == body)
+                    .count()
+            };
+            assert_eq!(updates(pos) > 0, shown, "{what}");
+            assert_eq!(
+                updates(BlockPos::new(1, -64, 0)) > 0,
+                hidden_below.is_none(),
+                "{what}"
+            );
+            let is_ore = block == blocks::REDSTONE_ORE;
+            assert_eq!(selected == 5, is_ore && shown, "{what}");
+            if is_ore {
+                let world = level.world.as_mut().expect("world");
+                let state = world.block(pos);
+                crate::block::weather::redstone_ore_interact(world, state, pos);
+                let lit = world.block(pos).flag(soulshale_data::block::property::LIT);
+                assert_eq!(lit, shown, "{what}");
+            }
+        }
+    }
 }
 
 /// Reach hacks: blocks beyond the interaction range can be neither broken nor used.
@@ -1190,4 +1323,94 @@ fn denied_placements_keep_the_stack() {
     });
     assert!(digging.take_plugin_denied());
     assert!(!digging.take_plugin_denied());
+}
+
+/// A plugin's write to the player waits for the end of its packets: the packets after it that
+/// change its stacks wait for the next tick, so they do not act on what the write replaces.
+#[test]
+fn packets_that_change_stacks_wait_for_a_queued_write_to_the_player() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+    use soulshale_protocol::packets::play::serverbound::{DigAction, PlayerActionPacket};
+    use soulshale_protocol::sets::ServerboundPlay;
+    use soulshale_protocol::{Inbound, inbound_queue};
+
+    use soulshale_data::item::ids::DIAMOND;
+
+    use crate::player::Body;
+    use crate::player::chat::ChatSettings;
+    use crate::player::connection::{ChatContext, Connection, PlayerState};
+    use crate::player::movement::MoveContext;
+
+    #[derive(Default)]
+    struct Queued(AtomicBool);
+    impl crate::hooks::GameHooks for Queued {
+        fn writes_wait(&self, _: u128) -> bool {
+            self.0.load(Relaxed)
+        }
+    }
+
+    let hooks = Queued::default();
+    let settings = ChatSettings::default();
+    let dropped = |waits: bool| {
+        hooks.0.store(waits, Relaxed);
+        let (tx, inbound) = inbound_queue(8);
+        let mut conn = Connection::new(
+            Arc::new(crate::player::NoSink),
+            inbound,
+            Vec3::ZERO,
+            true,
+            true,
+            &settings,
+            Arc::default(),
+        );
+        conn.movement.mark_client_loaded();
+        for seq in 0..3 {
+            let drop = PlayerActionPacket {
+                action: DigAction::DropItem,
+                pos: soulshale_protocol::types::BlockPos { x: 0, y: 0, z: 0 },
+                direction: 0,
+                sequence: 0,
+            };
+            assert!(tx.try_send(Inbound {
+                seq,
+                packet: ServerboundPlay::PlayerAction(drop),
+            }));
+        }
+        let mut state = PlayerState {
+            body: Body {
+                pos: Vec3::ZERO,
+                velocity: Vec3::ZERO,
+                y_rot: 0.0,
+                x_rot: 0.0,
+                on_ground: true,
+                horizontal_collision: false,
+                fall_flying: false,
+            },
+            shift_key_down: false,
+            sprinting: false,
+            client: None,
+            respawn: false,
+            flying: false,
+        };
+        let rules = <soulshale_config::WorldRules as soulshale_config::RuleSet>::for_profile(
+            soulshale_config::Profile::Vanilla,
+        )
+        .movement;
+        let mut level = TestLevel::default();
+        let held = ItemStack::new(DIAMOND.0, 5);
+        let left = with_hooks(None, &mut level, GameMode::Survival, held, &hooks, |play| {
+            let chat = ChatContext {
+                uuid: 1,
+                name: "Dropper",
+                settings: &settings,
+            };
+            let ctx = MoveContext::new(&rules);
+            conn.handle_packets(&mut state, ctx, chat, play, 8);
+        });
+        5 - left.items[0].count
+    };
+    assert_eq!(dropped(false), 3);
+    assert_eq!(dropped(true), 1, "the other two come in the next ticks");
 }

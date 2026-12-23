@@ -15,6 +15,7 @@ impl Migrator {
         }
         self.mark(PAPER_GLOBAL, "proxies.velocity.enabled");
         self.mark(PAPER_GLOBAL, "proxies.velocity.secret");
+        self.mark(PAPER_GLOBAL, "proxies.velocity.online-mode");
         if enabled.and_then(Yaml::bool) != Some(true) {
             return;
         }
@@ -23,6 +24,7 @@ impl Migrator {
                 let value = toml::Value::String(secret.to_owned());
                 let source = format!("{PAPER_GLOBAL} proxies.velocity.secret (forwarding enabled)");
                 self.set(&Scope::Global, &["proxy.velocity-secret"], &value, &source);
+                self.proxy_mode(PAPER_GLOBAL, "proxies.velocity.online-mode", yml);
             }
             _ => self.problems.push(format!(
                 "{PAPER_GLOBAL}: proxies.velocity is enabled without a secret: not migrated"
@@ -40,6 +42,25 @@ impl Migrator {
     /// `paper-global.yml`.
     pub(super) fn merged_bungeecord(&mut self, paper: &Yaml, guard: Option<&Yaml>) {
         self.forwarding(PAPER_GLOBAL, "proxies.bungee-cord.enabled", paper, guard);
+        // Older builds keep the switch in `spigot.yml` and only this key here.
+        self.mark(PAPER_GLOBAL, "proxies.bungee-cord.online-mode");
+        if paper
+            .at(&["proxies", "velocity", "enabled"])
+            .and_then(Yaml::bool)
+            != Some(true)
+        {
+            self.proxy_mode(PAPER_GLOBAL, "proxies.bungee-cord.online-mode", paper);
+        }
+    }
+
+    /// A proxy in offline mode (`path` of `file` is off).
+    fn proxy_mode(&mut self, file: &str, path: &str, yml: &Yaml) {
+        let keys: Vec<&str> = path.split('.').collect();
+        if yml.at(&keys).and_then(Yaml::bool) == Some(false) {
+            let source = format!("{file} {path}: false");
+            let value = toml::Value::Boolean(false);
+            self.set(&Scope::Global, &["proxy.online-mode"], &value, &source);
+        }
     }
 
     /// `BungeeCord` forwarding when the switch `path` of `file` is on.

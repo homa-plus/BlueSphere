@@ -277,7 +277,7 @@ fn an_idle_virtual_client_reaches_the_outbound_limit() {
         panic!("runtime");
     };
     rt.block_on(async {
-        let (out, rx, queued) = Outbound::new(8 << 20, 1, None);
+        let (out, rx, queued) = Outbound::new(8 << 20, 1, None, false);
         let (to_client, mut from_server) = crate::body_channel(4096, 8 << 20);
         let writer = tokio::spawn(virtual_writer(
             to_client,
@@ -304,4 +304,37 @@ fn an_idle_virtual_client_reaches_the_outbound_limit() {
         assert_eq!(got, taken, "what was queued before still arrives");
         assert!(writer.await.is_ok());
     });
+}
+
+/// Many entities with large items shown in one tick do not close the connection, and small
+/// packets still fit; without degrading they close it.
+#[test]
+fn large_items_shown_at_once_keep_the_connection() {
+    let frame = |entity: i32| {
+        encode_body(
+            &soulshale_protocol::packets::play::clientbound::SetEntityData {
+                entity_id: entity,
+                items: soulshale_protocol::types::RawBytes(vec![7; 1_700_000]),
+            },
+        )
+    };
+    let (out, _rx, queued) = Outbound::new(8 << 20, 1, None, true);
+    for entity in 0..20 {
+        assert!(out.send_body(frame(entity)));
+        assert!(out.send_body(vec![1, 2, 3]));
+    }
+    assert!(!out.is_closed());
+    assert!(queued.load(Ordering::Relaxed) <= 4 << 20);
+    let mut batch = Vec::new();
+    for entity in 0..6 {
+        let mut codec = soulshale_protocol::compress::Codec::default();
+        assert!(
+            soulshale_protocol::frame::encode_frame(&frame(entity), None, &mut codec, &mut batch)
+                .is_ok()
+        );
+    }
+    assert!(out.send_batch(batch, None, BatchMark::UNKNOWN));
+    assert!(!out.is_closed());
+    let (out, _rx, _queued) = Outbound::new(8 << 20, 1, None, false);
+    assert!((0..20).any(|entity| !out.send_body(frame(entity))));
 }

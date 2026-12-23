@@ -58,6 +58,9 @@ pub fn profiles(
     profiles_of(env, source, arg)
 }
 
+/// The level of `/op`, `/ban` and `/whitelist`.
+const OPERATOR_LEVEL: u8 = 3;
+
 /// The profiles of a game profile argument ([`profiles`]).
 pub fn profiles_of(
     env: &Env<'_>,
@@ -96,10 +99,16 @@ pub fn profiles_of(
             // from then on), else the offline UUID.
             let looked_up = || {
                 if global.roster.online_mode {
-                    let (uuid, name) = soulshale_net::services::lookup_profile(
-                        name,
-                        std::time::Duration::from_secs(5),
-                    )?;
+                    // Vanilla's commands that take such names need operator rights; a plugin's
+                    // command may be open to everybody, who must not hold the server up.
+                    let (uuid, name) = if source.level >= OPERATOR_LEVEL {
+                        soulshale_net::services::lookup_profile(
+                            name,
+                            std::time::Duration::from_secs(5),
+                        )
+                    } else {
+                        global.roster.lookups.by_name(name)
+                    }?;
                     global.roster.access.remember_user(uuid, &name);
                     Some(Profile { uuid, name })
                 } else {

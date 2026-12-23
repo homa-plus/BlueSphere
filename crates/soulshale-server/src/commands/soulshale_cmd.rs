@@ -386,6 +386,29 @@ fn lines_hover(c: Component, lines: &[String]) -> Component {
     style::hover(c, Component::text(lines.join("\n")))
 }
 
+/// The required plugins that are not running (`plugins.required`), while there are any.
+fn required_line(global: &Global) -> Option<Component> {
+    let missing = global.plugin.plugins.missing_required();
+    if missing.is_empty() {
+        return None;
+    }
+    let names: Vec<&str> = missing.iter().map(|m| m.name.as_str()).collect();
+    let reasons: Vec<String> = missing
+        .iter()
+        .map(|m| format!("{}: {}", m.name, m.reason))
+        .collect();
+    Some(lines_hover(
+        style::colored(
+            format!(
+                "Only operators can join, required plugin not running: {}",
+                names.join(", ")
+            ),
+            style::ERROR,
+        ),
+        &reasons,
+    ))
+}
+
 /// `soulshale status`.
 fn status(
     global: &Global,
@@ -412,6 +435,7 @@ fn status(
             )),
         ),
     ];
+    lines.extend(required_line(global));
     let mut tps = style::text(Component::text("TPS: "));
     let mut mspt = style::text(Component::text("MSPT: "));
     let mut details = Vec::new();

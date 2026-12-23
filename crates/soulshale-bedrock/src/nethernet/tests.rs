@@ -334,6 +334,78 @@ fn stun_routes_few_addresses_and_only_with_integrity() {
 }
 
 #[test]
+fn a_name_players_use_stays_known() {
+    let now = soulshale_platform::time::now();
+    let name = || Name {
+        address: Some(SocketAddr::from(([203, 0, 113, 1], 19132))),
+        at: now,
+        used: Arc::default(),
+    };
+    let mut names = FxHashMap::default();
+    let own = name();
+    remember(&mut names, "own:19132".into(), own.clone(), now);
+    own.used.store(true, Ordering::Relaxed);
+    let later = now + LOOKUP_TTL * 2;
+    for i in 0..MAX_LOOKUPS_KEPT * 2 {
+        let other = Name {
+            at: later,
+            ..name()
+        };
+        remember(&mut names, format!("n{i}:19132"), other, later);
+    }
+    assert_eq!(names.len(), MAX_LOOKUPS_KEPT);
+    assert!(names.contains_key("own:19132"));
+}
+
+/// Offers through LAN discovery, whose address nothing proves, have few places of their own
+/// and leave them soon.
+#[test]
+fn discovery_offers_take_no_login_places() {
+    let shared = crate::session::tests::shared();
+    let mut client = Rtc::builder().build(soulshale_platform::time::now());
+    let mut api = client.sdp_api();
+    let _ = api.add_channel(RELIABLE.into());
+    let sdp = api.apply().expect("offer").0.to_sdp_string();
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let any = SocketAddr::from(([127, 0, 0, 1], 0));
+            let socket = Arc::new(soulshale_platform::net::bind_udp(any).await.unwrap());
+            let candidate = socket.local_addr().unwrap();
+            let (closed, _rx) = mpsc::unbounded_channel();
+            let hub = Arc::new(Hub::new(None, closed));
+            let opened = (0..40u8)
+                .filter(|i| {
+                    let from = SocketAddr::from(([10, 0, *i, 1], 1000));
+                    let signal = Signal::Discovery { private: true };
+                    open(&sdp, from, candidate, signal, &shared, &hub, &socket).is_ok()
+                })
+                .count();
+            assert_eq!(opened, 16);
+            let ip = |i: u8| IpAddr::from([10, 1, i, 1]);
+            let logins: Vec<_> = (0..64)
+                .filter_map(|i| shared.pending.admit(ip(i)))
+                .collect();
+            assert_eq!(logins.len(), 64);
+        });
+}
+
+#[test]
+fn an_offer_waits_shortly_for_its_client() {
+    let start = soulshale_platform::time::now();
+    let mut conn = connection(None);
+    conn.awaited = true;
+    let mut s = crate::session::tests::session();
+    s.link = crate::session::Link::Net(Box::new(conn));
+    s.tick(start + Duration::from_secs(2));
+    assert!(!s.done);
+    s.tick(start + Duration::from_secs(5));
+    assert!(s.done);
+}
+
+#[test]
 fn host_names_are_checked() {
     assert!(is_dns_name("play.example.com"));
     assert!(is_dns_name("localhost"));

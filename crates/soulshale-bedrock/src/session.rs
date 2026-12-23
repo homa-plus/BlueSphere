@@ -50,6 +50,9 @@ use crate::{BedrockConfig, Connector, Status};
 mod connect;
 mod inbound;
 mod java;
+pub(crate) use connect::skin_budget;
+#[cfg(test)]
+pub(crate) use skins::tests;
 
 /// Eye height of a standing player; Bedrock positions players at their eyes.
 const EYE: f64 = 1.62;
@@ -59,6 +62,9 @@ const PRE_LOGIN_SEND_QUEUE: usize = 256 << 10;
 /// Time a client has to send its login (a real client sends it within a second or two; the
 /// rest of the login keeps [`BedrockConfig::login_timeout`]).
 const PRE_LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
+/// Time for the first datagram of a client that offered a session through LAN discovery (it
+/// sends one as soon as it has the answer).
+const OFFER_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// State shared by all sessions of one frontend.
 pub(crate) struct Shared {
@@ -78,10 +84,14 @@ pub(crate) struct Shared {
     pub tags: Mutex<std::sync::Weak<crate::items::Tags>>,
     /// Java names of logged-in Bedrock players.
     pub names: crate::names::Names,
-    /// Connections not playing yet (see [`crate::PendingSlot`]).
-    pub pending: Arc<std::sync::atomic::AtomicU32>,
-    /// Recent logins per player: start of the window and logins in it.
-    pub joins: Mutex<FxHashMap<u128, (Instant, u8)>>,
+    /// Connections not playing yet.
+    pub pending: Arc<soulshale_net::ConnectionLimiter>,
+    /// Sessions offered through LAN discovery that have not heard from their client.
+    pub offered: Arc<soulshale_net::ConnectionLimiter>,
+    /// Recent logins per player.
+    pub joins: Mutex<FxHashMap<u128, connect::Joins>>,
+    /// Bytes of large skins the players may bring.
+    pub skin_bytes: Mutex<Budget>,
     /// A restart keeps the players ([`crate::Frontend::hand_over`]).
     pub restarting: std::sync::atomic::AtomicBool,
 }
@@ -362,7 +372,7 @@ pub(crate) enum Link {
 pub(crate) struct Session {
     shared: Arc<Shared>,
     peer: SocketAddr,
-    link: Link,
+    pub(crate) link: Link,
     codec: Codec,
     /// The client's Bedrock version (known after `request_network_settings`).
     pub(super) version: &'static Version,
@@ -374,10 +384,8 @@ pub(crate) struct Session {
     window: (Instant, u32),
     /// Start of the current byte-budget window and the plain bytes received in it.
     inflated: (Instant, usize),
-    /// Whether the first UDP datagram set `peer` (`NetherNet` only).
-    udp_peer: bool,
-    /// The connection's slot among the sessions before login (freed once playing).
-    pending: Option<crate::PendingSlot>,
+    /// The connection's place among those not playing yet.
+    pending: Option<soulshale_net::ConnectionGuard>,
     uuid: u128,
     name: String,
     /// The name this session holds in [`Shared::names`].
@@ -539,7 +547,6 @@ impl Session {
             done: false,
             window: (now, 0),
             inflated: (now, 0),
-            udp_peer: false,
             pending: None,
             uuid: 0,
             name: String::new(),
@@ -810,6 +817,13 @@ impl Session {
         {
             let why = why.to_owned();
             self.close_silently(&why);
+            return;
+        }
+        if let Link::Net(net) = &self.link
+            && net.unheard()
+            && now.saturating_duration_since(self.started) > OFFER_TIMEOUT
+        {
+            self.close_silently("the client never came");
             return;
         }
         if self.phase != Phase::Playing
@@ -1357,7 +1371,7 @@ pub(crate) async fn run(
     peer: SocketAddr,
     link: Link,
     mut datagrams: mpsc::Receiver<(SocketAddr, Vec<u8>)>,
-    pending: crate::PendingSlot,
+    pending: soulshale_net::ConnectionGuard,
 ) {
     let shown = soulshale_net::logged_addr(peer, shared.config.log_ips);
     match &link {
@@ -1413,6 +1427,12 @@ pub(crate) async fn run(
                 Some(e) => s.event(e),
                 None => events = None,
             },
+            () = async {
+                match &s.pending {
+                    Some(place) => place.evicted().await,
+                    None => std::future::pending().await,
+                }
+            } => s.close_silently("another client gets its place among the logins"),
             _ = tick.tick() => s.tick(soulshale_platform::time::now()),
         }
         if let Some(rx) = s.java_rx.take() {

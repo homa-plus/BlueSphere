@@ -29,6 +29,8 @@ use super::movement::{Body, Kick, MoveContext, MoveRequest, Movement};
 use super::play::{Digging, PlayContext};
 use super::sink::PacketSink;
 use super::{ClientInformation, MainHand};
+use crate::inventory::PlayerInventory;
+use crate::item::ItemStack;
 use soulshale_base::BlockPos;
 use soulshale_protocol::packets::play::clientbound::SetHeldSlot;
 use soulshale_protocol::packets::play::serverbound::Hand;
@@ -67,9 +69,57 @@ pub use crate::state::player::connection::{
 impl HeldAt {
     /// The hands with `slot` selected and nothing swapped since.
     pub fn new(slot: usize) -> Self {
-        Self {
-            slot,
-            swapped: None,
+        let mut now = [0; 10];
+        for (at, i) in now.iter_mut().zip(0..) {
+            *at = i;
+        }
+        Self { slot, now }
+    }
+
+    /// Moves the stacks back to where they were when the use was sent; [`Self::redo_swaps`]
+    /// moves them on again.
+    pub fn undo_swaps(&self, inventory: &mut PlayerInventory) {
+        self.move_stacks(inventory, |then, now| (now, then));
+    }
+
+    /// The swaps [`Self::undo_swaps`] took back, on whatever the slots hold now.
+    pub fn redo_swaps(&self, inventory: &mut PlayerInventory) {
+        self.move_stacks(inventory, |then, now| (then, now));
+    }
+
+    fn move_stacks(
+        &self,
+        inventory: &mut PlayerInventory,
+        way: fn(usize, usize) -> (usize, usize),
+    ) {
+        let places = || self.now.iter().map(|&now| usize::from(now)).enumerate();
+        if places().all(|(then, now)| then == now) {
+            return;
+        }
+        let hotbar = usize::from(Self::OFFHAND);
+        let mut stacks = [const { ItemStack::EMPTY }; 10];
+        let mut hands = inventory.items.iter_mut().take(hotbar).collect::<Vec<_>>();
+        hands.push(&mut inventory.offhand);
+        for (stack, hand) in stacks.iter_mut().zip(&mut hands) {
+            std::mem::swap(stack, *hand);
+        }
+        // `now` holds every place once, so each stack goes to a place of its own.
+        for (then, now) in places() {
+            let (from, to) = way(then, now);
+            if let (Some(stack), Some(hand)) = (stacks.get_mut(from), hands.get_mut(to)) {
+                std::mem::swap(stack, *hand);
+            }
+        }
+    }
+
+    /// The hotbar slot `slot` was swapped with the offhand.
+    fn swapped(&mut self, slot: usize) {
+        for at in &mut self.now {
+            if usize::from(*at) == slot {
+                *at = Self::OFFHAND;
+            } else if *at == Self::OFFHAND {
+                *at = u8::try_from(slot).unwrap_or(Self::OFFHAND);
+            }
         }
     }
 }
@@ -93,11 +143,7 @@ impl EntityAction {
         | EntityAction::StartUsing(_, held)
         | EntityAction::ReleaseUseItem { held, .. } = self
         {
-            held.swapped = if held.swapped == Some(slot) {
-                None
-            } else {
-                Some(slot)
-            };
+            held.swapped(slot);
         }
     }
 }
@@ -396,7 +442,7 @@ impl Connection {
             }
         };
         let resend_block = move |pos: soulshale_base::BlockPos, sink: &dyn PacketSink| {
-            if let Some(level) = level {
+            if let Some(level) = level.filter(|l| !l.hides_block(pos)) {
                 sink.send(
                     &soulshale_protocol::packets::play::clientbound::BlockUpdate {
                         pos,
@@ -501,6 +547,8 @@ impl Connection {
                     && self.movement.has_client_loaded()
                 {
                     self.vehicle.moved = Some((target.0, target.1, target.2, p.on_ground));
+                    self.vehicle.held =
+                        super::Movement::lacks_terrain(ctx, state.body.pos, target.0);
                     self.vehicle.too_fast_exempt = ctx.too_fast_exempt;
                 }
             }

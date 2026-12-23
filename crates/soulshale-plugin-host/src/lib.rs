@@ -16,7 +16,7 @@
 //! the host itself needs ([`ServerHost`]). Everything that crosses into plugin code goes through one guard: the plugin
 //! is recorded for crash reports, serialized plugins are locked, re-entrant calls are refused unless
 //! the handler allows nesting (to a limited depth),
-//! and a contained panic disables the plugin.
+//! and a contained panic disables the plugin, except in an event handler: that cancels the event.
 
 pub mod api;
 mod audio;
@@ -46,6 +46,7 @@ mod pins;
 mod player_data;
 mod quota;
 mod registry;
+mod required;
 mod restart;
 mod scheduler;
 mod serial_lock;
@@ -90,6 +91,7 @@ pub use packets::{
 };
 pub use permissions::EndedGrant;
 pub use player_data::{PlayerDataProvider, PlayerRecord};
+pub use required::{Admission, MissingPlugin};
 pub use restart::{MANAGER_SERVICE, ManagerRequest, ManagerTable, RestartDone, manager_op};
 pub use scheduler::{ChunkRequest, ChunkRequestDone};
 use serial_lock::SerialLock;
@@ -237,6 +239,11 @@ pub(crate) struct Plugin {
     pub(crate) tag: &'static crash::Tag,
     serialized: Option<SerialLock>,
     pub(crate) enabled: AtomicBool,
+    /// Why it does not run, when the host knows; for a crashed child whose handlers still run
+    /// also while it is enabled.
+    stopped: CheckedMutex<Option<String>>,
+    /// Its event handlers that panicked.
+    pub(crate) panics: CheckedMutex<events::failure::Panics>,
     pub(crate) config: CheckedMutex<Option<toml::Table>>,
     /// Refused calls already logged: (why, event kind or `u32::MAX`).
     refused: CheckedMutex<std::collections::HashSet<(crash::Refused, u32)>>,
@@ -469,8 +476,10 @@ pub(crate) struct Inner {
     pub(crate) contracts: services::Services,
     /// Plugins that plugins host (`set_hosted_plugins`), by the hosting plugin.
     pub(crate) hosted: CheckedRwLock<Vec<(u32, Vec<PluginEntry>)>>,
-    /// Packages that did not load (shown disabled, with the reason).
-    failed: CheckedRwLock<Vec<PluginEntry>>,
+    /// Packages that did not load, by id (shown disabled, with the reason).
+    failed: CheckedRwLock<Vec<(String, PluginEntry)>>,
+    /// The plugins the server must not run without (`plugins.required`).
+    required: required::Required,
     /// Plugin message channels: (plugin, channel).
     pub(crate) channels: CheckedRwLock<Vec<(u32, String)>>,
     pub(crate) generator: CheckedMutex<Option<(u32, Shared<abi::slots::GeneratorSpec>)>>,
@@ -609,6 +618,7 @@ impl PluginHost {
             .unwrap_or(hosts.len());
         let http = settings.http_port.clone().map(|p| p.0);
         let packets = packets::Packets::new(settings.packet_protocol.clone().map(|p| p.0), http);
+        let required = required::Required::new(&settings.required);
         let inner = Arc::new(Inner {
             index: u16::try_from(index).unwrap_or(u16::MAX),
             dir,
@@ -632,6 +642,7 @@ impl PluginHost {
             contracts: services::Services::new(),
             hosted: CheckedRwLock::new("host.hosted", Vec::new()),
             failed: CheckedRwLock::new("host.failed", Vec::new()),
+            required,
             channels: CheckedRwLock::new("host.channels", Vec::new()),
             generator: CheckedMutex::new("host.generator", None),
             named_generators: CheckedMutex::new("host.named_generators", Vec::new()),
@@ -773,16 +784,19 @@ impl PluginHost {
                 .failed
                 .write()
                 .unwrap_or_else(PoisonError::into_inner)
-                .push(PluginEntry {
-                    group: None,
-                    name: manifest.name.clone(),
-                    version: manifest.version.clone(),
-                    description: manifest.description.clone(),
-                    authors: manifest.authors.clone(),
-                    website: manifest.website.clone(),
-                    enabled: false,
-                    reason: reason.to_owned(),
-                });
+                .push((
+                    manifest.id.clone(),
+                    PluginEntry {
+                        group: None,
+                        name: manifest.name.clone(),
+                        version: manifest.version.clone(),
+                        description: manifest.description.clone(),
+                        authors: manifest.authors.clone(),
+                        website: manifest.website.clone(),
+                        enabled: false,
+                        reason: reason.to_owned(),
+                    },
+                ));
         }
     }
 
@@ -867,6 +881,8 @@ impl PluginHost {
                 tag: crash::Tag::new(&manifest.id, &package.sha256),
                 serialized: info.serialized(manifest).then(SerialLock::default),
                 enabled: AtomicBool::new(true),
+                stopped: CheckedMutex::new("host.stopped", None),
+                panics: CheckedMutex::new("host.panics", Vec::new()),
                 refused: CheckedMutex::new("host.refused", std::collections::HashSet::new()),
                 timing: timing::Timing::default(),
                 config: CheckedMutex::new("host.config", None),
@@ -888,9 +904,10 @@ impl PluginHost {
             unsafe { plugin.info.load(plugin.abi_id) }
         });
         if result != status::OK {
-            plugin.enabled.store(false, Ordering::Release);
+            let why = format!("its load failed (status {result})");
+            plugin.stop(why.clone());
             self.inner.forget(local);
-            return Err(format!("its load failed (status {result})"));
+            return Err(why);
         }
         Ok(())
     }
@@ -978,8 +995,8 @@ impl PluginHost {
                 description: p.manifest.description.clone(),
                 authors: p.manifest.authors.clone(),
                 website: p.manifest.website.clone(),
-                enabled: p.takes_calls(),
-                reason: String::new(),
+                enabled: p.runs(),
+                reason: p.stopped_by().unwrap_or_default(),
             })
             .collect();
         list.extend(
@@ -988,7 +1005,7 @@ impl PluginHost {
                 .read()
                 .unwrap_or_else(PoisonError::into_inner)
                 .iter()
-                .cloned(),
+                .map(|(_, entry)| entry.clone()),
         );
         let hosted = self
             .inner
@@ -1048,7 +1065,7 @@ impl PluginHost {
                     "Enabling plugin {} failed (status {result}); it is disabled",
                     plugin.id()
                 );
-                plugin.enabled.store(false, Ordering::Release);
+                plugin.stop(format!("its enable failed (status {result})"));
                 self.inner.forget(plugin.local);
             }
         }
@@ -1169,6 +1186,8 @@ impl PluginHost {
             tag: crash::Tag::new(id, &package.sha256),
             serialized: info.serialized(&package.manifest).then(SerialLock::default),
             enabled: AtomicBool::new(true),
+            stopped: CheckedMutex::new("host.stopped", None),
+            panics: CheckedMutex::new("host.panics", Vec::new()),
             refused: CheckedMutex::new("host.refused", std::collections::HashSet::new()),
             timing: timing::Timing::default(),
             config: CheckedMutex::new("host.config", None),
@@ -1212,7 +1231,7 @@ impl PluginHost {
         let loaded = new.call("load", || unsafe { new.info.load(new.abi_id) });
         self.inner.reloading.store(0, Ordering::Release);
         if loaded != status::OK {
-            new.enabled.store(false, Ordering::Release);
+            new.stop(format!("its load failed (status {loaded})"));
             self.inner.forget(new.local);
             return Err(format!(
                 "the new build's load failed (status {loaded}); {id} is disabled"
@@ -1228,7 +1247,7 @@ impl PluginHost {
         // SAFETY: validated entry; the context lives for the call.
         let enabled = new.call("enable", || unsafe { (new.info.enable)(ctx.as_raw()) });
         if enabled != status::OK {
-            new.enabled.store(false, Ordering::Release);
+            new.stop(format!("its enable failed (status {enabled})"));
             self.inner.forget(new.local);
             return Err(format!(
                 "the new build's enable failed (status {enabled}); {id} is disabled"

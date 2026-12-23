@@ -268,3 +268,61 @@ fn refusal_is_a_login_disconnect() {
     thread.join().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// While a plugin of `plugins.required` is missing only operators can join; everyone else reads
+/// why at the login.
+#[test]
+fn a_missing_required_plugin_lets_only_operators_join() {
+    use soulshale_protocol::client::{ClientError, TestClient};
+    use soulshale_protocol::packets::handshake::Intent;
+
+    let dir = std::env::temp_dir().join(format!("soulshale-admin-req-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("server.properties"),
+        "view-distance=2\nonline-mode=false\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+    std::fs::write(
+        dir.join("soulshale.toml"),
+        "profile = \"vanilla\"\n[plugins]\nrequired = [\"claims\"]\n",
+    )
+    .unwrap();
+    let id = soulshale_protocol::types::Uuid::offline("Alex");
+    std::fs::write(
+        dir.join("ops.json"),
+        format!(r#"[{{"uuid":"{id}","name":"Alex","level":4,"bypassesPlayerLimit":false}}]"#),
+    )
+    .unwrap();
+    let mut builder = ServerBuilder::new(&dir);
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    let server = builder.start().expect("server starts");
+    let addr = server.local_addr().expect("listening");
+    let handle = server.handle();
+    let thread = std::thread::spawn(move || server.run());
+
+    let login = |name: &str| {
+        let stream = TcpStream::connect(addr).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(20)))
+            .unwrap();
+        let mut client = TestClient::new(stream);
+        client
+            .handshake("localhost", addr.port(), Intent::Login)
+            .unwrap();
+        client.login(name, None).map(|_| ())
+    };
+    match login("Mallory") {
+        Err(ClientError::Disconnected(reason)) => {
+            assert!(reason.contains("Only operators can join"), "{reason}");
+        }
+        other => panic!("expected a login disconnect, got {other:?}"),
+    }
+    assert!(login("Alex").is_ok());
+
+    handle.stop();
+    thread.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}

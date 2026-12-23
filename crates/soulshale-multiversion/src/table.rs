@@ -109,6 +109,9 @@ pub struct Tables {
     pub new_configuration_serverbound: &'static [i16],
     pub play_serverbound: &'static [Sb],
     pub new_play_serverbound: &'static [i16],
+    /// Items and entity types of the older version whose names the newer one lacks:
+    /// (registry, (older id, name)).
+    pub old_only: &'static [(&'static str, &'static [(u16, &'static str)])],
     /// The table of a static registry whose ids differ.
     pub remap: fn(&str) -> Option<&'static Remap>,
     pub block_state: &'static Remap,
@@ -191,6 +194,13 @@ impl Tables {
             Some(r) => r.older(id),
             None => Some(id),
         }
+    }
+
+    /// The name of older id `id` of `registry` when the newer version lacks it.
+    pub fn old_only_name(&self, registry: &str, id: i32) -> Option<&'static str> {
+        let (_, names) = self.old_only.iter().find(|(r, _)| *r == registry)?;
+        let id = u16::try_from(id).ok()?;
+        names.iter().find(|(i, _)| *i == id).map(|(_, name)| *name)
     }
 
     /// The newer id of an older id of a static registry.
