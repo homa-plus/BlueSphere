@@ -49,7 +49,8 @@ impl PlayerView<'static> {
     }
 
     /// The players whose entity is hidden from every other player by default
-    /// ([`crate::prop::VISIBLE_BY_DEFAULT`] off), before the hiding of single viewers.
+    /// ([`crate::prop::VISIBLE_BY_DEFAULT`] off), before the hiding of single viewers
+    /// ([`Player::hidden`] has it).
     pub fn hidden_by_default() -> Result<Vec<Uuid>> {
         raw::values(raw::players::hidden_by_default)
     }
@@ -120,7 +121,8 @@ impl<'a> PlayerView<'a> {
             color: abi::Str::new(&sign.color),
             flags: sign.flags(),
         };
-        self.each(|viewer| raw::players::send_sign(viewer, pos, &spec))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        self.each(|viewer| unsafe { raw::players::send_sign(viewer, pos, &spec) })
     }
 
     /// Shows the data of a block entity (a banner's patterns, a skull's profile, ...): `kind`
@@ -296,7 +298,8 @@ impl<'a> PlayerView<'a> {
     /// until removed.
     pub fn tab_entry(&self, entry: &TabEntry) -> Result<()> {
         let raw = entry.raw();
-        self.with_viewers(|v| raw::client::tab_entry(&raw, v))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        self.with_viewers(|v| unsafe { raw::client::tab_entry(&raw, v) })
     }
 
     /// Removes a tab list entry of the plugin from the viewers.
@@ -322,6 +325,23 @@ impl Player {
     /// its team's format. From any thread, like [`info`](Self::info).
     pub fn display_name(&self) -> Result<Text> {
         raw::players::display_name(self.uuid()).map(Text::json)
+    }
+
+    /// Whether the player may see `entity`, in any world (Bukkit's `Player.canSee`): what
+    /// [`PlayerView::hide_entity`] and [`PlayerView::show_entity`] told it, else the entity's
+    /// [`crate::prop::VISIBLE_BY_DEFAULT`]. From any thread. `NOT_FOUND` when the player is
+    /// offline, and for an entity that is neither an online player nor hidden from or shown to
+    /// this player: read the property in the entity's world then.
+    pub fn can_see(&self, entity: Uuid) -> Result<bool> {
+        raw::players::can_see(self.uuid(), entity)
+    }
+
+    /// Everything hidden from the player, in one call: the online players it may not see
+    /// ([`can_see`](Self::can_see)) and the other entities hidden with
+    /// [`PlayerView::hide_entity`], but no entities other than players that are only hidden by
+    /// default. From any thread; for a map or a list as this player may see it.
+    pub fn hidden(&self) -> Result<Vec<Uuid>> {
+        raw::values(|out| raw::players::hidden_from(self.uuid(), out))
     }
 
     /// Sets the name chat messages show for the player (Bukkit's `Player.displayName`) until it
@@ -740,7 +760,8 @@ impl<'n> FakeSpawn<'n> {
             nbt: abi::Bytes::new(self.nbt),
             range: self.range,
         };
-        raw::client::fake_spawn(&spec).map(|id| FakeEntity { id })
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::fake_spawn(&spec) }.map(|id| FakeEntity { id })
     }
 }
 
@@ -840,7 +861,8 @@ impl TabEntry {
 
     /// Shows it to every player, also to those that join later.
     pub fn show_everyone(&self) -> Result<()> {
-        raw::client::tab_entry(&self.raw(), &[])
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::tab_entry(&self.raw(), &[]) }
     }
 
     /// Removes the entry with a UUID from every player and frees it.

@@ -337,7 +337,7 @@ impl ServerBuilder {
         let world_gen = prepared.world_gen.clone();
         let (behaviours, spawn_table) = behaviours_and_spawns(&config, pack_set, &mut phases);
         let (world_format, upgrades) =
-            world_format(env, format_plan, &dimensions, pack_set, seed, workers)?;
+            world_format(env, format_plan, &dimensions, pack_set, &world_gen, workers)?;
         phases.lap("world format");
         let builder_slots = BuilderSlots {
             storage: self.chunk_storage,
@@ -564,7 +564,7 @@ fn world_format(
     format_plan: crate::world_format::FormatPlan,
     dimensions: &crate::dimensions::Dimensions,
     packs: Option<&LoadedPacks>,
-    seed: i64,
+    world_gen: &crate::world_setup::WorldGen,
     workers: usize,
 ) -> Result<(WorldFormat, Arc<soulshale_storage::upgrade::Upgrades>), StartError> {
     let (dir, level_name, layout) = (env.dir, env.level_name, env.layout);
@@ -577,7 +577,7 @@ fn world_format(
                     layout.dimension_dir(dir, level_name, d),
                     d,
                     kind,
-                    seed,
+                    world_gen.seed,
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -587,6 +587,7 @@ fn world_format(
             dir,
             level_name,
             &infos,
+            world_gen,
             workers,
         )
     } else {
@@ -1394,6 +1395,7 @@ impl Server {
         let _ = global.plugin.item_stacks.containers.clicks.set(clicks);
         let mut server = Server {
             menu_clicks,
+            backup_due: super::backup_due::BackupDue::new(&parts.dir),
             dir: parts.dir,
             config: parts.config,
             hardware: parts.hardware,
@@ -1439,7 +1441,6 @@ impl Server {
             extra_locks: soulshale_base::hash::FxHashMap::default(),
             preparing: soulshale_base::hash::FxHashMap::default(),
             world_gen: parts.world_gen,
-            next_backup: soulshale_platform::time::now(),
             backup: None,
             io: parts.io,
             events: parts.events,

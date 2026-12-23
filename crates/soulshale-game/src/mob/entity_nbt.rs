@@ -95,6 +95,12 @@ pub fn read_attributes(kind: EntityTypeId, tag: Option<&Tag>) -> Vec<NbtAttribut
         .collect()
 }
 
+/// Whether the mob sets this modifier itself when it loads, so that a saved one is dropped:
+/// `Zombie.setBaby` replaces the speed bonus old releases (1.12) saved.
+fn set_on_load(kind: Kind, id: &str) -> bool {
+    super::fam::undead::zombies::is_zombie(kind) && id == "minecraft:baby"
+}
+
 /// `AttributeMap.apply` of the `attributes` list: base values replace, modifiers are added.
 /// Base values of attributes without an `Attrs` field go to the modifiers' own base values.
 pub fn load_attributes(m: &mut MobData, tag: Option<&Tag>) {
@@ -105,7 +111,7 @@ pub fn load_attributes(m: &mut MobData, tag: Option<&Tag>) {
         {
             m.effects.modifiers.set_base(a.attribute, base);
         }
-        for x in &a.modifiers {
+        for x in a.modifiers.iter().filter(|x| !set_on_load(m.kind, &x.id)) {
             m.effects
                 .modifiers
                 .set(a.attribute, &x.id, x.amount, x.operation);
@@ -125,6 +131,9 @@ impl NbtAttributes {
     /// Keeps what the `attributes` list of a mob of `kind` says, for its save.
     pub fn read(&mut self, kind: Kind, tag: Option<&Tag>) {
         self.read_type(kind.type_id(), tag);
+        for a in &mut self.0 {
+            a.modifiers.retain(|x| !set_on_load(kind, &x.id));
+        }
         // The shulker's covered armour comes and goes with its shell (saved from the mob).
         if kind == Kind::Shulker
             && let Some(a) = self.get_mut(Attribute::ARMOR)

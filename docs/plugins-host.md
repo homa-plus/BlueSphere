@@ -107,7 +107,7 @@ Every function has a tier, listed in
 | Tier | Interfaces | Meaning |
 |---|---|---|
 | core | lifecycle, data, events, commands, scheduler, server, worlds, players | What plugins need to start. Serve these first. |
-| common | entities, blocks, chunks, items, inventories, scoreboard, bossbars, client, recipes, advancements, ai, network, slots, maps, raids, loot, worldgen | The rest of the Vanilla game. |
+| common | entities, blocks, chunks, items, inventories, scoreboard, bossbars, client, recipes, advancements, ai, network, slots, maps, raids, loot, worldgen, interop | The rest of the Vanilla game. |
 | extension | hosting, bedrock, plus single functions of the other tiers | Features only some servers have: operator tools (restarts, backups, pre-generation), `server_rule`, chunk captures and queued chunk I/O, multi-version client info. |
 
 The Open Bukkit Layer needs, **to start**:
@@ -221,6 +221,8 @@ server gives through `ServerHost::spawn_background`.
 - **Which kinds you fire.** List them in `events.fired_kinds` (events 1.25). `subscribe`
   answers `UNSUPPORTED` for a built-in kind you never fire, so plugins know at once that it never
   comes. With the crate, set `Settings::fired_events`.
+- **Which commands you have.** With the crate, set `Settings::server_commands` to the names of your
+  own top-level commands. They decide which names the plugins' commands get.
 - **Dispatch contract (the Open Bukkit Layer relies on it):**
   - one event record per dispatch, passed unchanged to every handler;
   - handlers called in ascending priority, each exactly once;

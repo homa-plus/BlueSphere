@@ -6,11 +6,19 @@
 //! that may have come through it), the brighter neighbours light the cleared cells again, and
 //! the increase spreads the new light. It only visits the cells whose light can change.
 //!
-//! In two rare cases (see `Update::incremental`) a change instead resets the box it can reach:
-//! with `L` the highest level stored at the block and its six neighbours (or the level the new
-//! block emits), the cells within `L - 1` steps. Such a box is propagated again from the
-//! sources inside it and from the stored levels of the cells around it. Both equal a
-//! recomputation of the whole area ([`crate::BfsLightEngine::relight_area`]).
+//! Where most blocks of a chunk changed (whole sections replaced), one box around them is reset
+//! instead and propagated again from the sources inside it and from the stored levels of the
+//! cells around it: that costs a few steps per cell, the queue many per changed block. In two
+//! rare cases (see `Update::incremental`) every change resets the box it can reach: with `L` the
+//! highest level stored at the block and its six neighbours (or the level the new block emits),
+//! the cells within `L - 1` steps. All equal a recomputation of the whole area
+//! ([`crate::BfsLightEngine::relight_area`]).
+//!
+//! The stored light may still wait for other changes: their blocks changed, their light follows
+//! in another update. A cell too bright is then lit through a chain of brighter cells that starts
+//! at such a change. The queue keeps that (it clears and lights again cell by cell); a box does
+//! not know the cells outside that a cell inside lit, so the queue goes on from the cells at the
+//! box's border whose level changed ([`Border`]).
 //!
 //! Sky light sources are the cells at and above a column's lowest source
 //! (`ChunkSkyLightSources`). Only sources hold level 15, so the lowest source before the change
@@ -35,6 +43,8 @@ use soulshale_chunk::slots::{ChunkStatus, Neighbours, ProtoChunk};
 
 use crate::facts::LightFacts;
 use crate::lowest_source;
+
+mod dense;
 
 /// Marks a level that is not recomputed: the cells around the box and cells without a chunk.
 const FIXED: u8 = 0x80;
@@ -67,6 +77,17 @@ impl Region {
         }
     }
 }
+
+/// A cell at the border of a recomputed box whose level changed: the cell, the level it had and
+/// the directions out of the box.
+type Border = ([i32; 3], u8, u8);
+
+/// The changes of a chunk are dense if their box has at most this many cells per change: the
+/// queue takes about this many times longer for a change than the box for a cell.
+const DENSE: i64 = 32;
+
+/// [`DENSE`] where the queue cannot be used and each change would get a box of its own.
+const DENSE_BOXES: i64 = 1024;
 
 /// Adds a box, joined with the boxes it shares enough cells with that one box is less work than
 /// two. A joined box must stay within the chunks of the update with the cells around it: those
@@ -167,54 +188,74 @@ fn usable(chunk: &ProtoChunk) -> bool {
 
 /// The light of the chunks whose light changes by the block changes at `changes`.
 /// `below_world_data`: the world holds light data below the world somewhere (Vanilla's
-/// `currentLowestY` is below the world), so sky light fills it from empty sections.
+/// `currentLowestY` is below the world), so sky light fills it from empty sections. `part`: see
+/// [`soulshale_chunk::slots::LightEngine::relight_part`]; the stored light then does not tell
+/// what the changes reached before, so everything they can reach is recomputed.
 pub(crate) fn update(
     has_sky: bool,
     below_world_data: bool,
+    part: bool,
     changes: &[BlockPos],
     area: &Neighbours<'_>,
 ) -> Vec<(ChunkPos, ChunkLight)> {
     let Some(any) = area.iter().next() else {
         return Vec::new();
     };
-    let mut update = Update {
-        area,
-        facts: LightFacts::get(),
-        min_y: any.chunk.min_y(),
-        height: jcast::len(any.chunk.section_count()) * 16,
-        fill_below: has_sky && below_world_data,
-        store: FxHashMap::default(),
-        light: FxHashMap::default(),
-        lowest: FxHashMap::default(),
-        scratch: Scratch::default(),
-    };
+    let (min_y, height) = (
+        any.chunk.min_y(),
+        jcast::len(any.chunk.section_count()) * 16,
+    );
     let mut changes: Vec<BlockPos> = changes
         .iter()
         .copied()
         .filter(|pos| {
-            (0..update.height).contains(&(pos.y - update.min_y))
-                && area.get(pos.chunk()).is_some_and(usable)
+            (0..height).contains(&(pos.y - min_y)) && area.get(pos.chunk()).is_some_and(usable)
         })
         .collect();
-    changes.sort_unstable_by_key(|pos| (pos.x, pos.z, pos.y));
+    changes.sort_unstable_by_key(|pos| (pos.chunk(), pos.x, pos.z, pos.y));
     changes.dedup();
-    let mut chunks: Vec<ChunkPos> = changes.iter().map(|pos| pos.chunk()).collect();
-    chunks.sort_unstable();
-    chunks.dedup();
+    let chunks: Vec<(ChunkPos, &[BlockPos])> = changes
+        .chunk_by(|a, b| a.chunk() == b.chunk())
+        .map(|changes| (changes[0].chunk(), changes))
+        .collect();
 
-    // The layers kept around the changed chunks, from their blocks after the changes. Vanilla
-    // creates the layers that become kept when a section stops being empty
-    // (`updateSectionStatus`), before the light propagates: from the light above as it was. A
-    // layer the propagation does not reach keeps that copy, it does not follow the data above.
+    // The chunks the light of the changes reaches.
     let mut around: Vec<ChunkPos> = chunks
         .iter()
-        .flat_map(|pos| {
+        .flat_map(|&(pos, _)| {
             (-1..=1)
                 .flat_map(move |dz| (-1..=1).map(move |dx| ChunkPos::new(pos.x + dx, pos.z + dz)))
         })
         .collect();
     around.sort_unstable();
     around.dedup();
+    // The other chunks only tell which layers those keep: an update never writes them.
+    let known = area;
+    let mut reached;
+    let reaches = |pos: ChunkPos| around.binary_search(&pos).is_ok();
+    let area = if known.iter().all(|chunk| reaches(chunk.pos)) {
+        known
+    } else {
+        reached = known.part(reaches);
+        &Neighbours::new(&mut reached)
+    };
+    let mut update = Update {
+        area,
+        known,
+        facts: LightFacts::get(),
+        min_y,
+        height,
+        fill_below: has_sky && below_world_data,
+        store: FxHashMap::default(),
+        light: FxHashMap::default(),
+        lowest: FxHashMap::default(),
+        scratch: Scratch::default(),
+    };
+
+    // The layers kept around the changed chunks, from their blocks after the changes. Vanilla
+    // creates the layers that become kept when a section stops being empty
+    // (`updateSectionStatus`), before the light propagates: from the light above as it was. A
+    // layer the propagation does not reach keeps that copy, it does not follow the data above.
     let kept: Vec<(ChunkPos, SectionMask, bool)> = around
         .into_iter()
         .filter_map(|pos| update.kept(pos))
@@ -225,23 +266,66 @@ pub(crate) fn update(
 
     let mut switches = Vec::new();
     if has_sky {
-        for &pos in &chunks {
-            update.sky_columns(pos, &changes, &mut switches);
+        for &(pos, changes) in &chunks {
+            update.sky_columns(pos, changes, &mut switches);
         }
     }
-    if update.incremental(has_sky, &changes) {
-        let mut block = Queue::new(Kind::Block);
-        update.seed_block(&mut block, &changes);
-        update.run(&mut block);
-        update.write_back(block);
+    let incremental = update.incremental(has_sky, &chunks);
+    let limit = match incremental {
+        _ if part => i64::MAX,
+        true => DENSE,
+        false => DENSE_BOXES,
+    };
+    let (mut boxes, mut sky_boxes, mut sparse) = (Vec::new(), Vec::new(), Vec::new());
+    for &(pos, changes) in &chunks {
+        let Some(region) = update.dense(pos, changes, &switches, limit) else {
+            sparse.push((pos, changes));
+            continue;
+        };
+        add_region(area, &mut boxes, region);
         if has_sky {
-            let mut sky = Queue::new(Kind::Sky);
-            update.seed_sky(&mut sky, &changes, &switches);
-            update.run(&mut sky);
-            update.write_back(sky);
+            let mut region = region;
+            if part {
+                region.min[1] = region.min[1]
+                    .min(update.lowest_reach(changes) - 14)
+                    .max(-16);
+            }
+            add_region(area, &mut sky_boxes, region);
         }
-    } else {
-        update.recompute_boxes(has_sky, &changes, &switches);
+    }
+    if !boxes.is_empty() {
+        switches.retain(|&[x, z, ..]| {
+            let pos = ChunkPos::new(x >> 4, z >> 4);
+            sparse.binary_search_by_key(&pos, |&(pos, _)| pos).is_ok()
+        });
+    }
+    boxes.retain(|region| update.block_light_near(region));
+    if !incremental {
+        update.boxes_of(has_sky, &sparse, &switches, &mut sky_boxes, &mut boxes);
+        sparse.clear();
+        switches.clear();
+    }
+    for (kind, regions) in [(Kind::Block, boxes), (Kind::Sky, sky_boxes)] {
+        if kind == Kind::Sky && !has_sky {
+            continue;
+        }
+        let mut border = Vec::new();
+        for region in regions {
+            update.recompute(kind, region, &mut border);
+        }
+        let mut queue = Queue::new(kind);
+        if kind == Kind::Sky {
+            update.seed_switches(&mut queue, &switches);
+        }
+        for &(pos, changes) in &sparse {
+            match kind {
+                Kind::Block => update.seed_block(&mut queue, changes),
+                Kind::Sky => update.seed_sky(&mut queue, pos, changes),
+            }
+        }
+        update.seed_border(&mut queue, &border);
+        update.run(&mut queue);
+        update.write_back(queue);
     }
     // The layers each chunk keeps follow the sections with blocks around it.
     for (pos, kept, complete) in kept {
@@ -249,8 +333,8 @@ pub(crate) fn update(
     }
     // The changed columns' sky light sources follow their blocks again.
     if has_sky {
-        for &pos in &changes {
-            update.end_sources_reset(pos);
+        for column in changes.chunk_by(|a, b| (a.x, a.z) == (b.x, b.z)) {
+            update.end_sources_reset(column[0]);
         }
     }
     update.light.into_iter().collect()
@@ -379,7 +463,10 @@ impl<'a> Queue<'a> {
 }
 
 struct Update<'a> {
+    /// The chunks it reads and writes: those next to a changed one.
     area: &'a Neighbours<'a>,
+    /// These and maybe chunks around them, for the layers they keep.
+    known: &'a Neighbours<'a>,
     facts: &'static LightFacts,
     min_y: i32,
     /// Cells of the world in y.
@@ -405,6 +492,11 @@ impl<'a> Update<'a> {
         self.area.get(pos).filter(|chunk| usable(chunk))
     }
 
+    /// The chunk at `pos` for its blocks alone, which tell the layers the chunks around keep.
+    fn known(&self, pos: ChunkPos) -> Option<&'a ProtoChunk> {
+        self.known.get(pos).filter(|chunk| usable(chunk))
+    }
+
     fn light_of(&self, chunk: &'a ProtoChunk) -> &ChunkLight {
         self.light
             .get(&chunk.pos)
@@ -422,7 +514,7 @@ impl<'a> Update<'a> {
         let mut complete = true;
         for dz in -1..=1 {
             for dx in -1..=1 {
-                let Some(chunk) = self.chunk(ChunkPos::new(pos.x + dx, pos.z + dz)) else {
+                let Some(chunk) = self.known(ChunkPos::new(pos.x + dx, pos.z + dz)) else {
                     complete = false;
                     continue;
                 };
@@ -444,10 +536,10 @@ impl<'a> Update<'a> {
         store
     }
 
-    /// Whether all chunks of the 3 × 3 area around a chunk are in the update.
+    /// Whether all chunks of the 3 × 3 area around a chunk are known.
     fn area_complete(&self, pos: ChunkPos) -> bool {
         (-1..=1).all(|dz| {
-            (-1..=1).all(|dx| self.chunk(ChunkPos::new(pos.x + dx, pos.z + dz)).is_some())
+            (-1..=1).all(|dx| self.known(ChunkPos::new(pos.x + dx, pos.z + dz)).is_some())
         })
     }
 
@@ -513,7 +605,7 @@ impl<'a> Update<'a> {
         })
     }
 
-    /// Compares the lowest sky source of every column of a chunk with changes before (from the
+    /// Compares the lowest sky source of every column of a chunk (with its `changes`) before (from the
     /// stored light) and after (from the blocks), and notes the columns whose sources move
     /// (`[x, z, old, new]`: the cells from the lower to below the higher of both switch).
     /// All columns: a section that becomes or stops being empty moves sources of other columns.
@@ -540,11 +632,9 @@ impl<'a> Update<'a> {
         let mut bottom_changed = [false; 256];
         let mut column_changed = [false; 256];
         for change in changes {
-            if change.chunk() == pos {
-                let column = jcast::index((change.z & 15) * 16 + (change.x & 15));
-                column_changed[column] = true;
-                bottom_changed[column] |= change.y == self.min_y;
-            }
+            let column = jcast::index((change.z & 15) * 16 + (change.x & 15));
+            column_changed[column] = true;
+            bottom_changed[column] |= change.y == self.min_y;
         }
         let mut lowest = Box::new([0u16; 256]);
         for z in 0..16usize {
@@ -616,7 +706,7 @@ impl<'a> Update<'a> {
     /// remain for two rare cases: sky light filled below the world (it depends on chunks that
     /// keep light below the world next to ones that keep none), and a change in a bottom or top
     /// section that may make it empty or filled, which moves the layers that hold light.
-    fn incremental(&mut self, has_sky: bool, changes: &[BlockPos]) -> bool {
+    fn incremental(&mut self, has_sky: bool, chunks: &[(ChunkPos, &[BlockPos])]) -> bool {
         if has_sky && self.fill_below {
             let area = self.area;
             let (mut keeps, mut not) = (false, false);
@@ -633,42 +723,33 @@ impl<'a> Update<'a> {
         }
         let air = |state| soulshale_chunk::facts::block_flags(state) & AIR != 0;
         let last = (self.height >> 4) - 1;
-        let mut seen: Vec<(ChunkPos, i32)> = Vec::new();
         let mut states = [0u16; 4096];
-        for change in changes {
-            let section = (change.y - self.min_y) >> 4;
-            if (section != 0 && section != last) || seen.contains(&(change.chunk(), section)) {
-                continue;
-            }
-            seen.push((change.chunk(), section));
-            let Some(chunk) = self.chunk(change.chunk()) else {
-                continue;
-            };
-            let blocks = chunk.chunk.section_blocks(jcast::index(section));
-            if blocks.is_empty() {
-                return false;
-            }
-            // Filled before as well if a block that did not change is not air.
-            blocks.copy_to(&mut states);
-            let base = [
-                change.chunk().x * 16,
-                self.min_y + section * 16,
-                change.chunk().z * 16,
-            ];
-            let kept = states.iter().enumerate().any(|(cell, &state)| {
-                !air(state) && {
-                    let pos = BlockPos::new(
-                        base[0] + jcast::len(cell & 15),
-                        base[1] + jcast::len(cell >> 8),
-                        base[2] + jcast::len((cell >> 4) & 15),
-                    );
-                    changes
-                        .binary_search_by_key(&(pos.x, pos.z, pos.y), |c| (c.x, c.z, c.y))
-                        .is_err()
+        for &(pos, changes) in chunks {
+            for section in [0, last] {
+                let low = self.min_y + section * 16;
+                let mut changed = [0u64; 64];
+                for change in changes.iter().filter(|c| (low..low + 16).contains(&c.y)) {
+                    let cell = ((change.y - low) << 8) | ((change.z & 15) << 4) | (change.x & 15);
+                    changed[jcast::index(cell >> 6)] |= 1 << (cell & 63);
                 }
-            });
-            if !kept {
-                return false;
+                if changed == [0; 64] {
+                    continue;
+                }
+                let Some(chunk) = self.chunk(pos) else {
+                    continue;
+                };
+                let blocks = chunk.chunk.section_blocks(jcast::index(section));
+                if blocks.is_empty() {
+                    return false;
+                }
+                // Filled before as well if a block that did not change is not air.
+                blocks.copy_to(&mut states);
+                let kept = states.iter().enumerate().any(|(cell, &state)| {
+                    !air(state) && changed[cell >> 6] >> (cell & 63) & 1 == 0
+                });
+                if !kept {
+                    return false;
+                }
             }
         }
         true
@@ -696,9 +777,8 @@ impl<'a> Update<'a> {
         }
     }
 
-    /// `SkyLightEngine.checkNode` for every changed cell, after the sources of the columns
-    /// whose lowest source moved switched (`updateSourcesInColumn`).
-    fn seed_sky(&mut self, queue: &mut Queue<'a>, changes: &[BlockPos], switches: &[[i32; 4]]) {
+    /// The sources of the columns whose lowest source moved switch (`updateSourcesInColumn`).
+    fn seed_switches(&mut self, queue: &mut Queue<'a>, switches: &[[i32; 4]]) {
         for &[x, z, old, new] in switches {
             for y in old.min(new)..old.max(new) {
                 let cell = [x, y, z];
@@ -714,6 +794,11 @@ impl<'a> Update<'a> {
                 }
             }
         }
+    }
+
+    /// `SkyLightEngine.checkNode` for every changed cell of the chunk at `chunk`, after
+    /// [`Self::seed_switches`].
+    fn seed_sky(&mut self, queue: &mut Queue<'a>, chunk: ChunkPos, changes: &[BlockPos]) {
         for pos in changes {
             let cell = [pos.x, pos.y - self.min_y, pos.z];
             let Some((slot, index)) = queue.at(self, cell) else {
@@ -722,7 +807,7 @@ impl<'a> Update<'a> {
             let column = jcast::index((pos.z & 15) * 16 + (pos.x & 15));
             let source = self
                 .lowest
-                .get(&pos.chunk())
+                .get(&chunk)
                 .is_some_and(|lowest| cell[1] + 16 >= i32::from(lowest[column]));
             if source {
                 queue.decrease.push((cell, 15, ALL_DIRECTIONS));
@@ -845,29 +930,34 @@ impl<'a> Update<'a> {
         }
     }
 
-    /// The light of the changes by recomputing the boxes they reach, one after another.
-    fn recompute_boxes(&mut self, has_sky: bool, changes: &[BlockPos], switches: &[[i32; 4]]) {
+    /// Adds the boxes the changes of `chunks` reach, for sky and block light.
+    fn boxes_of(
+        &mut self,
+        has_sky: bool,
+        chunks: &[(ChunkPos, &[BlockPos])],
+        switches: &[[i32; 4]],
+        sky: &mut Vec<Region>,
+        block: &mut Vec<Region>,
+    ) {
         let area = self.area;
-        let mut sky = Vec::new();
-        let mut block = Vec::new();
         for &[wx, wz, old, new] in switches {
             add_region(
                 area,
-                &mut sky,
+                sky,
                 Region {
                     min: [wx - 14, old.min(new) - 14, wz - 14],
                     max: [wx + 14, old.max(new) - 1 + 14, wz + 14],
                 },
             );
         }
-        for &pos in changes {
+        for &pos in chunks.iter().flat_map(|(_, changes)| *changes) {
             let cell = [pos.x, pos.y - self.min_y, pos.z];
             let emission = self
                 .state(cell)
                 .map_or(0, |state| LightFacts::light(state).0);
             for (kind, regions, emitted) in [
-                (Kind::Sky, &mut sky, 0),
-                (Kind::Block, &mut block, emission),
+                (Kind::Sky, &mut *sky, 0),
+                (Kind::Block, &mut *block, emission),
             ] {
                 if kind == Kind::Sky && !has_sky {
                     continue;
@@ -891,16 +981,12 @@ impl<'a> Update<'a> {
                 }
             }
         }
-        for (kind, regions) in [(Kind::Sky, sky), (Kind::Block, block)] {
-            for region in regions {
-                self.recompute(kind, region);
-            }
-        }
     }
 
     /// Resets the cells of a box and propagates their light again from the sources inside it
-    /// and the stored levels around it.
-    fn recompute(&mut self, kind: Kind, mut region: Region) {
+    /// and the stored levels around it. The cells at its border whose level changed go into
+    /// `border`.
+    fn recompute(&mut self, kind: Kind, mut region: Region, border: &mut Vec<Border>) {
         // Light filled below the world goes with the bottom row it came from.
         if kind == Kind::Sky
             && self.fill_below
@@ -1039,6 +1125,7 @@ impl<'a> Update<'a> {
         for &part in &parts {
             self.store_part(kind, &region, frame, part, new, old);
         }
+        Self::note_border(&region, frame, new, old, border);
         self.scratch = scratch;
     }
 
@@ -1247,7 +1334,7 @@ impl<'a> Update<'a> {
         let kept = crate::kept::kept_layers(
             (-1..=1)
                 .flat_map(|dz| (-1..=1).map(move |dx| ChunkPos::new(pos.x + dx, pos.z + dz)))
-                .filter_map(|p| self.chunk(p))
+                .filter_map(|p| self.known(p))
                 .map(|c| &c.chunk),
         );
         Some((pos, kept, self.area_complete(pos)))

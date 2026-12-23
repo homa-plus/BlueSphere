@@ -34,9 +34,9 @@ pub(super) fn set(ents: &mut Entities, entity: u128, p: u32, value: &Value) -> O
 }
 
 /// Whether `p`, which [`set`] left, needs the whole world: a player's own view distance, a
-/// piglin's dance, a sniffer's state, sitting.
+/// piglin's dance, a sniffer's state, sitting, a zombie villager's cure, a bullet's target.
 pub(super) fn needs_world(p: u32) -> bool {
-    entity_gaps::ours(p) || mob_state_props::needs_tick(p)
+    entity_gaps::ours(p) || mob_state_props::needs_tick(p) || object_state_props::needs_level(p)
 }
 
 /// `Mob.setMemory(..., null)` and the potion clears of clouds and arrows.

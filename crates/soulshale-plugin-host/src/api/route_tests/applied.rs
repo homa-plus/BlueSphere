@@ -39,3 +39,62 @@ fn a_world_learns_of_the_writes_to_its_entities() {
     drop(ctx);
     assert_eq!(home.0.get(), 2);
 }
+
+/// Who a write that applies at the end of a step belongs to: the plugin that is asked for, its
+/// key of persistent data, whether its build stopped, whether it runs for a child plugin.
+type Belongs = (Option<String>, Option<String>, bool, bool);
+
+fn belongs() -> Belongs {
+    (
+        api::calling_plugin_id(),
+        api::persistent::key("coins").ok(),
+        api::calling_build_stopped(),
+        api::calling_sandboxed(),
+    )
+}
+
+/// A queued write runs when no callback of its plugin does. It still is the plugin's, also when
+/// that was turned off in between, and knows then that its build is gone.
+#[test]
+fn a_queued_write_keeps_its_plugin_and_its_build() {
+    let (host, plugin, _server) = host();
+    let other = plugin_named(&host, "other", None);
+    let behind = WriteBehind::new(Arc::new(AtomicBool::new(false)));
+    let mut step = Step {
+        handle: OTHER,
+        behind: &behind,
+    };
+    let seen = Arc::new(CheckedMutex::new("test.belongs", Vec::<Belongs>::new()));
+    let queue = |step: &mut Step<'_>, by: &Plugin| {
+        let mut ctx = CallCtx::new(Some(step), by);
+        let raw = ctx.as_raw();
+        let seen = Arc::clone(&seen);
+        let answer = api::write_or_queue(
+            raw,
+            Subject::World(OTHER),
+            port_write,
+            |_, _| {
+                let write: write_behind::QueuedWrite = Box::new(move |_| {
+                    seen.lock().expect("seen").push(belongs());
+                    Ok(())
+                });
+                Ok(((), (None, Vec::new(), write)))
+            },
+            Ok,
+        );
+        assert!(answer.is_ok());
+    };
+    api::run_sandboxed(true, || queue(&mut step, &other));
+    queue(&mut step, &plugin);
+    host.inner.unload(&plugin);
+    assert_eq!(belongs(), (None, None, false, false));
+    behind.apply(&mut step, true, None);
+    let of = |id: &str, stopped, sandboxed| {
+        let key = Some(format!("{id}:coins"));
+        (Some(id.to_owned()), key, stopped, sandboxed)
+    };
+    assert_eq!(
+        *seen.lock().expect("seen"),
+        [of("other", false, true), of("gate", true, false)]
+    );
+}

@@ -196,12 +196,12 @@ pub(super) fn fly(t: &mut MissileTick<'_, '_>) -> Flight {
         return Flight::Away;
     }
     crate::mob::missile::update_fluids(t);
-    if t.core()
-        .is_some_and(|e| e.pos().y < f64::from(t.level.min_y() - 64))
-    {
+    if t.core().is_some_and(|e| t.level.below_world(e.pos().y)) {
         if let Some(d) = t.data() {
             d.removed = true;
         }
+        t.cx.discard_causes
+            .insert(t.id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
         return Flight::Gone;
     }
     // `hitTargetOrDeflectSelf`: a breeze turns it back (once in a row) instead of a hit.

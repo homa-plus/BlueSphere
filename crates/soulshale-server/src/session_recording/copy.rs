@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use soulshale_chunk::slots::WorldInfo;
 use soulshale_storage::Compression;
+use soulshale_storage::OldChunks;
 use soulshale_storage::format::ConvertSettings;
 use soulshale_storage::upgrade::Upgrades;
 
@@ -33,6 +34,7 @@ pub(super) fn to_anvil(info: &WorldInfo, own: &Path, target: &Path, upgrades: &A
         level: 3,
         backup: None,
         light: None,
+        old_chunks: OldChunks::default(),
     };
     match soulshale_storage::format::copy_to_anvil(info, own, upgrades, &settings)
         .and_then(|stats| soulshale_platform::fs::rename(own, target).map(|()| stats))

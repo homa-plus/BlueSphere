@@ -168,7 +168,8 @@ impl BossBar {
             style,
             flags: BarFlags::default(),
         };
-        bar.handle = raw::client::bar_create(&bar.spec())?;
+        // SAFETY: every pointer in the record is borrowed for the call.
+        bar.handle = unsafe { raw::client::bar_create(&bar.spec()) }?;
         Ok(bar)
     }
 
@@ -185,7 +186,8 @@ impl BossBar {
 
     fn update(&mut self, change: impl FnOnce(&mut BossBar)) -> Result<()> {
         change(self);
-        raw::client::bar_set(self.handle, &self.spec())
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::bar_set(self.handle, &self.spec()) }
     }
 
     /// The handle the host knows it by.

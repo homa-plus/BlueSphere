@@ -80,10 +80,11 @@ impl ChunksHost for crate::api::HostCall<'_> {
             return Ok(());
         }
         let positions = chunks.to_vec();
-        let plugin = self.plugin.abi_id;
+        // The captures are the plugin's, not of what the owner runs; none is made for a build that
+        // stops before the owner gets there.
+        let caller = crate::context::Caller::of(self.plugin, 0).queued();
         let handles = run_on_owner(self.inner, world.index, move |w| {
-            // The captures are the plugin's, not of what the owner runs.
-            let _calling = crate::context::Calling::new(plugin, 0);
+            let _calling = crate::context::Calling::new(Some(caller));
             if !w.owns(&crate::api::Subject::World(world)) {
                 return Err(Error::not_found("the world handle is stale"));
             }
@@ -446,8 +447,9 @@ pub fn add_capture(capture: Arc<dyn ChunkCaptured>) -> crate::api::Result<u64> {
     let mut captures = CAPTURES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // Under the lock: `drop_captures` runs after the flag is set, so none gets in behind it.
-    if plugin.removed.load(std::sync::atomic::Ordering::SeqCst) {
+    // Under the lock: `drop_captures` runs after either is set, so none gets in behind it.
+    let stopped = crate::api::calling_build_stopped();
+    if stopped || plugin.removed.load(std::sync::atomic::Ordering::SeqCst) {
         return Err(crate::api::Error::code(soulshale_abi::status::DISABLED));
     }
     let (next, map) = captures.get_or_insert_with(Default::default);

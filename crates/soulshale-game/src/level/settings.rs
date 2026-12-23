@@ -92,7 +92,13 @@ impl VoidDamage {
     /// `min_y`, `None` above the threshold (`LivingEntity.onBelowWorld` from
     /// `Entity.checkBelowWorld`).
     pub fn damage_at(&self, y: f64, min_y: i32) -> Option<f32> {
-        (self.enabled && y < f64::from(min_y) + self.offset).then_some(self.amount)
+        self.reaches(y, min_y).then_some(self.amount)
+    }
+
+    /// `Entity.checkBelowWorld`: whether an entity at height `y` is lost to the void of a world
+    /// whose lowest block is `min_y`.
+    pub fn reaches(&self, y: f64, min_y: i32) -> bool {
+        self.enabled && y < f64::from(min_y) + self.offset
     }
 }
 

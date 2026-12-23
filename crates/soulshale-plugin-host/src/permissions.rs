@@ -215,6 +215,93 @@ pub(crate) fn check_node(inner: &Inner, plugin: &Plugin, node: &str) -> Result<(
     Ok(())
 }
 
+impl crate::PluginHost {
+    /// Whether a player has a permission node: the permission provider decides; without one
+    /// or when it does not decide, operators have every node.
+    pub fn has_permission(&self, player: u128, node: &str, operator: bool) -> bool {
+        self.has_permission_at(player, node, operator, None)
+    }
+
+    /// Checks a node with the player's original command location when available.
+    pub fn has_permission_at(
+        &self,
+        player: u128,
+        node: &str,
+        operator: bool,
+        at: Option<Location>,
+    ) -> bool {
+        has_permission(&self.inner, player, node, operator, at)
+    }
+
+    /// The permission provider's explicit answer for a node, else the default a plugin
+    /// registered for it; `None` when nobody decides it (the caller's own default applies).
+    pub fn permission_answer(&self, player: u128, node: &str, operator: bool) -> Option<bool> {
+        self.permission_answer_at(player, node, operator, None)
+    }
+
+    /// The explicit answer with the player's original command location when available.
+    pub fn permission_answer_at(
+        &self,
+        player: u128,
+        node: &str,
+        operator: bool,
+        at: Option<Location>,
+    ) -> Option<bool> {
+        permission_answer(&self.inner, player, node, operator, at)
+    }
+
+    /// Whether `caller` may decide who has the permission node `node`: a child plugin only
+    /// nodes of its own ([`check_node`]).
+    pub fn check_permission_node(&self, caller: &crate::api::Caller<'_>, node: &str) -> Result<()> {
+        caller
+            .plugin()
+            .map_or(Ok(()), |plugin| check_node(&self.inner, plugin, node))
+    }
+
+    /// A plugin grants (`value`) or denies a node to a player until the server tick `until`
+    /// (`None`: until revoked), answered before the permission provider; the grant's handle.
+    pub fn grant_permission(
+        &self,
+        plugin: &str,
+        player: u128,
+        node: &str,
+        value: bool,
+        until: Option<u64>,
+    ) -> u64 {
+        self.inner.grants.add(plugin, player, node, value, until)
+    }
+
+    /// Whether `caller` may have one more grant ([`crate::PluginHost::grant_permission`]).
+    pub fn check_grants(&self, caller: &crate::api::Caller<'_>) -> Result<()> {
+        if caller.sandboxed() && self.inner.grants.count(caller.id()) >= crate::quota::GRANTS {
+            return Err(Error::new(
+                abi::status::LIMIT,
+                format!(
+                    "a sandboxed plugin has at most {} grants at once",
+                    crate::quota::GRANTS
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Ends a plugin's grant; what it granted, `None` when it ended already.
+    pub fn revoke_permission(&self, plugin: &str, grant: u64) -> Option<EndedGrant> {
+        self.inner.grants.revoke(plugin, grant)
+    }
+
+    /// Ends the grants that run out at or before the server tick `tick`; one atomic load
+    /// while there are none.
+    pub fn expire_permissions(&self, tick: u64) -> Vec<EndedGrant> {
+        self.inner.grants.expire(tick)
+    }
+
+    /// Ends a disabled plugin's grants; what they granted.
+    pub fn drop_plugin_grants(&self, plugin: &str) -> Vec<EndedGrant> {
+        self.inner.grants.drop_plugin(plugin)
+    }
+}
+
 impl Inner {
     /// Forgets the defaults plugin `local` registered.
     pub(crate) fn drop_permission_defaults(&self, local: u32) {

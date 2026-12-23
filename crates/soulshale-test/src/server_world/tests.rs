@@ -92,6 +92,88 @@ fn generated_entities_give_their_ids_back() {
     std::fs::remove_dir_all(&snapshot).unwrap();
 }
 
+/// Ores write straight into the chunk sections; `/place feature` said it placed them and the
+/// world stayed as it was.
+#[test]
+fn place_feature_places_ores() {
+    use crate::world::ScenarioWorld;
+    use soulshale_base::BlockPos;
+    use soulshale_data::block::ids;
+
+    let snapshot = std::env::temp_dir().join(format!("soulshale-place-ore-{}", std::process::id()));
+    std::fs::create_dir_all(snapshot.join("region")).unwrap();
+    let json = serde_json::json!({
+        "world": {"seed": 1, "snapshot": snapshot},
+        "region": [[0, 200, 0], [15, 215, 15]], "ticks": 1
+    });
+    let scenario = Scenario::parse("place_ore", &json.to_string()).unwrap();
+    let mut world = ServerWorld::new(&scenario.world).unwrap();
+    world.step();
+    world
+        .server
+        .command("fill 0 200 0 15 215 15 minecraft:stone");
+    world.step();
+    let mut run = |line: &str| world.server.command_at(line, soulshale_base::Vec3::ZERO);
+    let answer = run("place feature minecraft:ore_diamond_buried 8 208 8");
+    let ores = (0..4096)
+        .map(|i| BlockPos::new(i & 15, 200 + (i >> 8), (i >> 4) & 15))
+        .filter(|&pos| world.block(pos).block() == ids::DIAMOND_ORE)
+        .count();
+    assert!(ores > 0, "no ore placed: {answer:?}");
+    let changes = world.level().chunks.block_changes_from(0).len();
+    assert_eq!(changes, ores, "exactly the ores changed");
+    std::fs::remove_dir_all(&snapshot).unwrap();
+}
+
+/// A feature planned for a generator starts in the middle chunk of the area; any other origin is
+/// refused before it runs.
+#[test]
+fn planned_features_start_in_the_middle_chunk() {
+    use soulshale_base::BlockPos;
+    use soulshale_data::block::ids;
+    use soulshale_game::block::PlanError;
+
+    let snapshot = std::env::temp_dir().join(format!("soulshale-plan-{}", std::process::id()));
+    std::fs::create_dir_all(snapshot.join("region")).unwrap();
+    let json = serde_json::json!({
+        "world": {"seed": 1, "snapshot": snapshot},
+        "region": [[0, 200, 0], [15, 215, 15]], "ticks": 1
+    });
+    let scenario = Scenario::parse("plan_feature", &json.to_string()).unwrap();
+    let world = ServerWorld::new(&scenario.world).unwrap();
+    let trees = world.level().tree_features().unwrap();
+    // The chunks 10 to 12 and 0 to 2 with one layer of dirt.
+    let min = BlockPos::new(160, -64, 0);
+    let mut states = vec![0; 48 * 48 * 32];
+    states[..48 * 48].fill(u32::from(ids::DIRT.default_state().0));
+    let plan = |name: &str, x: i32, y: i32, z: i32| {
+        trees.plan_feature(name, BlockPos::new(x, y, z), 7, min, &states)
+    };
+    for (x, z) in [(184, 24), (176, 16), (191, 16), (176, 31), (191, 31)] {
+        for name in ["minecraft:azalea_tree", "minecraft:mega_jungle_tree"] {
+            assert!(plan(name, x, -63, z).is_ok(), "{name} at {x} {z}");
+        }
+        let blocks = plan("minecraft:azalea_tree", x, -63, z).unwrap();
+        assert!(!blocks.is_empty(), "no tree at {x} {z}");
+    }
+    for (x, y, z) in [
+        (160, -63, 11),
+        (175, -63, 16),
+        (192, -63, 16),
+        (176, -63, 15),
+        (176, -63, 32),
+        (159, -63, 24),
+        (184, -65, 24),
+        (184, -32, 24),
+    ] {
+        let refused = plan("minecraft:azalea_tree", x, y, z);
+        assert_eq!(refused, Err(PlanError::InvalidArea), "at {x} {y} {z}");
+    }
+    let unknown = plan("minecraft:ore_dirt", 184, -63, 24);
+    assert_eq!(unknown, Err(PlanError::UnknownFeature));
+    std::fs::remove_dir_all(&snapshot).unwrap();
+}
+
 #[test]
 fn respawn_settles_snapshot_chunks_before_scheduled_ticks() {
     use crate::world::ScenarioWorld;

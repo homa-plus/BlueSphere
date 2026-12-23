@@ -12,6 +12,7 @@ use soulshale_chunk::{ChunkStatus, ProtoChunk};
 
 use super::{ChunkSystem, LivePort};
 use crate::chunks::order::{NOT_URGENT, WANTED, job_priority, urgency};
+use crate::chunks::relight_queue::RelightBlocks;
 use crate::chunks::{LoadedRecords, MAX_LEVEL, finished, guard};
 
 /// A load waiting for the store: the chunk and the entities record.
@@ -59,7 +60,7 @@ pub(in crate::chunks) enum SystemDone {
     },
     /// A light update: the changed blocks per chunk, the chunks it read and the new light.
     Relit {
-        changes: Vec<(ChunkPos, Vec<BlockPos>)>,
+        changes: Vec<(ChunkPos, RelightBlocks)>,
         read: Vec<Arc<ProtoChunk>>,
         light: Vec<(ChunkPos, ChunkLight)>,
         /// How long the light took to compute.
@@ -237,6 +238,9 @@ impl ChunkSystem {
             // before it was stored is gone, its light step gathers it.
             chunk.chunk.light_mut().set_gathers_lit_neighbours(true);
             dirty = true;
+        } else if chunk.retrogen.is_some() {
+            // Its light is made from scratch once its depth is there.
+            chunk.chunk.light_mut().set_gathers_lit_neighbours(true);
         }
         let lit = chunk.status >= ChunkStatus::InitializeLight;
         if lit && self.info.has_sky_light {
@@ -279,16 +283,15 @@ impl ChunkSystem {
             if let Some(old) = TooOldRecord::of(error) {
                 log::error!(
                     "Chunk {}, {} of the world {} ({}) was last saved by a Minecraft version older \
-                 than 1.20 (data version {}); this server upgrades chunks from 1.20 on. The \
-                 chunk stays unloaded and is neither generated again nor saved. Stop the \
-                 server, open the world once with Vanilla {} (`java -jar server.jar \
-                 --forceUpgrade`) and start again.",
+                     than 1.20 (data version {}), and its {stream} cannot be upgraded: {}. The \
+                     chunk stays unloaded and is neither generated again nor saved; its data on \
+                     disk stays as it is.",
                     pos.x,
                     pos.z,
                     self.info.dir.display(),
                     self.info.dimension,
                     old.data_version,
-                    soulshale_data::version::VERSION_ID
+                    old.reason
                 );
             } else {
                 log::error!(
@@ -358,7 +361,7 @@ impl ChunkSystem {
                 self.step_jobs -= 1;
                 self.patch_finished(patches, port);
                 for mut target in targets {
-                    target.status = status;
+                    target.reach(status);
                     let pos = target.pos;
                     self.count_unneeded(pos);
                     self.put_back(pos, Arc::new(target), port);
@@ -383,7 +386,7 @@ impl ChunkSystem {
                     // Without light computed from its blocks yet, the light steps to come take
                     // the blocks as they are.
                     if self.protos.get(&pos).is_none_or(|holder| holder.light_read) {
-                        port.relight_queue().entry(pos).or_default().extend(blocks);
+                        port.relight_queue().add(pos, blocks);
                     }
                 }
             }
@@ -462,7 +465,7 @@ impl ChunkSystem {
                 light,
                 took,
             } => {
-                self.relighting.clear();
+                self.relight_ended(&changes);
                 self.relights.time += took;
                 self.apply_relit(changes, read, light, port);
                 self.start_relights(port);
@@ -558,9 +561,7 @@ impl ChunkSystem {
             ) {
                 holder.touch(pos, port);
             }
-            if !relight.is_empty() {
-                port.relight_queue().entry(pos).or_default().extend(relight);
-            }
+            port.relight_queue().add(pos, relight);
         }
     }
 }

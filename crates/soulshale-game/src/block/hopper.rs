@@ -492,6 +492,19 @@ pub fn add_item_entity(
     into: ContainerRef,
     id: soulshale_world::entity::EntityId,
 ) -> bool {
+    let taken = take_item_entity(level, into, id);
+    if !taken {
+        // The hopper may go on to the next item: what the handlers put into it is there by then.
+        level.plugin_safe_point();
+    }
+    taken
+}
+
+fn take_item_entity(
+    level: &mut Level,
+    into: ContainerRef,
+    id: soulshale_world::entity::EntityId,
+) -> bool {
     let held = |level: &Level| {
         let stack = level.entities.item(id).map(|d| d.stack.clone());
         stack.filter(|s| !s.is_empty())
@@ -505,6 +518,10 @@ pub fn add_item_entity(
     if let Some(hooks) = level.hooks_for(EventKind::InventoryPickupItem) {
         if !pickup_allowed(level, &*hooks, into, id, &stack) {
             return false;
+        }
+        if !level.removal_waits(id) {
+            // No handler removed the item, so nothing of what they wrote is a copy of it.
+            level.plugin_safe_point();
         }
         // What the handlers left of both: the copy from before the event is never taken.
         match held(level) {

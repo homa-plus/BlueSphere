@@ -4,6 +4,7 @@
 //! Paper.
 
 use soulshale_data::names;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulshale_base::BlockPos;
@@ -27,16 +28,37 @@ pub use crate::state::menu::container::plugin::{SharedContainer, SharedItems};
 impl SharedContainer {
     /// A container of `size` empty slots.
     pub fn new(size: usize) -> Arc<SharedContainer> {
-        Arc::new(SharedContainer(Mutex::new(SharedItems {
-            items: vec![ItemStack::EMPTY; size],
-            version: 1,
-            contributions: None,
-        })))
+        Arc::new(SharedContainer {
+            items: Mutex::new(SharedItems {
+                items: vec![ItemStack::EMPTY; size],
+                version: 1,
+                contributions: None,
+            }),
+            max_stack: AtomicU32::new(crate::menu::CONTAINER_MAX.unsigned_abs()),
+        })
+    }
+
+    /// Bukkit's `Inventory.getMaxStackSize`: what a plugin set, else 99.
+    pub fn max_stack(&self) -> u32 {
+        self.max_stack.load(Ordering::Relaxed)
+    }
+
+    /// Bukkit's `Inventory.setMaxStackSize`: the slots of the menus over it take no more.
+    /// Lowering it shortens no stack.
+    pub fn set_max_stack(&self, max: u32) {
+        self.max_stack.store(max, Ordering::Relaxed);
+    }
+
+    /// The most items of `stack` one slot takes.
+    pub fn room_for(&self, stack: &ItemStack) -> i32 {
+        i32::try_from(self.max_stack())
+            .unwrap_or(i32::MAX)
+            .min(crate::item::max_stack_size(stack))
     }
 
     /// Its slots, locked.
     pub fn lock(&self) -> MutexGuard<'_, SharedItems> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.items.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The number of slots.
@@ -274,12 +296,15 @@ fn open_plugin_menu(
     title: Component,
     slots: PluginSlots<'_>,
 ) -> Option<i32> {
+    // Where Paper's menu types without a location work: the bookshelves, sounds and experience
+    // of a workstation are those of the player's block.
+    let pos = level.entities.store.get(player)?.pos();
     let request = MenuRequest {
         player: Some(player),
         menu: kind,
         storage: Storage::Local,
         title,
-        pos: BlockPos::default(),
+        pos: BlockPos::containing(pos.x, pos.y, pos.z),
         block: soulshale_data::block::ids::AIR,
     };
     with_player(level, player, |inv, level, who, _, drops, sink| {

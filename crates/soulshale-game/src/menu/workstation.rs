@@ -274,15 +274,12 @@ impl ContainerView<'_> {
     /// Paper's `PlayerStonecutterRecipeSelectEvent` or `PlayerLoomPatternSelectEvent`
     /// (`MENU_SELECT`): the player picks `index` of the menu's list. The index to select (a
     /// plugin may pick another entry of the list), `None` when cancelled: the client, which
-    /// already showed its pick, gets the whole menu again.
+    /// already showed its pick, gets the whole menu again. Menus plugins open fire it too.
     pub(super) fn menu_select(
         &mut self,
         game_data: Option<&soulshale_gamedata::GameData>,
         index: i32,
     ) -> Option<i32> {
-        if self.menu.plugin {
-            return Some(index);
-        }
         let Some(hooks) = self.level.hooks_for(EventKind::MenuSelect) else {
             return Some(index);
         };
@@ -1120,9 +1117,9 @@ fn smithing_result(
 // --- Enchanting table ------------------------------------------------------------------------
 
 impl ContainerView<'_> {
-    /// The player's `enchantmentSeed`.
+    /// The menu's `enchantmentSeed`: the player's as the menu opened or enchanted last.
     fn enchantment_seed(&self) -> i32 {
-        self.experience().map_or(0, |x| x.seed)
+        self.menu.data.get(3).copied().unwrap_or(0)
     }
 
     /// Bookshelves around the table (`EnchantingTableBlock.BOOKSHELF_OFFSETS`).
@@ -1156,7 +1153,9 @@ impl ContainerView<'_> {
         count
     }
 
-    /// `EnchantmentMenu.slotsChanged`: the costs and clues of the three options.
+    /// `EnchantmentMenu.slotsChanged`: the costs and clues of the three options. Listening
+    /// plugins also hear of an item that cannot be enchanted, with the event cancelled before
+    /// them, as on Paper.
     fn enchantment_changed(&mut self, game_data: Option<&soulshale_gamedata::GameData>) {
         let Some(d) = game_data else {
             return;
@@ -1170,7 +1169,8 @@ impl ContainerView<'_> {
             .is_some_and(|p| p.is_removed(components::ENCHANTMENTS))
             && soulshale_gamedata::enchant::read(item.component(components::ENCHANTMENTS))
                 .is_empty();
-        if item.is_empty() || enchantable == 0 || !unenchanted {
+        let allowed = enchantable != 0 && unenchanted;
+        if item.is_empty() || !allowed && !self.level.wants_hook(EventKind::EnchantPrepare) {
             for i in 0..3 {
                 self.set_data(i, 0);
                 self.set_data(4 + i, -1);
@@ -1185,6 +1185,9 @@ impl ContainerView<'_> {
         let mut costs = [0i32; 3];
         for (slot, cost) in costs.iter_mut().enumerate() {
             // `EnchantmentHelper.getEnchantmentCost`.
+            if enchantable == 0 {
+                break;
+            }
             let selected = random.next_int_bounded(8)
                 + 1
                 + (shelves >> 1)
@@ -1224,28 +1227,25 @@ impl ContainerView<'_> {
                 }
             }
         }
-        self.enchant_prepare(&d.enchanting, &item, found, &mut costs, &mut clues);
+        let about = (&item, found, allowed);
+        self.enchant_prepare(&d.enchanting, about, &mut costs, &mut clues);
         for slot in 0..3 {
             self.set_data(slot, costs[slot]);
             self.set_data(4 + slot, clues[slot].0);
             self.set_data(7 + slot, clues[slot].1);
         }
-        self.set_data(3, seed);
     }
 
     /// Bukkit's `PrepareItemEnchantEvent` (`ENCHANT_PREPARE`) on the offers just computed for
-    /// `item` with `bookshelves` around: cancelled, there are none; plugins may change them.
+    /// `item` with `bookshelves` around: cancelled (as it starts for an item that is not
+    /// `allowed`), there are none; plugins may change them. Menus plugins open fire it too.
     fn enchant_prepare(
         &mut self,
         e: &Enchanting,
-        item: &ItemStack,
-        bookshelves: i32,
+        (item, bookshelves, allowed): (&ItemStack, i32, bool),
         costs: &mut [i32; 3],
         clues: &mut [(i32, i32); 3],
     ) {
-        if self.menu.plugin {
-            return;
-        }
         let Some(hooks) = self.level.hooks_for(EventKind::EnchantPrepare) else {
             return;
         };
@@ -1263,7 +1263,7 @@ impl ContainerView<'_> {
             player,
             pos,
             item,
-            bookshelves,
+            (bookshelves, allowed),
             &mut offers,
             self,
         ) {
@@ -1373,8 +1373,7 @@ impl ContainerView<'_> {
             enchantable,
         );
         let hinted = self.menu.data.get(4 + slot).is_some_and(|&clue| clue >= 0);
-        let (item, list) = if !self.menu.plugin
-            && (hinted || !list.is_empty())
+        let (item, list) = if (hinted || !list.is_empty())
             && let Some(hooks) = self.level.hooks_for(EventKind::EnchantItem)
         {
             let (item, enchant) = self.enchant_event(&*hooks, d, (id, option_cost), item, &list);
@@ -1431,9 +1430,12 @@ impl ContainerView<'_> {
         self.inv.awards.push(Award::Trigger(
             crate::state::advancements::trigger::Event::EnchantedItem(enchanted, cost),
         ));
+        // `enchantSlots.setChanged()` still with the old seed, which only plugins hear of, then
         // `enchantmentSeed.set(player.getEnchantmentSeed())` before `slotsChanged`.
-        let seed = self.enchantment_seed();
-        self.set_data(3, seed);
+        if self.level.wants_hook(EventKind::EnchantPrepare) {
+            self.enchantment_changed(game_data);
+        }
+        self.set_data(3, new_seed);
         self.enchantment_changed(game_data);
         let pos = self.menu.pos;
         let pitch = self.level.random().next_float() * 0.1 + 0.9;

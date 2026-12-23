@@ -14,8 +14,8 @@ pub struct PluginRecipes {
 
 #[derive(Debug, Default)]
 struct Inner {
-    /// Recipe file JSON by recipe id (`<plugin-id>:<name>`).
-    recipes: BTreeMap<String, Value>,
+    /// By recipe id (`<plugin-id>:<name>`, or a namespace the plugin chose).
+    recipes: BTreeMap<String, Owned>,
     /// Every id a plugin added since the start: the loaded recipes may still hold one after
     /// its removal until the rebuild, which must not count as a data pack recipe.
     added: std::collections::BTreeSet<String>,
@@ -27,6 +27,15 @@ struct Inner {
     dirty: bool,
     /// A builder runs.
     building: bool,
+}
+
+/// A plugin's recipe.
+#[derive(Debug)]
+struct Owned {
+    /// The id of the plugin that added it.
+    plugin: Box<str>,
+    /// The recipe file's JSON.
+    json: Value,
 }
 
 impl PluginRecipes {
@@ -60,14 +69,15 @@ impl PluginRecipes {
         self.lock().added.contains(id)
     }
 
-    /// Adds a recipe; false when one of this id exists.
-    pub fn insert(&self, id: String, json: Value) -> bool {
+    /// Adds a recipe of `plugin`; false when one of this id exists.
+    pub fn insert(&self, plugin: &str, id: String, json: Value) -> bool {
         let mut inner = self.lock();
         if inner.recipes.contains_key(&id) {
             return false;
         }
         inner.added.insert(id.clone());
-        inner.recipes.insert(id, json);
+        let plugin = plugin.into();
+        inner.recipes.insert(id, Owned { plugin, json });
         true
     }
 
@@ -76,12 +86,12 @@ impl PluginRecipes {
         self.lock().recipes.remove(id).is_some()
     }
 
-    /// Removes every recipe of a namespace (a plugin that was disabled); whether there were any.
-    pub fn remove_namespace(&self, namespace: &str) -> bool {
-        let prefix = format!("{namespace}:");
+    /// Removes every recipe of a plugin that was disabled, whatever their namespaces; whether
+    /// there were any.
+    pub fn plugin_disabled(&self, plugin: &str) -> bool {
         let mut inner = self.lock();
         let before = inner.recipes.len();
-        inner.recipes.retain(|id, _| !id.starts_with(&prefix));
+        inner.recipes.retain(|_, r| *r.plugin != *plugin);
         inner.recipes.len() != before
     }
 
@@ -133,7 +143,7 @@ impl Inner {
             .chain(
                 self.recipes
                     .iter()
-                    .map(|(id, json)| (id.clone(), json.clone())),
+                    .map(|(id, r)| (id.clone(), r.json.clone())),
             )
             .collect()
     }

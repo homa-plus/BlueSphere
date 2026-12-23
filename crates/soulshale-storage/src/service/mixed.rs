@@ -2,7 +2,9 @@
 //! records that ownership after the last deletion, including through compaction.
 
 use super::{IoPool, RegionStore, StoreSettings};
-use crate::{AnvilCodec, Compression, KeepUnreadable, OwnCodec, WorldFormat, upgrade::Upgrades};
+use crate::{
+    AnvilCodec, Compression, KeepUnreadable, OldChunks, OwnCodec, WorldFormat, upgrade::Upgrades,
+};
 use soulshale_base::{ChunkPos, hash::FxHashMap};
 use soulshale_chunk::store::{ChunkStoreProvider, DimensionId};
 use soulshale_chunk::{
@@ -186,7 +188,14 @@ impl RegionStoreProvider {
         level: i32,
         upgrades: Arc<Upgrades>,
     ) -> io::Result<StoragePair> {
-        self.paired_with_writer(world, compression, level, upgrades, None)
+        self.paired_with_writer(
+            world,
+            compression,
+            level,
+            upgrades,
+            OldChunks::default(),
+            None,
+        )
     }
 
     /// Connect both built-in stores to the same recovery journal.
@@ -196,6 +205,7 @@ impl RegionStoreProvider {
         compression: Compression,
         level: i32,
         upgrades: Arc<Upgrades>,
+        old_chunks: OldChunks,
         writer: Option<&crate::writer::FileWriter>,
     ) -> io::Result<StoragePair> {
         let routes = if self.format == WorldFormat::Soulshale {
@@ -218,7 +228,7 @@ impl RegionStoreProvider {
         }
         let dir = world.dir.join("unreadable");
         let blocked = Arc::clone(&store.inner.blocked);
-        let anvil = || AnvilCodec::new(world, compression);
+        let anvil = || AnvilCodec::new(world, compression).with_old_chunks(old_chunks);
         let own = || OwnCodec::new(world, level).with_upgrades(upgrades);
         let codec: Arc<dyn ChunkCodec> = match (routes, self.format) {
             (Some(routes), _) => Arc::new(

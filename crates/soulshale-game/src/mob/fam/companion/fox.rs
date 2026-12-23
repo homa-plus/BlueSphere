@@ -701,7 +701,7 @@ pub fn pick_up(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
     if let Some(d) = t.ents.item_mut(item) {
         d.stack.shrink(count);
     }
-    t.cx.discarded.push(item);
+    t.cx.discard_for(item, crate::gameplay_actions::remove_cause::PICKUP);
     crate::mob::equipment::broadcast(t);
     true
 }

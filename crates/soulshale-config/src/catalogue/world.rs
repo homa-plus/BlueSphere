@@ -412,7 +412,8 @@ rules! {
                 vanilla = 65536;
             /// Chunks whose light is updated together after block changes, in one background
             /// job that recomputes only the cells the changes reach; the rest follows in the
-            /// next job. Lower values split bursts into smaller jobs.
+            /// next job. After very large edits (more than 262144 changed blocks) several
+            /// smaller jobs run at once. Lower values split bursts into smaller jobs.
             max_relights_per_tick: u32 = "max-relights-per-tick", Performance,
                 range = [1, 65536], vanilla = 1024;
         }

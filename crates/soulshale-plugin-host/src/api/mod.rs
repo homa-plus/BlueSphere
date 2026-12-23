@@ -36,6 +36,7 @@ pub mod entities;
 pub mod events;
 pub mod fakeplayers;
 pub mod hosting;
+pub mod interop;
 pub mod inventories;
 pub mod items;
 pub mod keys;
@@ -97,6 +98,8 @@ pub struct Error {
     /// One of [`status`].
     pub code: Status,
     message: Cow<'static, str>,
+    /// Whether a listener refused the call ([`Error::cancelled`]).
+    cancelled: bool,
 }
 
 impl Error {
@@ -105,7 +108,22 @@ impl Error {
         Error {
             code,
             message: message.into(),
+            cancelled: false,
         }
+    }
+
+    /// A listener cancelled the event of the call: the plugins wanted it so, nothing failed.
+    pub const fn cancelled(why: &'static str) -> Error {
+        Error {
+            code: status::INVALID_ARGUMENT,
+            message: Cow::Borrowed(why),
+            cancelled: true,
+        }
+    }
+
+    /// Whether a listener refused the call.
+    pub const fn is_cancelled(&self) -> bool {
+        self.cancelled
     }
 
     /// An error with only a code.
@@ -113,6 +131,7 @@ impl Error {
         Error {
             code,
             message: Cow::Borrowed(""),
+            cancelled: false,
         }
     }
 
@@ -333,8 +352,14 @@ pub trait Owned {
     ) -> write_behind::Copies {
         write_behind::Copies {
             names: carried.iter().map(|c| c.name.clone()).collect(),
-            rest: None,
+            ..write_behind::Copies::default()
         }
+    }
+    /// The entity the game takes after the event this view is of, unless a plugin cancels it: a
+    /// removal of it waits, while other writes apply at once
+    /// ([`write_behind::WriteBehind::holds_back`]).
+    fn taking(&self) -> Option<Uuid> {
+        None
     }
     /// Whether this view has the inventory of `player`, whose packets are handled now.
     fn lends_player(&self, _player: Uuid) -> bool {
@@ -392,11 +417,23 @@ super_traits! {
 }
 
 /// The id of the plugin whose owner-bound call runs on this thread (the caller of a
-/// `[read]` or `[write]` function, which gets no [`Caller`]); `None` outside such a call.
+/// `[read]` or `[write]` function, which gets no [`Caller`]); `None` outside such a call. For a
+/// queued write that applies now the plugin that made it, also when it was turned off since.
 pub fn calling_plugin_id() -> Option<String> {
-    let id = crate::context::calling_plugin()?;
-    let (_, plugin) = crate::Inner::resolve(id)?;
-    Some(plugin.id().to_owned())
+    calling_build().map(|build| build.id.clone())
+}
+
+/// The build of the plugin of [`calling_plugin_id`].
+pub(crate) fn calling_build() -> Option<&'static crate::crash::Tag> {
+    let caller = crate::context::calling_callback()?;
+    (caller.is_queued() || crate::Inner::resolve(caller.plugin).is_some()).then_some(caller.tag)
+}
+
+/// Whether the call that runs on this thread is a queued write of a plugin that was turned off,
+/// restarted or replaced by its next build since it made the write: it must leave nothing behind
+/// that belongs to the plugin.
+pub fn calling_build_stopped() -> bool {
+    crate::context::calling_callback().is_some_and(|caller| caller.stopped_since())
 }
 
 /// Whether the caller of [`calling_plugin_id`] is a child plugin ([`Caller::sandboxed`]), or
@@ -419,6 +456,11 @@ pub fn run_sandboxed<R>(sandboxed: bool, run: impl FnOnce() -> R) -> R {
     }
     let _reset = Reset(SANDBOXED.replace(sandboxed));
     run()
+}
+
+/// Whether this thread runs a plugin command for a child plugin ([`run_sandboxed`]).
+pub(crate) fn runs_sandboxed() -> bool {
+    SANDBOXED.get()
 }
 
 thread_local! {

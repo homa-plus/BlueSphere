@@ -239,6 +239,8 @@ typedef struct SoulPregenEvent SoulPregenEvent;
 typedef struct SoulServerListPingEvent SoulServerListPingEvent;
 typedef struct SoulTickEvent SoulTickEvent;
 typedef struct SoulPluginStateEvent SoulPluginStateEvent;
+typedef struct SoulPluginApiEvent SoulPluginApiEvent;
+typedef struct SoulHandlersEvent SoulHandlersEvent;
 typedef struct SoulReloadEvent SoulReloadEvent;
 typedef struct SoulCommandNode SoulCommandNode;
 typedef struct SoulCommandSpec SoulCommandSpec;
@@ -247,6 +249,7 @@ typedef struct SoulCommandArg SoulCommandArg;
 typedef struct SoulCommandInvocation SoulCommandInvocation;
 typedef struct SoulCommandResult SoulCommandResult;
 typedef struct SoulServerCommand SoulServerCommand;
+typedef struct SoulTakenCommand SoulTakenCommand;
 typedef struct SoulSuggestRequest SoulSuggestRequest;
 typedef struct SoulChatSpec SoulChatSpec;
 typedef struct SoulTitleSpec SoulTitleSpec;
@@ -359,6 +362,7 @@ typedef struct SoulHostedPlugin SoulHostedPlugin;
 typedef struct SoulChildPlugin SoulChildPlugin;
 typedef struct SoulHangReport SoulHangReport;
 typedef struct SoulHostedLock SoulHostedLock;
+typedef struct SoulChildRights SoulChildRights;
 typedef struct SoulBedrockPlayer SoulBedrockPlayer;
 typedef struct SoulLootParams SoulLootParams;
 typedef struct SoulRaidInfo SoulRaidInfo;
@@ -400,6 +404,14 @@ typedef struct SoulAudioChannelSpec SoulAudioChannelSpec;
 typedef struct SoulAudioCategorySpec SoulAudioCategorySpec;
 typedef struct SoulAudioVoiceState SoulAudioVoiceState;
 typedef struct SoulFakePlayerSpec SoulFakePlayerSpec;
+typedef struct SoulFunctionSpec SoulFunctionSpec;
+typedef struct SoulApiSpec SoulApiSpec;
+typedef struct SoulFunctionCall SoulFunctionCall;
+typedef struct SoulCallRequest SoulCallRequest;
+typedef struct SoulReplySpec SoulReplySpec;
+typedef struct SoulCallReply SoulCallReply;
+typedef struct SoulFunctionInfo SoulFunctionInfo;
+typedef struct SoulApiInfo SoulApiInfo;
 typedef struct SoulLifecycle SoulLifecycle;
 typedef struct SoulData SoulData;
 typedef struct SoulEvents SoulEvents;
@@ -435,6 +447,7 @@ typedef struct SoulServices SoulServices;
 typedef struct SoulAudio SoulAudio;
 typedef struct SoulFakePlayers SoulFakePlayers;
 typedef struct SoulTranslations SoulTranslations;
+typedef struct SoulInterop SoulInterop;
 
 /**
  * Result of a call: `status::OK` or an error code of `status`.
@@ -496,6 +509,12 @@ typedef struct SoulItems_EquipmentChange { const SoulEquipmentChange *ptr; size_
 
 /** An array the caller passes. */
 typedef struct SoulItems_EquipmentItem { const SoulEquipmentItem *ptr; size_t len; } SoulItems_EquipmentItem;
+
+/** An array the caller passes. */
+typedef struct SoulItems_FunctionInfo { const SoulFunctionInfo *ptr; size_t len; } SoulItems_FunctionInfo;
+
+/** An array the caller passes. */
+typedef struct SoulItems_FunctionSpec { const SoulFunctionSpec *ptr; size_t len; } SoulItems_FunctionSpec;
 
 /** An array the caller passes. */
 typedef struct SoulItems_GenBlockEntity { const SoulGenBlockEntity *ptr; size_t len; } SoulItems_GenBlockEntity;
@@ -618,6 +637,9 @@ typedef struct SoulListSink_Aabb { uint32_t size; void *state; void (*push)(void
 typedef struct SoulListSink_AdvancementInfo { uint32_t size; void *state; void (*push)(void *state, const SoulAdvancementInfo *item); } SoulListSink_AdvancementInfo;
 
 /** Receives a list one element after another. */
+typedef struct SoulListSink_ApiInfo { uint32_t size; void *state; void (*push)(void *state, const SoulApiInfo *item); } SoulListSink_ApiInfo;
+
+/** Receives a list one element after another. */
 typedef struct SoulListSink_AttributeModifier { uint32_t size; void *state; void (*push)(void *state, const SoulAttributeModifier *item); } SoulListSink_AttributeModifier;
 
 /** Receives a list one element after another. */
@@ -706,6 +728,9 @@ typedef struct SoulListSink_Str { uint32_t size; void *state; void (*push)(void 
 
 /** Receives a list one element after another. */
 typedef struct SoulListSink_StructureRef { uint32_t size; void *state; void (*push)(void *state, const SoulStructureRef *item); } SoulListSink_StructureRef;
+
+/** Receives a list one element after another. */
+typedef struct SoulListSink_TakenCommand { uint32_t size; void *state; void (*push)(void *state, const SoulTakenCommand *item); } SoulListSink_TakenCommand;
 
 /** Receives a list one element after another. */
 typedef struct SoulListSink_TeamInfo { uint32_t size; void *state; void (*push)(void *state, const SoulTeamInfo *item); } SoulListSink_TeamInfo;
@@ -1202,6 +1227,21 @@ typedef SoulStatus (*SoulAudioCategoryRemoveFn)(void *user, SoulStr id);
  * Writes the voice chat state of `player` to `out`.
  */
 typedef SoulStatus (*SoulAudioStateFn)(void *user, SoulUuid player, SoulAudioVoiceState *out);
+
+/**
+ * Runs a function of an API (`ApiSpec::run`). `ctx` is valid for the call: in a
+ * `Interop::call` it owns what the caller's context owned, in a
+ * `Interop::call_later` it is the one of a task on `ApiSpec::later`. Writes the
+ * answer to `answer` and returns `status::OK`; or an error, and what was written is
+ * its text (UTF-8) for the caller. `interop_status::PENDING` when it answers later
+ * (`Interop::answer`; only for a call with `call_flag::LATER`).
+ */
+typedef SoulStatus (*SoulFunctionFn)(void *user, SoulContext *ctx, const SoulFunctionCall *call, const SoulByteSink *answer);
+
+/**
+ * Takes the answer to a `call_later` (`ReplySpec::run`).
+ */
+typedef SoulStatus (*SoulReplyFn)(void *user, SoulContext *ctx, const SoulCallReply *reply);
 
 /**
  * A borrowed UTF-8 string, valid for the call.
@@ -3692,7 +3732,9 @@ struct SoulExplodeEvent {
      */
     SoulVec3 center;
     /**
-     * The radius; changeable.
+     * The radius; changeable. Since 1.67 0 for the blocks an ender dragon flies
+     * through: they drop nothing but what is in them. With a radius set here each drops
+     * with a chance of 1 / radius; more blocks do not go.
      */
     float radius;
     /**
@@ -4755,6 +4797,10 @@ struct SoulBlockChangeEvent {
      * they become air).
      */
     SoulBlockState new_state;
+    /**
+     * Since 1.66. `BLOCK_BURN`: the block of the fire that burns it; else `pos`.
+     */
+    SoulBlockPos source;
 };
 
 /**
@@ -4872,11 +4918,12 @@ struct SoulPistonEvent {
      */
     uint32_t facing;
     /**
-     * The blocks it moves.
+     * The blocks it moves: those it pushes, or those a retracting sticky piston pulls
+     * (since 1.67; empty when it leaves the block in front of it).
      */
     SoulItems_BlockPos moved;
     /**
-     * The blocks it breaks.
+     * The blocks it breaks, on their way.
      */
     SoulItems_BlockPos broken;
 };
@@ -6228,7 +6275,7 @@ struct SoulEnchantEvent {
      */
     SoulUuid player;
     /**
-     * The enchanting table.
+     * The enchanting table; in a menu a plugin opened without one, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -6338,7 +6385,7 @@ struct SoulEnchantPrepareEvent {
      */
     SoulUuid player;
     /**
-     * The enchanting table.
+     * The enchanting table; in a menu a plugin opened without one, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -6558,7 +6605,7 @@ struct SoulPlayerTradeEvent {
      */
     SoulUuid player;
     /**
-     * The merchant.
+     * The merchant (`Uuid::NIL` for a plugin's merchant).
      */
     SoulUuid merchant;
     /**
@@ -6571,7 +6618,8 @@ struct SoulPlayerTradeEvent {
      */
     SoulStr trade;
     /**
-     * Whether the trade gives experience; changeable.
+     * Whether the trade gives experience (at first not with a plugin's merchant);
+     * changeable.
      */
     SoulBool reward_exp;
     /**
@@ -6705,7 +6753,7 @@ struct SoulBeaconEffectEvent {
      */
     SoulUuid player;
     /**
-     * The beacon.
+     * The beacon; in a menu a plugin opened without one, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -7979,6 +8027,54 @@ struct SoulPluginStateEvent {
 };
 
 /**
+ * `PLUGIN_API_ADDED` and `PLUGIN_API_REMOVED`. Since 1.65.
+ */
+struct SoulPluginApiEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SoulEventHeader header;
+    /**
+     * The name of the API (`shop`, `shop:orders`).
+     */
+    SoulStr name;
+    /**
+     * The id of the plugin that offers it.
+     */
+    SoulStr plugin;
+    /**
+     * Its major version.
+     */
+    uint32_t major;
+    /**
+     * Its minor version.
+     */
+    uint32_t minor;
+};
+
+/**
+ * `HANDLERS_CHANGED`. Since 1.66.
+ */
+struct SoulHandlersEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SoulEventHeader header;
+    /**
+     * The kind of the plugin event.
+     */
+    uint32_t kind;
+    /**
+     * Non-zero when another plugin has an armed handler for it now.
+     */
+    SoulBool handled;
+    /**
+     * The name of the plugin event.
+     */
+    SoulStr name;
+};
+
+/**
  * `RESOURCES_RELOADED`. Since 1.30.
  */
 struct SoulReloadEvent {
@@ -8235,6 +8331,36 @@ struct SoulServerCommand {
      * Non-zero for an alias that redirects to another command.
      */
     SoulBool alias;
+    /**
+     * Since 1.11 (a smaller record ends before it). The id of the plugin that added
+     * it; empty for the server's own commands. The commands of Java plugins belong to
+     * the Open Bukkit Layer (`openbukkit`), which adds them.
+     */
+    SoulStr owner;
+};
+
+/**
+ * Since 1.11. A top-level command name a plugin asked for and does not have.
+ */
+struct SoulTakenCommand {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The name the plugin asked for.
+     */
+    SoulStr name;
+    /**
+     * The id of the plugin that has it (`openbukkit` for a Java plugin's command);
+     * empty for the server.
+     */
+    SoulStr owner;
+    /**
+     * The name the plugin's command has instead, `<plugin id>:<name>`; empty when it
+     * has none.
+     */
+    SoulStr given;
 };
 
 /**
@@ -11853,6 +11979,28 @@ struct SoulHostedLock {
 };
 
 /**
+ * Since 1.5. What a child plugin may do beyond an ordinary sandboxed one
+ * (`set_child_rights`): the host decides by it which functions of other plugins the
+ * child may call (`soulshale.interop`).
+ */
+struct SoulChildRights {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The dangerous rights the child has, by their names (`commands.console`). Among
+     * them `plugins.call.<id>`: it may call every function of the plugin `<id>`.
+     */
+    SoulItems_Str rights;
+    /**
+     * The command that gives a child a right when the child's id and the right follow
+     * (`/wasm grant`): refusals tell it to the operator. At most 64 bytes; empty: none.
+     */
+    SoulStr grant;
+};
+
+/**
  * What the Bedrock frontend knows about a player (`player`).
  */
 struct SoulBedrockPlayer {
@@ -13155,6 +13303,242 @@ struct SoulFakePlayerSpec {
 };
 
 /**
+ * A function of an API (`ApiSpec::functions`).
+ */
+struct SoulFunctionSpec {
+    /**
+     * Size of this record in bytes; the elements of the array are so far apart.
+     */
+    uint32_t size;
+    /**
+     * One of `function_access`; anything unknown counts as restricted.
+     */
+    uint32_t access;
+    /**
+     * Bits of `function_flag`.
+     */
+    uint32_t flags;
+    /**
+     * Its name: 1 to 64 ASCII letters, digits, `_`, `-` and `.`; once per API.
+     */
+    SoulStr name;
+};
+
+/**
+ * An API to offer (`offer`).
+ */
+struct SoulApiSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The hosted plugin that offers it (`hosting.open_identity`); 0: the plugin itself.
+     */
+    uint32_t identity;
+    /**
+     * The id of the plugin that offers it, alone or followed by `:` and 1 to 64
+     * characters of `a-z`, `0-9`, `_`, `-` and `.` (`shop`, `shop:orders`).
+     */
+    SoulStr name;
+    /**
+     * The major version: another one is another API, and both may stand side by side.
+     */
+    uint32_t major;
+    /**
+     * The minor version: functions and fields were added.
+     */
+    uint32_t minor;
+    /**
+     * The owner whose tasks run the functions for `call_later`: `owner::GLOBAL`,
+     * `owner::EXCLUSIVE` or `owner::BACKGROUND`.
+     */
+    uint32_t later;
+    /**
+     * The functions.
+     */
+    SoulItems_FunctionSpec functions;
+    /**
+     * Runs them.
+     */
+    SoulFunctionFn run;
+    /**
+     * Frees `user` once the API is gone and no call runs in it.
+     */
+    SoulDropFn drop;
+    /**
+     * Passed to `run` and `drop`.
+     */
+    void *user;
+};
+
+/**
+ * A call, as the provider gets it. The host filled in who calls; no plugin can pretend
+ * to be another one.
+ */
+struct SoulFunctionCall {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Bits of `call_flag`.
+     */
+    uint32_t flags;
+    /**
+     * The index of the function in `ApiSpec::functions`.
+     */
+    uint32_t function;
+    /**
+     * What kind of plugin calls, one of `plugin_kind`.
+     */
+    uint32_t caller_kind;
+    /**
+     * The call for `answer`; 0 without `call_flag::LATER`.
+     */
+    uint64_t call;
+    /**
+     * The id of the plugin that calls.
+     */
+    SoulStr caller;
+    /**
+     * The request.
+     */
+    SoulBytes data;
+};
+
+/**
+ * What to call (`call`, `call_later`).
+ */
+struct SoulCallRequest {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The hosted plugin that calls (`hosting.open_identity`); 0: the plugin itself.
+     */
+    uint32_t identity;
+    /**
+     * The function, from `find`.
+     */
+    uint64_t function;
+    /**
+     * The request, copied by `call_later`.
+     */
+    SoulBytes data;
+};
+
+/**
+ * Who takes the answer to a `call_later`.
+ */
+struct SoulReplySpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Where `run` runs. When its world is unloaded by then it runs on the global
+     * owner; when its entity is gone, where a task's `retired` runs.
+     */
+    SoulOwner owner;
+    /**
+     * Takes the answer.
+     */
+    SoulReplyFn run;
+    /**
+     * Frees `user` after `run`, or without it when the calling plugin went away.
+     */
+    SoulDropFn drop;
+    /**
+     * Passed to `run` and `drop`.
+     */
+    void *user;
+};
+
+/**
+ * The answer to a `call_later`.
+ */
+struct SoulCallReply {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * How the call ended, as the status of a `call`.
+     */
+    SoulStatus status;
+    /**
+     * The call, as `call_later` wrote it.
+     */
+    uint64_t call;
+    /**
+     * The answer; empty after a failure.
+     */
+    SoulBytes data;
+    /**
+     * The text of the failure; empty after a success.
+     */
+    SoulStr error;
+};
+
+/**
+ * A function of an API in the directory (`ApiInfo::functions`).
+ */
+struct SoulFunctionInfo {
+    /**
+     * Size of this record in bytes; the elements of the array are so far apart.
+     */
+    uint32_t size;
+    /**
+     * `function_access::OPEN` or `function_access::RESTRICTED`.
+     */
+    uint32_t access;
+    /**
+     * Bits of `function_flag`.
+     */
+    uint32_t flags;
+    /**
+     * Its name.
+     */
+    SoulStr name;
+};
+
+/**
+ * An API in the directory (`apis`).
+ */
+struct SoulApiInfo {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * What kind of plugin offers it, one of `plugin_kind`.
+     */
+    uint32_t kind;
+    /**
+     * Its major version.
+     */
+    uint32_t major;
+    /**
+     * Its minor version.
+     */
+    uint32_t minor;
+    /**
+     * Its name.
+     */
+    SoulStr name;
+    /**
+     * The id of the plugin that offers it.
+     */
+    SoulStr plugin;
+    /**
+     * Its functions.
+     */
+    SoulItems_FunctionInfo functions;
+};
+
+/**
  * The plugin's folder, the other plugins and services.
  */
 /* Tier: core. */
@@ -13353,7 +13737,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 65
+#define SOUL_EVENTS_MINOR 67
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -13418,6 +13802,28 @@ struct SoulEvents {
      */
     /* Tier: extension. */
     SoulStatus (*set_armed)(SoulPluginId plugin, uint64_t handler, SoulBool armed);
+    /**
+     * Since 1.65. `Events::fire` of an event under the plugin's own name: the name of
+     * `kind` begins with the id of the plugin that fires it and `:` (`shop:sold`,
+     * `crate::status::DENIED` otherwise), so a handler with
+     * `subscribe_flag::GENUINE` knows whom it comes from. `identity` names a plugin this
+     * one hosts (`hosting.open_identity`), 0 the plugin itself; an event of a hosted
+     * plugin also reaches the handlers of its host (those with
+     * `subscribe_flag::NESTED` when the host is in a call on this thread).
+     * `crate::status::LIMIT` for more than
+     * `MAX_DATA` bytes.
+     */
+    SoulStatus (*publish)(SoulPluginId plugin, SoulContext *ctx, uint32_t identity, uint32_t kind, SoulBytes data, SoulBool *out);
+    /**
+     * Since 1.66. Whether another plugin has an armed handler for a plugin event
+     * (`kind_of`), so that an event that is costly to prepare is prepared only then. From
+     * any thread, without a lock. A plugin's own handlers do not count: `fire` does not
+     * call them either. `event::HANDLERS_CHANGED` tells of changes.
+     * `crate::status::INVALID_ARGUMENT` for a built-in kind or one `kind_of` never gave.
+     * A plugin another plugin hosts in a sandbox asks and hears only about names that
+     * begin with its id (`<plugin id>:`), else `crate::status::DENIED`.
+     */
+    SoulStatus (*has_handlers)(SoulPluginId plugin, uint32_t kind, SoulBool *out);
 };
 
 /**
@@ -13426,7 +13832,7 @@ struct SoulEvents {
 /* Tier: core. */
 #define SOUL_COMMANDS_NAME "soulshale.commands"
 #define SOUL_COMMANDS_MAJOR 1
-#define SOUL_COMMANDS_MINOR 10
+#define SOUL_COMMANDS_MINOR 11
 struct SoulCommands {
     uint32_t size;
     uint16_t major;
@@ -13434,9 +13840,11 @@ struct SoulCommands {
     /**
      * Adds a command tree, also after `load`: the server adds the trees registered during
      * a tick at its next tick and sends every player its command tree again. A top-level
-     * name of a server command replaces it (the server's stays as `minecraft:<name>`), one
-     * of an earlier plugin is skipped. `Commands::remove` removes a tree; adding one of
-     * the name again afterwards replaces it.
+     * name of a server command replaces it (the server's stays as `minecraft:<name>`)
+     * unless the server has `minecraft:<name>` as a name of its own; one of an earlier
+     * plugin stays with that plugin. Neither is an error: `Commands::taken_commands`
+     * lists the names the plugin did not get. `Commands::remove` removes a tree; adding
+     * one of the name again afterwards replaces it.
      */
     SoulStatus (*add)(SoulPluginId plugin, const SoulCommandSpec *spec);
     /**
@@ -13555,6 +13963,14 @@ struct SoulCommands {
      * before 1.10 reports the defaults of registered Bukkit permissions as set.
      */
     SoulStatus (*permission_state)(SoulPluginId plugin, SoulUuid player, SoulStr node, uint32_t *out);
+    /**
+     * Since 1.11. The top-level names of the plugin's own commands that somebody else has,
+     * in the order they were added; none when it got them all. In `load` it knows the
+     * server's commands and those of the plugins loaded before, later every plugin's: ask
+     * again in `enable`. A command added a moment ago counts already. A name that becomes
+     * free goes to the first plugin that waits for it.
+     */
+    SoulStatus (*taken_commands)(SoulPluginId plugin, const SoulListSink_TakenCommand *out);
 };
 
 /**
@@ -13563,7 +13979,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 26
+#define SOUL_PLAYERS_MINOR 27
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -13892,7 +14308,8 @@ struct SoulPlayers {
     SoulStatus (*move_now)(SoulContext *ctx, SoulUuid player, const SoulLocation *to);
     /**
      * Since 1.19. Online players whose `VISIBLE_BY_DEFAULT` is off, before any
-     * viewer-specific overrides. Collected in one call without world access.
+     * viewer-specific overrides (`hidden_from` has them). Collected in one call without
+     * world access.
      */
     SoulStatus (*hidden_by_default)(SoulPluginId plugin, const SoulListSink_Uuid *out);
     /**
@@ -13961,6 +14378,26 @@ struct SoulPlayers {
      * player's data out of the world.
      */
     SoulStatus (*records)(SoulContext *ctx, SoulUuid player, SoulStrBuf *out);
+    /**
+     * Since 1.27. Whether the online player `viewer` may see `entity` (Bukkit's
+     * `Player.canSee`), whatever worlds they are in: what `set_entity_hidden` told the
+     * viewer about it, else the entity's default
+     * (`super::entities::prop::VISIBLE_BY_DEFAULT`). A player always sees itself.
+     * Distance, the invisibility effect and spectator mode do not count. The entity, its
+     * player list entry and the locator bar follow the same rule.
+     * `status::NOT_FOUND` when the viewer is not online, and for an `entity` that is
+     * neither an online player nor one the viewer was told about: of another entity only
+     * its world knows the default, so read the property there.
+     */
+    SoulStatus (*can_see)(SoulPluginId plugin, SoulUuid viewer, SoulUuid entity, SoulBool *out);
+    /**
+     * Since 1.27. Everything hidden from the online player `viewer`, in one call and in no
+     * particular order: the online players `can_see` answers 0 for, in any world, and the
+     * other entities `set_entity_hidden` hid from it. Entities other than players that are
+     * only hidden by default are not among them. `status::NOT_FOUND` when the viewer is
+     * not online.
+     */
+    SoulStatus (*hidden_from)(SoulPluginId plugin, SoulUuid viewer, const SoulListSink_Uuid *out);
 };
 
 /**
@@ -14345,7 +14782,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 28
+#define SOUL_ENTITIES_MINOR 29
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
@@ -15041,6 +15478,10 @@ struct SoulWorlds {
      * touching the live world. `min` is the lowest block corner. `states` contains the
      * numeric block states in generator order (X fastest, then Z, then Y). Returns
      * each position once with its final state, or no blocks if placement failed.
+     * The feature's `origin` must lie in the middle chunk of the area; outside it, or for
+     * an invalid area, the call answers `status::INVALID_ARGUMENT`. Beyond the area the
+     * feature finds air and sets nothing. `status::NOT_FOUND` for another feature than
+     * those of `place_feature`.
      */
     SoulStatus (*plan_feature)(SoulPluginId plugin, const SoulFeatureSpec *spec, SoulBlockPos min, SoulItems_u32 states, const SoulListSink_FeatureBlock *out);
     /**
@@ -15362,7 +15803,8 @@ struct SoulChunks {
     SoulStatus (*read)(SoulContext *ctx, SoulWorldHandle world, SoulChunkData *data);
     /**
      * Writes whole sections of a chunk (`ChunkData`): blocks, biomes and block entity
-     * data. Light and heightmaps are recomputed; players get each changed section once.
+     * data. Light and heightmaps are recomputed; players get each changed section once
+     * (`refresh` after a write that replaces most of a chunk sends them less).
      * `status::NOT_LOADED` for a chunk that is not loaded (see `batch_flag::LOAD`).
      * `status::INVALID_ARGUMENT` for an unknown block state or biome id, a palette index
      * out of range or a section outside the world's height; nothing is written then.
@@ -15370,8 +15812,10 @@ struct SoulChunks {
     SoulStatus (*write)(SoulContext *ctx, SoulWorldHandle world, SoulChunkData *data);
     /**
      * `read` from a thread that runs no plugin callback (the plugin's own threads): it is
-     * queued to the world's owner, runs between the world's ticks and the call waits.
-     * `status::WRONG_OWNER` from a callback (waiting there could deadlock).
+     * queued to the world's owner, runs between the world's ticks and the call waits. The
+     * owner takes new queued calls for at most 20 ms, then the world's next tick runs
+     * first. `status::WRONG_OWNER` from a callback (waiting there could deadlock); a
+     * task on `owner::BACKGROUND` is one too.
      */
     /* Tier: extension. */
     SoulStatus (*read_queued)(SoulPluginId plugin, SoulWorldHandle world, SoulChunkData *data);
@@ -15408,7 +15852,8 @@ struct SoulChunks {
     SoulStatus (*force_loaded)(SoulContext *ctx, SoulWorldHandle world, const SoulListSink_i64 *out);
     /**
      * Since 1.2. Sends a chunk again to the players that see it (`World.refreshChunk`),
-     * with their next chunk batch. Answers whether the chunk is loaded.
+     * with their next chunk batch, instead of its large changes of this tick. Answers
+     * whether the chunk is loaded.
      */
     SoulStatus (*refresh)(SoulContext *ctx, SoulWorldHandle world, int32_t x, int32_t z, SoulBool *out);
     /**
@@ -15445,7 +15890,7 @@ struct SoulChunks {
      * with `release_capture`. At most `chunk_limits::MAX_CAPTURE_BATCH` chunks
      * (`status::LIMIT`); `status::INVALID_ARGUMENT` for a chunk outside the world's
      * coordinate limits or `out` of another length; `status::WRONG_OWNER` from a
-     * callback (waiting there could deadlock). Nothing is captured when it fails.
+     * callback, as `read_queued`. Nothing is captured when it fails.
      */
     /* Tier: extension. */
     SoulStatus (*capture_queued)(SoulPluginId plugin, SoulWorldHandle world, SoulItems_i64 chunks, SoulItemsMut_u64 out);
@@ -15633,7 +16078,7 @@ struct SoulItems {
 /* Tier: common. */
 #define SOUL_INVENTORIES_NAME "soulshale.inventories"
 #define SOUL_INVENTORIES_MAJOR 1
-#define SOUL_INVENTORIES_MINOR 10
+#define SOUL_INVENTORIES_MINOR 11
 struct SoulInventories {
     uint32_t size;
     uint16_t major;
@@ -15684,7 +16129,8 @@ struct SoulInventories {
     SoulStatus (*container_slot)(SoulPluginId plugin, uint64_t container, uint32_t slot, SoulItemStack *out);
     /**
      * Since 1.1. Puts a copy of a stack into a slot of a container; the menus over it show
-     * it with their next tick. Callable from any thread and inside events.
+     * it with their next tick. Callable from any thread and inside events. The stack is
+     * stored whole, whatever `set_container_max_stack` set.
      */
     SoulStatus (*set_container_slot)(SoulPluginId plugin, uint64_t container, uint32_t slot, SoulItemStack stack);
     /**
@@ -15811,11 +16257,12 @@ struct SoulInventories {
      */
     SoulStatus (*set_offers)(SoulContext *ctx, const SoulHolder *holder, SoulItems_MerchantOffer offers);
     /**
-     * Since 1.7. The most items of one slot of a container block (`BLOCK`,
-     * `BLOCK_ENTITY`; Vanilla's `Container.getMaxStackSize`, Bukkit's
-     * `Inventory.getMaxStackSize`): what a plugin set, else 99. A double chest reads its
-     * first half. `status::UNSUPPORTED` for other holders and for block entities
-     * without the setting (hoppers, furnaces, brewing stands, crafters, ...).
+     * Since 1.7. The most items of one slot of a container block (`BLOCK`, `BLOCK_ENTITY`)
+     * or, since 1.11, of a container of `create_container` (`CONTAINER`): Vanilla's
+     * `Container.getMaxStackSize`, Bukkit's `Inventory.getMaxStackSize`. What a plugin set,
+     * else 99. A double chest reads its first half. `status::UNSUPPORTED` for other
+     * holders and for block entities without the setting (hoppers, furnaces, brewing
+     * stands, crafters, ...).
      */
     SoulStatus (*holder_max_stack)(SoulContext *ctx, const SoulHolder *holder, uint32_t *out);
     /**
@@ -15823,7 +16270,8 @@ struct SoulInventories {
      * `setItem`, the slots of menus over the container and the comparator signal, as
      * Paper's; hoppers still merge up to the item's own size. Lowering it shortens no
      * stack. Kept in memory only: it is gone when the block entity unloads. Both halves of
-     * a double chest. `status::UNSUPPORTED` as for `holder_max_stack`.
+     * a double chest. `status::UNSUPPORTED` as for `holder_max_stack`
+     * and for `CONTAINER`, which `set_container_max_stack` sets.
      */
     SoulStatus (*set_holder_max_stack)(SoulContext *ctx, const SoulHolder *holder, uint32_t max);
     /**
@@ -15861,6 +16309,15 @@ struct SoulInventories {
      * lends its world read-only: the table stays.
      */
     SoulStatus (*roll_loot)(SoulContext *ctx, const SoulHolder *holder, uint32_t first, uint32_t count, SoulBool *out);
+    /**
+     * Since 1.11. Sets the most items of one slot of a container of `create_container`
+     * (Bukkit's `Inventory.setMaxStackSize`, any value; 99 without it): the slots of the
+     * menus over it, `set_slots` and `take_into` put no more than that and the item's own
+     * maximum into a slot, and what does not fit stays with the player. Lowering it shortens
+     * no stack. Read it with `holder_max_stack`. Callable from any
+     * thread and inside events. `status::NOT_FOUND` for a released container.
+     */
+    SoulStatus (*set_container_max_stack)(SoulPluginId plugin, uint64_t container, uint32_t max);
 };
 
 /**
@@ -16335,7 +16792,7 @@ struct SoulSlots {
 /* Tier: extension. */
 #define SOUL_HOSTING_NAME "soulshale.hosting"
 #define SOUL_HOSTING_MAJOR 1
-#define SOUL_HOSTING_MINOR 4
+#define SOUL_HOSTING_MINOR 5
 struct SoulHosting {
     uint32_t size;
     uint16_t major;
@@ -16412,6 +16869,25 @@ struct SoulHosting {
      * after it was set free. Not needed while no thread is in `wait_lock` for it.
      */
     SoulStatus (*wake_lock)(SoulPluginId plugin, const void *holder);
+    /**
+     * Since 1.5. Gives a plugin this one hosts itself (`set_hosted`) an identity for
+     * `soulshale.interop` and `events.publish`: its APIs, calls and events then carry its
+     * name instead of the hosting plugin's. Its id is `name` in lower case with every
+     * character but `a-z`, `0-9`, `_` and `-` as `_` (`My Shop` is `my_shop`), at most 64.
+     * Writes a number above 0. `status::INVALID_ARGUMENT` when another plugin has that
+     * id (the console tells it). Child plugins need none: they have an id of their own.
+     */
+    SoulStatus (*open_identity)(SoulPluginId plugin, SoulStr name, uint32_t *out);
+    /**
+     * Since 1.5. Ends an identity when its plugin is disabled: its APIs are withdrawn and
+     * its open calls get no reply any more.
+     */
+    SoulStatus (*close_identity)(SoulPluginId plugin, uint32_t identity);
+    /**
+     * Since 1.5. Tells the host the rights of a child, replacing what it was told before.
+     * Until then the child has none, and no other child may call its functions.
+     */
+    SoulStatus (*set_child_rights)(SoulPluginId plugin, SoulPluginId child, const SoulChildRights *rights);
 };
 
 /**
@@ -17268,6 +17744,75 @@ struct SoulTranslations {
 };
 
 /**
+ * Calls between plugins of every kind.
+ *
+ * APIs are offered in `load` (or later) and called from `enable` on. When one comes or goes
+ * while the server runs, the events `event::PLUGIN_API_ADDED` and
+ * `event::PLUGIN_API_REMOVED` tell.
+ *
+ * `event::PLUGIN_API_ADDED`: crate::events::event::PLUGIN_API_ADDED
+ * `event::PLUGIN_API_REMOVED`: crate::events::event::PLUGIN_API_REMOVED
+ */
+/* Tier: common. */
+#define SOUL_INTEROP_NAME "soulshale.interop"
+#define SOUL_INTEROP_MAJOR 1
+#define SOUL_INTEROP_MINOR 0
+struct SoulInterop {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * Offers an API, in `load` or while the plugin is enabled, from any thread; writes its
+     * handle. It replaces the plugin's earlier one of the same name and major version,
+     * whose functions are then found anew.
+     */
+    SoulStatus (*offer)(SoulPluginId plugin, const SoulApiSpec *spec, uint64_t *out);
+    /**
+     * Withdraws an API by its handle. Calls that are running finish; `call_later` calls
+     * that wait for it end with `status::DISABLED`, those it still owes an answer with
+     * `interop_status::UNCLEAR`. The same happens to every API of a plugin that is
+     * disabled or reloaded.
+     */
+    SoulStatus (*withdraw)(SoulPluginId plugin, uint64_t api);
+    /**
+     * Finds a function of the API `api` with this major version and at least this minor
+     * one: a number for the calls, good until the API goes away and never used again after
+     * that (calls then answer `status::NOT_FOUND`: find it anew). `status::NOT_FOUND`
+     * tells what is missing in its text; `status::DISABLED` while the provider does not
+     * run.
+     */
+    SoulStatus (*find)(SoulPluginId plugin, SoulStr api, uint32_t major, uint32_t minor, SoulStr function, uint64_t *out);
+    /**
+     * Calls a function on this thread and writes its answer. `ctx` is the context of the
+     * running callback (what it owns, the function may touch; the caller's lock of a
+     * `serialized` plugin stays held), or null outside every callback.
+     */
+    SoulStatus (*call)(SoulPluginId plugin, SoulContext *ctx, const SoulCallRequest *request, const SoulByteSink *out);
+    /**
+     * Calls a function as a task of its provider and writes the number of the call. Nobody
+     * waits and no lock is held meanwhile. The reply runs exactly once, at the latest
+     * `interop_limits::TIMEOUT_SECONDS` after the call: a call the provider did not begin
+     * by then ends with `interop_status::BUSY` and never runs, one it began with
+     * `interop_status::UNCLEAR`. Only when the calling plugin goes away there is no
+     * reply. A refusal at once (any status but `OK`) means no reply either. From `enable`
+     * on, from any thread.
+     */
+    SoulStatus (*call_later)(SoulPluginId plugin, const SoulCallRequest *request, const SoulReplySpec *reply, uint64_t *out);
+    /**
+     * Answers a call the plugin's function left open (`interop_status::PENDING`), once,
+     * from any thread: `result` is `status::OK` with the answer in `data`, or an error
+     * with its text. `status::NOT_FOUND` when nobody waits any more: it was answered or
+     * given up, or its caller went away.
+     */
+    SoulStatus (*answer)(SoulPluginId plugin, uint64_t call, int32_t result, SoulBytes data);
+    /**
+     * The APIs plugins offer now, those of plugins that do not run left out, by name and
+     * version.
+     */
+    SoulStatus (*apis)(SoulPluginId plugin, const SoulListSink_ApiInfo *out);
+};
+
+/**
  * Result codes (`Status`).
  */
 #define SOUL_STATUS_OK 0
@@ -17747,6 +18292,9 @@ struct SoulTranslations {
 #define SOUL_EVENT_PLUGIN_ENABLE 2569u
 #define SOUL_EVENT_PLUGIN_DISABLE 2570u
 #define SOUL_EVENT_RESOURCES_RELOADED 2571u
+#define SOUL_EVENT_PLUGIN_API_ADDED 2572u
+#define SOUL_EVENT_PLUGIN_API_REMOVED 2573u
+#define SOUL_EVENT_HANDLERS_CHANGED 2574u
 #define SOUL_EVENT_FIRST_CUSTOM 65536u
 
 /**
@@ -17760,6 +18308,7 @@ struct SoulTranslations {
 #define SOUL_SUBSCRIBE_FLAG_SOLE 32u
 #define SOUL_SUBSCRIBE_FLAG_NOT_SOLE 64u
 #define SOUL_SUBSCRIBE_FLAG_BATCH_STOPS 128u
+#define SOUL_SUBSCRIBE_FLAG_GENUINE 256u
 
 /**
  * What a player does with an item frame (`ItemFrameChangeEvent::action`). Since 1.30.
@@ -18855,6 +19404,10 @@ struct SoulTranslations {
 #define SOUL_PROP_LOOT_SEED 291u
 #define SOUL_PROP_LOOT_LAST_FILLED 292u
 #define SOUL_PROP_LOOT_NEXT_REFILL 293u
+#define SOUL_PROP_VEX_LIMITED_LIFE 294u
+#define SOUL_PROP_VEX_LIFE_TICKS 295u
+#define SOUL_PROP_VILLAGER_CURE_TICKS 296u
+#define SOUL_PROP_BULLET_TARGET 297u
 
 /**
  * Since 1.13. Why an experience orb was added (`prop::XP_ORB_REASON`; Paper's
@@ -19492,6 +20045,7 @@ struct SoulTranslations {
  * Limits of hosting.
  */
 #define SOUL_HOSTING_LIMITS_MAX_HOSTED_PLUGINS 4096u
+#define SOUL_HOSTING_LIMITS_MAX_CHILD_RIGHTS 1024u
 
 /**
  * Since 1.1. States of a child plugin (`set_child_state`).
@@ -19827,6 +20381,48 @@ struct SoulTranslations {
  */
 #define SOUL_TRANSLATION_LIMITS_MAX_JSON 4194304u
 #define SOUL_TRANSLATION_LIMITS_MAX_KEYS 65536u
+
+/**
+ * Results of calls between plugins, beside those of `status`.
+ */
+#define SOUL_INTEROP_STATUS_BUSY 13
+#define SOUL_INTEROP_STATUS_UNCLEAR 14
+#define SOUL_INTEROP_STATUS_PENDING 15
+
+/**
+ * Whether sandboxed plugins may call a function (`FunctionSpec::access`).
+ */
+#define SOUL_FUNCTION_ACCESS_UNSAID 0u
+#define SOUL_FUNCTION_ACCESS_OPEN 1u
+#define SOUL_FUNCTION_ACCESS_RESTRICTED 2u
+
+/**
+ * Flags of a function (`FunctionSpec::flags`).
+ */
+#define SOUL_FUNCTION_FLAG_NESTED 1u
+#define SOUL_FUNCTION_FLAG_CONCURRENT 2u
+
+/**
+ * Flags of a call (`FunctionCall::flags`).
+ */
+#define SOUL_CALL_FLAG_LATER 1u
+
+/**
+ * The kinds of plugins.
+ */
+#define SOUL_PLUGIN_KIND_NATIVE 1u
+#define SOUL_PLUGIN_KIND_SANDBOXED 2u
+#define SOUL_PLUGIN_KIND_HOSTED 3u
+
+/**
+ * Limits of calls between plugins; beyond them `status::LIMIT`.
+ */
+#define SOUL_INTEROP_LIMITS_MAX_DATA 1048576u
+#define SOUL_INTEROP_LIMITS_MAX_APIS 64u
+#define SOUL_INTEROP_LIMITS_MAX_FUNCTIONS 256u
+#define SOUL_INTEROP_LIMITS_MAX_PENDING 1024u
+#define SOUL_INTEROP_LIMITS_MAX_PENDING_BYTES 16777216u
+#define SOUL_INTEROP_LIMITS_TIMEOUT_SECONDS 30u
 
 #ifdef __cplusplus
 }

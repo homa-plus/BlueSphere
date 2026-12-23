@@ -71,11 +71,7 @@ fn whole(v: &Value) -> Result<i32> {
 /// A finite point a property takes.
 fn point(v: &Value) -> Result<GameVec3> {
     let p = GameVec3::new(v.v.x, v.v.y, v.v.z);
-    if v.tag == value_tag::VEC3
-        && [p.x, p.y, p.z]
-            .iter()
-            .all(|c| c.is_finite() && c.abs() < 3.0e7)
-    {
+    if v.tag == value_tag::VEC3 && super::bounds::valid_position([p.x, p.y, p.z]) {
         Ok(p)
     } else {
         Err(status::INVALID_ARGUMENT)

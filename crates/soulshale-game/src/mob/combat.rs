@@ -238,7 +238,7 @@ pub fn hurt(
         {
             return false;
         }
-        crate::mob::tame::break_knot(ents, env, target, &mut cx.discarded);
+        crate::mob::tame::break_knot(ents, env, cx, target);
         return true;
     }
     // `VehicleEntity.hurtServer`.
@@ -385,7 +385,7 @@ pub(super) fn after_player_hit(
         }
         // `ServerPlayer.die` → `createWitherRose(killer)`.
         if let Some(pos) = ents.store.get(target).map(|e| e.pos()) {
-            create_wither_rose(level, ents, env, cx, pos, credit);
+            create_wither_rose(level, ents, env, cx, (target, pos), credit);
         }
     }
     Game::apply_pending_teleports(ents, env, target);

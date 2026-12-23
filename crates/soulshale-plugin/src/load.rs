@@ -124,7 +124,8 @@ impl<P: Send + 'static, M: Mode<P>> Load<P, M> {
             drop: Some(drop_box::<Box<ModifyEntry>>),
             user: user.user(),
         };
-        user.settle(raw::data::modify_registry(&spec))
+        // SAFETY: the functions match `user`, which stays valid until the host drops it.
+        user.settle(unsafe { raw::data::modify_registry(&spec) })
     }
 
     /// The key of a name, resolved once: `load.key("minecraft:gold_nugget")`.
@@ -171,7 +172,21 @@ impl Priority {
     pub const MONITOR: i32 = priority::MONITOR;
 }
 
-/// A registered handler, to unsubscribe it.
+/// Whether another plugin has an armed handler for a plugin event
+/// ([`Load::event_kind`]): prepare a costly event only then. Cheap, from any thread. The plugin's
+/// own handlers do not count. [`event::HandlersChanged`](crate::event::HandlersChanged) tells of
+/// changes.
+///
+/// # Errors
+/// [`ErrorCode::InvalidArgument`](crate::ErrorCode::InvalidArgument) for a kind of the server;
+/// [`ErrorCode::Denied`](crate::ErrorCode::Denied) in a WebAssembly plugin for an event whose name
+/// does not begin with the plugin's id;
+/// [`ErrorCode::Unsupported`](crate::ErrorCode::Unsupported) on a server before events 1.66.
+pub fn has_handlers(kind: u32) -> Result<bool> {
+    raw::events::has_handlers(kind)
+}
+
+/// A registered handler, to unsubscribe or rest it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Subscription(pub u64);
 
@@ -179,6 +194,13 @@ impl Subscription {
     /// Removes the handler.
     pub fn cancel(self) -> Result<()> {
         raw::events::unsubscribe(self.0)
+    }
+
+    /// Rests the handler (`false`) or arms it again, at any time and from any thread. While
+    /// every handler of a kind rests, the server builds no such event, as if nobody listened.
+    /// A resting handler still runs when another one of the kind is armed.
+    pub fn set_armed(self, armed: bool) -> Result<()> {
+        raw::events::set_armed(self.0, armed)
     }
 }
 
@@ -219,7 +241,9 @@ impl<P: Send + 'static, M: Mode<P>, E: EventKind> On<'_, P, M, E> {
             drop: Some(drop_box::<F>),
             user: user.user(),
         };
-        user.settle(raw::events::subscribe(&spec)).map(Subscription)
+        // SAFETY: the functions match `user`, which stays valid until the host drops it.
+        user.settle(unsafe { raw::events::subscribe(&spec) })
+            .map(Subscription)
     }
 }
 

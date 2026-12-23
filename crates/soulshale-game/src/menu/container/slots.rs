@@ -362,6 +362,11 @@ impl MenuSlots for ContainerView<'_> {
 
     /// The container's own limit, which a plugin may have set.
     fn container_max(&self, slot: usize) -> i32 {
+        if let Some(Source::Container(i)) = self.menu.source(slot)
+            && let Some(shared) = self.menu.shared_store(i)
+        {
+            return i32::try_from(shared.max_stack()).unwrap_or(i32::MAX);
+        }
         let block = match (self.menu.source(slot), self.menu.storage) {
             (Some(Source::Container(_)), Storage::Block(p)) => crate::block::ContainerRef::Block(p),
             (Some(Source::Container(_)), Storage::Double(a, b)) => {

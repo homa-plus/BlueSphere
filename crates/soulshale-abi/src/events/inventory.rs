@@ -340,7 +340,7 @@ decl! {
             pub header: EventHeader,
             /// The player.
             pub player: Uuid,
-            /// The enchanting table.
+            /// The enchanting table; in a menu a plugin opened without one, the player's block.
             pub pos: BlockPos,
             /// The item. Since 1.53 changeable (write another stack, which the host copies, or
             /// change this one); a changed item is put into its slot even when the event is
@@ -398,7 +398,7 @@ decl! {
             pub header: EventHeader,
             /// The player.
             pub player: Uuid,
-            /// The enchanting table.
+            /// The enchanting table; in a menu a plugin opened without one, the player's block.
             pub pos: BlockPos,
             /// The item.
             pub item: ItemStack,
@@ -508,14 +508,15 @@ decl! {
             pub header: EventHeader,
             /// The player.
             pub player: Uuid,
-            /// The merchant.
+            /// The merchant ([`Uuid::NIL`] for a plugin's merchant).
             pub merchant: Uuid,
             /// The trade's index.
             pub index: i32,
             /// The trade as Vanilla's offer SNBT (`buy`, `buyB`, `sell`, `uses`, `maxUses`,
             /// `rewardExp`, `xp`, `priceMultiplier`, `specialPrice`, `demand`).
             pub trade: Str,
-            /// Whether the trade gives experience; changeable.
+            /// Whether the trade gives experience (at first not with a plugin's merchant);
+            /// changeable.
             pub reward_exp: Bool,
             /// Whether the trade counts as a use; changeable.
             pub increase_uses: Bool,
@@ -582,7 +583,7 @@ decl! {
             pub header: EventHeader,
             /// The player.
             pub player: Uuid,
-            /// The beacon.
+            /// The beacon; in a menu a plugin opened without one, the player's block.
             pub pos: BlockPos,
             /// The primary effect ([`key::NONE`] for none); changeable.
             pub primary: Key,

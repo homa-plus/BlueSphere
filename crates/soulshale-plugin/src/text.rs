@@ -159,7 +159,8 @@ pub fn click_callback(
         ttl_seconds,
         player: player.unwrap_or(abi::Uuid::from_u128(0)),
     };
-    let id = user.settle(crate::raw::players::click_callback(&spec))?;
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    let id = user.settle(unsafe { crate::raw::players::click_callback(&spec) })?;
     Ok(format!("soulshale:callback/{id}"))
 }
 

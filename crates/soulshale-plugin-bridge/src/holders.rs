@@ -312,7 +312,11 @@ pub(super) fn write(
         },
         holder::CONTAINER => {
             let shared = stacks.containers.get(h.container)?;
-            for (i, stack) in slots.zip(new) {
+            for (i, mut stack) in slots.zip(new) {
+                stack.count = stack.count.min(shared.room_for(&stack));
+                if stack.is_empty() {
+                    stack = ItemStack::EMPTY;
+                }
                 shared.set(i, stack);
             }
         }
@@ -510,8 +514,12 @@ fn sized(level: &Level, h: &Holder) -> Result<ContainerRef> {
     }
 }
 
-/// Bukkit's `Inventory.getMaxStackSize` of a container block (`holder_max_stack`).
-pub(super) fn max_stack(level: &Level, h: &Holder) -> Result<u32> {
+/// Bukkit's `Inventory.getMaxStackSize` of a container block or a plugin container
+/// (`holder_max_stack`).
+pub(super) fn max_stack(level: &Level, stacks: &Stacks, h: &Holder) -> Result<u32> {
+    if h.kind == holder::CONTAINER {
+        return Ok(stacks.containers.get(h.container)?.max_stack());
+    }
     sized(level, h)?
         .plugin_max_stack(level)
         .ok_or_else(Error::unsupported)

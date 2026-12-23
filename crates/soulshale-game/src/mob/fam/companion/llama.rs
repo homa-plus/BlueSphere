@@ -253,6 +253,8 @@ pub fn spit_tick(t: &mut MissileTick<'_, '_>) {
         if let Some(m) = t.ents.missile_mut(t.id) {
             m.removed = true;
         }
+        let hit = crate::gameplay_actions::remove_cause::HIT;
+        t.cx.discard_causes.insert(t.id, hit);
         return;
     }
     // The position update.
@@ -433,7 +435,7 @@ pub fn trader_despawn(t: &mut Tick<'_, '_>) {
         None => s.despawn_delay - 1,
     };
     if s.despawn_delay <= 0 {
-        m.removed = true;
+        m.remove_for(crate::gameplay_actions::remove_cause::DESPAWN);
         crate::mob::tame::drop_leash(t.ents, t.env, t.id, false);
     }
 }

@@ -119,14 +119,17 @@ impl ItemStack {
     /// says: little-endian numbers, UTF-8 strings). Typed:
     /// [`DataHolder::put_data`](crate::DataHolder::put_data).
     pub fn set_data(&self, key: &str, kind: u32, bytes: &[u8]) -> Result<()> {
-        raw::items::set_data(
-            self.0,
-            key,
-            &DataValue {
-                kind,
-                bytes: abi::Bytes::new(bytes),
-            },
-        )
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe {
+            raw::items::set_data(
+                self.0,
+                key,
+                &DataValue {
+                    kind,
+                    bytes: abi::Bytes::new(bytes),
+                },
+            )
+        }
     }
 
     /// Removes a value of its persistent data.

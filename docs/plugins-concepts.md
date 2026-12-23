@@ -119,4 +119,6 @@ Build plugins with `panic = "unwind"` (the default); the server refuses other bu
 
 The views cover the common calls. Every function of the API is also available as a function of
 `soulshale_plugin::raw`, generated from the API's definition, e.g.
-`raw::server::start_backup()`.
+`raw::server::start_backup()`. Those that take a record with pointers or functions in it are
+`unsafe`: the server trusts what is in it, so a wrong pointer would break the whole server. Nearly
+all of them have a safe call in the views ([list](plugins-sdk-2.md#safe-calls-instead-of-raw-ones)).

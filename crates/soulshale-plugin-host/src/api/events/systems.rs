@@ -520,7 +520,8 @@ fn block_changes(
                     world,
                     pos: at,
                     old_state,
-                    new_state
+                    new_state,
+                    source: at
                 }
             );
         }

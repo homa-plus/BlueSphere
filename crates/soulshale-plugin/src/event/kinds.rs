@@ -680,6 +680,9 @@ impl EventKind for EntityTarget {
 }
 
 ///  An explosion is about to happen (`ExplodeEvent`); cancellable.
+///  Since 1.67 also for the blocks an ender dragon is about to fly through (`mobGriefing`), with the
+///  dragon as the source and a radius of 0: up to three times per tick while it touches
+///  blocks, once per part of its body. Cancelled, the blocks stay and its flight goes on.
 #[derive(Debug)]
 pub enum EntityExplode {}
 

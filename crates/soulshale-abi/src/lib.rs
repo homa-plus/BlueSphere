@@ -110,6 +110,7 @@ pub mod entities;
 pub mod events;
 pub mod fakeplayers;
 pub mod hosting;
+pub mod interop;
 pub mod inventories;
 pub mod items;
 pub mod lifecycle;
@@ -893,6 +894,7 @@ pub const UNITS: &[(&str, &crate::layout::Abi)] = &[
     ("audio", &audio::LAYOUT),
     ("fakeplayers", &fakeplayers::LAYOUT),
     ("translations", &translations::LAYOUT),
+    ("interop", &interop::LAYOUT),
 ];
 
 /// A unit of one interface: its records and constants (the `declared` module of its file) and

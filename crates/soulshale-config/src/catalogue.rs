@@ -208,7 +208,8 @@ rules! {
             /// only when every chunk converted, the original folder is renamed into
             /// `<level>-before-upgrade-<data version>/` and the copy takes its place. What cannot
             /// be converted safely refuses the start with a list of the chunks and changes
-            /// nothing. Off: such worlds are refused.
+            /// nothing. Single chunks from before 1.20 in a newer world are upgraded when they
+            /// load. Off: such worlds and chunks are refused.
             upgrade_old_worlds: bool = "upgrade-old-worlds", Setting, restart = true,
                 vanilla = true;
             /// After a conversion the original files are moved into
@@ -273,8 +274,11 @@ rules! {
         /// Automatic backups of the world, made in the background from a fresh save while the
         /// server runs. Vanilla has none.
         backup: BackupRules = "backup" {
-            /// Minutes between backups; disabled makes none. The first one is made one interval
-            /// after the newest backup in the folder, at the latest one interval after the start.
+            /// Minutes between backups; disabled makes none. They count from the newest unnamed
+            /// backup in the folder, without one from the first start with an interval, also
+            /// while the server is off or asleep: an overdue backup is made at the start. An
+            /// empty paused server makes one only if its worlds were used since the last one,
+            /// and wakes from its sleep for it.
             interval: DisabledOr<u32> = "interval", Setting, range = [1, 525_600],
                 vanilla = DisabledOr::Disabled;
             /// Unnamed backups kept; older ones are deleted after a new one is complete, and

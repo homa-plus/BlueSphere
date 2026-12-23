@@ -8,7 +8,7 @@ use soulshale_abi::Status;
 
 use super::{ChunkCaptured, ChunkRead, add_capture, held_capture, take_capture};
 use crate::api::route::tests::plugin_named;
-use crate::context::Calling;
+use crate::context::{Caller, Calling};
 use crate::{Plugin, PluginHost};
 
 /// A captured chunk; the test counts the references to what it shares.
@@ -26,8 +26,27 @@ impl ChunkCaptured for Fake {
 
 /// Captures a chunk in a call of `plugin`.
 fn capture(plugin: &Plugin, shared: &Arc<()>) -> crate::api::Result<u64> {
-    let _calling = Calling::new(plugin.abi_id, 0);
+    let _calling = Calling::new(Some(Caller::of(plugin, 0)));
     add_capture(Arc::new(Fake(Arc::clone(shared))))
+}
+
+/// A capture its plugin queued comes too late for a build that stopped since, also when the plugin
+/// is there again (a restart, a reload).
+#[test]
+fn a_queued_capture_of_a_stopped_build_is_refused() {
+    let host = PluginHost::empty();
+    let plugin = plugin_named(&host, "one", None);
+    let shared = Arc::new(());
+    let caller = Caller::of(&plugin, 0).queued();
+    let queued = || {
+        let _calling = Calling::new(Some(caller));
+        add_capture(Arc::new(Fake(Arc::clone(&shared))))
+    };
+    let held = queued().unwrap();
+    host.inner.drop_registered(plugin.local);
+    assert!(held_capture(plugin.abi_id, held).is_none());
+    assert!(queued().is_err());
+    assert_eq!(Arc::strong_count(&shared), 1);
 }
 
 #[test]

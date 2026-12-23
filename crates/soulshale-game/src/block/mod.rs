@@ -132,7 +132,7 @@ pub use technical::placement::{Placement, PlacementDraft};
 pub use technical::templates::PlaceSettings;
 pub use technical::test_block::{BlockBasedTest, Failure};
 pub use technical::test_instance;
-pub use tree::{TreeFeatures, place_feature};
+pub use tree::{PlanError, TreeFeatures, place_feature};
 pub use trial_spawner::{TrialConfig, TrialConfigs, tick_item_spawner};
 pub use weather::Climate;
 

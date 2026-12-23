@@ -701,7 +701,8 @@ impl Board {
             number_format: format.kind(),
             format_value: value.raw(),
         };
-        raw::client::board_objective(self.handle, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::board_objective(self.handle, &spec) }
     }
 
     /// Removes an objective with its scores.
@@ -743,7 +744,8 @@ impl Board {
             number_format: format.kind(),
             format_value: format_value.raw(),
         };
-        raw::client::board_score(self.handle, objective, holder, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::board_score(self.handle, objective, holder, &spec) }
     }
 
     /// Resets a holder's score in an objective (`None`: in all).
@@ -768,7 +770,8 @@ impl Board {
             death_message_visibility: abi::Str::new(options.death_message_visibility.name()),
             collision_rule: abi::Str::new(options.collision_rule.name()),
         };
-        raw::client::board_team(self.handle, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::board_team(self.handle, &spec) }
     }
 
     /// Removes a team.
@@ -779,13 +782,15 @@ impl Board {
     /// Puts holders into a team (leaving their team of this board).
     pub fn join_team(&self, team: &str, holders: &[&str]) -> Result<()> {
         let holders: Vec<abi::Str> = holders.iter().map(|h| abi::Str::new(h)).collect();
-        raw::client::board_team_members(self.handle, team, &holders, true)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::board_team_members(self.handle, team, &holders, true) }
     }
 
     /// Takes holders out of a team.
     pub fn leave_team(&self, team: &str, holders: &[&str]) -> Result<()> {
         let holders: Vec<abi::Str> = holders.iter().map(|h| abi::Str::new(h)).collect();
-        raw::client::board_team_members(self.handle, team, &holders, false)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::board_team_members(self.handle, team, &holders, false) }
     }
 }
 

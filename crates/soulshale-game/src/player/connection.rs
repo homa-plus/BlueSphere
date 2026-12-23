@@ -954,6 +954,7 @@ impl Connection {
                 // `handleSignUpdate`: the editing player sets one side of a loaded sign.
                 let pos = p.pos;
                 let uuid = play.actor.uuid;
+                self.play.sign_editor = None;
                 if let Some(level) = play.level.level_mut()
                     && level.is_loaded(pos)
                     && !crate::block::sign::update_text(level, pos, uuid, p.front, &p.lines)
@@ -1295,6 +1296,7 @@ fn close_container(play: &mut PlayContext<'_>) {
             spectator: play.actor.game_mode == soulshale_config::GameMode::Spectator,
             infinite,
             disconnected: false,
+            enchantment_seed: 0,
         };
         play.acting(|play| {
             if let Some(level) = play.level.level_mut() {

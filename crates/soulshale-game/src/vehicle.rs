@@ -414,6 +414,16 @@ pub fn tick_boat(
     if !burn(ents, env, cx, id) {
         return;
     }
+    // `checkBelowWorld`: a chest boat's contents drop (`remove(DISCARDED)`).
+    if ents
+        .store
+        .get(id)
+        .is_some_and(|e| level.below_world(e.pos().y))
+    {
+        ents.spill_contents(id);
+        cx.discard_for(id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
+        return;
+    }
     crate::mob::tame::tick_boat_leash(level, ents, env, id);
     if controlled {
         // The rider's client moves the boat.

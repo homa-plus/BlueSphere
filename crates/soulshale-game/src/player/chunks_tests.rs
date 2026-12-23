@@ -254,3 +254,38 @@ fn a_chunk_goes_out_whole_until_light_and_predictions_are_settled() {
     player.changes_acknowledged(Some(at));
     assert!(!player.is_pending(at));
 }
+
+/// The client closes the editor of a sign whose chunk it gets again: the chunk waits for it, and
+/// large changes go out as changes meanwhile. A plugin's refresh does not wait.
+#[test]
+fn the_chunk_of_an_edited_sign_waits_for_the_editor() {
+    let at = ChunkPos::new(0, 0);
+    let mut player = PlayerChunks::new(false);
+    let sink = Sink::default();
+    let source = Source::default();
+    source.0.borrow_mut().insert(at);
+    player.update_view(at, 3, &sink);
+    player.send_next_chunks(&source, &sink);
+    player.batch_received(64.0);
+    assert!(!player.is_pending(at));
+
+    let limit = 8 << 20;
+    player.hold_for_editor(Some(at));
+    player.send_whole(at, false);
+    assert!(!player.goes_whole(at, 16 << 10, limit / 4, limit));
+    assert!(player.goes_whole(at, 16 << 10, limit / 2, limit));
+    player.send_next_chunks(&source, &sink);
+    assert!(player.is_pending(at), "it waits");
+    player.hold_for_editor(None);
+    player.send_next_chunks(&source, &sink);
+    assert!(!player.is_pending(at));
+    player.batch_received(64.0);
+
+    player.changes_broadcast(|_| false);
+    player.changes_acknowledged(None);
+    assert!(!player.has_waiting_changes());
+    player.hold_for_editor(Some(at));
+    player.resend(at);
+    player.send_next_chunks(&source, &sink);
+    assert!(!player.is_pending(at));
+}

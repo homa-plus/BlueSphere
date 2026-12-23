@@ -271,6 +271,14 @@ impl Connections {
             Ok(())
         })
     }
+
+    /// Releases every hold of `plugin`, which was disabled.
+    pub fn release_configurations(&self, plugin: u32) {
+        let map = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        for entry in map.values() {
+            entry.holds.release(plugin);
+        }
+    }
 }
 
 /// Removes a connection's entry and closes its outbound when dropped, also when the

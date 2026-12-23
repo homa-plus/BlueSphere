@@ -273,7 +273,7 @@ pub fn convert_to(
     }
     crate::mob::conversion::finish(t, id, flags);
     let m = t.mob();
-    m.removed = true;
+    m.remove_for(crate::gameplay_actions::remove_cause::TRANSFORMATION);
     Some(id)
 }
 

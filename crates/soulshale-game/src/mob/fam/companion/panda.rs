@@ -678,7 +678,7 @@ pub fn pick_up(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
         .equipment
         .set_guaranteed_drop(EquipmentSlot::MainHand);
     crate::mob::equipment::take(t, item, count);
-    t.cx.discarded.push(item);
+    t.cx.discard_for(item, crate::gameplay_actions::remove_cause::PICKUP);
     crate::mob::equipment::broadcast(t);
     true
 }

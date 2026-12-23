@@ -18,6 +18,7 @@ use soulshale_game::entities::PERSISTENT_DATA;
 use soulshale_game::survival::RespawnConfig;
 use soulshale_nbt::Compound;
 use soulshale_plugin_host::Location;
+use soulshale_plugin_host::api::Error;
 use soulshale_world::entity::EntityFlags;
 
 use super::PluginWorld;
@@ -132,7 +133,7 @@ pub(super) fn spawn_entity(
     pos: [f64; 3],
     nbt: &Compound,
     finalize: bool,
-) -> Result<u128> {
+) -> std::result::Result<u128, Error> {
     let pos = position(pos)?;
     let source = server_source(w, pos);
     let parts = w.1.parts();
@@ -146,7 +147,16 @@ pub(super) fn spawn_entity(
         soulshale_abi::events::spawn_reason::PLUGIN,
     )
     .map(|target| target.uuid)
-    .map_err(|_| status::INVALID_ARGUMENT)
+    .map_err(|e| spawn_error(&e, "the entity could not be spawned"))
+}
+
+/// The answer to a plugin whose spawn failed: apart from one a listener cancelled, for `why`.
+pub(super) fn spawn_error(e: &soulshale_command::CommandError, why: &'static str) -> Error {
+    if e.key == soulshale_command_exec::SPAWN_CANCELLED {
+        Error::cancelled("a listener cancelled the spawn")
+    } else {
+        Error::invalid(why)
+    }
 }
 
 /// `Entity.discard`; players cannot be removed.
@@ -380,6 +390,9 @@ pub(super) fn merge_nbt_into(
     soulshale_command_exec::apply_entity_nbt(seeds, data, entities, id, &merged)
         .map_err(|_| status::INVALID_ARGUMENT)?;
     unsaved.restore(entities, id, &merged);
+    if nbt.get("ConversionTime").is_some() {
+        soulshale_game::mob::cure_effects(data, entities, id);
+    }
     // Keys Vanilla never reads (`Paper.…`, `Bukkit.…`) stay on the entity, each as it was given.
     for (key, value) in nbt.iter() {
         if soulshale_game::entities::foreign_entity_key(key) {

@@ -414,7 +414,9 @@ impl<'a> ExplodeEvent<'a> {
         self.raw.center
     }
 
-    ///  The radius; changeable.
+    ///  The radius; changeable. Since 1.67 0 for the blocks an ender dragon flies
+    ///  through: they drop nothing but what is in them. With a radius set here each drops
+    ///  with a chance of 1 / radius; more blocks do not go.
     pub fn radius(&self) -> f32 {
         self.raw.radius
     }
