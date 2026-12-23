@@ -1020,11 +1020,16 @@ func mountPQFS(buildDir string, pkgs []*bt.Package) (*mountedPQFS, error) {
 			mounted.done <- result
 		}()
 		// WinFsp-FUSE derives a Windows security descriptor from POSIX
-		// uid/gid/mode. The default uid=0 does not identify the mounting user,
-		// which can make otherwise readable archive files inaccessible.
+		// uid/gid/mode, and a mismatch there surfaces as "Access is denied".
+		// The mount is a private build view, so permissions are not emulated:
+		//   uid=-1           files are owned by the mounting user (default is 0);
+		//   umask=0          every file and directory is reported as rwx for all;
+		//   AddWriteEaAccess write access includes FILE_WRITE_EA, which
+		//                    GENERIC_WRITE (os.WriteFile) requests, even when
+		//                    access is granted through the group or world ACE.
 		var mountOpts []string
 		if runtime.GOOS == "windows" {
-			mountOpts = []string{"-o", "uid=-1"}
+			mountOpts = []string{"-o", "uid=-1,umask=0,AddWriteEaAccess"}
 		}
 		result.ok = host.Mount(mountpoint, mountOpts)
 	}()
