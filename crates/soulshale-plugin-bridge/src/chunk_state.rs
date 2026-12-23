@@ -94,27 +94,36 @@ pub(super) fn force_load(w: &mut PluginWorld<'_>, x: i32, z: i32, on: bool) {
     w.0.level_mut().set_chunk_forced(ChunkPos::new(x, z), on);
 }
 
+/// A plugin that holds a ticket on a chunk, and how many plugins had been disabled when it took
+/// it ([`crate::PluginParts::plugins_disabled`]).
+type Holder = (Box<str>, u64);
+
 /// The chunk tickets plugins hold in a world: while at least one plugin holds one on a chunk,
 /// a load and a simulation ticket keep it loaded and entity ticking like a forced chunk. Each
 /// plugin holds at most one per chunk; they are not saved.
 #[derive(Debug, Default)]
 pub struct PluginTickets {
-    chunks: FxHashMap<ChunkPos, (Vec<Box<str>>, TicketId, TicketId)>,
+    chunks: FxHashMap<ChunkPos, (Vec<Holder>, TicketId, TicketId)>,
     /// The plugins' asynchronous chunk requests.
     pub requests: super::chunk_requests::ChunkRequests,
 }
 
 impl PluginTickets {
-    /// Adds or removes `plugin`'s ticket on a chunk.
-    fn set(&mut self, chunks: &mut Chunks, plugin: &str, pos: ChunkPos, add: bool) {
+    /// Adds (`Some`: the time of the [`Holder`]) or removes `plugin`'s ticket on a chunk.
+    fn set(&mut self, chunks: &mut Chunks, plugin: &str, pos: ChunkPos, add: Option<u64>) {
         use std::collections::hash_map::Entry;
         match self.chunks.entry(pos) {
             Entry::Occupied(mut entry) => {
                 let holders = &mut entry.get_mut().0;
-                let held = holders.iter().position(|p| &**p == plugin);
+                let held = holders.iter().position(|(p, _)| &**p == plugin);
                 match (add, held) {
-                    (true, None) => holders.push(plugin.into()),
-                    (false, Some(i)) => {
+                    (Some(at), None) => holders.push((plugin.into(), at)),
+                    (Some(at), Some(i)) => {
+                        if let Some(holder) = holders.get_mut(i) {
+                            holder.1 = at;
+                        }
+                    }
+                    (None, Some(i)) => {
                         holders.swap_remove(i);
                         if holders.is_empty() {
                             let (_, load, simulation) = entry.remove();
@@ -122,28 +131,33 @@ impl PluginTickets {
                             chunks.remove_simulation_ticket(simulation);
                         }
                     }
-                    _ => {}
+                    (None, None) => {}
                 }
             }
-            Entry::Vacant(slot) if add => {
+            Entry::Vacant(slot) => {
+                let Some(at) = add else { return };
                 let load = chunks.add_ticket(pos, FORCED_TICKET_LEVEL);
                 let simulation = chunks.add_simulation_ticket(pos, FORCED_TICKET_LEVEL);
-                slot.insert((vec![plugin.into()], load, simulation));
+                slot.insert((vec![(plugin.into(), at)], load, simulation));
             }
-            Entry::Vacant(_) => {}
         }
     }
 
-    /// Drops every ticket `plugin` holds (it was disabled).
-    pub fn drop_plugin(&mut self, chunks: &mut Chunks, plugin: &str) {
+    /// Drops every ticket `plugin` took before it was the `disabled`th plugin that was
+    /// disabled.
+    pub fn drop_plugin(&mut self, chunks: &mut Chunks, plugin: &str, disabled: u64) {
         let held: Vec<ChunkPos> = self
             .chunks
             .iter()
-            .filter(|(_, (holders, ..))| holders.iter().any(|p| &**p == plugin))
+            .filter(|(_, (holders, ..))| {
+                holders
+                    .iter()
+                    .any(|(p, at)| &**p == plugin && *at < disabled)
+            })
             .map(|(pos, _)| *pos)
             .collect();
         for pos in held {
-            self.set(chunks, plugin, pos, false);
+            self.set(chunks, plugin, pos, None);
         }
         self.requests.drop_plugin(chunks, plugin);
     }
@@ -156,13 +170,10 @@ pub(super) fn chunk_ticket(w: &mut PluginWorld<'_>, plugin: &str, x: i32, z: i32
             .plugin_chunk_work
             .store(true, std::sync::atomic::Ordering::Relaxed);
     }
+    let disabled = &w.1.plugin().plugins_disabled;
+    let at = add.then(|| disabled.load(std::sync::atomic::Ordering::Acquire));
     let mut tickets = std::mem::take(w.0.plugin_tickets());
-    tickets.set(
-        &mut w.0.level_mut().chunks,
-        plugin,
-        ChunkPos::new(x, z),
-        add,
-    );
+    tickets.set(&mut w.0.level_mut().chunks, plugin, ChunkPos::new(x, z), at);
     *w.0.plugin_tickets() = tickets;
 }
 
@@ -172,11 +183,13 @@ pub(super) fn plugin_disabled(
     frame: &std::sync::Arc<dyn crate::PluginFrame>,
     plugin: &str,
 ) {
+    let disabled = &global.plugin().plugins_disabled;
+    let disabled = disabled.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1;
     for id in global.parts().world.dimensions.worlds() {
         let plugin = plugin.to_owned();
         frame.run_in_world(id, move |w| {
             let mut tickets = std::mem::take(w.plugin_tickets());
-            tickets.drop_plugin(&mut w.level_mut().chunks, &plugin);
+            tickets.drop_plugin(&mut w.level_mut().chunks, &plugin, disabled);
             *w.plugin_tickets() = tickets;
         });
     }
@@ -194,6 +207,33 @@ mod tests {
     use soulshale_game::level::update;
     use soulshale_nbt::Tag;
     use soulshale_plugin_host::api::chunks::ChunkCaptured;
+
+    /// A world drops a disabled plugin's tickets a moment later: what its next build took by
+    /// then stays, also on a chunk the old one had.
+    #[test]
+    fn a_new_builds_tickets_outlive_the_drop_of_the_old_ones() {
+        let mut level = crate::test_level::flat_level();
+        let mut tickets = PluginTickets::default();
+        let [old, both, other] = [1, 2, 3].map(|x| ChunkPos::new(x, 0));
+        for (plugin, pos, at) in [
+            ("shop", old, 0),
+            ("shop", both, 0),
+            ("bank", old, 0),
+            ("bank", other, 0),
+            ("shop", both, 1),
+        ] {
+            tickets.set(&mut level.chunks, plugin, pos, Some(at));
+        }
+        tickets.drop_plugin(&mut level.chunks, "shop", 1);
+        let mut left: Vec<(i32, String)> = tickets
+            .chunks
+            .iter()
+            .flat_map(|(pos, (holders, ..))| holders.iter().map(|(p, _)| (pos.x, p.to_string())))
+            .collect();
+        left.sort();
+        let is = |x, plugin: &str| (x, plugin.to_owned());
+        assert_eq!(left, [is(1, "bank"), is(2, "shop"), is(3, "bank")]);
+    }
 
     /// The chests of a capture: position and the items' counts.
     fn chests(level: &Level) -> Vec<(BlockPos, Vec<i32>)> {
