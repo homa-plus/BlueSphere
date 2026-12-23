@@ -116,6 +116,10 @@ impl PacketSink for NetSink {
         self.out.is_congested()
     }
 
+    fn backlog(&self) -> (usize, usize) {
+        self.out.backlog()
+    }
+
     fn send_untapped(&self, body: Vec<u8>) -> bool {
         if !self.passes(&body) {
             return !self.out.is_closed();

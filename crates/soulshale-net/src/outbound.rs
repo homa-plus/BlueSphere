@@ -396,6 +396,12 @@ impl Outbound {
             || self.queued.load(Ordering::Relaxed) >= self.max_bytes / CONGESTED_SHARE
     }
 
+    /// The bytes queued for the connection and not written yet, and how many may be before it
+    /// is closed.
+    pub fn backlog(&self) -> (usize, usize) {
+        (self.queued_bytes(), self.max_bytes)
+    }
+
     /// Queues a shared packet.
     pub fn send_shared(&self, packet: &Arc<SharedPacket>) -> bool {
         self.push(Out::Shared(Arc::clone(packet)), packet.len())

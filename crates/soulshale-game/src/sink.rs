@@ -22,6 +22,11 @@ pub trait PacketSink: Send + Sync {
     fn is_congested(&self) -> bool {
         false
     }
+    /// The bytes queued for the connection and not written yet, and how many may be before it
+    /// is closed. The default takes everything.
+    fn backlog(&self) -> (usize, usize) {
+        (0, usize::MAX)
+    }
     /// Queues many packets as one entry: frames built with
     /// [`soulshale_protocol::frame::encode_frame`] for `threshold`, best the one of
     /// [`PacketSink::frame_threshold`]. The default queues the bodies one by one. Packet
