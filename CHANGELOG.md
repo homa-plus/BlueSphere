@@ -42,6 +42,15 @@ version shows its section.
 
 ### Plugins
 
+- A world with a plugin's generator keeps the terrain that generator chose when another plugin
+  registers a chunk populator (`slots::populator`). Before, such a world also got the server's
+  surface, caves, decorations or structures its generator had turned off, and a plugin that replaces
+  the server's generator changed it in the same way. Only newly generated chunks change: chunks that
+  were already generated stay as they are.
+- **Changed for native plugins:** in a world with a plugin's generator, chunk populators run after the
+  generator's own steps, and also when the generator uses none of the server's steps, like a
+  `BlockPopulator` on Paper. Before, they ran between its steps or not at all. More in
+  [Chunk generators](docs/plugins-providers.md#chunk-generators).
 - `/soulshale plugins disable <plugin>` and `enable <plugin>` work for native and WebAssembly plugins
   too, not only for Java plugins, while the server runs and players stay online. A plugin that is off
   stays off after a restart until you enable it. `enable` also starts a plugin that crashed. A few
