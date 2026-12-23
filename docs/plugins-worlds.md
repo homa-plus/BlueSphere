@@ -174,6 +174,14 @@ data, entities a new UUID each; what stood there before is replaced without drop
 contents. `info` tells the size, palettes, blocks and entities, `save` the template's NBT.
 A template handle belongs to the plugin until `release`.
 
+To turn block states without a template (clipboards, palettes), use
+`raw::blocks::transform_states(states, rotation, mirror, &mut out)` (`soulshale.blocks` 1.17) for
+a list or `BlockState::transformed(rotation, mirror)` for one state, with the constants of
+`abi::structures::rotation` and `mirror`. It is the logic templates are placed with: mirrored
+first, then rotated clockwise as seen from above. It works on any thread and needs no world.
+`BlockState::NONE` stays as it is; an unknown state is an error and nothing is written. Only the
+states turn: move the positions, block entity data (such as a jigsaw's) and entities yourself.
+
 ## Maps
 
 `raw::maps` reads and changes a map by its id (scale, centre, dimension, tracking, lock),

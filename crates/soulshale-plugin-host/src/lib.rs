@@ -1470,4 +1470,6 @@ fn canonical(path: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
+mod permissions_tests;
+#[cfg(test)]
 mod tests;

@@ -93,6 +93,11 @@ impl CommandsHost for HostCall<'_> {
         ))
     }
 
+    fn permission_state(&self, player: Uuid, node: &str) -> Result<u32> {
+        self.inner.server().ok_or_else(Error::wrong_phase)?;
+        crate::permissions::permission_state(self.inner, player.to_u128(), node)
+    }
+
     fn remove(&self, name: &str) -> Result<bool> {
         Ok(self.inner.commands.remove(self.plugin.local, name))
     }
