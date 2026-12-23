@@ -243,7 +243,10 @@ impl Level {
         self.finish_explosion();
         let (mut radius, mut interaction, mut style) = (radius, interaction, style);
         let mut planned = None;
+        let mut spared = None;
         if let Some(hooks) = self.hooks_for(crate::hooks::EventKind::EntityExplode) {
+            // Paper's event comes after `hurtEntities`: what its handlers drop is not hurt.
+            spared = Some(self.network_ids_arc().last());
             // Bukkit's `EntityExplodeEvent` names the blocks: they are known before the event.
             let mut targets = self.exploded_positions(center, radius, style.resistance);
             let Some((r, i, fire, kept)) = self.explode_event(
@@ -278,7 +281,8 @@ impl Level {
             BlockInteraction::Destroy | BlockInteraction::DestroyWithDecay
         );
         let queued = self.output.explosion_hurts.len();
-        let hit_players = self.hurt_entities(source, indirect, center, radius, style, destroys);
+        let hit_players =
+            self.hurt_entities(source, indirect, center, radius, style, destroys, spared);
         let count = targets.len();
         self.output.explosions.push(ExplosionEvent {
             center,

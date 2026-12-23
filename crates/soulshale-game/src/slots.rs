@@ -14,7 +14,7 @@ use crate::state::inventory::Drop;
 
 pub use crate::state::inventory::MenuSlots;
 pub use crate::state::menu::{CONTAINER_MAX, ClickContext, MenuState};
-use crate::state::menu::{ComponentHashes, Remote};
+use crate::state::menu::{ComponentHashes, Remote, Throwing};
 
 /// `AbstractContainerMenu.SLOT_CLICKED_OUTSIDE`.
 pub const CLICKED_OUTSIDE: i16 = -999;
@@ -101,6 +101,8 @@ impl MenuState {
             quickcraft_slots: Vec::new(),
             quickcraft_cursor: None,
             suppress_remote: false,
+            throw_steps: false,
+            throwing: None,
             creative: false,
             sounds: Vec::new(),
             hashes: std::sync::Arc::default(),
@@ -748,26 +750,17 @@ pub fn click<S: MenuSlots + ?Sized>(
                 return;
             };
             let amount = if button == 0 { 1 } else { s.item(index).count };
-            let mut taken = safe_take(data, s, index, amount, i32::MAX, ctx, drops);
-            let item_id = taken.item;
-            let first = !taken.is_empty();
-            if first {
-                drops.push(Drop {
-                    stack: std::mem::take(&mut taken),
-                    thrown: true,
+            s.state().throwing = None;
+            let item = throw(data, s, index, amount, ctx, drops);
+            if button == 1
+                && let Some(item) = item
+            {
+                s.state().throwing = Some(Throwing {
+                    slot: index,
+                    amount,
+                    item,
                 });
-            }
-            if button == 1 && first {
-                while !s.item(index).is_empty() && s.item(index).item == item_id {
-                    let taken = safe_take(data, s, index, amount, i32::MAX, ctx, drops);
-                    if taken.is_empty() {
-                        break;
-                    }
-                    drops.push(Drop {
-                        stack: taken,
-                        thrown: true,
-                    });
-                }
+                while !s.state_ref().throw_steps && throw_on(data, s, ctx, drops) {}
             }
         }
         ContainerInput::PickupAll => {
@@ -778,6 +771,46 @@ pub fn click<S: MenuSlots + ?Sized>(
         }
         _ => {}
     }
+}
+
+/// `safeTake` of a stack the player throws; its item, `None` when nothing was taken.
+fn throw<S: MenuSlots + ?Sized>(
+    data: Option<&soulshale_gamedata::GameData>,
+    s: &mut S,
+    slot: usize,
+    amount: i32,
+    ctx: ClickContext,
+    drops: &mut Vec<Drop>,
+) -> Option<u16> {
+    let stack = safe_take(data, s, slot, amount, i32::MAX, ctx, drops);
+    if stack.is_empty() {
+        return None;
+    }
+    let item = stack.item;
+    drops.push(Drop {
+        stack,
+        thrown: true,
+    });
+    Some(item)
+}
+
+/// The next stack of a Ctrl+Q click ([`MenuState::throwing`]); `false` when it is over.
+pub(crate) fn throw_on<S: MenuSlots + ?Sized>(
+    data: Option<&soulshale_gamedata::GameData>,
+    s: &mut S,
+    ctx: ClickContext,
+    drops: &mut Vec<Drop>,
+) -> bool {
+    let Some(on) = s.state().throwing.take() else {
+        return false;
+    };
+    let next = s.item(on.slot);
+    if next.is_empty() || next.item != on.item {
+        return false;
+    }
+    let item = throw(data, s, on.slot, on.amount, ctx, drops);
+    s.state().throwing = item.map(|item| Throwing { item, ..on });
+    item.is_some()
 }
 
 /// What a drag over the quick craft slots makes of them: the slots that take some of the carried

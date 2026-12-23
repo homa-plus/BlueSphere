@@ -248,6 +248,19 @@ decl! {
             /// The experience; changeable.
             pub experience: i32,
         }
+        /// `BLOCK_EXP`. Since 1.65.
+        pub struct BlockExpEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The world.
+            pub world: WorldHandle,
+            /// The block.
+            pub pos: BlockPos,
+            /// The player who takes the result ([`Uuid::NIL`] when the block goes).
+            pub player: Uuid,
+            /// The experience; changeable.
+            pub experience: i32,
+        }
         /// `INVENTORY_MOVE_ITEM`.
         pub struct ItemMoveEvent {
             /// Header; cancellable.

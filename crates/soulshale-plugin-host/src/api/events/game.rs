@@ -1133,6 +1133,20 @@ fn furnace(
             );
             e.value = i64::from(r.experience);
         }
+        k::BLOCK_EXP => {
+            let r = record!(
+                h,
+                c,
+                event::BLOCK_EXP,
+                ev::BlockExpEvent {
+                    world,
+                    pos: at,
+                    player,
+                    experience: int(e.value)
+                }
+            );
+            e.value = i64::from(r.experience);
+        }
         k::INVENTORY_MOVE_ITEM => {
             let item = conv.item(e.item);
             let r = record!(

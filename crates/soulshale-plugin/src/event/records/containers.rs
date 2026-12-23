@@ -1122,3 +1122,59 @@ impl<'a> MenuLockEvent<'a> {
         self.raw.notify = abi::Bool::from(value);
     }
 }
+
+///  `BLOCK_EXP`. Since 1.65.
+///
+/// The record of [`BlockExp`](super::super::BlockExp).
+#[derive(Debug)]
+pub struct BlockExpEvent<'a> {
+    raw: &'a mut abi::events::BlockExpEvent,
+}
+
+impl<'a> Event<'a> for BlockExpEvent<'a> {
+    type Raw = abi::events::BlockExpEvent;
+
+    fn wrap(raw: &'a mut abi::events::BlockExpEvent, _lent: crate::event::Lent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> BlockExpEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::BlockExpEvent {
+        self.raw
+    }
+
+    ///  The world.
+    pub fn world(&self) -> abi::WorldHandle {
+        self.raw.world
+    }
+
+    ///  The block.
+    pub fn pos(&self) -> abi::BlockPos {
+        self.raw.pos
+    }
+
+    ///  The player who takes the result (`Uuid::NIL` when the block goes).
+    pub fn player(&self) -> abi::Uuid {
+        self.raw.player
+    }
+
+    ///  The experience; changeable.
+    pub fn experience(&self) -> i32 {
+        self.raw.experience
+    }
+
+    /// Changes `experience`.
+    pub fn set_experience(&mut self, value: i32) {
+        self.raw.experience = value;
+    }
+}

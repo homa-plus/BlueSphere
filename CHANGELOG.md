@@ -146,6 +146,15 @@ version shows its section.
   the order of the statistics (`ITEM_CRAFTED`, plugin ABI `soulshale.events` 1.63). In the player's own
   2x2 grid the result is prepared again after each craft, so one that a plugin refuses is not taken.
   Bukkit plugins get every `ItemCraftedEvent` with the next Open Bukkit Layer.
+- Ctrl+Q on a crafting result drops each stack before the next one is crafted, as plugins see it on
+  Paper. A plugin that cancels the drop stops it, and one that changes the grid in it changes what is
+  crafted next. A craft unlocks its recipe before the rest of the click runs.
+- Plugins hear of the experience of a furnace that is broken or emptied with a number key, and of a
+  grindstone, and can change it (`BLOCK_EXP`, plugin ABI `soulshale.events` 1.65). Bukkit plugins get
+  `BlockExpEvent` with the next Open Bukkit Layer.
+- While a crafter is open, plugins can read and change the player and all others when its result is
+  prepared. Before, `Player.getFoodLevel()` and `getHealth()` failed there.
+- Items a plugin drops in the event of an explosion are in the world at once instead of after the event.
 - What a plugin puts on the cursor, into the hotbar or into the grid during a craft stays: the click no
   longer brings the old stack back or adds to the new one.
 - The statistic of crafted items counts like Vanilla when a result is thrown with Q or taken with a

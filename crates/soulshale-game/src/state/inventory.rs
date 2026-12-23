@@ -21,6 +21,17 @@ pub struct Drop {
 pub struct Crafted {
     pub recipe: Option<String>,
     pub ingredients: Vec<ItemStack>,
+    /// What unlocking the recipe came to when it was decided during the click.
+    pub unlocked: Option<Unlocked>,
+}
+
+/// A recipe unlock whose event ran and that the recipe book already has.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Unlocked {
+    /// Whether the recipe is new in the book.
+    pub new: bool,
+    /// The packet that shows it to the client.
+    pub packet: Option<soulshale_protocol::packets::play::clientbound::RecipeBookAdd>,
 }
 
 /// A player's inventory and its inventory menu.

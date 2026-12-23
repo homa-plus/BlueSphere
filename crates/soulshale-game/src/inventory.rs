@@ -27,7 +27,7 @@ pub const OFFHAND: usize = 40;
 pub const BODY: usize = 41;
 /// Inventory index of the saddle slot.
 pub const SADDLE: usize = 42;
-pub use crate::state::inventory::{Crafted, Drop, ENDER_CHEST, PlayerInventory};
+pub use crate::state::inventory::{Crafted, Drop, ENDER_CHEST, PlayerInventory, Unlocked};
 
 /// Where a menu slot is stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
