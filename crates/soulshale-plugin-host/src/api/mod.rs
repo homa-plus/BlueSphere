@@ -290,6 +290,9 @@ pub trait Owned {
     /// that holds only its own world reads of the others, as on Paper when the other world
     /// ticked before. Nothing runs when it cannot tell.
     fn last_tick(&self, _subject: &Subject, _visitor: &mut dyn FnMut(&mut dyn World)) {}
+    /// A plugin's write to `entity` applied on this world: what [`Self::last_tick`] answers the
+    /// other worlds about it has the write from now on.
+    fn wrote(&self, _entity: Uuid) {}
     /// Whether this view answers for a player travelling between worlds ([`Self::last_tick`]):
     /// in no world, it misses no write a callback made into one.
     fn between_worlds(&self) -> bool {

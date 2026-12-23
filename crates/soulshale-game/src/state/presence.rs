@@ -105,6 +105,20 @@ impl<T: Copy> Slots<T> {
         self.now = Some(value);
     }
 
+    /// `value` in place of all published ones, for the readers of every tick; nothing before the
+    /// first one is published.
+    pub(crate) fn rewrite(&mut self, value: impl FnOnce() -> Option<T>) {
+        if self.now.is_none() {
+            return;
+        }
+        if let Some(value) = value() {
+            self.now = Some(value);
+            if self.before.is_some() {
+                self.before = Some(value);
+            }
+        }
+    }
+
     /// The value as published before server tick `tick`.
     pub(crate) fn read(&self, tick: u64) -> Option<T> {
         if self.tick >= tick {

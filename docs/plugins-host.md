@@ -166,7 +166,7 @@ ProtocolLib reach.
   the current step (an entity's tick, a packet), and the plugin reads it back at once. Any other
   world hands itself over to the caller at its next safe point. A player of another world reads
   as that world ended its last tick (position, velocity, health, food, experience, game mode and
-  similar values). The events of player joins, leaves, chat, commands and plugin messages run
+  similar values), with what plugins wrote to it since. The events of player joins, leaves, chat, commands and plugin messages run
   with every world lent, so their handlers read, change and teleport across worlds at once.
 - Owners (`owner::*`):
 

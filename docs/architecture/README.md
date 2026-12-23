@@ -284,7 +284,9 @@ on the world's owner thread:
    While plugins listen to events, each world then publishes its players' positions and
    common values (`presence::PlayerValues`, `soulshale_plugin_bridge::player_values`): a
    callback of another world reads those players as their world ended its last tick, as Paper
-   shows a world that ticked before. Writes to them stay `WRONG_OWNER` there.
+   shows a world that ticked before. A plugin's write to a player, and its world change by a
+   plugin, replaces what is published at once (`Presence::rewrite_values`): a callback that
+   reads a value and sets it again would else undo the write.
 6. **After the tick**: overload regulator, memory relief, a save round in the time left before
    the next deadline.
 

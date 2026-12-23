@@ -137,6 +137,16 @@ impl Presence {
             .set_now(values);
     }
 
+    /// The player as a plugin's write left it, in place of what its world published: the next
+    /// callback of another world reads the write, whichever world ticked first. Without it, a
+    /// callback that reads a value and sets it again would undo the write.
+    pub fn rewrite_values(&self, values: impl FnOnce() -> Option<PlayerValues>) {
+        self.values
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .rewrite(values);
+    }
+
     /// The values published before server tick `tick` ([`Presence::read`]).
     pub fn read_values(&self, tick: u64) -> Option<PlayerValues> {
         self.values
@@ -309,5 +319,29 @@ mod tests {
         p.publish_values(7, values(19.0));
         assert_eq!(p.read_values(7), Some(values(20.0)));
         assert_eq!(p.read_values(8), Some(values(19.0)));
+    }
+
+    /// A plugin's write is read at once, also by a world still in the tick the player's own
+    /// world has ended already.
+    #[test]
+    fn a_plugins_write_replaces_every_published_value() {
+        let p = Presence::default();
+        let values = |food: f64| PlayerValues {
+            world: 0,
+            generation: 1,
+            pos: Vec3::ZERO,
+            rot: (0.0, 0.0),
+            velocity: Vec3::ZERO,
+            props: [food; PLAYER_PROPS],
+        };
+        p.rewrite_values(|| Some(values(1.0)));
+        assert_eq!(p.read_values(u64::MAX), None, "nothing was published yet");
+        p.publish_values(6, values(12.0));
+        p.publish_values(7, values(10.0));
+        p.rewrite_values(|| Some(values(17.0)));
+        assert_eq!(p.read_values(7), Some(values(17.0)));
+        assert_eq!(p.read_values(8), Some(values(17.0)));
+        p.publish_values(8, values(16.0));
+        assert_eq!(p.read_values(8), Some(values(17.0)));
     }
 }
