@@ -958,6 +958,10 @@ pub(super) fn set_entity_hidden(
     if !kept {
         return Err(Error::invalid("too many hidden entities"));
     }
+    // What enters in this tick pairs before the tracker reads the flag anew.
+    if let Some(mut e) = w.0.entities_mut().store.get_mut(id) {
+        e.set_flags(EntityFlags::VIEW_FILTERED, presence.has_told());
+    }
     // The entity leaves the client before its tab list entry, as on Paper.
     if let Some(target) = target.filter(|_| hidden) {
         w.0.stop_showing(id, target);

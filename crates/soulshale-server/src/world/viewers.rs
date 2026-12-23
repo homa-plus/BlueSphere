@@ -64,10 +64,6 @@ impl ServerWorld {
     /// nothing of it goes out to that player any more.
     pub(crate) fn stop_showing(&mut self, viewer: EntityId, entity: EntityId) {
         let entities = &mut self.level.entities;
-        // Entities entering in this tick pair before the flags are read anew.
-        if let Some(mut e) = entities.store.get_mut(viewer) {
-            e.set_flags(EntityFlags::VIEW_FILTERED, true);
-        }
         let tracker = &mut *self.survival.tracker;
         let Some(network_id) = tracker
             .unpair(entities.tracking_parts().1, entity, viewer)
