@@ -328,6 +328,9 @@ pub trait PluginPorts: WorldPorts {
     /// pairs an entity added since its last update.
     fn viewers_now(&self, entity: EntityId) -> Vec<EntityId>;
 
+    /// Bukkit's `hideEntity`: `viewer` stops seeing `entity` now.
+    fn stop_showing(&mut self, viewer: EntityId, entity: EntityId);
+
     /// The weather packets a player joining the world gets.
     fn join_weather(&self) -> Vec<GameEvent>;
 

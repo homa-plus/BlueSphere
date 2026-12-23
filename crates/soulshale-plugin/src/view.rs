@@ -210,8 +210,9 @@ impl<'a> PlayerView<'a> {
         self.each(|viewer| raw::client::hide_effect(viewer, entity, effect.raw()))
     }
 
-    /// Hides an entity from the viewers (`hideEntity`), kept while they are online; a hidden
-    /// player also leaves their player list. `ctx` must own each viewer.
+    /// Hides an entity from the viewers (`hideEntity`), kept while they are online and until the
+    /// entity leaves its world (a player: the server); a hidden player also leaves their player
+    /// list. `ctx` must own each viewer.
     pub fn hide_entity(&self, ctx: &Ctx<'_>, entity: Uuid) -> Result<()> {
         self.each(|viewer| raw::players::set_entity_hidden(ctx, viewer, entity, true))
     }

@@ -1162,6 +1162,12 @@ mod refused_portals;
 #[path = "extra_worlds_tests/player_ping.rs"]
 mod player_ping;
 
+#[path = "extra_worlds_tests/hidden_players.rs"]
+mod hidden_players;
+
+#[path = "extra_worlds_tests/player_drops.rs"]
+mod player_drops;
+
 #[path = "extra_worlds_tests/plugin_reads.rs"]
 mod plugin_reads;
 

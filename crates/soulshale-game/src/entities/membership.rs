@@ -190,6 +190,20 @@ impl Entities {
             .map_or(&[], |p| p.pairing.viewers.as_slice())
     }
 
+    /// Takes `viewer` off the players paired at entry with `id`; its network id when that
+    /// player already has the spawn, for the removal the caller sends.
+    pub fn unpair_at_entry(
+        &mut self,
+        id: EntityId,
+        viewer: EntityId,
+    ) -> Option<soulshale_world::entity::NetworkId> {
+        let pending = self.membership.pending.get_mut(&id)?;
+        let at = pending.pairing.viewers.iter().position(|&v| v == viewer)?;
+        pending.pairing.viewers.remove(at);
+        let sent = pending.sent.load(Ordering::Relaxed);
+        self.store.get(id).filter(|_| sent).map(|e| e.network_id())
+    }
+
     /// The players each tracked entity is shown to (`seenBy` of the tracker's last update).
     #[inline]
     pub fn seen_by(&self) -> &SeenBy {

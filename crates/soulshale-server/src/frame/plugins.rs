@@ -370,6 +370,10 @@ impl PluginPorts for ServerWorld {
         ServerWorld::viewers_now(self, entity)
     }
 
+    fn stop_showing(&mut self, viewer: EntityId, entity: EntityId) {
+        ServerWorld::stop_showing(self, viewer, entity);
+    }
+
     fn join_weather(&self) -> Vec<GameEvent> {
         self.survival.join_weather()
     }

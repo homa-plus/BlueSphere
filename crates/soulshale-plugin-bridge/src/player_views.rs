@@ -15,9 +15,8 @@ use soulshale_game::level::BlockEntity;
 use soulshale_plugin_host::Text;
 use soulshale_plugin_host::api::{Error, Result};
 use soulshale_protocol::packets::play::clientbound::{
-    BlockEntityData, BlockUpdate, OpenBook, OpenSignEditor, PlayerInfoRemove, PlayerInfoUpdate,
-    ResourcePackPop, ResourcePackPush, SectionBlocksUpdate, SetEquipment, SetPlayerInventory,
-    info_action,
+    BlockEntityData, BlockUpdate, OpenBook, OpenSignEditor, PlayerInfoUpdate, ResourcePackPop,
+    ResourcePackPush, SectionBlocksUpdate, SetEquipment, SetPlayerInventory, info_action,
 };
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_protocol::text::Component;
@@ -268,33 +267,6 @@ pub(super) fn set_list_entry(
         );
     }
     Ok(())
-}
-
-/// `setEntityHidden` of a player also takes it off the viewer's tab list (Paper's
-/// `hidePlayer`), or puts it back.
-pub(super) fn set_player_listed(w: &PluginWorld<'_>, viewer: u128, other: u128, hidden: bool) {
-    if viewer == other {
-        return;
-    }
-    let Some((sink, entry)) =
-        w.1.parts()
-            .roster
-            .players
-            .set_hidden(Uuid(viewer), other, hidden)
-    else {
-        return;
-    };
-    match (hidden, entry) {
-        (true, Some(_)) => {
-            sink.send(&PlayerInfoRemove {
-                ids: vec![WireUuid(other)],
-            });
-        }
-        (false, Some(entry)) => {
-            sink.send(&soulshale_game::player::player_info_add([&entry]));
-        }
-        _ => {}
-    }
 }
 
 /// The ticks left of a player's item cooldown group.

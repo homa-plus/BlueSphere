@@ -427,6 +427,17 @@ impl Entities {
         id
     }
 
+    /// Whether the player `viewer` may see `entity`, both in this world (`Player.canSee`;
+    /// [`crate::presence::may_see`]). Two flag checks while no plugin hides anything.
+    pub fn may_see(&self, viewer: EntityId, entity: EntityId) -> bool {
+        let Some(e) = self.store.get(entity) else {
+            return true;
+        };
+        let told = (self.player(viewer)).and_then(|p| p.connection.presence.told(e.uuid()));
+        viewer == entity
+            || crate::presence::may_see(told, e.flags().contains(EntityFlags::HIDDEN_BY_DEFAULT))
+    }
+
     /// Adds an item entity (`new ItemEntity`): a random yaw like Vanilla's constructor.
     pub fn spawn_item(
         &mut self,

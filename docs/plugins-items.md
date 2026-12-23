@@ -217,7 +217,8 @@ In the Rust SDK these are methods of `PlayerView` ([Client views](plugins-packet
   offer it in [`event::PlayerConfigure`](plugins-events.md#resource-packs-before-the-join).
 - `set_list_name` and `set_list_order` change the player's entry in everyone's player list,
   also for players that join later. A player hidden with `set_entity_hidden` also leaves the
-  viewer's player list.
+  viewer's player list. The hide ends when that player quits: hide it again when it joins, before
+  its entry goes out (in the join event).
 - `cooldown` and `set_cooldown` read and set item cooldowns by group (the `use_cooldown`
   group or the item id, e.g. `minecraft:ender_pearl`).
 - `open_book` opens a book's screen without touching the player's items; `open_sign` opens

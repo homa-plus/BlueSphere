@@ -496,7 +496,7 @@ pub(crate) struct WorldPlayers {
     left: Vec<(u128, bool)>,
     /// Players that left this tick and are off the player list already; their tab list entries
     /// go after the entity removal.
-    unlisted: Vec<u128>,
+    unlisted: Vec<(u128, Vec<crate::player_list::Uuid>)>,
     /// Players a plugin sends back to configuration (`switchToConfig`).
     reconfiguring: Vec<EntityId>,
     /// Players with chat or command requests this tick.
@@ -993,7 +993,7 @@ pub(crate) fn player_entry(
         presence: Arc::default(),
         own_time: None,
         own_weather: None,
-        hidden: Vec::new(),
+        listed: false,
         chat_name: None,
         fake: false,
     }

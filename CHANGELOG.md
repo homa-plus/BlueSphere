@@ -148,6 +148,20 @@ version shows its section.
 - The ids `native`, `lang`, `data`, `assets` and the device names of Windows (`con`, `nul`, ...)
   are reserved for hosted plugins, and a plugin folder with two different libraries for the same
   platform is refused with a message that names both.
+- Players and mobs a plugin hides are gone for the viewer at once and everywhere, as on Paper: the
+  client gets nothing more about them, not even in the tick they are hidden. Hidden players also
+  no longer show in the locator bar, in `/list` or in the names suggested while typing.
+- **Changed for native plugins:** a hide ends when the hidden player quits, and for other entities
+  when they leave their world, as on Paper. Hide a player again when it joins; in the join event
+  this is early enough, nobody has it in the tab list before (plugin ABI `soulshale.players` 1.25).
+- A plugin that cancels `PlayerDropItemEvent` keeps the item from falling in every case, as on
+  Paper: it goes back to the hand or the inventory. The event now also comes for what no longer fits
+  the inventory (closing a crafting table, `/give`, advancement rewards, filled buckets).
+- Plugins can cancel more block changes made by players, projectiles and vehicles, as on Paper, for
+  example trampled turtle eggs, broken chorus flowers and decorated pots, candles and campfires lit
+  or put out, dripleaves, cakes and composters. Protection plugins now cover them.
+- `EntityPickupItemEvent` says how many items stay on the ground for villagers, foxes and piglins.
+  It was always 0.
 
 ### Bedrock
 
