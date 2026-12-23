@@ -334,6 +334,12 @@ version shows its section.
   A WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
   console names the command that gives it. More in
   [Functions other plugins call](docs/plugins-providers.md#functions-other-plugins-call).
+- A plugin's own stack limit for an inventory it created holds for players too: a click, shift-click,
+  drag or number key puts no more into a slot, and the rest stays with the player
+  (`set_container_max_stack` of plugin ABI `soulshale.inventories` 1.11). Bukkit plugins get this with
+  the next Open Bukkit Layer.
+- What a plugin drops or changes in the event before a dispenser or dropper works is in the world
+  inside the event, as on Paper. Before, it came right after the dispense.
 
 - **Changed for all plugins: menus of a plugin ask before a player pays.** In an enchanting table, a
   stonecutter, a loom or a beacon that a plugin opened, and with a merchant of a plugin, the player

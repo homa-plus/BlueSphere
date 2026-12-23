@@ -165,6 +165,10 @@ Since `soulshale.inventories` 1.1:
   players, and what players put in stays when they close the menu. `container_slot` and
   `set_container_slot` read and change it from any thread, also inside events;
   `container_version` changes with every change, so a plugin can tell when to read again.
+  Since 1.11 `set_container_max_stack` sets the most items one of its slots takes (Bukkit's
+  `Inventory.setMaxStackSize`): a click, shift-click, drag or number key puts no more into a slot,
+  and the rest stays with the player. `holder_max_stack` reads it. Stacks already there and those
+  of `set_container_slot` are not cut.
 - `set_menu_title` changes the title of an open menu (`InventoryView.setTitle`).
 - `menu_cursor` and `set_menu_cursor` read and set the stack on the player's cursor.
 
