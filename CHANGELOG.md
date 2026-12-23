@@ -156,6 +156,12 @@ version shows its section.
 - `bedrock.lan-discovery`: players whose connection offer names no Xbox Live identity always get
   the offline UUID of their name, as the option describes. Off by default.
 
+### Tunnel
+
+- The address of a player who comes through the tunnel cannot be forged on the way: the relay signs
+  it, and the server refuses a connection whose signature is missing or wrong. This works by itself
+  as soon as the relay is up to date too. With an older relay everything stays as it was.
+
 ### Fixes
 
 - Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
