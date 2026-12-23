@@ -223,3 +223,26 @@ func TestPQFSWriteToEndOfFileOffset(t *testing.T) {
 	}
 	_ = filesystem.Release("/core/source/file.txt", handle)
 }
+
+func TestPQFSRenameAndUnlinkWithOpenHandle(t *testing.T) {
+	filesystem, err := newPQFS(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer filesystem.Close()
+
+	rc, handle := filesystem.Create("/tmp.rmeta", fuse.O_RDWR, 0o644)
+	if rc != 0 {
+		t.Fatalf("Create returned %d", rc)
+	}
+	if n := filesystem.Write("/tmp.rmeta", []byte("data"), 0, handle); n != 4 {
+		t.Fatalf("Write returned %d", n)
+	}
+	if rc := filesystem.Rename("/tmp.rmeta", "/lib.rmeta"); rc != 0 {
+		t.Fatalf("Rename with an open handle returned %d", rc)
+	}
+	if rc := filesystem.Unlink("/lib.rmeta"); rc != 0 {
+		t.Fatalf("Unlink with an open handle returned %d", rc)
+	}
+	_ = filesystem.Release("/lib.rmeta", handle)
+}

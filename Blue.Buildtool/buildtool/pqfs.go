@@ -209,6 +209,9 @@ func pqErr(err error) int {
 	case errors.Is(err, fs.ErrInvalid):
 		return -fuse.EINVAL
 	default:
+		// Windows reports EIO as a generic "I/O device error" (1117), which
+		// hides the real cause, so print it.
+		fmt.Fprintln(os.Stderr, "buildtool: vfs:", err)
 		return -fuse.EIO
 	}
 }
@@ -349,7 +352,7 @@ func pqWritable(flags int) bool {
 }
 
 func (p *pqFS) openBacking(rel string, flags int, mode fs.FileMode) (int, uint64) {
-	f, err := os.OpenFile(p.hostPath(rel), pqOpenFlags(flags), mode)
+	f, err := openShared(p.hostPath(rel), pqOpenFlags(flags), mode)
 	if err != nil {
 		return pqErr(err), 0
 	}
@@ -419,7 +422,7 @@ func (p *pqFS) Create(name string, flags int, mode uint32) (int, uint64) {
 		return pqErr(err), 0
 	}
 	p.setDeleted(rel, false)
-	f, err := os.OpenFile(host, pqOpenFlags(flags)|os.O_CREATE|os.O_TRUNC, fs.FileMode(mode&0o7777))
+	f, err := openShared(host, pqOpenFlags(flags)|os.O_CREATE|os.O_TRUNC, fs.FileMode(mode&0o7777))
 	if err != nil {
 		return pqErr(err), 0
 	}
@@ -467,16 +470,14 @@ func (p *pqFS) Write(name string, buff []byte, offset int64, fh uint64) int {
 	// WinFsp-FUSE represents FILE_WRITE_TO_END_OF_FILE with offset == -1.
 	// cgofuse forwards that value unchanged to this method. A normal WriteAt
 	// cannot handle it, so seek to EOF and use Write while serializing access
-	// to this handle. Handles opened with O_APPEND already have atomic append
-	// semantics at the OS level.
+	// to this handle. O_APPEND handles use the same path: openShared does not
+	// rely on OS-level append on Windows.
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	if offset == -1 || h.append {
-		if !h.append {
-			if _, err := h.file.Seek(0, io.SeekEnd); err != nil {
-				return pqErr(err)
-			}
+		if _, err := h.file.Seek(0, io.SeekEnd); err != nil {
+			return pqErr(err)
 		}
 		n, err := h.file.Write(buff)
 		if err != nil {
