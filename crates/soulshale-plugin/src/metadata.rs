@@ -247,7 +247,9 @@ fn subscribe<E: EventKind>(handler: impl Fn(&E::Event<'_>) + Send + Sync + 'stat
     }
     let user = Handover::new(handler);
     let spec = spec::<E, _>(&user);
-    user.settle(raw::events::subscribe(&spec)).map(|_| ())
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    user.settle(unsafe { raw::events::subscribe(&spec) })
+        .map(|_| ())
 }
 
 unsafe extern "C" fn run<E, F>(

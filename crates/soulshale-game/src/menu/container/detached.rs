@@ -103,6 +103,19 @@ impl SharedItems {
 }
 
 impl ContainerMenu {
+    /// The plugin container that holds the container slot `i`: the one the menu shows, or the
+    /// storage of a chest half whose block is gone.
+    pub(super) fn shared_store(&self, i: usize) -> Option<&SharedContainer> {
+        if let Some(shared) = &self.shared {
+            return Some(shared);
+        }
+        let half = usize::from(i >= 27);
+        let fallback = self.fallback.as_ref()?;
+        fallback.stores[half]
+            .as_deref()
+            .filter(|_| fallback.versions[half] != 0)
+    }
+
     /// Install independent, initially empty storage for a block session. The caller
     /// keeps the handles with the Java inventory for as long as it can be reopened.
     pub fn attach_storage(

@@ -10,9 +10,6 @@ version shows its section.
 - **Old areas of long-lived worlds load without extra steps.** Chunks that nobody has visited since
   before Minecraft 1.20 (back to 1.12) are upgraded when a player gets there. Before, they stayed a
   gap in the world until Vanilla had upgraded it with `--forceUpgrade`.
-- **Worlds from before 1.18 keep their overworld.** Chunks from Minecraft 1.12 to 1.17 stay as they
-  are and only get the new depth below Y 0, as in Vanilla, also in worlds that Vanilla upgraded with
-  `--forceUpgrade`.
 - Players who watch a very large building change (a plugin or `/fill` that replaces millions of
   blocks around them) stay connected. A connection that is behind gets the changed chunks again as
   a whole, at the pace its client takes them. The same holds for thousands of signs or other block
@@ -57,13 +54,18 @@ version shows its section.
   structure is searched: such a chest opens a moment later, once the search is done. The structures
   are the same as before. `in-background = false` under `[performance.structure-searches]` searches
   like Vanilla, which the profile `vanilla` does.
-- Icebergs in frozen oceans that a cave cuts through have packed ice where Vanilla has it. Some of
-  these blocks were snow. Only newly generated chunks change.
 - `/data get entity <player>` also shows `Dimension`, `Paper.SpawnReason` and `Paper.Origin`, like
   Paper.
 
 ### Plugins
 
+- **Rust SDK 2.0: safe plugin code can no longer damage the server's memory.** Functions of
+  `soulshale_plugin::raw` that take pointers are now `unsafe`, and nearly all of them have a safe
+  call. Plugins that are already built keep running without a change. Who rebuilds a plugin with the
+  new SDK finds the few possible changes in [Moving a plugin to SDK 2.0](docs/plugins-sdk-2.md).
+- New safe calls in the Rust SDK: changing the blocks and entities a structure places
+  (`transform_blocks`, `transform_entities`), several properties of an entity at once (`get_many`),
+  `drop_slot`, `spawn_prepared`, and `dimension` and `folder` of a world.
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
   (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
   in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).
@@ -349,6 +351,12 @@ version shows its section.
   `soulshale.entities` 1.29). Bukkit plugins get this with the next Open Bukkit Layer.
 - The effects of a zombie villager's cure reach plugins (`EntityPotionEffectEvent` with the cause
   `CONVERSION`), also when a golden apple starts it.
+- A plugin's own stack limit for an inventory it created holds for players too: a click, shift-click,
+  drag or number key puts no more into a slot, and the rest stays with the player
+  (`set_container_max_stack` of plugin ABI `soulshale.inventories` 1.11). Bukkit plugins get this with
+  the next Open Bukkit Layer.
+- What a plugin drops or changes in the event before a dispenser or dropper works is in the world
+  inside the event, as on Paper. Before, it came right after the dispense.
 
 - **Changed for all plugins: menus of a plugin ask before a player pays.** In an enchanting table, a
   stonecutter, a loom or a beacon that a plugin opened, and with a merchant of a plugin, the player
@@ -416,9 +424,6 @@ version shows its section.
   plugin drops stays.
 - When a plugin puts the items a hopper or hopper minecart is about to pick up into it itself, none is
   lost if several lie there.
-- The server no longer stands still for up to many seconds when a tick needs a chunk while many
-  players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
-  loaded area. That chunk is generated first now, before the players' views.
 - A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone
   when the connection of one player cannot be taken over. Only that player has to join again, and
   the console says who it was and why.
@@ -451,6 +456,35 @@ version shows its section.
   charges that fly far above the world disappear too.
 - A zombie villager that is loaded or changed with `/data merge` while it is being cured has the
   strength of the cure, as in Vanilla.
+
+## 0.1.0-beta.38
+
+- Bundles the Open Bukkit Layer 0.1.52 and the WebAssembly plugin layer 0.1.3.
+- **Worlds from before 1.18 keep their overworld.** Chunks from Minecraft 1.12 to 1.17 stay as they
+  are and only get the new depth below Y 0, as in Vanilla, also in worlds that Vanilla upgraded with
+  `--forceUpgrade`.
+- The server no longer stands still for up to many seconds when a tick needs a chunk while many
+  players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
+  loaded area. That chunk is generated first now, before the players' views.
+- When a plugin cancels an event, for example a protection plugin, all plugins after it see that,
+  no matter whether they are Java, native or WebAssembly plugins. If you use plugins of more than
+  one kind, please update.
+- When a plugin takes away or changes a book, block or item while the game is about to move it,
+  nothing is doubled or lost any more: books on a lectern, explosions, pistons, decaying leaves,
+  burning blocks, destroyed chest minecarts and boats, broken item frames, and what is taken out of
+  a furnace, from a villager or an anvil.
+- Items a plugin drops right after it removed the entity of an event (an arrow that hit, a potion,
+  TNT, landing sand, a destroyed minecart) are no longer lost.
+- Java plugins can stop a player from picking up items (`Player.setCanPickupItems(false)`), as on
+  Paper.
+- Java plugins that read a player's data on a thread of their own, for example to save it, no longer
+  get an error now and then.
+- With Java plugins, players who join right after the start no longer notice a pause of half a second
+  or more: the plugin layer cleans up its memory earlier and only while nobody is online.
+- Icebergs in frozen oceans that a cave cuts through have packed ice where Vanilla has it. Some of
+  these blocks were snow. Only newly generated chunks change.
+- Programs that embed the server: a world whose stop could not save a player can be started again
+  in the same process, and the new start saves as usual.
 
 ## 0.1.0-beta.37
 

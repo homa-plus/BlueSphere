@@ -50,7 +50,9 @@ fn schedule<T>(
         retired: None,
         flags: 0,
     };
-    user.settle(raw::scheduler::schedule(&spec)).map(TaskId)
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    user.settle(unsafe { raw::scheduler::schedule(&spec) })
+        .map(TaskId)
 }
 
 type Once = Mutex<Option<Box<dyn FnOnce(&Ctx<'_>) -> Result<()> + Send>>>;
@@ -107,7 +109,8 @@ pub(crate) fn request_chunk(
         drop: Some(drop_box::<Once>),
         user: user.user(),
     };
-    user.settle(raw::chunks::request(world, x, z, flags, &spec))
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    user.settle(unsafe { raw::chunks::request(world, x, z, flags, &spec) })
         .map(drop)
 }
 

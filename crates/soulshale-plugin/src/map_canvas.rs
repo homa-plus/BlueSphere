@@ -123,6 +123,7 @@ impl PlayerView<'_> {
             colors: abi::Items::new(canvas.colors),
             cursors: abi::Items::new(&cursors),
         };
-        self.with_viewers(|viewers| raw::client::map_update(map, &spec, viewers))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        self.with_viewers(|viewers| unsafe { raw::client::map_update(map, &spec, viewers) })
     }
 }

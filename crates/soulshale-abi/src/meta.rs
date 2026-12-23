@@ -116,6 +116,12 @@ pub const HANDLE_SITES: &[HandleSite] = &[
     site(
         "container",
         "soulshale.inventories",
+        "set_container_max_stack",
+        "container",
+    ),
+    site(
+        "container",
+        "soulshale.inventories",
         "MenuSpec",
         "container",
     ),

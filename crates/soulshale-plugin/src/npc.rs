@@ -120,7 +120,8 @@ impl WorldMut<'_> {
             properties: abi::Str::new(&npc.properties),
             flags: npc.flags,
         };
-        raw::ai::spawn_npc(self.ctx(), self.world().0, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::ai::spawn_npc(self.ctx(), self.world().0, &spec) }
     }
 }
 
@@ -184,6 +185,7 @@ impl FakePlayer {
             at: *at,
             view_distance: self.view_distance,
         };
-        raw::fakeplayers::place(ctx, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::fakeplayers::place(ctx, &spec) }
     }
 }

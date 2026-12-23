@@ -366,3 +366,40 @@ fn dispense_handler_that_writes_elsewhere_dispenses() {
     assert_eq!(contents(&level), vec![stack(items::STONE, 4)]);
     assert_eq!(items_on_ground(&level), 1);
 }
+
+/// Runs `.0` on the lent level in every handler of the event before a dispense, as a plugin's write.
+struct BeforeDispense(fn(&mut Level));
+
+impl crate::hooks::GameHooks for BeforeDispense {
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+        kind == crate::hooks::EventKind::BlockPreDispense
+    }
+
+    fn event_level(&self, lent: &mut crate::hooks::LentLevel<'_>, _: &mut crate::hooks::Event) {
+        (self.0)(lent.level);
+        lent.level.note_plugin_write();
+    }
+}
+
+/// Handlers of the event before a dispense write the world inside it, as on Paper. A slot they
+/// changed dispenses nothing: no copy of the stack read before comes out or goes back.
+#[test]
+fn a_changed_slot_dispenses_no_stack_read_before_the_event() {
+    let mut level = level_with(&[stack(items::STONE, 3)]);
+    level.set_hooks(std::sync::Arc::new(BeforeDispense(|level| {
+        level.set_block(TARGET.above(), ids::STONE.default_state(), update::ALL);
+    })));
+    fire(&mut level);
+    assert_eq!(level.block(TARGET.above()), ids::STONE.default_state());
+    assert_eq!(contents(&level), [stack(items::STONE, 2)]);
+    assert_eq!(items_on_ground(&level), 1);
+
+    let mut level = level_with(&[stack(items::STONE, 3)]);
+    level.set_hooks(std::sync::Arc::new(BeforeDispense(|level| {
+        let items = container::items_mut(level, DISPENSER).expect("dispenser block entity");
+        items[0] = ItemStack::EMPTY;
+    })));
+    fire(&mut level);
+    assert_eq!(contents(&level), []);
+    assert_eq!(items_on_ground(&level), 0);
+}
