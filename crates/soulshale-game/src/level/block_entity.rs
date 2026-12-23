@@ -1091,7 +1091,11 @@ impl Level {
             self.listener_uuids(entity, &mut nbt);
             self.block_entities.add_kept(pos, &mut nbt);
             let mut bytes = Vec::new();
-            if soulshale_nbt::write::write_stored_compound(&nbt, &mut bytes).is_err() {
+            if let Err(e) = soulshale_nbt::write::write_stored_compound(&nbt, &mut bytes) {
+                log::error!(
+                    "Cannot save the block entity {:?} at {pos:?}: {e}",
+                    nbt.get("id")
+                );
                 continue;
             }
             let kind = match nbt.get("id") {

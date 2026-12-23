@@ -1268,8 +1268,9 @@ fn loot_table_container_keeps_its_items() {
     assert_eq!(saved.get("LootTableSeed"), nbt.get("LootTableSeed"));
 }
 
-/// Plugin hooks that read the world they are lent while the level fires its events.
 mod hook_reads;
+/// Plugin hooks that read the world they are lent while the level fires its events.
+mod ridden_vehicles;
 
 /// Microbenchmark of a TNT chain like `cargo xtask bench`'s `tnt` scenario: a 16 × 10 × 16
 /// block of TNT ignited once; prints the tick times. Run with
