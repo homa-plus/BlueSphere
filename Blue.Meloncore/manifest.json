@@ -1,7 +1,9 @@
 {
-  "id": "melonmc-core",
-  "name": "MelonMC",
-  "description": "Melon MC is an ultra-fast, multi-threaded Minecraft server core built entirely in Rust. Designed for exceptional performance, low memory footprint, and high player density, Melon MC delivers vanilla gameplay parity alongside modern proxy and plugin capabilities.",
+  "id": "soulshale-core",
+  "name": "Soulshale",
+  "description": "A high-performance Minecraft server written in Rust, with Java and Bedrock client support and native/WASM plugin APIs; Paper and Spigot plugin compatibility is in beta.",
   "version": "0.1.0",
-  "priority": 0
+  "priority": 0,
+  "dependencies": [],
+  "tools": []
 }
