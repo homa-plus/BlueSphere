@@ -605,9 +605,11 @@ impl Inner {
 
     /// Runs `f` with a plugin, `None` for an unknown one. For calls as frequent as events: a
     /// plugin keeps its local index for good, so the first [`CALLED`] are found without the lock
-    /// and without counting a reference.
+    /// and without counting a reference. Not where [`PluginHost::reload`] may put a new build in
+    /// a plugin's place.
     pub(crate) fn with_plugin<R>(&self, local: u32, f: impl FnOnce(&Plugin) -> R) -> Option<R> {
-        let Some(slot) = self.called.get(usize::try_from(local).ok()?) else {
+        let slot = self.called.get(usize::try_from(local).ok()?);
+        let Some(slot) = slot.filter(|_| !self.settings.development) else {
             return self.plugin(local).map(|p| f(&p));
         };
         if slot.get().is_none() {
