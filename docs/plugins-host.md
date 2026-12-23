@@ -153,6 +153,9 @@ ProtocolLib reach.
 
 - `[global]` functions may be called from **any thread**, including plugin threads (the
   Open Bukkit Layer's JVM). They answer from server-wide state, which may be up to one tick old.
+  Functions whose docs say "also in `load`" (the version, memory and CPU use, `server_rule`, static
+  facts of blocks, items, entity types and attributes) answer before the server runs *(crate: give
+  them with `Settings::constants`)*; the others answer `WRONG_PHASE` in `load`.
 - `[read(x)]` and `[write(x)]` take a `Ctx`: the context of a callback, or, for code outside
   every callback (plugin threads, the network), the thread's context from `scheduler.thread_ctx`
   (ABI 1.2), which owns no world. A host may accept any live context that can reach the

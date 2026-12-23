@@ -276,6 +276,7 @@ interface! {
         fn config_save(plugin: PluginId) [host];
         /// The value of a `soulshale.toml` rule as TOML text (e.g.
         /// `chat.max-pending-messages`).
+        /// Also in `load`.
         fn server_rule(plugin: PluginId, name: Str) -> Str [global];
         /// The key of a name (`minecraft:stone`; without a namespace `minecraft`): the same key
         /// for the same name until the server stops. Any well-formed name has a key, known to the
@@ -317,17 +318,22 @@ interface! {
         /// `file/<name>` for a pack in the folder), as in `level.dat`.
         fn data_packs(plugin: PluginId) -> Each<Str> [global];
         /// Static facts of a block type; [`status::NOT_FOUND`] for an unknown block.
+        /// Also in `load`.
         fn block_type(plugin: PluginId, block: Key) -> BlockTypeInfo [global];
         /// Static facts of an item type; [`status::NOT_FOUND`] for an unknown item.
+        /// Also in `load`.
         fn item_type(plugin: PluginId, item: Key) -> ItemTypeInfo [global];
         /// Since 1.1. Static facts of a block state (light, map colour, piston reaction,
         /// sounds, flags), as `BlockData` reports them.
+        /// Also in `load`.
         fn block_state_info(plugin: PluginId, state: BlockState) -> BlockStateInfo [global];
         /// Since 1.3. Static facts of an entity type (`minecraft:entity_type`);
         /// [`status::NOT_FOUND`] for an unknown type.
+        /// Also in `load`.
         fn entity_type(plugin: PluginId, kind: Key) -> EntityTypeInfo [global];
         /// Since 1.3. Static facts of an attribute (`minecraft:attribute`);
         /// [`status::NOT_FOUND`] for an unknown attribute.
+        /// Also in `load`.
         fn attribute(plugin: PluginId, attribute: Key) -> AttributeInfo [global];
         /// Since 1.7. Changes entries of a data-driven registry before it is frozen (Paper's
         /// `RegistryEntryAddEvent`); in `load` only. Once per server start, after the data
