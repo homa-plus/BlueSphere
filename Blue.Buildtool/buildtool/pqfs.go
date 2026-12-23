@@ -27,6 +27,7 @@ const (
 )
 
 type pqHandle struct {
+	mu      sync.Mutex
 	file    *os.File
 	append  bool
 	data    []byte
@@ -458,20 +459,36 @@ func (p *pqFS) Read(name string, buff []byte, offset int64, fh uint64) int {
 }
 
 func (p *pqFS) Write(name string, buff []byte, offset int64, fh uint64) int {
-	if offset < 0 {
-		return -fuse.EINVAL
-	}
 	h := p.getHandle(fh)
 	if h == nil || h.file == nil {
 		return -fuse.EBADF
 	}
-	var n int
-	var err error
-	if h.append {
-		n, err = h.file.Write(buff)
-	} else {
-		n, err = h.file.WriteAt(buff, offset)
+
+	// WinFsp-FUSE represents FILE_WRITE_TO_END_OF_FILE with offset == -1.
+	// cgofuse forwards that value unchanged to this method. A normal WriteAt
+	// cannot handle it, so seek to EOF and use Write while serializing access
+	// to this handle. Handles opened with O_APPEND already have atomic append
+	// semantics at the OS level.
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if offset == -1 || h.append {
+		if !h.append {
+			if _, err := h.file.Seek(0, io.SeekEnd); err != nil {
+				return pqErr(err)
+			}
+		}
+		n, err := h.file.Write(buff)
+		if err != nil {
+			return pqErr(err)
+		}
+		return n
 	}
+	if offset < 0 {
+		return -fuse.EINVAL
+	}
+
+	n, err := h.file.WriteAt(buff, offset)
 	if err != nil {
 		return pqErr(err)
 	}
@@ -483,6 +500,8 @@ func (p *pqFS) Truncate(name string, size int64, fh uint64) int {
 		return -fuse.EINVAL
 	}
 	if h := p.getHandle(fh); h != nil && h.file != nil {
+		h.mu.Lock()
+		defer h.mu.Unlock()
 		return pqErr(h.file.Truncate(size))
 	}
 	rel, err := cleanPQPath(name)
@@ -497,6 +516,8 @@ func (p *pqFS) Truncate(name string, size int64, fh uint64) int {
 
 func (p *pqFS) Flush(name string, fh uint64) int {
 	if h := p.getHandle(fh); h != nil && h.file != nil {
+		h.mu.Lock()
+		defer h.mu.Unlock()
 		return pqErr(h.file.Sync())
 	}
 	return 0
@@ -511,6 +532,8 @@ func (p *pqFS) Release(name string, fh uint64) int {
 	if h == nil || h.file == nil {
 		return 0
 	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	return pqErr(h.file.Close())
 }
 
