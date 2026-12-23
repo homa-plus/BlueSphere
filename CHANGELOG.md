@@ -235,7 +235,7 @@ version shows its section.
   as on Paper. `/attribute` counts them too, like Vanilla: `block_interaction_range` is 5 in
   creative mode, not 4.5.
 - The event of an unknown command says which RCON client sent it (plugin ABI `soulshale.events`
-  1.53).
+  1.54).
 
 ### Bedrock
 

@@ -7613,7 +7613,7 @@ struct SoulUnknownCommandEvent {
      */
     const SoulTextOut *message_out;
     /**
-     * Since 1.53. Where the command's output goes, as
+     * Since 1.54. Where the command's output goes, as
      * `Sender::answer` (0 for a player and the
      * console); read it only when the header's size covers it.
      */
@@ -13160,7 +13160,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 53
+#define SOUL_EVENTS_MINOR 54
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
