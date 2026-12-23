@@ -1,4 +1,7 @@
+# target-lint, target-port and target-size: the lanes of scripts/train-check.sh. The build box
+# cleans untracked files before every check; not ignored, those lanes built from nothing each time.
 /target
+/target-*/
 /.plugin-sources
 **/*.rs.bk
 /run
