@@ -330,10 +330,16 @@ impl PollingWait {
 
     /// Before a sleep of the wait.
     pub fn serve(&mut self) {
+        self.answer();
+        self.0.sleeping();
+    }
+
+    /// [`PollingWait::serve`] without a sleep after it: before work the waiting thread does
+    /// itself, which may go on without a sleep for as long as it finds some.
+    pub fn answer(&mut self) {
         let bell = Arc::clone(&self.0.bell);
         lend::run_helps(&bell);
         lend::serve_holds(self.0.wait, None, self.1, false);
-        self.0.sleeping();
     }
 }
 
