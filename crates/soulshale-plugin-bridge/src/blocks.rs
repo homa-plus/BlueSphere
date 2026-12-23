@@ -87,7 +87,7 @@ fn load_edge_chunks(level: &mut soulshale_game::level::Level, pos: soulshale_bas
     let mut load = |dx: i32, dz: i32| {
         let at = soulshale_base::ChunkPos::new(chunk.x + dx, chunk.z + dz);
         if level.chunks.visibility(at) == soulshale_world::chunks::Visibility::Hidden
-            && super::chunks::valid_chunk(at.x, at.z).is_ok()
+            && super::bounds::valid_chunk(at.x, at.z).is_ok()
         {
             level.load_chunk_for_plugin(at);
         }

@@ -245,6 +245,13 @@ fn discard(t: &mut MissileTick<'_, '_>) {
     }
 }
 
+/// [`discard`] of a missile that hit something: plugins see the removal cause `HIT`.
+fn discard_hit(t: &mut MissileTick<'_, '_>) {
+    discard(t);
+    let hit = crate::gameplay_actions::remove_cause::HIT;
+    t.cx.discard_causes.insert(t.id, hit);
+}
+
 // --- Fireballs --------------------------------------------------------------------------------
 
 /// `AbstractHurtingProjectile.tick`.
@@ -380,7 +387,7 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
         let Some((radius, fire)) =
             crate::gameplay_actions::explosion_prime(t.ents, me, radius, fire)
         else {
-            discard(t);
+            discard_hit(t);
             return;
         };
         t.cx.actions.push(WorldAction::Explode(ExplosionRequest {
@@ -393,7 +400,7 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
             fire,
         }));
     }
-    discard(t);
+    discard_hit(t);
 }
 
 fn fire_ticks(ents: &Entities, id: EntityId) -> i32 {
@@ -655,7 +662,7 @@ fn bullet_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit) {
         Hit::Miss => return,
     }
     land(t, hit);
-    discard(t);
+    discard_hit(t);
 }
 
 /// `ShulkerBullet.hurtServer`: any hit makes the hurt sound and crit particles and destroys it
@@ -685,6 +692,8 @@ pub fn hurt_bullet(
         d.removed = true;
     }
     cx.discarded.push(id);
+    let death = crate::gameplay_actions::remove_cause::DEATH;
+    cx.discard_causes.insert(id, death);
     crate::output::game_event(
         env.out,
         crate::game_events::events().entity_damage,
@@ -869,7 +878,7 @@ fn potion_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3) 
         .push(WorldAction::LevelEvent(event, block, color));
     t.cx.actions.push(WorldAction::LevelEvent(sound, block, 0));
     let _ = me;
-    discard(t);
+    discard_hit(t);
 }
 
 /// `onHitAsPotion` of a splash potion: the effects on the living around the impact.
@@ -1145,6 +1154,8 @@ pub fn attacked_by_player(t: &mut MissileTick<'_, '_>, player: EntityId) {
     crate::output::game_event(t.env.out, event, pos, Some(t.id));
     discard(t);
     t.cx.discarded.push(t.id);
+    let death = crate::gameplay_actions::remove_cause::DEATH;
+    t.cx.discard_causes.insert(t.id, death);
     // The hit counts (`causeFoodExhaustion(0.1F)`).
     if let Some(p) = t.ents.player_mut(player) {
         crate::survival::player::cause_food_exhaustion(

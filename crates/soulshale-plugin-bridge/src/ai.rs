@@ -191,9 +191,7 @@ impl AiWrite for PluginWorld<'_> {
             properties,
             flags: spec.flags,
         };
-        npcs::spawn_npc(self, &npc)
-            .map(Uuid::from_u128)
-            .map_err(err)
+        npcs::spawn_npc(self, &npc).map(Uuid::from_u128)
     }
 
     fn set_npc_profile(&mut self, npc: Uuid, name: &str, properties: &str) -> Result<()> {

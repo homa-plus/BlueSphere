@@ -50,7 +50,7 @@ fn err(code: i32) -> Error {
 
 /// Whether a position is finite and inside the world's coordinate limits.
 pub(super) fn valid_pos(p: [f64; 3]) -> bool {
-    p.iter().all(|v| v.is_finite() && v.abs() < 3.0e7)
+    super::bounds::valid_position(p)
 }
 
 pub(super) fn vec3(v: Vec3) -> [f64; 3] {
@@ -721,9 +721,7 @@ impl EntitiesWrite for PluginWorld<'_> {
 
     fn spawn(&mut self, _world: WorldHandle, spec: &SpawnSpec) -> Result<Uuid> {
         let (kind, pos, nbt) = spawn_data(spec)?;
-        entity_ops::spawn_entity(self, kind, pos, &nbt, !carries_data(&nbt))
-            .map(Uuid::from_u128)
-            .map_err(err)
+        entity_ops::spawn_entity(self, kind, pos, &nbt, !carries_data(&nbt)).map(Uuid::from_u128)
     }
 
     fn prepare_mob(&mut self, world: WorldHandle, kind: Key, pos: Vec3) -> Result<u64> {
@@ -952,7 +950,7 @@ fn spawn_in_play(
         ));
     }
     soulshale_command_exec::execute::summon_in_level(level, kind, pos, nbt)
-        .ok_or_else(|| Error::invalid("the spawn was refused"))
+        .map_err(|e| entity_ops::spawn_error(&e, "the spawn was refused"))
 }
 
 fn modifier_change(

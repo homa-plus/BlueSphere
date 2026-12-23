@@ -296,6 +296,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "take_stages",
             "fire_voice",
             "set_armed",
+            // What the handlers write counts itself.
+            "publish",
         ],
     ),
     (
@@ -311,6 +313,22 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "lock_token",
             "wait_lock",
             "wake_lock",
+            "open_identity",
+            "close_identity",
+            "set_child_rights",
+        ],
+    ),
+    // What the called function writes counts itself.
+    (
+        "Interop",
+        &[
+            "offer",
+            "withdraw",
+            "find",
+            "call",
+            "call_later",
+            "answer",
+            "apis",
         ],
     ),
     (

@@ -275,7 +275,7 @@ impl OreFeature {
         );
         let min_section = level.min_y() >> 4;
         let (lowest, highest) = level.write_heights();
-        // `/place` and plugins: every block goes to the live world or the record.
+        // `/place` and plugins: every block goes to the live world or a record.
         let reported = level.reports_writes();
         let plain = self.config.plain_table().filter(|_| !reported);
         let mut placed = 0;

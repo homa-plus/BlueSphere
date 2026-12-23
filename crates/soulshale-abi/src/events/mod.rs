@@ -113,6 +113,16 @@ interface! {
         /// and has none at the moment: it arms the handler before such a listener may hear
         /// the next event. [`crate::status::NOT_FOUND`] for no handler of the plugin.
         fn set_armed(plugin: PluginId, handler: u64, armed: Bool) [host];
+        /// Since 1.65. [`Events::fire`] of an event under the plugin's own name: the name of
+        /// `kind` begins with the id of the plugin that fires it and `:` (`shop:sold`,
+        /// [`crate::status::DENIED`] otherwise), so a handler with
+        /// [`subscribe_flag::GENUINE`] knows whom it comes from. `identity` names a plugin this
+        /// one hosts (`hosting.open_identity`), 0 the plugin itself; an event of a hosted
+        /// plugin also reaches the handlers of its host (those with
+        /// [`subscribe_flag::NESTED`] when the host is in a call on this thread).
+        /// [`crate::status::LIMIT`] for more than
+        /// [`MAX_DATA`](crate::interop::interop_limits::MAX_DATA) bytes.
+        fn publish(plugin: PluginId, ctx: Ctx, identity: u32, kind: u32, data: Bytes) -> Bool [host];
     }
 }
 

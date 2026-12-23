@@ -75,7 +75,7 @@ The guide [Run your first server](https://docs.soulshale.org/guides/quick-start)
 | Linux or a 64-bit Raspberry Pi | The install script below: Soulshale runs as a service and starts with the system |
 | A host that only starts a jar | The [server jar](docs/server-jar.md) |
 | Pterodactyl or Pelican | The [panel guide](https://docs.soulshale.org/guides/pterodactyl-pelican) |
-| No computer for it | A free server from [our panel](https://panel.soulshale.org) or from [megapanel.cloud](https://megapanel.cloud) |
+| No computer for it | [megapanel.cloud](https://megapanel.cloud) offers free Soulshale servers for testing. Someone else runs this service, not us |
 | Only a browser | [play.soulshale.org](https://play.soulshale.org) runs a server in a tab: on a desktop computer, without plugins |
 
 **Docker.** `SOULSHALE_EULA=true` accepts the Minecraft EULA. Your world is kept in the volume `soulshale-data`.

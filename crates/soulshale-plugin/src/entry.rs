@@ -365,10 +365,12 @@ unsafe extern "C" fn enable<L: Lifecycle>(ctx: abi::Ctx) -> Status {
 unsafe extern "C" fn disable<L: Lifecycle>(ctx: abi::Ctx) -> Status {
     guard(|| {
         let ctx = Ctx::new(ctx);
-        report(
+        let status = report(
             "disable",
             <L::Mode as Mode<L::Plugin>>::with(|this| L::stop(this, &ctx)),
-        )
+        );
+        crate::command::clear();
+        status
     })
 }
 

@@ -332,6 +332,7 @@ impl Codec {
         let mut post_processing_tag = None;
         let mut retrogen = None;
         let mut blending = None;
+        let mut upgrade_pending = false;
         let mut noise_biomes: Vec<Option<PalettedContainer<Biomes>>> = vec![None; count];
         // A section that does not decode as the current format may be of an older version,
         // which is only known once `DataVersion` is read.
@@ -359,6 +360,11 @@ impl Codec {
                 (b"blending_data", TagType::Compound) => {
                     blending = old_generation(&c.read(ty)?).map(Arc::new);
                     // Written back as stored.
+                    extra.extend_from_slice(&at[..at.len().saturating_sub(c.rest().len())]);
+                }
+                (b"UpgradeData", TagType::Compound) => {
+                    c.skip(ty)?;
+                    upgrade_pending = true;
                     extra.extend_from_slice(&at[..at.len().saturating_sub(c.rest().len())]);
                 }
                 (b"isLightOn", _) => light_on = c.int(ty)? == Some(1),
@@ -426,17 +432,7 @@ impl Codec {
         if stored != (Some(i64::from(pos.x)), Some(i64::from(pos.z))) {
             return Err(invalid(format!("chunk {pos:?} is stored at {stored:?}")).into());
         }
-        let status = match status.as_deref() {
-            // Before 26.1, terrain was three statuses; their result is regenerated.
-            Some(
-                names::worldgen::chunk_generator::NOISE
-                | names::worldgen::noise::SURFACE
-                | "minecraft:carvers",
-            ) => ChunkStatus::Biomes,
-            Some(name) => ChunkStatus::by_name(name)
-                .ok_or_else(|| invalid(format!("chunk {pos:?}: unknown status {name}")))?,
-            None => ChunkStatus::Empty,
-        };
+        let status = status_of(status.as_deref(), pos)?;
         // `ChunkType.PROTOCHUNK`: its block entities are loaded pending.
         let block_entities_pending = status < ChunkStatus::Full;
         let retrogen::Loaded {
@@ -475,6 +471,7 @@ impl Codec {
             retrogen: retrogen.map(Arc::new),
             block_entities_pending,
             blending,
+            upgrade_pending,
         };
         provisional_biomes(&mut chunk, info);
         Ok(chunk)
@@ -1049,6 +1046,29 @@ pub(crate) fn old_generation_in_extra(extra: &[u8]) -> Option<OldGeneration> {
     let tag = soulshale_nbt::read::read_network(&mut &extra[..], &mut Budget::record(extra.len()))
         .ok()??;
     old_generation(tag.as_compound()?.get("blending_data")?)
+}
+
+/// The status a chunk stored as `status` goes on from.
+fn status_of(status: Option<&str>, pos: ChunkPos) -> io::Result<ChunkStatus> {
+    Ok(match status {
+        // Before 26.1, terrain was three statuses; their result is regenerated.
+        Some(
+            names::worldgen::chunk_generator::NOISE
+            | names::worldgen::noise::SURFACE
+            | "minecraft:carvers",
+        ) => ChunkStatus::Biomes,
+        Some(name) => ChunkStatus::by_name(name)
+            .ok_or_else(|| invalid(format!("chunk {pos:?}: unknown status {name}")))?,
+        None => ChunkStatus::Empty,
+    })
+}
+
+/// Whether the stored tags `extra` of a chunk hold `UpgradeData`
+/// ([`ProtoChunk::upgrade_pending`]).
+pub(crate) fn upgrade_data_in_extra(extra: &[u8]) -> bool {
+    // A root entry: compound type, name length 11, name.
+    const ENTRY: &[u8] = b"\x0a\x00\x0bUpgradeData";
+    extra.windows(ENTRY.len()).any(|w| w == ENTRY)
 }
 
 /// Appends a compound as an entry of the `extra` compound's entry bytes.

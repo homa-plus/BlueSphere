@@ -368,7 +368,10 @@ flowchart TD
   the owner's step goes on and serves the holder's call at its next safe point. The handler's
   event state (taking the rest of the dispatch, its changes) goes along and back. A thread that
   would decline a request through such a lock wait, or through a thread running a handed call,
-  waits instead and wakes the lock waiter. Running the call on the holder rather than lending
+  waits instead and wakes the lock waiter. While a thread runs a handed call inside a wait for a
+  world, nobody lends that world to the wait, which could not take it before the call ends. A
+  thread that handed its own call over and is handed another one meanwhile takes its call back if
+  nobody runs it yet, and its worlds as soon as it ended. Running the call on the holder rather than lending
   the lock to the owner keeps the plugin's own monitors reentrant, as on Paper. Only with
   contention: an uncontended lock runs no new code.
   The same way out ends every other cycle through a plugin's lock: two threads that each hold
@@ -386,6 +389,14 @@ flowchart TD
   instance): then the wait ends as refused when nothing else can end the cycle
   (`owner_wait_or_refuse`), and the layer cancels the event instead of skipping its handler. A
   layer from before 1.4 waits on its own, unseen by the server: it can still hang.
+- **Calls between plugins.** A function of another plugin (`soulshale.interop` `call`) runs on the
+  caller's thread with what the caller's context owns, under the provider's lock when the provider
+  is serialized. The wait for that lock lends the caller's world like every other one. A function
+  that can run nested in its plugin (`NESTED`) is handed to the lock's holder as an event handler
+  is; any other ends with `BUSY` when the wait would close a cycle (`owner_wait_or_refuse`), and
+  so may other calls that are in the cycle at that moment. A call that ended with `BUSY` did not
+  run. `call_later` waits for nobody: it runs as a task of the provider, and its answer comes as
+  a task of the caller.
 - **Watchdog.** A wait over 1 ms is logged at debug level; a wait over 1 s logs the whole
   chain of waiting threads and the worlds they wait for, at debug level (a slow tick, which
   "Can't keep up!" shows, as on Paper) or as a warning if the chain is a cycle; a wait over

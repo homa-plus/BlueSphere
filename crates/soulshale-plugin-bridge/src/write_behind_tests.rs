@@ -893,3 +893,38 @@ fn copies_of_what_an_entity_carries_are_found() {
 
 struct NoHooks;
 impl soulshale_game::hooks::GameHooks for NoHooks {}
+
+/// A listener that cancels every spawn.
+struct NoSpawns;
+impl soulshale_game::hooks::GameHooks for NoSpawns {
+    fn wants(&self, kind: soulshale_game::hooks::EventKind) -> bool {
+        kind == soulshale_game::hooks::EventKind::EntitySpawn
+    }
+
+    fn event(&self, _: HookWorld<'_>, event: &mut soulshale_game::hooks::Event) {
+        event.cancelled = true;
+    }
+}
+
+/// A spawn a listener cancels is told apart from one that fails, which is worth a warning.
+#[test]
+fn a_cancelled_spawn_is_no_failure() {
+    let mut level = level_with(&[]);
+    let stacks = Stacks::default();
+    let spawn = |level: &mut Level| {
+        let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+        view.damage = Some(DamageWorld::Level(level));
+        drop_of(r#"id:"minecraft:diamond",count:1"#)(&mut view)
+    };
+    level.set_hooks(Arc::new(NoSpawns));
+    let cancelled = spawn(&mut level).expect_err("cancelled");
+    assert!(cancelled.is_cancelled());
+    assert_eq!(cancelled.code, status::INVALID_ARGUMENT);
+    assert!(lying(&level, DROPPED).is_none());
+
+    level.set_hooks(Arc::new(NoHooks));
+    spawn(&mut level).expect("spawned");
+    let taken = spawn(&mut level).expect_err("the UUID is taken");
+    assert!(!taken.is_cancelled());
+    assert_eq!(taken.code, status::INVALID_ARGUMENT);
+}

@@ -22,6 +22,11 @@ version shows its section.
 - Restoring a backup reads and checks the whole backup and the free disk space first. If something
   is wrong with it, nothing is changed. A restore that was interrupted is noticed at the next
   start: the server does not open the half restored world and says what to do.
+- **Automatic backups also come on servers that run only for short times.** With `backup.interval`,
+  a server without a backup started to count again at every start, and an empty server that was
+  paused or asleep made none. So a server that was restarted more often than the interval, or that
+  was mostly empty, could stay without any backup. Now the time counts across restarts, and after
+  someone played, a paused or sleeping server makes the backup when it is due.
 - A backup that is scheduled for a restore is no longer deleted by `backup.keep`.
 - Backups keep extra worlds apart whose folders have the same name, and they include extra worlds
   that were unloaded since the start.
@@ -76,6 +81,12 @@ version shows its section.
   `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
   once, and a removed command leaves nothing in memory. More in
   [Commands and permissions](docs/plugins-commands.md#commands-while-the-plugin-runs).
+- Plugins written in Rust free what their command handlers hold when they are turned off, reloaded
+  or restarted. Before, it stayed in memory until the server stopped.
+- A WebAssembly plugin with commands leaves nothing in memory when it is reloaded with
+  `/wasm reload`, `/wasm grant` or `/wasm revoke`, or turned off. Before, a part of the old build
+  stayed after each time until the server stopped. This needs the next version of the WebAssembly
+  layer.
 - Command suggestions of a Rust plugin can begin at any place of the typed text
   (`SuggestRequest::set_start`), so `/place max n` offers `north` and not `max north`. Slow ones are
   found off the tick (`Command::suggests_async`, `Command::async_suggestions`). WebAssembly plugins
@@ -127,6 +138,8 @@ version shows its section.
 - Plugins can tell whether a permission was allowed or denied to a player on purpose or is just not
   set (`Player::permission_state`, plugin ABI `soulshale.commands` 1.10). More in
   [Permissions](docs/plugins-commands.md#permissions).
+- Plugins can place trees and structures, search for structures and biomes, and move players and
+  entities at block -30,000,000 too. It belongs to the world, but these calls refused it.
 - Plugins can rotate and mirror single block states or whole palettes the way structures are placed
   (`BlockState::transformed`, `transform_states`, plugin ABI `soulshale.blocks` 1.17).
 - What a plugin changes in `InventoryPickupItemEvent` (the hopper's or hopper minecart's slots, the
@@ -299,6 +312,12 @@ version shows its section.
 - Plugins place large structure templates in parts, so the world no longer has to wait for the whole
   template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
   same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
+- Plugins of every kind can offer functions to each other: a native, a WebAssembly and a Java plugin
+  can work together, and each of them can be turned off or reloaded meanwhile. This version brings
+  the server's part (plugin ABI `soulshale.interop` 1.0); the plugin SDKs and the layers follow.
+  A WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
+  console names the command that gives it. More in
+  [Functions other plugins call](docs/plugins-providers.md#functions-other-plugins-call).
 
 ### Tunnel
 
@@ -340,6 +359,13 @@ version shows its section.
 
 ### Fixes
 
+- Dropped items from Paper worlds that nobody could pick up can be picked up again: a `PickupDelay`
+  below 0, which earlier versions of Paper saved for items that found no room, counts as none.
+- `/data remove entity` resets the `PickupDelay`, `Age` and `Health` of a dropped item, and clears
+  the block a minecart shows (`DisplayState`), as in Vanilla.
+- `/particle` takes a block state as `{id:"...",properties:{...}}`, as in Vanilla 26.4.
+- Plugins see that a fireball, wind charge, llama spit, shulker bullet or potion left the world
+  because it hit something (`HIT`), as on Paper.
 - Items a plugin drops right after it removed an entity in an event (a projectile that hit, a potion,
   TNT, falling sand, a destroyed minecart) are no longer lost.
 - An item is no longer duplicated when a plugin removes it while a hopper, a hopper minecart or a

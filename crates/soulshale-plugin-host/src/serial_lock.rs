@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
 use std::sync::{Mutex, PoisonError};
 
 use soulshale_handover::{
-    LockWait, ThreadToken, Wait, Waker, offer_help, owner_wait_for, owner_wait_or_help, waker,
+    LockWait, ThreadToken, Wait, Waker, offer_help, owner_wait_for, owner_wait_or_help,
+    owner_wait_or_refuse, waker,
 };
 
 /// A token of the current thread, never 0 and unique among threads (for [`SerialLock`]).
@@ -88,6 +89,47 @@ impl SerialLock {
             }
         };
         Lock::Held(self.guard(me, guard))
+    }
+
+    /// [`SerialLock::lock`] for a call that cannot run on the holder: `None` when the lock never
+    /// comes free while this thread waits, because its holder waits for this thread, directly
+    /// or through other threads.
+    pub(crate) fn lock_or_refuse(
+        &self,
+        held: &mut impl crate::context::Held,
+    ) -> Option<SerialGuard<'_>> {
+        let me = thread_token();
+        if self.holder.load(Ordering::Acquire) == me {
+            return Some(SerialGuard {
+                lock: self,
+                guard: None,
+            });
+        }
+        let guard = match self.lock.try_lock() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                let mut waited = None;
+                held.hold(&mut || waited = self.wait_or_refuse());
+                waited?
+            }
+        };
+        Some(self.guard(me, guard))
+    }
+
+    /// Blocks until the lock is free; `None` as [`SerialLock::lock_or_refuse`] says.
+    fn wait_or_refuse(&self) -> Option<std::sync::MutexGuard<'_, ()>> {
+        loop {
+            let holder = self.holder.load(Ordering::Acquire);
+            let ready = || self.try_take(holder);
+            let tried = match crate::crash::waker_of(holder) {
+                Some(by) => owner_wait_or_refuse(Wait::PluginLock, &by, ready)?,
+                None => owner_wait_for(Wait::PluginLock, ThreadToken::from_raw(holder), ready),
+            };
+            if let Try::Free(guard) = tried {
+                return Some(guard);
+            }
+        }
     }
 
     /// Whether this thread holds the lock (the holder a waiter handed its call to).
