@@ -247,6 +247,8 @@ impl Connection {
                 log::debug!("A player clicked invalid slot index {}", p.slot);
                 return None;
             }
+            // For the event's action; the click itself reads it again.
+            view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
             if view.menu.shared.is_some()
                 && crate::menu::shared_click::park(
                     view, hooks, actor.uuid, p.slot, p.button, p.input,
@@ -606,6 +608,7 @@ impl Connection {
             log::debug!("A player clicked invalid slot index {}", p.slot);
             return;
         }
+        play.inventory.menu.creative = play.actor.game_mode == soulshale_config::GameMode::Creative;
         // Plugins may cancel the click: nothing changes, the client is corrected.
         if !play.acting(|play| {
             let (data, hooks, player) = (Some(play.data), play.hooks, play.actor.uuid);

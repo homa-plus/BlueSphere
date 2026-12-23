@@ -62,33 +62,6 @@ pub trait LevelSlots {
     fn world_count(&self) -> usize;
 }
 
-/// A level an [`Env`] uses: its own (borrowed with the execution) or another world's (borrowed
-/// for this access).
-#[derive(Debug)]
-pub enum LevelGuard<'e> {
-    Own(&'e mut soulshale_game::level::Level),
-    Other(std::cell::RefMut<'e, soulshale_game::level::Level>),
-}
-
-impl std::ops::Deref for LevelGuard<'_> {
-    type Target = soulshale_game::level::Level;
-    fn deref(&self) -> &Self::Target {
-        match self {
-            LevelGuard::Own(level) => level,
-            LevelGuard::Other(level) => level,
-        }
-    }
-}
-
-impl std::ops::DerefMut for LevelGuard<'_> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        match self {
-            LevelGuard::Own(level) => level,
-            LevelGuard::Other(level) => level,
-        }
-    }
-}
-
 /// A level an [`Env`] reads: its own or another world's (borrowed for this access).
 #[derive(Debug)]
 pub enum LevelRead<'e> {

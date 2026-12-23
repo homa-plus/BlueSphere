@@ -153,6 +153,10 @@ impl MenuSlots for OwnClick<'_> {
         self.menu.inventory.slot_max(slot)
     }
 
+    fn collects_from(&self, slot: usize) -> bool {
+        self.menu.inventory.collects_from(slot)
+    }
+
     fn result_container(&self, slot: usize) -> bool {
         self.menu.inventory.result_container(slot)
     }
@@ -195,6 +199,10 @@ impl MenuSlots for OwnClick<'_> {
     }
 
     fn inventory(&mut self) -> &mut PlayerInventory {
+        self.menu.inventory
+    }
+
+    fn inventory_ref(&self) -> &PlayerInventory {
         self.menu.inventory
     }
 }

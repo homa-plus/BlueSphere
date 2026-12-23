@@ -821,6 +821,15 @@ impl MenuSlots for PlayerInventory {
     fn inventory(&mut self) -> &mut PlayerInventory {
         self
     }
+
+    fn inventory_ref(&self) -> &PlayerInventory {
+        self
+    }
+
+    fn collects_from(&self, slot: usize) -> bool {
+        // The grid and its result, the storage and the hotbar.
+        !(5..9).contains(&slot) && slot != 45
+    }
 }
 
 /// `Player.getDestroySpeed` with the player's `mining_efficiency` and `block_break_speed`, the

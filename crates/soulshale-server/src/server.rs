@@ -678,9 +678,7 @@ impl Server {
     fn global_pre_phase(&mut self) {
         // Plugin tasks between ticks that found no wait (an overloaded server) run first.
         self.run_plugin_tasks_between_ticks();
-        if !self.remote_menus.is_empty() {
-            lent::LentWorlds::new(self).tick_menus();
-        }
+        lent::LentWorlds::new(self).menus();
         while let Some(msg) = self.global_queue.pop_front() {
             match msg {
                 ServerMsg::Console(line) => self.console_lines.push_back(line),

@@ -52,6 +52,14 @@ version shows its section.
 
 ### Plugins
 
+- A menu a plugin opens over another player's inventory or ender chest stays open when that player
+  dies and respawns, also in another world, as on Paper. Items put into the inventory on the death
+  screen are kept.
+- `InventoryClickEvent.getAction()` names clicks as precisely as Paper: for example `PLACE_SOME`,
+  the bundle actions, and `NOTHING` where a click does nothing. Native plugins read it as `action`.
+- `/item modify entity` and `/loot replace entity` also change players and entities in another world.
+- A console command that gives, replaces, enchants or clears something on a player in another world
+  lets the plugins that listen to its events reach the overworld.
 - Plugins written in Rust get safe calls for what needed hand-built records before: NPCs, players
   without a client, sounds and particles for a whole world, recipes, toasts, chat types, resource
   packs, pause menu links, map drawings, trees, the search for biomes, blocks with their data, HTTP

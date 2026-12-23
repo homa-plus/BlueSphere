@@ -144,6 +144,12 @@ impl<'a> ClickEvent<'a> {
     pub fn flags(&self) -> u32 {
         self.raw.flags
     }
+
+    ///  Since 1.65. One of `click_action`: what the click does to the slot and the cursor
+    ///  as they are before the handlers run; it stays when a handler changes them.
+    pub fn action(&self) -> u32 {
+        self.raw.action
+    }
 }
 
 ///  `INVENTORY_DRAG`: the end of a drag over two slots or more. Since 1.53 a drag over one
@@ -327,6 +333,11 @@ impl<'a> CraftEvent<'a> {
     ///  The click's button.
     pub fn button(&self) -> i32 {
         self.raw.button
+    }
+
+    ///  Since 1.65. One of `click_action`, see `ClickEvent::action`.
+    pub fn action(&self) -> u32 {
+        self.raw.action
     }
 }
 

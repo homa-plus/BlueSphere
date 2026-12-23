@@ -356,19 +356,22 @@ impl MenuSlots for ContainerView<'_> {
                 Some(Source::Container(0)),
             )
             | (MenuKind::Mount { .. }, Some(Source::Container(0..=1))) => 1,
-            // `Slot.getMaxStackSize`: the container's, which a plugin may have set.
-            (_, Some(Source::Container(_))) => {
-                let block = match self.menu.storage {
-                    Storage::Block(p) => Some(crate::block::ContainerRef::Block(p)),
-                    Storage::Double(a, b) => Some(crate::block::ContainerRef::Double(a, b)),
-                    _ => None,
-                };
-                block
-                    .and_then(|c| c.max_stack_override(self.level))
-                    .unwrap_or(super::super::CONTAINER_MAX)
-            }
-            _ => super::super::CONTAINER_MAX,
+            _ => self.container_max(slot),
         }
+    }
+
+    /// The container's own limit, which a plugin may have set.
+    fn container_max(&self, slot: usize) -> i32 {
+        let block = match (self.menu.source(slot), self.menu.storage) {
+            (Some(Source::Container(_)), Storage::Block(p)) => crate::block::ContainerRef::Block(p),
+            (Some(Source::Container(_)), Storage::Double(a, b)) => {
+                crate::block::ContainerRef::Double(a, b)
+            }
+            _ => return super::super::CONTAINER_MAX,
+        };
+        block
+            .max_stack_override(self.level)
+            .unwrap_or(super::super::CONTAINER_MAX)
     }
 
     fn may_pickup(&self, game_data: Option<&soulshale_gamedata::GameData>, slot: usize) -> bool {
@@ -641,6 +644,10 @@ impl MenuSlots for ContainerView<'_> {
     }
 
     fn inventory(&mut self) -> &mut PlayerInventory {
+        self.inv
+    }
+
+    fn inventory_ref(&self) -> &PlayerInventory {
         self.inv
     }
 
