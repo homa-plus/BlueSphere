@@ -51,6 +51,12 @@ version shows its section.
 
 ### Plugins
 
+- Plugins written in Rust get safe calls for what needed hand-built records before: NPCs, players
+  without a client, sounds and particles for a whole world, recipes, toasts, chat types, resource
+  packs, pause menu links, map drawings, trees, the search for biomes, blocks with their data, HTTP
+  on the game port and changes to registries. Existing plugins keep compiling. More in
+  [Worlds, blocks and entities](docs/plugins-worlds.md) and
+  [Recipes](docs/plugins-items.md#recipes).
 - Plugins written in Rust add and remove commands while the server runs (`Ctx::command`,
   `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
   once, and a removed command leaves nothing in memory. More in

@@ -1,7 +1,10 @@
 //! Players: [`Player`] for what any thread may do, [`PlayerMut`] on the player's owner.
 
+use soulshale_abi::advancements::ToastSpec;
+use soulshale_abi::client::server_link;
 use soulshale_abi::players::{
-    ClientInfo, ParticleSpec, PlayerInfo, PlayerPosition, PlayerState, SoundSpec, TitleSpec,
+    ChatSpec, ClientInfo, ParticleSpec, PlayerInfo, PlayerPosition, PlayerState, ResourcePackSpec,
+    SoundSpec, TitleSpec,
 };
 use soulshale_abi::{self as abi, Location, Uuid, Vec3};
 
@@ -9,6 +12,7 @@ use crate::ctx::Ctx;
 use crate::entity::EntityMut;
 use crate::entity_view::EntityView;
 use crate::error::Result;
+use crate::event::ResourcePack;
 use crate::item::ItemStack;
 use crate::props::Props;
 use crate::raw;
@@ -117,7 +121,8 @@ impl Player {
         raw::players::set_tab_list(self.0, header, footer)
     }
 
-    /// Plays a sound for it (`source` from [`abi::players::sound_source`]).
+    /// Plays a sound for it (`source` from [`abi::players::sound_source`]);
+    /// [`Player::play_sound`] takes a [`Sound`](crate::Sound).
     pub fn sound(
         &self,
         sound: &str,
@@ -143,7 +148,7 @@ impl Player {
         raw::players::stop_sound(self.0, sound, source)
     }
 
-    /// Shows particles to it.
+    /// Shows particles to it; [`Player::show_particles`] takes [`Particles`](crate::Particles).
     pub fn particles(
         &self,
         particle: &str,
@@ -162,6 +167,86 @@ impl Player {
             force: 0,
         };
         raw::players::spawn_particle(self.0, &spec)
+    }
+
+    /// Shows it a toast like a completed advancement's, without an advancement (`frame` from
+    /// [`abi::advancements::advancement_frame`]).
+    pub fn toast(&self, icon: &ItemStack, title: &Text, frame: u32) -> Result<()> {
+        let spec = ToastSpec {
+            size: abi::size_of::<ToastSpec>(),
+            icon: icon.handle(),
+            title: title.raw(),
+            frame,
+        };
+        raw::advancements::toast(self.0, &spec)
+    }
+
+    /// Sends an unsigned chat message its client shows as chat of a chat type
+    /// (`minecraft:chat`, a data pack's), with the sender's name and, for types that show one
+    /// (`minecraft:msg_command_incoming`), the target's.
+    pub fn send_chat(
+        &self,
+        chat_type: &str,
+        message: &Text,
+        sender: &Text,
+        target: Option<&Text>,
+    ) -> Result<()> {
+        let none = Text::default();
+        let spec = ChatSpec {
+            size: abi::size_of::<ChatSpec>(),
+            chat_type: abi::Str::new(chat_type),
+            message: message.raw(),
+            sender: sender.raw(),
+            target: target.unwrap_or(&none).raw(),
+        };
+        raw::players::send_chat(self.0, &spec)
+    }
+
+    /// Asks its client to load a resource pack; the answers come as
+    /// [`PlayerResourcePack`](crate::event::PlayerResourcePack).
+    pub fn push_resource_pack(&self, pack: &ResourcePack<'_>) -> Result<()> {
+        let none = Text::default();
+        let spec = ResourcePackSpec {
+            size: abi::size_of::<ResourcePackSpec>(),
+            id: pack.id,
+            url: abi::Str::new(pack.url),
+            hash: abi::Str::new(pack.hash),
+            prompt: pack.prompt.unwrap_or(&none).raw(),
+            required: abi::Bool::from(pack.required),
+        };
+        raw::players::push_resource_pack(self.0, &spec)
+    }
+
+    /// Unloads a resource pack by its id from its client; `None` unloads all.
+    pub fn pop_resource_pack(&self, id: Option<Uuid>) -> Result<()> {
+        raw::players::pop_resource_pack(self.0, id.unwrap_or(Uuid::NIL), id.is_none())
+    }
+
+    /// Sets the links of its pause menu.
+    pub fn server_links(&self, links: &[ServerLink<'_>]) -> Result<()> {
+        let none = Text::default();
+        let links: Vec<abi::client::ServerLink> = links
+            .iter()
+            .map(|link| {
+                let (kind, label) = match link.label {
+                    LinkLabel::Known(kind) => (kind, &none),
+                    LinkLabel::Custom(label) => (server_link::CUSTOM, label),
+                };
+                abi::client::ServerLink {
+                    kind,
+                    label: label.raw(),
+                    url: abi::Str::new(link.url),
+                }
+            })
+            .collect();
+        raw::client::server_links(self.0, &links)
+    }
+
+    /// Adds, removes or replaces the extra words its client completes in chat (`action` from
+    /// [`abi::client::completion_action`]).
+    pub fn chat_completions(&self, action: u32, words: &[&str]) -> Result<()> {
+        let words: Vec<abi::Str> = words.iter().map(|word| abi::Str::new(word)).collect();
+        raw::client::chat_completions(self.0, action, &words)
     }
 
     /// Kicks it.
@@ -221,6 +306,37 @@ impl Player {
     /// replaces its old one.
     pub fn entity_view(&self, entity: i32, view: &EntityView) -> Result<()> {
         raw::client::entity_view(self.0, entity, &view.nbt()?)
+    }
+}
+
+/// A link of the pause menu ([`Player::server_links`]).
+#[derive(Clone, Copy, Debug)]
+pub struct ServerLink<'a> {
+    label: LinkLabel<'a>,
+    url: &'a str,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum LinkLabel<'a> {
+    Known(u32),
+    Custom(&'a Text),
+}
+
+impl<'a> ServerLink<'a> {
+    /// A link with one of the client's own labels ([`abi::client::server_link`]).
+    pub const fn known(kind: u32, url: &'a str) -> ServerLink<'a> {
+        ServerLink {
+            label: LinkLabel::Known(kind),
+            url,
+        }
+    }
+
+    /// A link with a label of its own.
+    pub const fn custom(label: &'a Text, url: &'a str) -> ServerLink<'a> {
+        ServerLink {
+            label: LinkLabel::Custom(label),
+            url,
+        }
     }
 }
 

@@ -211,7 +211,7 @@ population, not in the biome step (`soulshale.slots` 1.7).
 
 `slots::permission_provider(|player, node| Permission::Allow)` answers every permission check
 of the server; `Permission::Undefined` leaves the decision to the node's default. One plugin
-provides it.
+provides it. `slots::permission_provider_at` also gets where the player runs the checked command.
 
 ## Player data store
 

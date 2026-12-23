@@ -130,15 +130,16 @@ in Docker, e.g. `-p 24454:24454/udp`).
 ## HTTP on the game port
 
 A plugin can also answer plain HTTP requests on the Minecraft port itself, as Paper plugins do
-that serve their resource pack there (`soulshale.network` 1.5, `raw::network::subscribe_http`).
+that serve their resource pack there (`soulshale.network` 1.5, `network::on_http`).
 While a handler is there, a connection that starts with `GET `, `HEAD` or `POST` has its head read (at
 most 8 KiB within the handshake timeout, else 431 or closed) and goes to the handlers in turn as
 a `REQUEST` event; without a handler the port does not look at the first bytes at all.
 
-- The handler answers `OK` to take the connection; any other status declines it. A connection
+- The handler answers `Ok(true)` (in C: `OK`) to take the connection; `Ok(false)`, an error or any
+  other status declines it. A connection
   no handler takes goes to Bedrock's `NetherNet` signaling when Bedrock shares the port, else it
   is closed.
-- `http_write` and `http_close` work from any thread, also during the `REQUEST` call (writes of a
+- `write` and `close` of the event's `connection()` (`http_write`, `http_close`) work from any thread, also during the `REQUEST` call (writes of a
   handler that then declines are dropped). Writes are buffered up to 4 MiB per connection: then
   `LIMIT`, and a `WRITABLE` event once half of it is sent; send large files in pieces.
 - Bytes after the head, a request body and further keep-alive requests come as `DATA`; `CLOSED`
@@ -198,9 +199,10 @@ were set. A view goes when the plugin removes it, is disabled or the viewer leav
 The typed view is `PlayerView` (one player: `PlayerView::of(uuid)` or `player.view()`,
 several: `PlayerView::for_all(&uuids)`): fake blocks and signs, block entity data, block damage,
 level events, equipment per viewer, animations (`hurt`), shown effects, health and experience,
-camera, `look_at`, a border of their own (`view::Border`), hiding and showing entities, and tab
+camera, `look_at`, a border of their own (`view::Border`), map pixels and cursors (`map`), hiding and showing entities, and tab
 list entries (`TabEntry`, with `skin`, `display_name`, `order`, `latency`, `game_mode`). A view
-of nobody sends nothing; `TabEntry::show_everyone` shows an entry to every player. A
+of nobody sends nothing. `Player::server_links` and `Player::chat_completions` set a player's pause
+menu links and chat completions; `TabEntry::show_everyone` shows an entry to every player. A
 `FakeEntity` is removed when it is dropped:
 
 ```rust

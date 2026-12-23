@@ -87,7 +87,10 @@
 # records, strings and bytes, the writes to the host's outputs and sink, and its box.
 # 234: + the call of the host's `ResourcePacksOut::add` (`event/packs.rs`).
 # 235: + reading the strings of `server::version`.
-"crates/soulshale-plugin" = 235
+# 261: + the C callbacks of context goals, HTTP handlers, registry changes and the permission
+# provider with a location, with the reads of their arguments and the write of a changed entry;
+# the test of a recipe's record reads its lists.
+"crates/soulshale-plugin" = 261
 # 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
 "crates/soulshale-plugin-bridge" = 27
 # 157: + the calls into a plugin's player data store and the push of its player list
