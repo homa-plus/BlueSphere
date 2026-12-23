@@ -172,6 +172,9 @@ version shows its section.
   readable after that, as on Paper (`LOOT_SEED`, `LOOT_LAST_FILLED` and `LOOT_NEXT_REFILL` of plugin ABI
   `soulshale.blocks` 1.16 and `soulshale.entities` 1.28). Who looted a container on Paper stays
   saved next to its loot table.
+- Clicks in another player's inventory that a plugin opened (`/invsee`) work while a plugin reads that
+  player in the click event. Before, the click was cancelled. Dragging a stack in the player's own
+  inventory opened this way puts it into the slots it was dragged over.
 - Plugins read and change the inventory of the player who opens a container and the container itself
   while its loot is made: what they put in stays and the loot goes into the other slots. Reading a slot
   of a container rolls its loot table as on Paper (`rolled_slot_contents` and `roll_loot` of plugin ABI
