@@ -14,6 +14,15 @@ final-status-level = "slow"
 filter = 'test(/^server::extra_worlds_tests::large_records::large_records_are_saved_/)'
 test-group = "large-records"
 threads-required = 2
+priority = 100
+
+# One test runs all fast parity scenarios on every core and takes longer than any other: started
+# where its name comes in the order (near the end), the whole run waited for it alone. It starts
+# first, like the large records above, and counts as two threads for the memory it takes.
+[[profile.default.overrides]]
+filter = 'test(=fast_scenarios)'
+threads-required = 2
+priority = 100
 
 [test-groups]
 large-records = { max-threads = 1 }
