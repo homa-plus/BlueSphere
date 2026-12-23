@@ -115,7 +115,10 @@ pub(crate) fn build(root: &Path, soulshale: bool, loadbot: bool) -> Result<()> {
     let build =
         |args: &[&str], name| crate::devenv::build_programs(root, "release-fast", args, &[name]);
     if soulshale {
-        build(&["-p", "soulshale", "--features", "release-allocator"], "soulshale")?;
+        build(
+            &["-p", "soulshale", "--features", "release-allocator"],
+            "soulshale",
+        )?;
     }
     if loadbot {
         build(&["-p", "loadbot"], "loadbot")?;

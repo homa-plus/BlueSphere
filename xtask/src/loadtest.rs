@@ -319,7 +319,9 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         .map(|p| package_name(&p.dir))
         .collect::<Result<Vec<_>>>()?;
     build.extend(packages.iter().flatten().flat_map(|p| ["-p", p.as_str()]));
-    programs.extend(packages.iter().flatten().map(|p| plugin_file(p)));
+    for (plugin, _) in o.plugins.iter().zip(&packages).filter(|(_, p)| p.is_some()) {
+        programs.push(library_file(&plugin.dir)?);
+    }
     let programs: Vec<_> = programs.iter().map(String::as_str).collect();
     let bin_dir = crate::devenv::build_programs(root, o.profile, &build, &programs)?;
     let mut specs = o.movements.clone();
@@ -541,6 +543,19 @@ fn package_name(dir: &Path) -> Result<Option<String>> {
         .ok_or_else(|| format!("{}: no package name", manifest.display()))
 }
 
+/// The file name of the library a plugin folder's `plugin.toml` names.
+fn library_file(dir: &Path) -> Result<String> {
+    let path = dir.join("plugin.toml");
+    std::fs::read_to_string(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))?
+        .parse::<toml::Table>()
+        .map_err(|e| format!("{}: {e}", path.display()))?
+        .get("library")
+        .and_then(toml::Value::as_str)
+        .map(|library| format!("lib{library}.so"))
+        .ok_or_else(|| format!("{}: no library", path.display()))
+}
+
 /// Copies a plugin's files into `<out>/<folder name>`: `plugin.toml`, the library it names
 /// (from the folder, else from `bin_dir` where cargo built it) and `config.toml` (if any)
 /// with the `--plugin-set` lines set.
@@ -553,16 +568,7 @@ fn stage_plugin(spec: &PluginSpec, bin_dir: &Path, out: &Path) -> Result<StagedP
         .filter(|n| !n.is_empty() && !n.starts_with('.'))
         .ok_or_else(|| format!("--plugin {}: not a plugin folder", dir.display()))?;
     let manifest_path = dir.join("plugin.toml");
-    let manifest = std::fs::read_to_string(&manifest_path)
-        .map_err(|e| format!("{}: {e}", manifest_path.display()))?;
-    let library = manifest
-        .parse::<toml::Table>()
-        .map_err(|e| format!("{}: {e}", manifest_path.display()))?
-        .get("library")
-        .and_then(toml::Value::as_str)
-        .ok_or_else(|| format!("{}: no library", manifest_path.display()))?
-        .to_owned();
-    let file = format!("lib{library}.so");
+    let file = library_file(dir)?;
     let source = [dir.join(&file), bin_dir.join(&file)]
         .into_iter()
         .find(|p| p.is_file())

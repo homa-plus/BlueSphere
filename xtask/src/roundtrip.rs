@@ -36,7 +36,7 @@ use crate::Result;
 use crate::data::copy_dir;
 use crate::golden;
 use crate::parity_worlds::free_port;
-use crate::vanilla::{download, http_json, java_tool, remove_dir, run, sha256_file};
+use crate::vanilla::{download, http_json, java_tool, remove_dir, sha256_file};
 
 mod diff;
 mod moddata;

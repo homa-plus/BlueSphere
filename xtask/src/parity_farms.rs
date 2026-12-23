@@ -7,7 +7,6 @@
 //! regulators at 1 ms, so every level they have is in force).
 
 use std::path::Path;
-use std::process::Command;
 
 use crate::Result;
 use crate::vanilla::{java_tool, run};

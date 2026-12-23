@@ -151,7 +151,8 @@ pub fn dev(root: &Path, args: &[&str]) -> Result<()> {
         ["--release"] => "release-fast",
         _ => return Err(crate::USAGE.to_owned()),
     };
-    let binary = build_programs(root, profile, &["-p", "soulshale"], &["soulshale"])?.join("soulshale");
+    let binary =
+        build_programs(root, profile, &["-p", "soulshale"], &["soulshale"])?.join("soulshale");
     let run_dir = root.join("run");
     std::fs::create_dir_all(&run_dir).map_err(|e| format!("{}: {e}", run_dir.display()))?;
     run(Command::new(binary).current_dir(run_dir).args(server_args))
