@@ -314,7 +314,9 @@ impl Events {
                     "dropping an event handler's data",
                 )),
                 id,
-                armed: Arc::new(AtomicBool::new(true)),
+                armed: Arc::new(AtomicBool::new(
+                    spec.flags & ev::subscribe_flag::RESTED == 0,
+                )),
             },
         );
         Ok(id)
@@ -356,6 +358,7 @@ impl Events {
         let mut table = Table::clone_of(&self.table.load());
         let list = table.list_mut(slot);
         let mut subscribers = list.to_vec();
+        let armed = subscriber.armed.load(Ordering::Relaxed);
         // After every subscriber with a lower or equal priority, and among equal priorities
         // after earlier plugins.
         let key = (subscriber.priority, subscriber.plugin);
@@ -368,7 +371,9 @@ impl Events {
         self.table.store(Arc::new(table));
         if let Some(bit) = slot.mask_bit() {
             self.mask.set(bit, true);
-            self.armed.set(bit, true);
+            if armed {
+                self.armed.set(bit, true);
+            }
         } else {
             self.custom_changed.store(true, Ordering::Release);
         }
@@ -467,10 +472,10 @@ impl Table {
 fn valid_flags(flags: u32) -> bool {
     use ev::subscribe_flag::{
         BATCH, BATCH_ONCE, BATCH_OWN, BATCH_STOPS, CONCURRENT, GENUINE, IGNORE_CANCELLED, NESTED,
-        NOT_SOLE, SOLE,
+        NOT_SOLE, RESTED, SOLE,
     };
     let batch = BATCH | BATCH_ONCE | BATCH_STOPS | BATCH_OWN;
-    let known = IGNORE_CANCELLED | NESTED | CONCURRENT | batch | SOLE | NOT_SOLE | GENUINE;
+    let known = IGNORE_CANCELLED | NESTED | CONCURRENT | batch | SOLE | NOT_SOLE | GENUINE | RESTED;
     let sole_conflicts = IGNORE_CANCELLED | NOT_SOLE | BATCH;
     flags & !known == 0 && (flags & SOLE == 0 || flags & sole_conflicts == 0)
 }
@@ -943,7 +948,7 @@ mod tests {
             soulshale_abi::status::OK
         }
         let events = Events::default();
-        let add = |plugin, id, kind| {
+        let insert = |plugin, id, kind, armed: bool| {
             let slot = Slot::of(kind).expect("a built-in kind");
             events.insert(
                 slot,
@@ -954,10 +959,11 @@ mod tests {
                     callback: run,
                     user: std::sync::Arc::new(crate::user::UserData::none()),
                     id,
-                    armed: std::sync::Arc::new(true.into()),
+                    armed: std::sync::Arc::new(armed.into()),
                 },
             );
         };
+        let add = |plugin, id, kind| insert(plugin, id, kind, true);
         add(1, 1, ENTITY_DAMAGE);
         add(1, 2, ENTITY_DAMAGE);
         add(2, 3, ENTITY_TARGET);
@@ -975,6 +981,12 @@ mod tests {
         // Removing a resting handler keeps the others resting; a new handler is armed.
         assert!(events.remove_id(1, 1));
         assert!(!events.wants(ENTITY_DAMAGE));
+        insert(3, 5, ENTITY_DAMAGE, false);
+        assert!(
+            !events.wants(ENTITY_DAMAGE),
+            "a handler that starts at rest"
+        );
+        assert!(events.remove_id(3, 5));
         add(3, 4, ENTITY_DAMAGE);
         assert!(events.wants(ENTITY_DAMAGE));
         assert!(events.remove_id(3, 4));

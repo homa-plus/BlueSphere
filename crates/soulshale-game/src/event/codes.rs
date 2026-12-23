@@ -639,6 +639,16 @@ codes! {
         PHYSICAL = 4,
     }
 
+    /// What of a click is refused (`InteractEvent::refused`). Since 1.67.
+    pub mod click_part {
+        /// The block does nothing, the item is not used on it.
+        BLOCK = 1,
+        /// The item does nothing.
+        ITEM = 2,
+        /// With `BLOCK`: the click does not count as a use of the block.
+        PASS = 4,
+    }
+
     /// What a player does with an item frame (`ItemFrameChangeEvent::action`). Since 1.30.
     pub mod item_frame_action {
         /// Puts an item into the empty frame.

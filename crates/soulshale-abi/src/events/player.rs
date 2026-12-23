@@ -89,6 +89,21 @@ decl! {
             /// Steps on a pressure plate, tripwire or farmland (the item is empty).
             PHYSICAL = 4,
         }
+        /// What of a click is refused ([`InteractEvent::refused`]). Since 1.67.
+        pub mod click_part: u32 {
+            /// The block does nothing (`USE_ON_BLOCK`): a door stays shut, a chest closed. The
+            /// item is not used on the block either; the use in the air the client sends next
+            /// for the same click (`USE_ITEM`) is not refused. A client that expects the block
+            /// to react sends none.
+            BLOCK = 1,
+            /// The item does nothing: a block is not placed, but a door opens (`USE_ON_BLOCK`);
+            /// the block is hit, but not dug (`LEFT_CLICK_BLOCK`). The `USE_ITEM` the client
+            /// sends next for the same click arrives cancelled.
+            ITEM = 2,
+            /// Only with `BLOCK`: the click does not count as a use of the block, so the hand
+            /// does not swing for others (Bukkit's `ALLOW` for the item).
+            PASS = 4,
+        }
         /// Why a player is teleported ([`PlayerTeleportEvent::cause`]).
         pub mod teleport_cause: u32 {
             /// Anything else.
@@ -389,6 +404,14 @@ decl! {
             pub cursor: Vec3,
             /// Since 1.11. Whether `cursor` is set (only `USE_ON_BLOCK`).
             pub has_cursor: Bool,
+            /// Since 1.67. `USE_ON_BLOCK`, `LEFT_CLICK_BLOCK`: what of the click is refused, a
+            /// set of [`click_part`]; changeable. Later handlers see what earlier ones refused.
+            /// The client is corrected for what is refused. A cancelled event refuses all of
+            /// it, whatever is set here. `ITEM` is set before the first handler while the item
+            /// is on cooldown, `BLOCK` when a spectator clicks a block without a menu: taking
+            /// these back changes nothing. 64 bits wide, so that a server without it is known by
+            /// the record's size.
+            pub refused: u64,
         }
         /// `PLAYER_INTERACT_ENTITY` and `PLAYER_ATTACK_ENTITY`.
         pub struct InteractEntityEvent {

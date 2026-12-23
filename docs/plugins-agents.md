@@ -268,7 +268,8 @@ the server's data.
 
 - **Subscribe only to what you use.** Without a handler an event costs the server a bit test;
   with one, the server builds its record for every occurrence. Rest a handler that has nothing
-  to do with `raw::events::set_armed` (events 1.40) instead of returning early from it.
+  to do with `Subscription::set_armed` (events 1.40) instead of returning early from it; `rested()`
+  on `load.on` registers it at rest (events 1.67).
 - **Resolve names once.** `Key`s and `BlockState`s are numbers of one server run: resolve them in
   `load` (`load.key("minecraft:diamond")?`, `soulshale_plugin::keys`) and compare numbers in
   handlers. Store names in files, never the numbers.

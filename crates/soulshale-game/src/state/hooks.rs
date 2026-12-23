@@ -724,7 +724,8 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// A player uses `item` in `hand` (0 main, 1 off) on a block (position, clicked face as
     /// `Direction` index, state, where the cursor is on it for a use) or in the air; `action` is one of [`codes::interact`]
     /// (left clicks on blocks and in the air, steps on pressure plates, tripwire and farmland
-    /// too). `false` cancels it.
+    /// too). `click` is what is refused before the first handler; returns what is after them.
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn player_interact(
         &self,
         _world: HookWorld<'_, C>,
@@ -733,12 +734,14 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         _hand: u32,
         _item: &crate::item::ItemStack,
         _block: Option<InteractBlock>,
-    ) -> bool {
-        true
+        click: Click,
+    ) -> Click {
+        click
     }
 
     /// [`Self::player_interact`] with the level and player lent writable ([`LentPlay`]). The default
     /// lends it read-only.
+    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn player_interact_level(
         &self,
         lent: &mut dyn LentPlay<C>,
@@ -747,8 +750,9 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         hand: u32,
         item: &crate::item::ItemStack,
         block: Option<InteractBlock>,
-    ) -> bool {
-        self.player_interact(lent.world(), player, action, hand, item, block)
+        click: Click,
+    ) -> Click {
+        self.player_interact(lent.world(), player, action, hand, item, block, click)
     }
 
     /// A structure search is about to run (`STRUCTURES_LOCATE`, Paper's
@@ -759,6 +763,27 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         _world: HookWorld<'_, C>,
         _locate: &mut crate::state::locate::StructuresLocate,
     ) {
+    }
+}
+
+/// What plugins refuse of a player's click ([`GameHooks::player_interact`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Click {
+    /// All of it.
+    pub cancelled: bool,
+    /// Parts of it, a set of [`codes::click_part`].
+    pub refused: u32,
+}
+
+impl Click {
+    /// Whether the block does nothing.
+    pub fn refuses_block(self) -> bool {
+        self.cancelled || self.refused & codes::click_part::BLOCK != 0
+    }
+
+    /// Whether the item does nothing.
+    pub fn refuses_item(self) -> bool {
+        self.cancelled || self.refused & codes::click_part::ITEM != 0
     }
 }
 
