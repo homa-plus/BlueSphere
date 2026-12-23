@@ -362,14 +362,26 @@ impl Holder {
     }
 }
 
+/// Makes the block entity list of a captured chunk, off the world thread.
+pub type BlockEntityList = Box<dyn FnOnce() -> Vec<soulshale_chunk::slots::BlockEntityData> + Send>;
+
 /// A full chunk taken by [`Chunks::checkpoint`]: the shared chunk and what a save writes into it.
-#[derive(Debug)]
 pub struct CheckpointChunk {
     chunk: Arc<ProtoChunk>,
     block_ticks: Vec<soulshale_chunk::slots::SavedTick>,
     fluid_ticks: Vec<soulshale_chunk::slots::SavedTick>,
     inhabited_time: i64,
     last_update: i64,
+    /// The live block entities; `None`: those stored in the chunk.
+    block_entities: Option<BlockEntityList>,
+}
+
+impl fmt::Debug for CheckpointChunk {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("CheckpointChunk")
+            .field(&self.chunk.pos)
+            .finish()
+    }
 }
 
 impl CheckpointChunk {
@@ -377,6 +389,7 @@ impl CheckpointChunk {
     /// checkpoint); copies the shared chunk, so call it off the world thread.
     pub fn into_chunk(self) -> Arc<ProtoChunk> {
         let mut shared = self.chunk;
+        let block_entities = self.block_entities;
         let chunk = Arc::make_mut(&mut shared);
         if chunk.chunk.is_dense() {
             chunk.chunk.pack_blocks();
@@ -385,15 +398,25 @@ impl CheckpointChunk {
         chunk.fluid_ticks = self.fluid_ticks;
         chunk.inhabited_time = self.inhabited_time;
         chunk.last_update = self.last_update;
+        if let Some(list) = block_entities {
+            chunk.block_entities = list();
+        }
         shared
+    }
+
+    /// Replaces the stored block entities, which are as of the last write-back, by the live
+    /// ones of the same moment.
+    pub fn set_block_entities(&mut self, list: BlockEntityList) {
+        self.block_entities = Some(list);
     }
 }
 
 /// A chunk captured for a reader on another thread ([`Chunks::capture_for_reader`]).
 pub enum ChunkCapture {
-    /// A full chunk in memory as it is now; [`CheckpointChunk::into_chunk`] completes it.
+    /// A full chunk in memory as it is now, or an unloaded one whose save is not in the store
+    /// yet; [`CheckpointChunk::into_chunk`] completes it.
     Live(CheckpointChunk),
-    /// A chunk that is not full in memory: its record, read from the store where the capture
+    /// Any other chunk: its record, read from the store where the capture
     /// is completed.
     Stored {
         store: Arc<dyn ChunkStore>,

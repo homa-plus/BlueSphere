@@ -131,7 +131,7 @@ pub(crate) struct Entry {
 }
 
 /// The saved data a live block entity keeps without using it.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Kept {
     /// `BlockEntity.components`: the item components the block entity keeps without using them
     /// (`item_name`, `lore`, `custom_data`, ...), in their saved form (`"components"`).
