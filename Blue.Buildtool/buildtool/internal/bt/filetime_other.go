@@ -12,6 +12,6 @@ func FileCreationTime(info os.FileInfo) time.Time {
 	return info.ModTime()
 }
 
-func setFileCreationTime(path string, value time.Time) error {
+func SetFileCreationTime(path string, value time.Time) error {
 	return nil
 }
