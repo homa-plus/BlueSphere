@@ -370,7 +370,7 @@ impl Level {
             for stack in contents {
                 crate::block::drops::spawn_item_moving(self, pos, stack, None, 0, None);
             }
-            self.despawn(id);
+            self.despawn_for(id, crate::gameplay_actions::remove_cause::DEATH);
             return true;
         }
         false
@@ -403,7 +403,7 @@ impl Level {
             health <= 0
         });
         if destroyed {
-            self.despawn(id);
+            self.despawn_for(id, crate::gameplay_actions::remove_cause::DEATH);
             return true;
         }
         false

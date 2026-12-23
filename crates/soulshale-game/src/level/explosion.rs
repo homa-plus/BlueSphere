@@ -404,7 +404,7 @@ impl Level {
             });
         }
         if blast.fire {
-            self.create_fire(&blast.targets);
+            self.create_fire(&blast.targets, blast.source);
         }
         if blast.source_leaves
             && let Some(source) = blast.source
@@ -702,11 +702,16 @@ impl Level {
     }
 
     /// `createFire`: a third of the blown up air positions above solid blocks catch fire.
-    fn create_fire(&mut self, targets: &[BlockPos]) {
+    fn create_fire(&mut self, targets: &[BlockPos], source: Option<EntityId>) {
+        let cause = crate::hooks::codes::ignite_cause::EXPLOSION;
+        let source = source
+            .and_then(|s| self.entities.store.get(s))
+            .map_or(0, |e| e.uuid());
         for &pos in targets {
             if self.random.next_int_bounded(3) == 0
                 && self.block(pos).is_air()
                 && soulshale_block::is_solid_render(self.block(pos.offset(0, -1, 0)))
+                && crate::block::hook_events::may_ignite(self, pos, cause, source, 0)
             {
                 let fire = crate::block::place::fire_state(self.game_data(), &*self, pos);
                 self.set_block_and_update(pos, fire);

@@ -131,12 +131,8 @@ pub(super) fn tick_leashes(
         // Leads of knots and loaded mobs.
         let mut discarded = Vec::new();
         mob::tick_leashes(level, ents, &mut env, &mut discarded);
-        for d in discarded {
-            ents.despawn_in(
-                Some(level),
-                d,
-                soulshale_game::gameplay_actions::remove_cause::DISCARD,
-            );
+        for (id, cause) in discarded {
+            ents.despawn_in(Some(level), id, cause);
         }
     }
     level.restore_random(random);

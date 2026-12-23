@@ -892,7 +892,7 @@ impl DragonFight {
                             continue;
                         };
                         level.explode(Some(c), None, pos, 6.0, BlockInteraction::Keep);
-                        level.despawn(c);
+                        level.despawn_for(c, crate::gameplay_actions::remove_cause::EXPLODE);
                     }
                 } else if time >= 80 {
                     level.level_event(None, 3001, SPAWN, 0);

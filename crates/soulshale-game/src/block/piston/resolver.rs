@@ -21,6 +21,8 @@ pub(super) struct Resolver {
     push_direction: Direction,
     start_pos: BlockPos,
     extending: bool,
+    /// A block read as another one: the own arm of a piston that has not retracted yet.
+    instead: Option<(BlockPos, BlockState)>,
 }
 
 impl Resolver {
@@ -39,6 +41,23 @@ impl Resolver {
             push_direction,
             start_pos,
             extending,
+            instead: None,
+        }
+    }
+
+    /// Resolves as if `state` was at `pos`.
+    pub(super) fn with_block(self, pos: BlockPos, state: BlockState) -> Resolver {
+        Resolver {
+            instead: Some((pos, state)),
+            ..self
+        }
+    }
+
+    #[inline]
+    fn block(&self, level: &Level, pos: BlockPos) -> BlockState {
+        match self.instead {
+            Some((at, state)) if at == pos => state,
+            _ => level.block(pos),
         }
     }
 
@@ -46,7 +65,7 @@ impl Resolver {
     pub(super) fn resolve(&self, level: &Level, out: &mut Structure) -> bool {
         out.to_push.clear();
         out.to_destroy.clear();
-        let next = level.block(self.start_pos);
+        let next = self.block(level, self.start_pos);
         if !is_pushable(
             next,
             level,
@@ -67,7 +86,7 @@ impl Resolver {
         let mut i = 0;
         while i < out.to_push.len() {
             let pos = out.to_push[i];
-            if is_sticky(level.block(pos)) && !self.add_branching_blocks(level, out, pos) {
+            if is_sticky(self.block(level, pos)) && !self.add_branching_blocks(level, out, pos) {
                 return false;
             }
             i += 1;
@@ -83,7 +102,7 @@ impl Resolver {
         start: BlockPos,
         direction: Direction,
     ) -> bool {
-        let mut next = level.block(start);
+        let mut next = self.block(level, start);
         if next.is_air()
             || !is_pushable(next, level, start, self.push_direction, false, direction)
             || start == self.piston_pos
@@ -99,7 +118,7 @@ impl Resolver {
         while is_sticky(next) {
             let pos = offset(start, back, jcast::len(block_count));
             let previous = next;
-            next = level.block(pos);
+            next = self.block(level, pos);
             if next.is_air()
                 || !can_stick_to_each_other(previous, next)
                 || !is_pushable(next, level, pos, self.push_direction, false, back)
@@ -124,7 +143,7 @@ impl Resolver {
                 reorder_list_at_collision(out, blocks_added, collision);
                 for j in 0..=collision + blocks_added {
                     let blocked = out.to_push[j];
-                    if is_sticky(level.block(blocked))
+                    if is_sticky(self.block(level, blocked))
                         && !self.add_branching_blocks(level, out, blocked)
                     {
                         return false;
@@ -132,7 +151,7 @@ impl Resolver {
                 }
                 return true;
             }
-            next = level.block(pos);
+            next = self.block(level, pos);
             if next.is_air() {
                 return true;
             }
@@ -162,11 +181,11 @@ impl Resolver {
 
     /// `addBranchingBlocks(fromPos)`.
     fn add_branching_blocks(&self, level: &Level, out: &mut Structure, from: BlockPos) -> bool {
-        let from_state = level.block(from);
+        let from_state = self.block(level, from);
         for direction in Direction::ALL {
             if axis(direction) != axis(self.push_direction) {
                 let neighbour = from.relative(direction);
-                let neighbour_state = level.block(neighbour);
+                let neighbour_state = self.block(level, neighbour);
                 if can_stick_to_each_other(neighbour_state, from_state)
                     && !self.add_block_line(level, out, neighbour, direction)
                 {

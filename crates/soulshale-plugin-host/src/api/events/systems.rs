@@ -675,8 +675,9 @@ fn block_more(
                 conv.item(e.other_item),
                 conv.items(e.item),
             );
+            let before = conv.snbt(item);
             let slot = conv.items_slot();
-            record!(
+            let r = record!(
                 h,
                 c,
                 kind,
@@ -690,7 +691,12 @@ fn block_more(
                     drops_out: slot.record()
                 }
             );
-            if let Some(list) = slot.take() {
+            if kind == s::BLOCK_DISPENSE_ARMOR {
+                let now = conv.snbt(r.item);
+                if now != before {
+                    e.item_out = Some(now.unwrap_or_else(|| "{}".to_owned()));
+                }
+            } else if let Some(list) = slot.take() {
                 e.item_out = Some(list);
             }
         }

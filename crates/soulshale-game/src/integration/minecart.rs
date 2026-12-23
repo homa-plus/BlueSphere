@@ -21,14 +21,12 @@ impl MinecartActions for Game {
         crate::minecart::destroy_with_loot(level, d);
     }
     #[inline(always)]
-    fn dispense(
-        level: &mut Level,
-        kind: MinecartKind,
-        dispenser: BlockPos,
-        facing: Direction,
-        stack: &mut ItemStack,
-    ) -> bool {
-        crate::minecart::dispense(level, kind, dispenser, facing, stack)
+    fn dispense_place(level: &Level, dispenser: BlockPos, facing: Direction) -> Option<Vec3> {
+        crate::minecart::dispense_place(level, dispenser, facing)
+    }
+    #[inline(always)]
+    fn dispense(level: &mut Level, kind: MinecartKind, at: Vec3, stack: &mut ItemStack) {
+        crate::minecart::dispense(level, kind, at, stack);
     }
     #[inline(always)]
     fn block_collision(

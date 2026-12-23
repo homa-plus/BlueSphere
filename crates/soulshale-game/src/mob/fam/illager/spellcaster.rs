@@ -294,7 +294,8 @@ fn summon_vexes(t: &mut Tick<'_, '_>) {
         s.owner = owner_uuid;
         s.owner_id = Some(owner_id);
         s.bound_origin = Some(pos);
-        s.life_ticks = Some(life);
+        s.limited_life = true;
+        s.life_ticks = life;
         let uuid = crate::seeds::new_uuid(&t.level.seeds);
         // `snapTo(pos)`: the bottom centre of the block.
         let at = Vec3::new(

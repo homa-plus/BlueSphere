@@ -58,6 +58,6 @@ fn the_owner_of_an_open_inventory_stays_in_the_level() {
         },
     );
     level.entities.restore_players(players);
-    assert_eq!(menu::cursor(&level, viewer), Some(logs(7)));
+    assert_eq!(menu::cursor(&level.entities, viewer), Some(logs(7)));
     assert!(level.entities.player(owner).unwrap().inventory.items[0].is_empty());
 }

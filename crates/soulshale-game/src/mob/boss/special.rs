@@ -64,6 +64,14 @@ pub fn tick(
         id,
     };
     f(&mut t);
+    // `checkBelowWorld` of the flying ones, after their move.
+    let below = ents.store.get(id).is_some_and(|e| {
+        e.kind() != ids::END_CRYSTAL && level.below_world(e.pos().y) && !cx.discarded.contains(&id)
+    });
+    if below {
+        cx.discard_for(id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
+        return;
+    }
     if let Some(from) = fire_from {
         crate::mob::missile_fire::tick(level, ents, env, cx, id, from);
     }

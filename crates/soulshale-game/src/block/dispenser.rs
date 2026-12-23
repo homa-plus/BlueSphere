@@ -44,7 +44,6 @@ use crate::output::GameEventContext;
 use crate::output::SOUND_BLOCKS;
 use crate::state::level::Level;
 use crate::update;
-use equipment::dispense_equipment;
 pub(crate) use equipment::equip_sound;
 
 /// `LevelEvent.SOUND_DISPENSER_DISPENSE`.
@@ -98,12 +97,21 @@ struct Source {
     pos: BlockPos,
     facing: Direction,
     slot: usize,
+    /// The velocity `BLOCK_DISPENSE` ended with, where it is not the usual one: an item's
+    /// movement, a projectile's direction, the place of TNT, a boat or a minecart.
+    velocity: Option<Vec3>,
 }
 
 impl Source {
     /// The block in front.
     fn target(self) -> BlockPos {
         self.pos.relative(self.facing)
+    }
+
+    /// The place a plugin chose for what is dispensed, where the world is loaded.
+    fn place(self, level: &Level) -> Option<Vec3> {
+        self.velocity
+            .filter(|at| level.is_loaded(BlockPos::containing(at.x, at.y, at.z)))
     }
 }
 
@@ -118,106 +126,82 @@ pub fn dispense_from(level: &mut Level, pos: BlockPos) -> bool {
     true
 }
 
-/// `DispenserBlock.tick` / `dispenseFrom` and `DropperBlock.dispenseFrom`.
+/// `DispenserBlock.tick` / `dispenseFrom`.
 fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    let dropper = state.block() == ids::DROPPER;
     let Some(slot) = dispense_slot(level, pos) else {
-        hooked::failed(level, pos, state);
-        level.level_event(None, DISPENSE_FAIL, pos, 0);
-        if !dropper {
-            let state = level.block(pos);
-            let context = GameEventContext::with_state(None, state);
+        if hooked::failed(level, pos, state) {
+            level.level_event(None, DISPENSE_FAIL, pos, 0);
+            let context = GameEventContext::with_state(None, level.block(pos));
             level.game_event_block(events().block_activate, pos, context);
         }
         return;
     };
-    let container = ContainerRef::Block(pos);
-    let stack = container.get(level, slot);
+    let stack = ContainerRef::Block(pos).get(level, slot);
     if stack.is_empty() {
         return;
     }
     if !hooked::pre(level, pos, state, &stack, slot) {
         return;
     }
-    // Bukkit's `BlockDispenseEvent`: a cancelled dispense does nothing.
-    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::BlockDispense) {
-        let mut ev = crate::hooks::Event {
-            pos,
-            state: Some(state),
-            item: crate::hooks::item_snbt(&stack),
-            ..crate::hooks::Event::new(crate::hooks::EventKind::BlockDispense)
-        };
-        let writes = level.plugin_writes();
-        hooks.event_level(&mut crate::hooks::LentLevel::with_entities(level), &mut ev);
-        if ev.cancelled {
-            return;
-        }
-        if !hooked::still_holds(level, writes, pos, state, &stack, slot) {
-            return;
-        }
-        // Bukkit: a plugin's replacement is dispensed by its own behaviour instead and the
-        // slot keeps its stack.
-        let replaced = ev.item_out.as_deref().and_then(crate::hooks::parse_item);
-        if let Some(item) = replaced.filter(|s| !s.is_empty()) {
-            let facing = state.get(FACING).unwrap_or(Direction::North);
-            let behaviour = if dropper {
-                Behaviour::Default
-            } else {
-                behaviour_of(level.game_data(), &item)
-            };
-            dispense(level, Source { pos, facing, slot }, item, behaviour);
-            return;
-        }
-    }
-    let facing = state.get(FACING).unwrap_or(Direction::North);
-    let source = Source { pos, facing, slot };
-    let remaining = if dropper {
-        // `HopperBlockEntity.getContainerAt`: the block container in front, else a random
-        // container entity (chest or hopper minecart, chest boat) at its centre.
-        let front = pos.relative(facing);
-        let centre = Vec3::new(
-            f64::from(front.x) + 0.5,
-            f64::from(front.y) + 0.5,
-            f64::from(front.z) + 0.5,
-        );
-        let target = ContainerRef::at_point(level, centre);
-        let writes = level.plugin_writes();
-        let moved =
-            target.and_then(|into| super::hopper::move_event(level, container, into, &stack, None));
-        // Plugins that wrote the world during the event: the slot keeps what they left there,
-        // no stale copy goes back.
-        if let Some(into) = target
-            && !super::hopper::unchanged_by_plugins(level, writes, (container, slot, &stack), into)
-        {
-            return;
-        }
-        match (target, moved) {
-            (Some(_), None) => stack,
-            // `DropperBlock.dispenseFrom`: one item into the container in front (if not cancelled).
-            (Some(into), Some(moved)) => {
-                // A stack plugins put in its place goes in instead of the dropper's item, which
-                // stays (Bukkit's `InventoryMoveItemEvent.setItem`).
-                let own = moved == stack.with_count(1);
-                let rest = super::hopper::add_item(
-                    level,
-                    Some(container),
-                    into,
-                    moved,
-                    Some(facing.opposite()),
-                );
-                let mut remaining = stack;
-                if own && rest.is_empty() {
-                    remaining.shrink(1);
-                }
-                remaining
-            }
-            (None, _) => dispense(level, source, stack, Behaviour::Default),
-        }
-    } else {
-        let behaviour = behaviour_of(level.game_data(), &stack);
-        dispense(level, source, stack, behaviour)
+    let source = Source {
+        pos,
+        facing: state.get(FACING).unwrap_or(Direction::North),
+        slot,
+        velocity: None,
     };
-    set_item(level, source, remaining);
+    let into = (state.block() == ids::DROPPER)
+        .then(|| container_in_front(level, source))
+        .flatten();
+    let remaining = match into {
+        Some(into) => move_into(level, source, stack, into),
+        None => hooked::dispense(level, state, source, stack, 0),
+    };
+    if let Some(remaining) = remaining {
+        set_item(level, source, remaining);
+    }
+}
+
+/// `HopperBlockEntity.getContainerAt`: the block container in front, else a random container
+/// entity (chest or hopper minecart, chest boat) at its centre.
+fn container_in_front(level: &mut Level, source: Source) -> Option<ContainerRef> {
+    let front = source.target();
+    let centre = Vec3::new(
+        f64::from(front.x) + 0.5,
+        f64::from(front.y) + 0.5,
+        f64::from(front.z) + 0.5,
+    );
+    ContainerRef::at_point(level, centre)
+}
+
+/// `InsertIntoContainerDispenseBehavior`: one item of the dropper goes into the container in
+/// front. Returns what the slot holds then, `None` when it keeps what plugins left there.
+fn move_into(
+    level: &mut Level,
+    source: Source,
+    stack: ItemStack,
+    into: ContainerRef,
+) -> Option<ItemStack> {
+    let container = ContainerRef::Block(source.pos);
+    let writes = level.plugin_writes();
+    let moved = super::hopper::move_event(level, container, into, &stack, None);
+    // Plugins that wrote the world during the event: the slot keeps what they left there, no
+    // stale copy goes back.
+    if !super::hopper::unchanged_by_plugins(level, writes, (container, source.slot, &stack), into) {
+        return None;
+    }
+    let Some(moved) = moved else {
+        return Some(stack);
+    };
+    // A stack plugins put in its place goes in instead of the dropper's item, which stays
+    // (Bukkit's `InventoryMoveItemEvent.setItem`).
+    let own = moved == stack.with_count(1);
+    let from = Some(source.facing.opposite());
+    let rest = super::hopper::add_item(level, Some(container), into, moved, from);
+    let mut remaining = stack;
+    if own && rest.is_empty() {
+        remaining.shrink(1);
+    }
+    Some(remaining)
 }
 
 /// `RandomizableContainerBlockEntity.setItem`: the slot's stack, then `setChanged`.
@@ -431,19 +415,11 @@ fn dispense_with(
         full_beehive(level.block(target)) || super::fluid::is_water(level.fluid(target))
     };
     let result = execute(level, source, stack, behaviour, &mut success);
-    let animation = |level: &mut Level| {
-        level.level_event(
-            None,
-            DISPENSE_ANIMATION,
-            source.pos,
-            direction_3d(source.facing),
-        );
-    };
     if success {
         // 26.4 `DispenseBehavior.dispense`: the animation, then the behaviour's sound
         // (`ShootProjectileDispenseBehavior.playSuccessSound` for projectiles,
         // `IgniteDispenseBehavior.playSuccessSound`: `FlintAndSteelItem.playSound` in front).
-        animation(level);
+        play_animation(level, source);
         match projectile {
             Some(stack) => play_launch_sound(level, source, &stack),
             None if behaviour == Behaviour::FlintAndSteel => {
@@ -471,11 +447,27 @@ fn dispense_with(
             None => level.level_event(None, DISPENSE_SUCCESS, source.pos, 0),
         }
     } else {
-        // No behaviour took the item: the default fail click, then the animation.
-        level.level_event(None, DISPENSE_FAIL, source.pos, 0);
-        animation(level);
+        play_failure(level, source);
     }
     result
+}
+
+/// No behaviour took the item: the default fail click, then the animation.
+fn play_failure(level: &mut Level, source: Source) {
+    level.level_event(None, DISPENSE_FAIL, source.pos, 0);
+    play_animation(level, source);
+}
+
+/// `DispenseBehavior.playDefaultAnimation`: the smoke in front.
+fn play_animation(level: &mut Level, source: Source) {
+    let facing = direction_3d(source.facing);
+    level.level_event(None, DISPENSE_ANIMATION, source.pos, facing);
+}
+
+/// The animation, then the default success sound.
+fn play_success(level: &mut Level, source: Source) {
+    play_animation(level, source);
+    level.level_event(None, DISPENSE_SUCCESS, source.pos, 0);
 }
 
 /// `execute(source, dispensed)` of each behaviour. `success` is `OptionalDispenseItemBehavior
@@ -494,7 +486,8 @@ fn execute(
             arms::armor_stand(level, source, target, stack)
         }
         B::Chest => arms::chest(level, source, target, stack),
-        B::Default | B::Entity => default_execute(level, source, stack),
+        // Nobody in front wears the equipment ([`hooked::dispense`]).
+        B::Default | B::Entity | B::Equipment => default_execute(level, source, stack),
         B::Projectile => {
             shoot_projectile(level, source, &stack);
             stack.shrink(1);
@@ -506,11 +499,12 @@ fn execute(
             else {
                 return default_execute(level, source, stack);
             };
-            if Game::dispense(level, kind, source.pos, source.facing, &mut stack) {
-                stack
-            } else {
-                default_execute(level, source, stack)
-            }
+            let Some(at) = Game::dispense_place(level, source.pos, source.facing) else {
+                return default_execute(level, source, stack);
+            };
+            let at = source.place(level).unwrap_or(at);
+            Game::dispense(level, kind, at, &mut stack);
+            stack
         }
         B::Boat => dispense_boat(level, source, stack),
         B::SpawnEgg => arms::spawn_egg(level, source, target, stack),
@@ -561,16 +555,9 @@ fn execute(
         B::WitherSkull => arms::wither_skull(level, source, target, stack, success),
         // `CarvedPumpkinBlock.canSpawnGolem`: the pumpkin goes on a finished golem body (its
         // `onPlace` builds the golem); else it is equipped.
-        B::CarvedPumpkin => arms::carved_pumpkin(level, source, target, stack, success),
+        B::CarvedPumpkin => arms::carved_pumpkin(level, target, stack, success),
         B::SulfurCube => {
             if Game::dispense_swallow(level, target, &mut stack) {
-                stack
-            } else {
-                default_execute(level, source, stack)
-            }
-        }
-        B::Equipment => {
-            if dispense_equipment(level, source, &mut stack) {
                 stack
             } else {
                 default_execute(level, source, stack)
@@ -599,13 +586,36 @@ fn execute(
 /// `BoatDispenseItemBehavior.execute`: a boat just outside the dispenser on or above the water
 /// in front (yawed like the dispenser), else the nested default dispense.
 fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> ItemStack {
-    let entity = soulshale_data::registry::ENTITY_TYPE
-        .id(item::item_id(&stack).name())
-        .map(soulshale_data::entity::EntityTypeId)
-        .and_then(crate::state::vehicle::BoatKind::of);
-    let Some(kind) = entity else {
+    let Some((kind, at)) = boat_place(level, source, &stack) else {
         return default_execute(level, source, stack);
     };
+    let at = source.place(level).unwrap_or(at);
+    let mut data =
+        crate::state::vehicle::BoatData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
+    data.custom_name = stack
+        .component(soulshale_protocol::components::ids::CUSTOM_NAME)
+        .map(Into::into);
+    let yaw = ((Game::decoration_data_2d(source.facing) & 3) * 90) as f32;
+    let uuid = crate::seeds::new_uuid(&level.seeds);
+    let (ents, network_ids, _) = level.entity_parts();
+    let id = Game::spawn_boat(ents, network_ids, uuid, at, yaw, data);
+    Game::apply_stack_entity_data(ents, id, &stack, false);
+    if level.spawned(id, crate::hooks::codes::spawn_reason::DISPENSER, 0) {
+        stack.shrink(1);
+    }
+    stack
+}
+
+/// The boat `stack` is and where [`dispense_boat`] puts it; `None` without water in front.
+fn boat_place(
+    level: &Level,
+    source: Source,
+    stack: &ItemStack,
+) -> Option<(crate::state::vehicle::BoatKind, Vec3)> {
+    let kind = soulshale_data::registry::ENTITY_TYPE
+        .id(item::item_id(stack).name())
+        .map(soulshale_data::entity::EntityTypeId)
+        .and_then(crate::state::vehicle::BoatKind::of)?;
     let [sx, sy, sz] = source.facing.normal();
     let just_outside = 0.5625 + f64::from(kind.kind.info().width) / 2.0;
     let x = f64::from(source.pos.x) + 0.5 + f64::from(sx) * just_outside;
@@ -616,37 +626,17 @@ fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> Ite
     let y_offset = if water(level.block(front)) {
         1.0
     } else if !level.block(front).is_air() || !water(level.block(front.below())) {
-        return default_execute(level, source, stack);
+        return None;
     } else {
         0.0
     };
-    let mut data =
-        crate::state::vehicle::BoatData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
-    data.custom_name = stack
-        .component(soulshale_protocol::components::ids::CUSTOM_NAME)
-        .map(Into::into);
-    let yaw = ((Game::decoration_data_2d(source.facing) & 3) * 90) as f32;
-    let uuid = crate::seeds::new_uuid(&level.seeds);
-    let (ents, network_ids, _) = level.entity_parts();
-    let id = Game::spawn_boat(
-        ents,
-        network_ids,
-        uuid,
-        Vec3::new(x, y + y_offset, z),
-        yaw,
-        data,
-    );
-    Game::apply_stack_entity_data(ents, id, &stack, false);
-    if level.spawned(id, crate::hooks::codes::spawn_reason::DISPENSER, 0) {
-        stack.shrink(1);
-    }
-    stack
+    Some((kind, Vec3::new(x, y + y_offset, z)))
 }
 
 /// `DefaultDispenseItemBehavior.execute`: one item drops from the dispenser's face.
 fn default_execute(level: &mut Level, source: Source, mut stack: ItemStack) -> ItemStack {
     let one = stack.split(1);
-    spawn_dispensed(level, source.pos, source.facing, one);
+    drop_dispensed(level, source, one);
     stack
 }
 
@@ -728,13 +718,34 @@ pub(super) fn spawn_dispensed(
     facing: Direction,
     stack: ItemStack,
 ) {
+    let source = Source {
+        pos,
+        facing,
+        slot: 0,
+        velocity: None,
+    };
+    drop_dispensed(level, source, stack);
+}
+
+/// [`spawn_dispensed`] with the movement `source` says, if it does.
+fn drop_dispensed(level: &mut Level, source: Source, stack: ItemStack) {
+    let Source { pos, facing, .. } = source;
     let [dx, dy, dz] = facing.normal();
     let x = f64::from(pos.x) + 0.5 + 0.7 * f64::from(dx);
     let mut y = f64::from(pos.y) + 0.5 + 0.7 * f64::from(dy);
     let z = f64::from(pos.z) + 0.5 + 0.7 * f64::from(dz);
     y -= if dy != 0 { 0.125 } else { 0.156_25 };
-    // `new ItemEntity(level, x, y, z, stack)` draws its first velocity from the entity's own
-    // random, not the level's.
+    let movement = match source.velocity {
+        Some(movement) => movement,
+        None => drop_movement(level, facing),
+    };
+    super::drops::spawn_item(level, Vec3::new(x, y, z), stack, movement, 0, None);
+}
+
+/// The movement of an item dropped towards `facing`, from the level random
+/// (`new ItemEntity(level, x, y, z, stack)` draws its first velocity from the entity's own).
+fn drop_movement(level: &mut Level, facing: Direction) -> Vec3 {
+    let [dx, _, dz] = facing.normal();
     let pow = level.random().next_double() * 0.1 + 0.2;
     let spread = 0.017_227_5 * 6.0;
     let mut triangle = |mode: f64| {
@@ -745,14 +756,7 @@ pub(super) fn spawn_dispensed(
     let vx = triangle(f64::from(dx) * pow);
     let vy = triangle(0.2);
     let vz = triangle(f64::from(dz) * pow);
-    super::drops::spawn_item(
-        level,
-        Vec3::new(x, y, z),
-        stack,
-        Vec3::new(vx, vy, vz),
-        0,
-        None,
-    );
+    Vec3::new(vx, vy, vz)
 }
 
 /// `ItemStack.hurtAndBreak(amount, level, null, ...)`: durability loss through the
@@ -776,8 +780,12 @@ fn flint_and_steel(level: &mut Level, target: BlockPos, facing: Direction) -> bo
         && (level.can_survive(fire, target)
             || super::portal::lights_portal_any(level, target, facing))
     {
-        level.set_block_and_update(target, fire);
-        level.game_event_at(None, events().block_place, target);
+        // Cancelled, it lights nothing but still wears the item, as on Paper.
+        let cause = crate::hooks::codes::ignite_cause::FLINT_AND_STEEL;
+        if super::hook_events::may_ignite(level, target, cause, 0, 0) {
+            level.set_block_and_update(target, fire);
+            level.game_event_at(None, events().block_place, target);
+        }
         return true;
     }
     if can_light(state) {

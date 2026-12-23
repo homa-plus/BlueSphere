@@ -27,6 +27,8 @@ pub(crate) struct Tag {
     pub(crate) id: String,
     /// `<id>\t<sha256>\n`, written as is from a signal handler.
     line: Box<[u8]>,
+    /// How often this build stopped ([`Tag::stop`]).
+    stops: AtomicU32,
 }
 
 impl Tag {
@@ -35,7 +37,19 @@ impl Tag {
         Box::leak(Box::new(Tag {
             id: id.to_owned(),
             line: format!("{id}\t{sha256}\n").into_bytes().into_boxed_slice(),
+            stops: AtomicU32::new(0),
         }))
+    }
+
+    /// Notes that the build stopped: what it registered goes, and what it still has queued must
+    /// register nothing any more ([`crate::api::calling_build_stopped`]).
+    pub(crate) fn stop(&self) {
+        self.stops.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// How often it stopped so far: a plugin that is restarted keeps its build.
+    pub(crate) fn stops(&self) -> u32 {
+        self.stops.load(Ordering::SeqCst)
     }
 }
 
@@ -164,8 +178,10 @@ pub(crate) fn enter(tag: &'static Tag, nested: bool) -> Result<Entered, Refused>
     })
 }
 
-/// The plugin the current thread is in, if any.
-pub fn current_plugin() -> Option<String> {
+/// The plugin whose callback the current thread is in, if any. Not the caller of a host function:
+/// a queued write runs after its callback ([`crate::api::calling_plugin_id`]).
+#[cfg(test)]
+pub(crate) fn current_plugin() -> Option<String> {
     let slot = SLOT.with(Cell::get)?;
     // SAFETY: tags are leaked and never freed.
     unsafe { slot.plugin.load(Ordering::Acquire).as_ref() }.map(|t| t.id.clone())

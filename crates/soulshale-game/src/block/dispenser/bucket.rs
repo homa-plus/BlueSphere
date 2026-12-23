@@ -12,6 +12,7 @@ use soulshale_world::entity::EntityId;
 use super::DESTROY_BLOCK;
 use crate::block::sound_id;
 use crate::game_events::events;
+use crate::item::{self, ItemStack};
 use crate::output::SOUND_BLOCKS;
 use crate::output::SOUND_NEUTRAL;
 use crate::state::level::Level;
@@ -38,7 +39,7 @@ fn takes_fluid(
     aside: bool,
 ) -> bool {
     let state = level.block(pos);
-    let place_liquid = may_replace(state)
+    let place_liquid = fluid_replaces(state)
         || (fluid == ids::WATER
             && waterloggable(level, user, state)
             && !crate::block::fluid::is_double_slab(state));
@@ -60,14 +61,6 @@ pub(crate) fn emptying_target(
     }
     let beside = hit.0.relative(hit.1);
     takes_fluid(level, user, fluid, beside, false).then_some(beside)
-}
-
-/// `canBeReplaced(state, fluid)`.
-fn may_replace(state: BlockState) -> bool {
-    !matches!(
-        state.block().info().kind,
-        BlockKind::EndGatewayBlock | BlockKind::EndPortalBlock
-    ) && (crate::block_types::can_be_replaced(state) || !crate::block_types::is_solid(state))
 }
 
 /// `LiquidBlockContainer.canPlaceLiquid`: any water for waterloggable blocks, also when they
@@ -144,7 +137,7 @@ pub(crate) fn empty_bucket_contents_by(
         play_empty_sound(level, user, fluid, pos, mob_sound);
         return true;
     }
-    if may_replace(state) && !crate::block::is_liquid(state) {
+    if fluid_replaces(state) && !crate::block::is_liquid(state) {
         level.destroy_block(pos, true, None);
     }
     if !level.set_block(pos, fluid.default_state(), update::ALL_IMMEDIATE)
@@ -154,6 +147,32 @@ pub(crate) fn empty_bucket_contents_by(
     }
     play_empty_sound(level, user, fluid, pos, mob_sound);
     true
+}
+
+/// `BlockState.canBeReplaced(fluid)`.
+fn fluid_replaces(state: BlockState) -> bool {
+    let kind = state.block().info().kind;
+    !matches!(kind, BlockKind::EndGatewayBlock | BlockKind::EndPortalBlock)
+        && (crate::block_types::can_be_replaced(state) || !crate::block_types::is_solid(state))
+}
+
+/// Whether a dispenser empties `bucket` into the block `state` ([`empty_bucket_contents_by`]).
+pub(super) fn empties_into(bucket: &ItemStack, state: BlockState) -> bool {
+    let id = item::item_id(bucket);
+    let waterlogs = id != items::LAVA_BUCKET
+        && state.get(WATERLOGGED).is_some()
+        && !state.is(ids::BARRIER)
+        && !crate::block::fluid::is_double_slab(state);
+    id == items::SULFUR_CUBE_BUCKET || state.is_air() || fluid_replaces(state) || waterlogs
+}
+
+/// Whether a dispenser fills a bucket from the block `state` ([`pickup_block`]).
+pub(super) fn fills_from(state: BlockState) -> bool {
+    match state.block().info().kind {
+        BlockKind::LiquidBlock => state.get(LEVEL) == Some(0),
+        BlockKind::PowderSnowBlock | BlockKind::BubbleColumnBlock => true,
+        _ => state.flag(WATERLOGGED) && !state.is(ids::BARRIER),
+    }
 }
 
 /// Kelp and seagrass: `LiquidBlockContainer`s that hold water but take none.

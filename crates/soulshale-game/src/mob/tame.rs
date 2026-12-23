@@ -21,7 +21,8 @@ use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity};
 
 use super::animal::Interaction;
 use super::kinds::Kind;
-use super::{MobData, Tick, nav};
+use super::{MobContext, MobData, Tick, nav};
+use crate::gameplay_actions::remove_cause;
 use crate::item::ItemStack;
 use crate::rules::Rule;
 use crate::state::Entities;
@@ -888,7 +889,7 @@ fn leashed_to_attachable_around(
 pub fn knot_interact(
     ents: &mut Entities,
     env: &mut Env<'_>,
-    discarded: &mut Vec<EntityId>,
+    cx: &mut MobContext,
     player: EntityId,
     knot: EntityId,
     hand: Hand,
@@ -899,7 +900,7 @@ pub fn knot_interact(
         && shear_off_all_leash_connections(ents, env, knot, Some(player))
     {
         super::animal::hurt_held(ents, env, player, hand, 1);
-        discard_if_empty(ents, knot, discarded);
+        discard_if_empty(ents, knot, cx);
         return Interaction::Success;
     }
     let mine = leashed_to_attachable(ents, player, knot);
@@ -924,43 +925,43 @@ pub fn knot_interact(
         crate::output::game_event(env.out, event, pos, Some(player));
     }
     entity_sound(ents, env, knot, names::sound_event::ITEM_LEAD_TIED);
-    discard_if_empty(ents, knot, discarded);
+    discard_if_empty(ents, knot, cx);
     Interaction::Success
 }
 
 /// `LeashFenceKnotEntity.notifyLeasheeRemoved`: a knot nothing is tied to goes.
-fn discard_if_empty(ents: &Entities, knot: EntityId, discarded: &mut Vec<EntityId>) {
+fn discard_if_empty(ents: &Entities, knot: EntityId, cx: &mut MobContext) {
     if !ents.all_leashes().any(|(_, h)| h == knot) {
-        discarded.push(knot);
+        cx.discard_for(knot, remove_cause::DROP);
     }
 }
 
-/// A knot is hit or its fence is gone: it goes (`kill`, `dropItem`: the untie sound). Its
-/// mobs drop their leads in their next `tickLeash` (only with `entityDrops`), see
+/// A knot is hit: it goes (`kill`, `dropItem`: the untie sound). Its mobs drop their leads in their next `tickLeash` (only with `entityDrops`), see
 /// [`tick_leashes`].
-pub fn break_knot(
-    ents: &mut Entities,
-    env: &mut Env<'_>,
-    knot: EntityId,
-    discarded: &mut Vec<EntityId>,
-) {
+pub fn break_knot(ents: &mut Entities, env: &mut Env<'_>, cx: &mut MobContext, knot: EntityId) {
     entity_sound(ents, env, knot, names::sound_event::ITEM_LEAD_UNTIED);
-    discarded.push(knot);
+    cx.discard_for(knot, remove_cause::DEATH);
 }
 
 /// `Leashable.tickLeash` of every leashed mob, and knots on fences that are gone. Runs once per
-/// world tick after the entities.
+/// world tick after the entities. `discarded` takes the knots that go, each with its removal
+/// cause.
 pub fn tick_leashes(
     level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
-    discarded: &mut Vec<EntityId>,
+    discarded: &mut Vec<(EntityId, u32)>,
 ) {
     if !ents.kinds.knots.is_empty() {
         // `BlockAttachedEntity.tick`: every 101st tick a knot whose fence is gone breaks
         // (`survives`, `dropItem`).
         let mut gone = Vec::new();
         for (id, k) in ents.all_knots_mut() {
+            // `checkBelowWorld`.
+            if level.below_world(f64::from(k.pos.y)) {
+                discarded.push((id, remove_cause::OUT_OF_WORLD));
+                continue;
+            }
             k.since_check += 1;
             if k.since_check > 100 {
                 k.since_check = 0;
@@ -970,7 +971,8 @@ pub fn tick_leashes(
             }
         }
         for k in gone {
-            break_knot(ents, env, k, discarded);
+            entity_sound(ents, env, k, names::sound_event::ITEM_LEAD_UNTIED);
+            discarded.push((k, remove_cause::DROP));
         }
     }
     // Holders that left the world.
@@ -1002,11 +1004,11 @@ pub fn tick_leashes(
         let holders: std::collections::HashSet<EntityId> =
             ents.all_leashes().map(|(_, h)| h).collect();
         for (id, k) in ents.all_knots() {
-            if k.held && !holders.contains(&id) && !discarded.contains(&id) {
+            if k.held && !holders.contains(&id) && !discarded.iter().any(|d| d.0 == id) {
                 empty.push(id);
             }
         }
-        discarded.extend(empty);
+        discarded.extend(empty.into_iter().map(|id| (id, remove_cause::DROP)));
     }
 }
 

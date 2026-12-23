@@ -148,6 +148,13 @@ pub enum WorldAction {
     TrampleFarmland(BlockPos, EntityId, Option<Vec3>),
     /// `destroyBlock(pos, drop, breaker)` (ravagers in crops).
     DestroyBlockBy(BlockPos, bool, EntityId),
+    /// The blocks a part of the ender dragon touches go, with the level event at `effect`
+    /// (`EnderDragon.checkWalls`).
+    DragonWalls {
+        dragon: EntityId,
+        blocks: Vec<BlockPos>,
+        effect: BlockPos,
+    },
     /// `PiglinAi.angerNearbyPiglins(player, true)` of a chest vehicle the player opened or
     /// broke: queued like the block containers' ([`crate::level::LevelOutput::piglin_anger`]).
     PiglinAnger(EntityId),

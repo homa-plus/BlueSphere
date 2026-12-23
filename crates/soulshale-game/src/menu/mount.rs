@@ -157,9 +157,9 @@ fn on_equip(
 }
 
 /// The stack in a slot of a mount's inventory menu.
-pub(super) fn mount_item_in(level: &crate::state::Level, id: EntityId, i: usize) -> &ItemStack {
+pub(super) fn mount_item_in(ents: &crate::state::Entities, id: EntityId, i: usize) -> &ItemStack {
     let empty = &ItemStack::EMPTY;
-    let Some(m) = level.entities.mob(id) else {
+    let Some(m) = ents.mob(id) else {
         return empty;
     };
     match equipment_slot(i) {
@@ -170,7 +170,7 @@ pub(super) fn mount_item_in(level: &crate::state::Level, id: EntityId, i: usize)
 
 impl ContainerView<'_> {
     pub(super) fn mount_item(&self, id: EntityId, i: usize) -> &ItemStack {
-        mount_item_in(self.level, id, i)
+        mount_item_in(&self.level.entities, id, i)
     }
 
     pub(super) fn mount_item_mut(&mut self, id: EntityId, i: usize) -> Option<&mut ItemStack> {

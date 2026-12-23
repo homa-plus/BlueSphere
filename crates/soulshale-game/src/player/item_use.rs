@@ -505,7 +505,7 @@ pub fn attack_entity(
     }
     if kind == Some(ids::LEASH_KNOT) {
         // `LeashFenceKnotEntity.hurtServer`: it breaks.
-        tame::break_knot(ents, env, target, &mut cx.discarded);
+        tame::break_knot(ents, env, cx, target);
         return;
     }
     // Vehicles, end crystals, projectiles and living entities (`canHarmPlayer` is the hurt's).

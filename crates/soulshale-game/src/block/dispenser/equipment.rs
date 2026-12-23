@@ -24,12 +24,26 @@ fn player_slot(
         .filter(|s| !matches!(s, EquipmentSlot::Body | EquipmentSlot::Saddle))
 }
 
+/// What came of [`dispense_equipment`].
+pub(super) enum Equip {
+    /// Nobody in front can wear the item, or a plugin cancelled it.
+    No,
+    /// Somebody wears it.
+    Worn,
+    /// A plugin put this in its place, which is dispensed in its own way; the slot keeps its stack.
+    Other(ItemStack),
+}
+
 /// `EquipmentDispenseItemBehavior.dispenseEquipment`: the first living entity in the block in
 /// front that can wear the item (`canEquipWithDispenser`) gets one; a mob drops it for sure
 /// and no longer despawns.
-pub(super) fn dispense_equipment(level: &mut Level, source: Source, stack: &mut ItemStack) -> bool {
+pub(super) fn dispense_equipment(
+    level: &mut Level,
+    source: Source,
+    stack: &mut ItemStack,
+) -> Equip {
     let Some(slot) = item::equippable_slot(stack) else {
-        return false;
+        return Equip::No;
     };
     let target = source.target();
     let aabb = Aabb::new(
@@ -56,40 +70,52 @@ pub(super) fn dispense_equipment(level: &mut Level, source: Source, stack: &mut 
                 || mob_can_equip(level.game_data(), m, stack, slot)
         })
     }) else {
-        return false;
+        return Equip::No;
     };
     // `BLOCK_DISPENSE_ARMOR` (Bukkit's `BlockDispenseArmorEvent`): cancelled, the dispenser
-    // drops the item instead.
+    // drops the item instead. What a plugin puts in its place is worn in the same slot, without
+    // one of the dispenser's used up.
     let dispenser = source.pos;
-    if !crate::block::hook_events::passes(
+    let asked = crate::block::hook_events::fire(
         level,
         crate::hooks::EventKind::BlockDispenseArmor,
         |base| crate::hooks::Event {
             pos: dispenser,
             state: Some(level.block(dispenser)),
-            other_item: crate::hooks::item_snbt(stack),
+            other_item: crate::hooks::item_snbt(&stack.with_count(1)),
             entity: crate::block::hook_events::uuid(level, Some(id)),
             ..base
         },
-    ) {
-        return false;
+    );
+    let mut replaced = None;
+    if let Some(ev) = asked {
+        if ev.cancelled {
+            return Equip::No;
+        }
+        replaced = super::hooked::replacement(&ev);
+        if let Some(item) = &replaced
+            && super::behaviour_of(level.game_data(), item)
+                != super::behaviour_of(level.game_data(), stack)
+        {
+            return Equip::Other(item.clone());
+        }
     }
+    let mut one = || replaced.take().unwrap_or_else(|| stack.split(1));
     if let Some(m) = level.entities.mob(id)
         && m.kind != crate::mob_kind::Kind::ArmorStand
     {
-        equip_mob(level, id, slot, stack.split(1));
-        return true;
+        equip_mob(level, id, slot, one());
+        return Equip::Worn;
     }
     if level.entities.mob(id).is_some() {
-        let slot = player_slot(level.game_data(), stack).unwrap_or(slot);
         // An armor stand: `setItemSlot` with `onEquipItem`, and the equipment packet.
-        let equip = stack.split(1);
+        let equip = one();
         let Some(m) = level.entities.mob_mut(id) else {
-            return true;
+            return Equip::Worn;
         };
         let equipped = crate::equip::mob_set_slot(m, slot, equip);
         let Some(e) = level.entities.store.get(id) else {
-            return true;
+            return Equip::Worn;
         };
         let (at, network_id) = (e.pos(), e.network_id().0);
         let slots = crate::equip::SLOTS
@@ -107,9 +133,9 @@ pub(super) fn dispense_equipment(level: &mut Level, source: Source, stack: &mut 
         );
         level.output().push_nearby((at, 160.0, packet));
         equipped.emit(level, id);
-        return true;
+        return Equip::Worn;
     }
-    let equip = stack.split(1);
+    let equip = one();
     let sound = equip_sound(&equip).map_or(soulshale_data::block::NO_SOUND, |s| sound_id(&s));
     if let Some(player) = level.entities.player_mut(id) {
         let inv = &mut player.inventory;
@@ -131,7 +157,7 @@ pub(super) fn dispense_equipment(level: &mut Level, source: Source, stack: &mut 
         level.play_sound(None, at.x, at.y, at.z, sound, SOUND_PLAYERS, 1.0, 1.0);
         level.game_event(events().equip, at, GameEventContext::of(Some(id)));
     }
-    true
+    Equip::Worn
 }
 
 /// `LivingEntity.canEquipWithDispenser` of a mob (not an armor stand): alive, the slot of the

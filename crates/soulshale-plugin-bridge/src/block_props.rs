@@ -50,8 +50,15 @@ pub(super) fn get(w: &impl ReadWorld, pos: BlockPos, prop: u32) -> Result<Value>
             if level.block_entity(pos).is_none() {
                 return Err(no_prop());
             }
-            Ok(flag(soulshale_game::block::chest_blocked(level, pos)))
+            Ok(flag(soulshale_game::block::chest_blocked(
+                level,
+                w.entities()?,
+                pos,
+            )))
         }
+        block_prop::CREAKING_HEART_CREAKING => block::creaking_of(level, w.entities()?, pos)
+            .map(|c| uuid(c.unwrap_or(0)))
+            .ok_or_else(no_prop),
         _ => paper_state(level, pos, prop),
     }
 }
@@ -73,9 +80,6 @@ fn paper_state(level: &Level, pos: soulshale_base::BlockPos, prop: u32) -> Resul
         (block_prop::SCULK_LISTENER_RANGE, Some(BlockEntity::SculkSensor(s))) => {
             Ok(int(i64::from(s.listener_radius())))
         }
-        (block_prop::CREAKING_HEART_CREAKING, _) => block::creaking_of(level, pos)
-            .map(|c| uuid(c.unwrap_or(0)))
-            .ok_or_else(no_prop),
         // `EnderChestBlock.useWithoutItem`: a block that conducts redstone above it.
         (block_prop::ENDER_CHEST_BLOCKED, Some(BlockEntity::EnderChest { .. })) => Ok(flag(
             Level::is_redstone_conductor(level.block(pos.offset(0, 1, 0))),

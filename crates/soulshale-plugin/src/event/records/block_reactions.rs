@@ -249,7 +249,8 @@ impl<'a> DispenseEntityEvent<'a> {
         self.raw.state
     }
 
-    ///  The armor or the shears.
+    ///  The armor or the shears. Since 1.67 the armor is changeable: the entity wears the
+    ///  other item instead and the dispenser keeps its own.
     pub fn item(&self) -> crate::event::ItemRef<'a> {
         crate::event::ItemRef::new(self.raw.item)
     }
