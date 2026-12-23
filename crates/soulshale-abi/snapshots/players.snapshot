@@ -1,4 +1,4 @@
-abi 1.24
+abi 1.25
 type ClickCallbackFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,player:Uuid,payload:Str,)->Status
 const sound_source::MASTER: u32 = 0
 const sound_source::MUSIC: u32 = 1
