@@ -58,6 +58,10 @@ pub struct Extracted {
     pub info: VersionInfo,
 }
 
+/// The heap of Mojang's datagen and the extractor. Java's default is a quarter of the machine's or
+/// container's memory, which is too little for them in a container of 4 GiB.
+const HEAP: &str = "-Xmx4g";
+
 /// Which extractor runs against a jar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Extractor {
@@ -150,6 +154,7 @@ pub fn extract(
     remove_dir(&generated)?;
     run(Command::new(java("java"))
         .current_dir(&work)
+        .arg(HEAP)
         .arg("-DbundlerMainClass=net.minecraft.data.Main")
         .args(["-jar", "server.jar", "--reports", "--output", "generated"]))
     .map_err(|e| format!("{e}\n(datagen needs Java {java_major})"))?;
@@ -202,6 +207,7 @@ pub fn extract(
     remove_dir(&extracted)?;
     run(Command::new(java("java"))
         .current_dir(&work)
+        .arg(HEAP)
         .arg("-cp")
         .arg(format!("{}{sep}{cp}", classes.display()))
         .arg(main)
