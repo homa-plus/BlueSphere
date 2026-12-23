@@ -16,6 +16,8 @@ pub(crate) mod bus;
 mod chat;
 pub(crate) mod failure;
 mod game;
+#[cfg(test)]
+mod listeners_tests;
 mod packs;
 pub(crate) mod removal_watch;
 mod server_events;

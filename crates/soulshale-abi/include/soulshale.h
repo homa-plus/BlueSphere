@@ -240,6 +240,7 @@ typedef struct SoulServerListPingEvent SoulServerListPingEvent;
 typedef struct SoulTickEvent SoulTickEvent;
 typedef struct SoulPluginStateEvent SoulPluginStateEvent;
 typedef struct SoulPluginApiEvent SoulPluginApiEvent;
+typedef struct SoulHandlersEvent SoulHandlersEvent;
 typedef struct SoulReloadEvent SoulReloadEvent;
 typedef struct SoulCommandNode SoulCommandNode;
 typedef struct SoulCommandSpec SoulCommandSpec;
@@ -248,6 +249,7 @@ typedef struct SoulCommandArg SoulCommandArg;
 typedef struct SoulCommandInvocation SoulCommandInvocation;
 typedef struct SoulCommandResult SoulCommandResult;
 typedef struct SoulServerCommand SoulServerCommand;
+typedef struct SoulTakenCommand SoulTakenCommand;
 typedef struct SoulSuggestRequest SoulSuggestRequest;
 typedef struct SoulChatSpec SoulChatSpec;
 typedef struct SoulTitleSpec SoulTitleSpec;
@@ -726,6 +728,9 @@ typedef struct SoulListSink_Str { uint32_t size; void *state; void (*push)(void 
 
 /** Receives a list one element after another. */
 typedef struct SoulListSink_StructureRef { uint32_t size; void *state; void (*push)(void *state, const SoulStructureRef *item); } SoulListSink_StructureRef;
+
+/** Receives a list one element after another. */
+typedef struct SoulListSink_TakenCommand { uint32_t size; void *state; void (*push)(void *state, const SoulTakenCommand *item); } SoulListSink_TakenCommand;
 
 /** Receives a list one element after another. */
 typedef struct SoulListSink_TeamInfo { uint32_t size; void *state; void (*push)(void *state, const SoulTeamInfo *item); } SoulListSink_TeamInfo;
@@ -8040,6 +8045,28 @@ struct SoulPluginApiEvent {
 };
 
 /**
+ * `HANDLERS_CHANGED`. Since 1.66.
+ */
+struct SoulHandlersEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SoulEventHeader header;
+    /**
+     * The kind of the plugin event.
+     */
+    uint32_t kind;
+    /**
+     * Non-zero when another plugin has an armed handler for it now.
+     */
+    SoulBool handled;
+    /**
+     * The name of the plugin event.
+     */
+    SoulStr name;
+};
+
+/**
  * `RESOURCES_RELOADED`. Since 1.30.
  */
 struct SoulReloadEvent {
@@ -8296,6 +8323,36 @@ struct SoulServerCommand {
      * Non-zero for an alias that redirects to another command.
      */
     SoulBool alias;
+    /**
+     * Since 1.11 (a smaller record ends before it). The id of the plugin that added
+     * it; empty for the server's own commands. The commands of Java plugins belong to
+     * the Open Bukkit Layer (`openbukkit`), which adds them.
+     */
+    SoulStr owner;
+};
+
+/**
+ * Since 1.11. A top-level command name a plugin asked for and does not have.
+ */
+struct SoulTakenCommand {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The name the plugin asked for.
+     */
+    SoulStr name;
+    /**
+     * The id of the plugin that has it (`openbukkit` for a Java plugin's command);
+     * empty for the server.
+     */
+    SoulStr owner;
+    /**
+     * The name the plugin's command has instead, `<plugin id>:<name>`; empty when it
+     * has none.
+     */
+    SoulStr given;
 };
 
 /**
@@ -13672,7 +13729,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 65
+#define SOUL_EVENTS_MINOR 66
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -13749,6 +13806,16 @@ struct SoulEvents {
      * `MAX_DATA` bytes.
      */
     SoulStatus (*publish)(SoulPluginId plugin, SoulContext *ctx, uint32_t identity, uint32_t kind, SoulBytes data, SoulBool *out);
+    /**
+     * Since 1.66. Whether another plugin has an armed handler for a plugin event
+     * (`kind_of`), so that an event that is costly to prepare is prepared only then. From
+     * any thread, without a lock. A plugin's own handlers do not count: `fire` does not
+     * call them either. `event::HANDLERS_CHANGED` tells of changes.
+     * `crate::status::INVALID_ARGUMENT` for a built-in kind or one `kind_of` never gave.
+     * A plugin another plugin hosts in a sandbox asks and hears only about names that
+     * begin with its id (`<plugin id>:`), else `crate::status::DENIED`.
+     */
+    SoulStatus (*has_handlers)(SoulPluginId plugin, uint32_t kind, SoulBool *out);
 };
 
 /**
@@ -13757,7 +13824,7 @@ struct SoulEvents {
 /* Tier: core. */
 #define SOUL_COMMANDS_NAME "soulshale.commands"
 #define SOUL_COMMANDS_MAJOR 1
-#define SOUL_COMMANDS_MINOR 10
+#define SOUL_COMMANDS_MINOR 11
 struct SoulCommands {
     uint32_t size;
     uint16_t major;
@@ -13765,9 +13832,11 @@ struct SoulCommands {
     /**
      * Adds a command tree, also after `load`: the server adds the trees registered during
      * a tick at its next tick and sends every player its command tree again. A top-level
-     * name of a server command replaces it (the server's stays as `minecraft:<name>`), one
-     * of an earlier plugin is skipped. `Commands::remove` removes a tree; adding one of
-     * the name again afterwards replaces it.
+     * name of a server command replaces it (the server's stays as `minecraft:<name>`)
+     * unless the server has `minecraft:<name>` as a name of its own; one of an earlier
+     * plugin stays with that plugin. Neither is an error: `Commands::taken_commands`
+     * lists the names the plugin did not get. `Commands::remove` removes a tree; adding
+     * one of the name again afterwards replaces it.
      */
     SoulStatus (*add)(SoulPluginId plugin, const SoulCommandSpec *spec);
     /**
@@ -13886,6 +13955,14 @@ struct SoulCommands {
      * before 1.10 reports the defaults of registered Bukkit permissions as set.
      */
     SoulStatus (*permission_state)(SoulPluginId plugin, SoulUuid player, SoulStr node, uint32_t *out);
+    /**
+     * Since 1.11. The top-level names of the plugin's own commands that somebody else has,
+     * in the order they were added; none when it got them all. In `load` it knows the
+     * server's commands and those of the plugins loaded before, later every plugin's: ask
+     * again in `enable`. A command added a moment ago counts already. A name that becomes
+     * free goes to the first plugin that waits for it.
+     */
+    SoulStatus (*taken_commands)(SoulPluginId plugin, const SoulListSink_TakenCommand *out);
 };
 
 /**
@@ -18153,6 +18230,7 @@ struct SoulInterop {
 #define SOUL_EVENT_RESOURCES_RELOADED 2571u
 #define SOUL_EVENT_PLUGIN_API_ADDED 2572u
 #define SOUL_EVENT_PLUGIN_API_REMOVED 2573u
+#define SOUL_EVENT_HANDLERS_CHANGED 2574u
 #define SOUL_EVENT_FIRST_CUSTOM 65536u
 
 /**

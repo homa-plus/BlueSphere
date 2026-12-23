@@ -101,6 +101,18 @@ impl CommandsHost for HostCall<'_> {
     fn remove(&self, name: &str) -> Result<bool> {
         Ok(self.inner.commands.remove(self.plugin.local, name))
     }
+
+    fn taken_commands(&self, out: &mut dyn FnMut(&TakenCommand)) -> Result<()> {
+        for taken in &self.inner.commands.taken(self.inner, self.plugin.local) {
+            out(&TakenCommand {
+                size: soulshale_abi::size_of::<TakenCommand>(),
+                name: Str::new(&taken.name),
+                owner: Str::new(&taken.owner),
+                given: Str::new(&taken.given),
+            });
+        }
+        Ok(())
+    }
 }
 
 /// Unused: keeps the status module named for the definition's documentation.

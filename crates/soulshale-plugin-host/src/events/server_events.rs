@@ -322,7 +322,73 @@ impl PluginHost {
     }
 }
 
+impl crate::Plugin {
+    /// Whether the plugin may know who listens to the plugin event `name`: one in a sandbox
+    /// only for the events named after itself.
+    pub(crate) fn hears_of_handlers(&self, name: &str) -> bool {
+        self.parent.is_none()
+            || name
+                .strip_prefix(self.id())
+                .is_some_and(|rest| rest.starts_with(':'))
+    }
+}
+
 impl crate::Inner {
+    /// Tells the plugins for which plugin events the first armed handler of another plugin
+    /// came or the last one went since the last call (`HANDLERS_CHANGED`). Runs on the global
+    /// owner, once per tick.
+    pub(crate) fn tell_handler_changes(&self) {
+        let kind = event::HANDLERS_CHANGED;
+        let Some(slot) = bus::Slot::of(kind) else {
+            return;
+        };
+        for change in self.events.listener_changes() {
+            // Asked each time: a handler may add, remove or rest another one.
+            let (true, Some(list), Some(name)) = (
+                self.events.wants(kind),
+                self.events.list(slot),
+                self.events.custom_name(change.index),
+            ) else {
+                continue;
+            };
+            let subject = u32::try_from(change.index).unwrap_or(u32::MAX);
+            let subject = event::FIRST_CUSTOM.saturating_add(subject);
+            for handled in [true, false] {
+                // Each plugin hears what is new for it: its own handlers do not count.
+                let to: Vec<bus::Subscriber> = list
+                    .iter()
+                    .filter(|s| {
+                        change.now.others(s.plugin) == handled
+                            && change.before.others(s.plugin) != handled
+                            && self
+                                .plugin(s.plugin)
+                                .is_some_and(|p| p.hears_of_handlers(&name))
+                    })
+                    .cloned()
+                    .collect();
+                self.fire_list(
+                    &to,
+                    kind,
+                    bus::Scope::Local(None),
+                    None,
+                    false,
+                    &mut |c: &mut bool, _: &mut Conv, h: bus::Handlers<'_>| {
+                        record!(
+                            h,
+                            c,
+                            kind,
+                            ev::HandlersEvent {
+                                kind: subject,
+                                handled: u32::from(handled),
+                                name: abi::Str::new(&name)
+                            }
+                        );
+                    },
+                );
+            }
+        }
+    }
+
     /// A plugin was enabled or is about to be disabled (`PLUGIN_ENABLE`, `PLUGIN_DISABLE`), to
     /// every other plugin. Runs on the calling thread (the global owner).
     pub(crate) fn plugin_state(&self, plugin: &crate::Plugin, enabled: bool) {

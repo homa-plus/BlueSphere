@@ -255,6 +255,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "hold_answer",
             "release_answer",
             "permission_state",
+            "taken_commands",
         ],
     ),
     (
@@ -298,6 +299,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "set_armed",
             // What the handlers write counts itself.
             "publish",
+            "has_handlers",
         ],
     ),
     (

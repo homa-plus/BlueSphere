@@ -225,8 +225,6 @@ impl Inner {
         plugin.loading.store(false, Ordering::Release);
         plugin.enabled.store(false, Ordering::SeqCst);
         self.forget(plugin.local);
-        self.commands.drop_plugin(plugin.local);
-        self.commands.request_rebuild();
         self.drop_permission_defaults(plugin.local);
         plugin.removed.store(true, Ordering::SeqCst);
         // Again after the flag: a report set meanwhile got in before `set` saw it.
@@ -236,4 +234,4 @@ impl Inner {
 
 #[cfg(test)]
 #[path = "children_tests.rs"]
-mod tests;
+pub(crate) mod tests;

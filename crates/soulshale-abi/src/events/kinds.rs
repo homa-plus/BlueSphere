@@ -868,6 +868,15 @@ decl! {
             /// withdrawn, or its plugin was disabled or is loaded anew; as
             /// [`event::PLUGIN_API_ADDED`].
             PLUGIN_API_REMOVED = 0xA0D,
+            /// Since 1.66. The first armed handler of another plugin came for a plugin event
+            /// (`kind_of`), or the last one went or rests
+            /// ([`HandlersEvent`](crate::events::HandlersEvent)). Told once per tick, before the
+            /// global tasks: what comes and goes within a tick is not told. Each plugin hears
+            /// it as [`Events::has_handlers`](crate::events::Events::has_handlers) answers it,
+            /// so its own handlers do not count. The handlers added while the server starts are
+            /// told in the first tick; a handler added later asks `has_handlers` once for the
+            /// state so far. Runs on the global owner.
+            HANDLERS_CHANGED = 0xA0E,
             /// The first kind `kind_of` hands out to plugin events ([`CustomEvent`](crate::events::CustomEvent)).
             FIRST_CUSTOM = 0x10000,
         }

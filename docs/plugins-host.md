@@ -221,6 +221,8 @@ server gives through `ServerHost::spawn_background`.
 - **Which kinds you fire.** List them in `events.fired_kinds` (events 1.25). `subscribe`
   answers `UNSUPPORTED` for a built-in kind you never fire, so plugins know at once that it never
   comes. With the crate, set `Settings::fired_events`.
+- **Which commands you have.** With the crate, set `Settings::server_commands` to the names of your
+  own top-level commands. They decide which names the plugins' commands get.
 - **Dispatch contract (the Open Bukkit Layer relies on it):**
   - one event record per dispatch, passed unchanged to every handler;
   - handlers called in ascending priority, each exactly once;

@@ -950,6 +950,100 @@ pub fn run_console(line: &str) -> Result<()> {
     raw::commands::run_console(line)
 }
 
+/// A top-level command of the server ([`server_commands`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ServerCommand {
+    /// Its name, e.g. `tp` or `minecraft:version`.
+    pub name: String,
+    /// The permission node that decides who may use it, if any.
+    pub permission: Option<String>,
+    /// The operator level it needs when nobody decides the node (0: everyone, 4: owners).
+    pub level: u32,
+    /// Whether it is another name of a command (`tp` of `teleport`).
+    pub alias: bool,
+    /// The id of the plugin that added it: `openbukkit` for the commands of Java plugins.
+    /// `None` for the server's own ones, and for all on a server before commands 1.11.
+    pub owner: Option<String>,
+}
+
+/// A command name this plugin asked for and does not have ([`taken_commands`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TakenCommand {
+    /// The name the plugin asked for.
+    pub name: String,
+    /// The id of the plugin that has it (`openbukkit` for a Java plugin's command); `None` for
+    /// the server.
+    pub owner: Option<String>,
+    /// The name the plugin's command has instead, `<plugin id>:<name>`; `None` when nobody can
+    /// run it.
+    pub given: Option<String>,
+}
+
+/// The commands of the server and of all plugins with who added them, by their first word. A
+/// command added in this tick is there from the next one on.
+///
+/// # Errors
+/// [`ErrorCode::WrongPhase`](crate::ErrorCode::WrongPhase) in `load`: the server has no commands
+/// yet.
+pub fn server_commands() -> Result<Vec<ServerCommand>> {
+    let mut out = Vec::new();
+    let texts = raw::strings(|text| {
+        raw::commands::server_commands(&mut |c| {
+            let with_owner =
+                std::mem::offset_of!(cmd::ServerCommand, owner) + size_of::<abi::Str>();
+            text(&c.name);
+            text(&c.permission);
+            text(if c.size as usize >= with_owner {
+                &c.owner
+            } else {
+                &abi::Str::EMPTY
+            });
+            out.push(ServerCommand {
+                name: String::new(),
+                permission: None,
+                level: c.level,
+                alias: c.alias != 0,
+                owner: None,
+            });
+        })
+    })?;
+    let mut texts = texts.into_iter();
+    for command in &mut out {
+        command.name = texts.next().unwrap_or_default();
+        command.permission = texts.next().filter(|t| !t.is_empty());
+        command.owner = texts.next().filter(|t| !t.is_empty());
+    }
+    Ok(out)
+}
+
+/// The names of this plugin's own commands that somebody else has; empty when it got them all.
+/// Works everywhere, also in `load`, where it knows the server's commands and those of the
+/// plugins loaded before: ask again in `enable` to hear of all.
+///
+/// # Errors
+/// [`ErrorCode::Unsupported`](crate::ErrorCode::Unsupported) on a server before commands 1.11.
+pub fn taken_commands() -> Result<Vec<TakenCommand>> {
+    let texts = raw::strings(|text| {
+        raw::commands::taken_commands(&mut |c| {
+            text(&c.name);
+            text(&c.owner);
+            text(&c.given);
+        })
+    })?;
+    let mut texts = texts.into_iter();
+    let mut out = Vec::new();
+    while let Some(name) = texts.next() {
+        out.push(TakenCommand {
+            name,
+            owner: texts.next().filter(|t| !t.is_empty()),
+            given: texts.next().filter(|t| !t.is_empty()),
+        });
+    }
+    Ok(out)
+}
+
 /// Sends a player its command tree again (after its permissions changed).
 pub fn update(player: Uuid) -> Result<()> {
     raw::commands::update(player)

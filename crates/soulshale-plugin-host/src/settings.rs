@@ -40,6 +40,9 @@ pub struct Settings {
     /// The built-in event kinds the server fires (`events.fired_kinds`); `None` for every
     /// kind of the definition. Subscribing to another one answers `UNSUPPORTED`.
     pub fired_events: Option<Vec<u32>>,
+    /// The names of the server's own top-level commands (`tp`, `minecraft:tp`), as its command
+    /// tree has them without plugins: they decide which names the plugins' commands get.
+    pub server_commands: Vec<String>,
     /// Answers the functions that need no running server, also in `load`: the server's version,
     /// memory and CPU use, its rules and the static facts of blocks, items, entity types and
     /// attributes. `None`: the server answers them once it runs

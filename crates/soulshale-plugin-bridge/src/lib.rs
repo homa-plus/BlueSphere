@@ -229,6 +229,11 @@ pub fn load<T>(
                 version: env!("CARGO_PKG_VERSION").to_owned(),
             },
             fired_events: None,
+            server_commands: soulshale_command_exec::build_dispatcher(
+                soulshale_command::limits::Limits::default(),
+                config,
+            )
+            .command_names(),
             constants: Some(soulshale_plugin_host::Constants(Arc::new(Constants::new(
                 config,
             )))),

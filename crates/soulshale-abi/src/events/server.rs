@@ -131,6 +131,17 @@ decl! {
             /// Its minor version.
             pub minor: u32,
         }
+        /// `HANDLERS_CHANGED`. Since 1.66.
+        pub struct HandlersEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The kind of the plugin event.
+            pub kind: u32,
+            /// Non-zero when another plugin has an armed handler for it now.
+            pub handled: Bool,
+            /// The name of the plugin event.
+            pub name: Str,
+        }
         /// `RESOURCES_RELOADED`. Since 1.30.
         pub struct ReloadEvent {
             /// Header (not cancellable).

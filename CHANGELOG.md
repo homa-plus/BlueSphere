@@ -92,6 +92,15 @@ version shows its section.
   found off the tick (`Command::suggests_async`, `Command::async_suggestions`). WebAssembly plugins
   get this and the commands above with the next version of their layer, without a permission. More in
   [Suggestions](docs/plugins-commands.md#suggestions).
+- The console names the commands a plugin did not get because another plugin or the server has the
+  name, in one line per plugin. Plugins can ask for these names (`taken_commands`) and see which
+  plugin each command belongs to (`server_commands`, plugin ABI `soulshale.commands` 1.11). More in
+  [When a name is taken](docs/plugins-commands.md#when-a-name-is-taken).
+- A native plugin that fails to start no longer keeps the names of its commands from other plugins.
+- Plugins can tell whether another plugin listens to one of their own events (`has_handlers`) and
+  hear when that changes (`event::HandlersChanged`, plugin ABI `soulshale.events` 1.66), so costly
+  events are prepared only when somebody wants them. More in
+  [Only when somebody listens](docs/plugins-events.md#only-when-somebody-listens).
 - When the last command with slow suggestions is removed, the server answers suggestions on the tick
   again. A development reload also takes over new, changed and removed commands.
 - The server no longer hangs when two plugins, or two worlds that tick at the same time, wait for
