@@ -303,7 +303,6 @@ impl ServerBuilder {
         let level_name = config.properties.level_name.clone();
         let level_dir = dir.join(&level_name);
         let session_lock = backup::lock_and_restore(&dir, &level_dir, &config)?;
-        crate::worlds::upgrade_old_world(&dir, &level_name, &config)?;
         let layout = crate::world_format::layout(&config);
         let data = (self.player_data, &plugins, self.chunk_storage.empty());
         let (writer, player_store) = setup::player_data(data, &config, &dir, &events)?;
@@ -1402,7 +1401,7 @@ impl Server {
             last_tick_nanos: 0,
             tick_log: open_tick_log(),
             running: true,
-            crashed: None,
+            crashed: Vec::new(),
             heartbeat: parts.heartbeat,
             watch,
             watchdog: Some(watchdog),

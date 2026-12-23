@@ -14,6 +14,26 @@ version shows its section.
 - If something cannot be saved, everything else is. The console says what is missing, since when
   and what you can do, and repeats it at growing intervals. `stop` lists what is not saved and ends
   with exit code 1 then. More in [Worlds](docs/worlds.md#saving).
+- What does not fit into a saved chunk or player any more (above 1 GiB) still goes to a file in
+  `set-aside/`, and now it is back in its place when the chunk or player is loaded again. Keep that
+  folder with the world. Files written there by earlier versions are not read on their own.
+- Restoring a backup reads and checks the whole backup and the free disk space first. If something
+  is wrong with it, nothing is changed. A restore that was interrupted is noticed at the next
+  start: the server does not open the half restored world and says what to do.
+- A backup that is scheduled for a restore is no longer deleted by `backup.keep`.
+- Backups keep extra worlds apart whose folders have the same name, and they include extra worlds
+  that were unloaded since the start.
+- After a crash, a world that was in the middle of a tick is no longer saved: it keeps its last
+  save, together with all other worlds and the players. Before, with `parallel-dimensions = false`
+  its animals, item frames and dropped items could be missing. The console names what is not saved.
+- A world copied to another server with an unfinished `soulshale/transfer.redo` no longer changes
+  the other worlds of that server: the start stops with an explanation. The same happens once for
+  a server with extra worlds that was killed on an older version: the message names the file to
+  copy.
+- A world folder with symbolic links is refused before anything is written into it.
+- Broken data packs are reported instead of stopping the server: very long chains of density
+  functions or advancements, and flat worlds with layers above the height limit.
+- A chest boat or mount whose chunk unloads while exactly one player rides it no longer disappears.
 - Each world can have its own game rules, weather, time and difficulty, like on Paper. The new
   option `separate-values` under `[worlds]` in `soulshale.toml` decides: with `"auto"` (default)
   all worlds share them as in Vanilla, and as soon as there are Java plugins in `plugins/` each
@@ -29,6 +49,9 @@ version shows its section.
 
 ### Plugins
 
+- The commands of a WebAssembly plugin work as soon as it is loaded with `/wasm grant`,
+  `/wasm approve` or `/wasm reload`, also in the suggestions of players who are online, without a
+  restart.
 - Choose plugins your server must not run without, for example your land protection:
   `required = ["WorldGuard"]` under `[plugins]` in `soulshale.toml`, for native, WebAssembly and Java
   plugins. While one of them is missing, crashed or disabled, only operators can join; the console
@@ -169,6 +192,12 @@ version shows its section.
   smaller before the login than after it. Players on slow or lossy links stay connected.
 - `bedrock.lan-discovery`: players whose connection offer names no Xbox Live identity always get
   the offline UUID of their name, as the option describes. Off by default.
+
+### Tunnel
+
+- The address of a player who comes through the tunnel cannot be forged on the way: the relay signs
+  it, and the server refuses a connection whose signature is missing or wrong. This works by itself
+  as soon as the relay is up to date too. With an older relay everything stays as it was.
 
 ### Fixes
 

@@ -127,7 +127,7 @@ impl Compression {
                 Ok(data.to_vec())
             }
             Self::Deflate => inflate(data),
-            Self::Gzip => read_limited(flate2::read::GzDecoder::new(data)),
+            Self::Gzip => read_limited(flate2::read::GzDecoder::new(data), MAX_RECORD),
             Self::Lz4 => lz4_decompress(data),
         }
     }
@@ -307,7 +307,13 @@ fn inflate(data: &[u8]) -> io::Result<Vec<u8>> {
     })
 }
 
-fn read_limited(reader: impl Read) -> io::Result<Vec<u8>> {
+/// Unpacks a gzip file that may hold more than a record, as far as the memory suffices.
+pub(crate) fn gunzip_any(data: &[u8]) -> io::Result<Vec<u8>> {
+    read_limited(flate2::read::GzDecoder::new(data), usize::MAX / 4)
+}
+
+/// All of `reader`, at most `max` bytes.
+fn read_limited(reader: impl Read, max: usize) -> io::Result<Vec<u8>> {
     let mut reader = reader;
     let mut out = Vec::new();
     let mut limit = LARGE_RECORD;
@@ -317,10 +323,10 @@ fn read_limited(reader: impl Read) -> io::Result<Vec<u8>> {
         if out.len() <= limit {
             return Ok(out);
         }
-        if limit >= MAX_RECORD {
+        if limit >= max {
             return Err(too_large());
         }
-        limit = (limit * 2).min(MAX_RECORD);
+        limit = (limit * 2).min(max);
         large_fits(limit)?;
     }
 }

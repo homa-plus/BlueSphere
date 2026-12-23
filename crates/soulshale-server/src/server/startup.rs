@@ -177,8 +177,11 @@ impl Drop for WorldLock {
 }
 
 /// Locks the world folder for this process (`session.lock`, like Vanilla): a second server on
-/// the same folder fails to start instead of corrupting it.
+/// the same folder fails to start instead of corrupting it. A folder with symbolic links is
+/// refused first, as nothing may be written through them.
 pub(crate) fn lock_world(level_dir: &Path) -> Result<WorldLock, StartError> {
+    soulshale_storage::files::refuse_links(level_dir)
+        .map_err(|e| StartError::Io(format!("world \"{}\": {e}", level_dir.display())))?;
     fs::create_dir_all(level_dir).map_err(|e| StartError::io(level_dir, &e))?;
     let path = level_dir.join("session.lock");
     let mut file = File::options()

@@ -57,10 +57,20 @@ fn start_loading(dir: &Path, toml: &str, at_once: bool) -> Server {
         format!("profile = \"vanilla\"\n{toml}"),
     )
     .unwrap();
+    start_with(dir, at_once, |_| {}).expect("server starts")
+}
+
+/// Starts the server of the prepared folder `dir`, its builder changed by `change`.
+fn start_with(
+    dir: &Path,
+    at_once: bool,
+    change: impl FnOnce(&mut ServerBuilder),
+) -> Result<Server, StartError> {
     let mut builder = ServerBuilder::new(dir);
     builder.vanilla_pack(VanillaPack::None).network(false);
     builder.harness = at_once;
-    builder.start().expect("server starts")
+    change(&mut builder);
+    builder.start()
 }
 
 impl Server {
@@ -1152,6 +1162,9 @@ mod world_init;
 
 #[path = "extra_worlds_tests/shoot_bow.rs"]
 mod shoot_bow;
+
+#[path = "extra_worlds_tests/crashes.rs"]
+mod crashes;
 
 #[path = "extra_worlds_tests/travel.rs"]
 mod travel;
