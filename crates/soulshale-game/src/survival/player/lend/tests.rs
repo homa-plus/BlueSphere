@@ -257,7 +257,7 @@ fn tick_path(
                 };
                 super::super::moves::on_move(entity, data, env, jump);
                 // A plugin lets it jump: once, then again after ten ticks.
-                data.survival.fluids = Default::default();
+                data.survival.fluids = crate::state::motion::FluidContact::default();
                 entity.set_flags(EntityFlags::ON_GROUND, true);
                 data.connection.paper.jumping = true;
                 for wait in [10, 9] {
