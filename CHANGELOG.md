@@ -35,6 +35,7 @@ version shows its section.
   that are too old to be upgraded completely (from before 1.9).
 - Players who last joined before 1.20, and maps, raids and scoreboards from that time, are upgraded
   completely in worlds that a newer version has already opened.
+- A player who joins no longer holds up the world while a busy disk writes `usercache.json`.
 - A chest boat or mount whose chunk unloads while exactly one player rides it no longer disappears.
 - Creating a world (for example with Multiverse) no longer stops the server while a slow disk writes
   its files. If the power fails in that moment, the next start creates what is missing again.
