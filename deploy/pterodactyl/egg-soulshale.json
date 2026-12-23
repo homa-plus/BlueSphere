@@ -2035,7 +2035,7 @@
     },
     {
       "name": "Backup: Interval",
-      "description": "Minutes between backups; disabled makes none. The first one is made one interval after the newest backup in the folder, at the latest one interval after the start. Range: 1 to 525600. Also accepts disabled. Empty: soulshale.toml decides, else the profile (balanced profile: disabled). soulshale.toml: backup.interval.",
+      "description": "Minutes between backups; disabled makes none. They count from the newest unnamed backup in the folder, without one from the first start with an interval, also while the server is off or asleep: an overdue backup is made at the start. An empty paused server makes one only if its worlds were used since the last one, and wakes from its sleep for it. Range: 1 to 525600. Also accepts disabled. Empty: soulshale.toml decides, else the profile (balanced profile: disabled). soulshale.toml: backup.interval.",
       "env_variable": "SOULSHALE_BACKUP__INTERVAL",
       "default_value": "",
       "user_viewable": true,
