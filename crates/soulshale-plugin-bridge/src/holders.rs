@@ -7,7 +7,7 @@
 //! copies; no item moves between holders, so no state between two steps can copy or lose one.
 
 use soulshale_abi::inventories::{Holder, MerchantOffer, SlotContent, holder};
-use soulshale_abi::{ItemStack as Handle, Uuid, item_stack};
+use soulshale_abi::{ItemStack as Handle, Uuid, item_stack, status};
 use soulshale_game::block::{ContainerRef, container_items as block_items};
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
@@ -136,6 +136,50 @@ pub(super) fn read(
                 .collect()
         }
     })
+}
+
+/// The container of a holder that can have a loot table: a block's or a container entity's.
+fn lootable(level: &Level, h: &Holder) -> Result<Option<ContainerRef>> {
+    Ok(match h.kind {
+        holder::BLOCK | holder::BLOCK_ENTITY => Some(block(level, h)?),
+        holder::ENTITY => match entity(level, h.entity)? {
+            EntityHolder::Container(id) => Some(ContainerRef::Entity(id)),
+            EntityHolder::Player(_) => None,
+        },
+        _ => None,
+    })
+}
+
+/// `WRONG_PHASE` while Vanilla's `getItem` of the slots `first..first + len` would roll a loot
+/// table first.
+pub(super) fn rolled(level: &Level, h: &Holder, first: u32, len: usize) -> Result<()> {
+    let first = first as usize;
+    let slots = first..first.saturating_add(len);
+    match lootable(level, h)? {
+        Some(c) if c.read_rolls(level, &slots) => Err(Error::new(
+            status::WRONG_PHASE,
+            "the loot table of the container is not rolled yet",
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Rolls the loot tables [`rolled`] finds; whether there was one.
+pub(super) fn roll_loot(
+    w: &mut impl super::LevelWrite,
+    h: &Holder,
+    first: u32,
+    count: u32,
+) -> Result<bool> {
+    let level = w.level()?;
+    let first = first as usize;
+    let slots = first..first.saturating_add(count as usize);
+    let Some(c) = lootable(level, h)?.filter(|c| c.read_rolls(level, &slots)) else {
+        return Ok(false);
+    };
+    w.stacks().link_inventory(w.world_id());
+    c.roll_read(w.level_mut()?, &slots);
+    Ok(true)
 }
 
 /// Hands copies of stacks to the plugin as new handles; none stays held when one fails.
@@ -285,7 +329,7 @@ pub(super) fn write_block(
     if !slots.is_empty() {
         w.stacks().link_inventory(w.world_id());
     }
-    c.set_slots(w.level_mut()?, slots.start, new);
+    c.set_slots(w.container_mut(c)?, slots.start, new);
     Ok(())
 }
 
@@ -309,7 +353,7 @@ pub(super) fn write_container(
     if !slots.is_empty() {
         w.stacks().link_inventory(w.world_id());
     }
-    c.set_slots(w.level_mut()?, slots.start, new);
+    c.set_slots(w.container_mut(c)?, slots.start, new);
     Ok(())
 }
 

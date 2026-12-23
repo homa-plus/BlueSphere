@@ -66,6 +66,9 @@ impl Level {
         }
         // `getChunkAt(pos)` loads the chunk.
         self.load_chunk(pos.chunk());
+        if self.wants_hook(crate::hooks::EventKind::LootGenerate) {
+            self.roll_before_removal(pos, state, flags);
+        }
         // `LevelChunk.setBlockState`.
         let before = self.chunks.view().read_key();
         let Some(old) = self.chunks.set_block(pos, state.0).map(BlockState) else {

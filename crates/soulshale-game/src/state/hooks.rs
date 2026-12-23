@@ -237,6 +237,14 @@ pub enum LentWrites {
     /// holds the level exclusively may lend it this way (block change and fluid flow events).
     /// Block writes stay `WRONG_OWNER`.
     PluginData,
+    /// As `PluginData`, and the slots of `container`, which the site reads again afterwards.
+    Slots {
+        /// The container.
+        container: crate::state::block::container::access::ContainerRef,
+        /// Also the acting player's inventory, which the site has released
+        /// (`Entities::acting`).
+        player: bool,
+    },
 }
 
 /// A level a hook site lends writable to the handlers of one event

@@ -694,7 +694,10 @@ decl! {
             /// ([`GameSignalEvent`](crate::events::GameSignalEvent)); cancellable. Very frequent.
             GENERIC_GAME_EVENT = 0x70A,
             /// Since 1.7. A loot table is about to fill a container
-            /// ([`LootEvent`](crate::events::LootEvent)); cancellable: it stays empty.
+            /// ([`LootEvent`](crate::events::LootEvent)); cancellable: it stays empty. The loot
+            /// is as the table gave it, before it is split over the empty slots. The slots of
+            /// that container are written at once: the loot goes next to what a handler puts
+            /// there. So is the inventory of the player who opens it.
             LOOT_GENERATE = 0x70B,
             /// Since 1.7. A world's spawn point changed ([`SpawnChangeEvent`](crate::events::SpawnChangeEvent)).
             SPAWN_CHANGE = 0x70C,
