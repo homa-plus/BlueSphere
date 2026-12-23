@@ -516,6 +516,12 @@ never wait. Region files are read while no chunk is written into them, so every 
 backup is complete. `/soulshale backup [<name>]` makes one at once; a backup with a name is
 never deleted by `backup.keep`, which limits the number of the others (the oldest go first).
 
+The interval counts from the newest backup without a name, also while the server is off or asleep;
+before the first one it counts from the first start with an interval (kept in
+`cache/backup.json`). An overdue backup is made at the start, so a server that is restarted often
+or runs only for short times gets its backups too. An empty server that is paused backs up only if
+someone used its worlds since the last backup, and a sleeping one wakes up for that backup.
+
 **Formats** (`backup.format`):
 
 - `"incremental"` (default): each backup is a small manifest `<level>-<date>_<time>[-<name>].manifest`

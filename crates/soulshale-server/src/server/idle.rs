@@ -40,6 +40,7 @@ impl Server {
             // A restart scheduled while paused (an update of an empty server) still happens;
             // the empty ticks go on counting while the game time stands.
             crate::operator::restart::tick(self, self.empty_ticks);
+            self.tick_backups(true);
             self.joins_this_tick = 0;
             self.accept_joins();
         }
@@ -97,6 +98,7 @@ impl Server {
             self.empty_ticks += 1;
         } else {
             self.empty_ticks = 0;
+            self.worlds_used();
         }
     }
 
@@ -304,11 +306,15 @@ impl Server {
                 .schedule
                 .wake_at(&schedule, self.frame.operator.dir());
         }
+        handover.wake_at = [handover.wake_at, self.backup_wake_at()]
+            .into_iter()
+            .flatten()
+            .min();
         log::info!(
             "Server empty for {} seconds, going to sleep until a player joins{}",
             self.empty_ticks / 20,
             if handover.wake_at.is_some() {
-                " or a scheduled task wakes it"
+                " or a scheduled task or a due backup wakes it"
             } else {
                 ""
             }
