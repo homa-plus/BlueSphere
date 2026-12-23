@@ -650,8 +650,8 @@ pub fn kill_any(
         .mob(id)
         .is_some_and(|m| m.kind == soulshale_game::mob::Kind::EnderDragon)
     {
-        frame.with_entities(level, dimension, |_, ents, _, cx| {
-            soulshale_game::mob::dragon_kill(ents, cx, id)
+        frame.with_entities(level, dimension, |level, ents, env, cx| {
+            soulshale_game::mob::dragon_kill(level, ents, env, cx, id)
         });
     } else if level.entities.mob(id).is_some() {
         let source = DamageSource::of(global.world.level.damage_types.generic_kill);

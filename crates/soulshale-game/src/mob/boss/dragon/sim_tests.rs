@@ -455,7 +455,7 @@ fn kill_removes_the_fight_dragon_at_once_and_ends_the_fight() {
         .unwrap()
         .in_fight = true;
     w.cx.dragon_events.clear();
-    assert!(w.with(|_, ents, _, cx| kill(ents, cx, id)));
+    assert!(w.with(|level, ents, env, cx| kill(level, ents, env, cx, id)));
     // `remove(KILLED)`: gone at once, without the dying phase.
     for d in std::mem::take(&mut w.cx.discarded) {
         w.level.entities.despawn(d);

@@ -18,7 +18,9 @@ use soulshale_data::block::{BlockId, BlockState};
 use soulshale_game::entities::Entities;
 use soulshale_game::hooks::{GameHooks, HookWorld, LentLevel, LentMenu, LentPlay, LentWrites};
 use soulshale_game::level::Level;
-use soulshale_plugin_host::{InteractTarget, Location, NewText, PluginHost, Settings, Text};
+use soulshale_plugin_host::{
+    InteractTarget, Location, NewText, PluginHost, Settings, Text, Victim,
+};
 use soulshale_protocol::text::Component;
 
 use soulshale_server_state::level::SpawnReader;
@@ -53,6 +55,7 @@ mod combat_props;
 pub mod command_tree;
 mod commands;
 mod data;
+mod deaths;
 mod dialogs;
 mod entities;
 mod entity_actions;
@@ -1224,33 +1227,16 @@ impl GameHooks for Hooks<'_> {
         killer: Option<u128>,
         death: &mut soulshale_game::hooks::Death,
     ) {
-        if !self.host.wants(soulshale_abi::events::event::PLAYER_DEATH) {
-            return;
-        }
-        let message = death
-            .message
-            .as_ref()
-            .map(Component::to_json_string)
-            .unwrap_or_default();
-        // The world as the damage event has it: `setKiller` of the dying player applies before
-        // the death reads the kill credit.
-        let mut view = self.view(HookWorld::default());
-        view.damage = Some(world);
-        let Some(outcome) = self.host.player_death(
-            Some(&mut view),
-            self.world,
-            player,
-            damage_type,
-            killer,
-            &message,
-            death.keep_inventory,
-        ) else {
-            return;
-        };
-        death.keep_inventory = outcome.keep_inventory;
-        if let Some(text) = outcome.message {
-            death.message = (!player_events::is_empty(&text)).then(|| new_component(&text));
-        }
+        self.player_dying(world, player, damage_type, killer, death);
+    }
+
+    fn entity_dying(
+        &self,
+        level: Option<&Level>,
+        entities: &mut Entities,
+        dying: &mut soulshale_game::hooks::Dying,
+    ) {
+        self.mob_dying(level, entities, dying);
     }
 
     fn entity_death(
@@ -1266,11 +1252,13 @@ impl GameHooks for Hooks<'_> {
         }
         self.host.entity_death(
             Some(&mut self.view(world)),
-            self.world,
-            entity,
-            entity_type,
-            damage_type,
-            killer,
+            Victim {
+                world: self.world,
+                entity,
+                kind: entity_type,
+                damage_type,
+                killer,
+            },
         );
     }
 

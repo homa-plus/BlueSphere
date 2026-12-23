@@ -478,6 +478,26 @@ pub fn uuid_in(
         .map_or(0, |e| e.uuid())
 }
 
+/// The sound of a death as the plugins' death event left it.
+pub fn death_sound(
+    env: &mut crate::state::context::Env<'_>,
+    except: Option<soulshale_world::entity::EntityId>,
+    pos: soulshale_base::Vec3,
+    sound: &crate::hooks::DeathSound,
+) {
+    let seed = crate::output::sound_seed(env.seeds);
+    crate::output::play_sound(
+        env.out,
+        except,
+        pos,
+        &sound.name,
+        sound.source,
+        sound.volume,
+        sound.pitch,
+        seed,
+    );
+}
+
 /// The experience a dead player (`dead`) drops at `pos`, with the killer's UUID as the trigger.
 pub fn player_death_orbs(
     env: &mut crate::state::context::Env<'_>,

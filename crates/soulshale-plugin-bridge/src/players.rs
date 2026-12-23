@@ -150,6 +150,13 @@ pub(super) fn particle_packet(particles: &ParticleSpec) -> Result<LevelParticles
     })
 }
 
+/// The category of a plugin's sound; `None` for an unknown one.
+pub(super) fn category(
+    index: u32,
+) -> Option<soulshale_protocol::packets::play::clientbound::SoundSource> {
+    source(index).ok().map(soulshale_command_exec::sound_source)
+}
+
 /// A sound source of a plugin (`sound_source`, up to `UI`).
 fn source(source: u32) -> Result<u8> {
     u8::try_from(source)

@@ -488,6 +488,8 @@ pub trait FamilyHooks {
     fn actually_hurt(_h: &mut Hurt<'_, '_>) {}
     /// After `hurtServer` hurt the mob (calls for help, teleports).
     fn after_hurt(_h: &mut Hurt<'_, '_>, _amount: f32) {}
+    /// `die` before `LivingEntity.die`: also of a mob that a plugin lets live on.
+    fn on_dying(_h: &mut Hurt<'_, '_>) {}
     /// `die` before the loot (splitting, conversions, extra drops).
     fn on_die(_h: &mut Hurt<'_, '_>) {}
 
@@ -639,7 +641,7 @@ pub fn fall_damage_immune(kind: Kind) -> bool {
 }
 #[allow(
     dead_code,
-    reason = "the families keep Vanilla's peaceful rule; no spawn path asks for it yet"
+    reason = "a test holds the spawn rules' list of peaceful types against the families' rule"
 )]
 pub fn allowed_in_peaceful(kind: Kind) -> bool {
     by_family!(kind, true, allowed_in_peaceful(kind))
@@ -927,6 +929,9 @@ pub fn actually_hurt(h: &mut Hurt<'_, '_>, kind: Kind) {
 }
 pub fn after_hurt(h: &mut Hurt<'_, '_>, kind: Kind, amount: f32) {
     by_family!(kind, (), after_hurt(h, amount));
+}
+pub fn on_dying(h: &mut Hurt<'_, '_>, kind: Kind) {
+    by_family!(kind, (), on_dying(h));
 }
 pub fn on_die(h: &mut Hurt<'_, '_>, kind: Kind) {
     by_family!(kind, (), on_die(h));
