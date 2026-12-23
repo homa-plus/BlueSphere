@@ -341,35 +341,9 @@ impl OwnCodec {
         let light = read_light(&mut r, pos, count)?;
         let chunk = Chunk::from_stored(min_section, sections, light, stored);
 
-        let entities = r.u32()? as usize;
-        let mut block_entities = Vec::with_capacity(entities.min(4096));
-        for _ in 0..entities {
-            let at = r.pos()?;
-            if crate::chunk_nbt::in_chunk(pos, at) != at {
-                return Err(invalid(pos, "block entity belongs to another chunk"));
-            }
-            let kind = r.u16()?;
-            let len = r.u32()? as usize;
-            let kind = (kind != NO_KIND).then_some(kind);
-            let nbt = r.take(len)?;
-            if len > LARGE_RECORD {
-                // It is read as a tree once its chunk goes live: checked before that.
-                let mut budget = soulshale_nbt::Budget::record(len);
-                soulshale_nbt::read::skip_network(nbt, &mut budget)
-                    .map_err(|e| invalid(pos, format!("block entity: {e:?}")))?;
-                large_fits(usize::try_from(budget.usage() / 2).unwrap_or(usize::MAX))?;
-            }
-            block_entities.push(BlockEntityData {
-                pos: at,
-                kind: match ids {
-                    None => kind,
-                    Some(ids) => kind.and_then(|kind| ids.block_entity_type(kind)),
-                },
-                nbt: Arc::from(nbt),
-            });
-        }
+        let block_entities = read_block_entities(&mut r, pos, ids)?;
         let ticks = read_saved_ticks(&mut r, ids)?;
-        if (entities != 0) != (flags & FLAG_BLOCK_ENTITIES != 0)
+        if block_entities.is_empty() == (flags & FLAG_BLOCK_ENTITIES != 0)
             || (ids.is_none()
                 && ticks.iter().any(|list| !list.is_empty()) != (flags & FLAG_TICKS != 0))
         {
@@ -580,6 +554,43 @@ fn read_light(r: &mut Reader<'_>, pos: ChunkPos, count: usize) -> io::Result<Chu
         }
     }
     Ok(light)
+}
+
+/// The block entities of a record, their types mapped to the current ids.
+#[inline]
+fn read_block_entities(
+    r: &mut Reader<'_>,
+    pos: ChunkPos,
+    ids: Option<&IdRemap>,
+) -> io::Result<Vec<BlockEntityData>> {
+    let entities = r.u32()? as usize;
+    let mut block_entities = Vec::with_capacity(entities.min(4096));
+    for _ in 0..entities {
+        let at = r.pos()?;
+        if crate::chunk_nbt::in_chunk(pos, at) != at {
+            return Err(invalid(pos, "block entity belongs to another chunk"));
+        }
+        let kind = r.u16()?;
+        let len = r.u32()? as usize;
+        let kind = (kind != NO_KIND).then_some(kind);
+        let nbt = r.take(len)?;
+        if len > LARGE_RECORD {
+            // It is read as a tree once its chunk goes live: checked before that.
+            let mut budget = soulshale_nbt::Budget::record(len);
+            soulshale_nbt::read::skip_network(nbt, &mut budget)
+                .map_err(|e| invalid(pos, format!("block entity: {e:?}")))?;
+            large_fits(usize::try_from(budget.usage() / 2).unwrap_or(usize::MAX))?;
+        }
+        block_entities.push(BlockEntityData {
+            pos: at,
+            kind: match ids {
+                None => kind,
+                Some(ids) => kind.and_then(|kind| ids.block_entity_type(kind)),
+            },
+            nbt: Arc::from(nbt),
+        });
+    }
+    Ok(block_entities)
 }
 
 /// The block and fluid ticks of a record, mapped to the current ids.

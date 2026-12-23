@@ -432,17 +432,7 @@ impl Codec {
         if stored != (Some(i64::from(pos.x)), Some(i64::from(pos.z))) {
             return Err(invalid(format!("chunk {pos:?} is stored at {stored:?}")).into());
         }
-        let status = match status.as_deref() {
-            // Before 26.1, terrain was three statuses; their result is regenerated.
-            Some(
-                names::worldgen::chunk_generator::NOISE
-                | names::worldgen::noise::SURFACE
-                | "minecraft:carvers",
-            ) => ChunkStatus::Biomes,
-            Some(name) => ChunkStatus::by_name(name)
-                .ok_or_else(|| invalid(format!("chunk {pos:?}: unknown status {name}")))?,
-            None => ChunkStatus::Empty,
-        };
+        let status = status_of(status.as_deref(), pos)?;
         // `ChunkType.PROTOCHUNK`: its block entities are loaded pending.
         let block_entities_pending = status < ChunkStatus::Full;
         let retrogen::Loaded {
@@ -1056,6 +1046,21 @@ pub(crate) fn old_generation_in_extra(extra: &[u8]) -> Option<OldGeneration> {
     let tag = soulshale_nbt::read::read_network(&mut &extra[..], &mut Budget::record(extra.len()))
         .ok()??;
     old_generation(tag.as_compound()?.get("blending_data")?)
+}
+
+/// The status a chunk stored as `status` goes on from.
+fn status_of(status: Option<&str>, pos: ChunkPos) -> io::Result<ChunkStatus> {
+    Ok(match status {
+        // Before 26.1, terrain was three statuses; their result is regenerated.
+        Some(
+            names::worldgen::chunk_generator::NOISE
+            | names::worldgen::noise::SURFACE
+            | "minecraft:carvers",
+        ) => ChunkStatus::Biomes,
+        Some(name) => ChunkStatus::by_name(name)
+            .ok_or_else(|| invalid(format!("chunk {pos:?}: unknown status {name}")))?,
+        None => ChunkStatus::Empty,
+    })
 }
 
 /// Whether the stored tags `extra` of a chunk hold `UpgradeData`
