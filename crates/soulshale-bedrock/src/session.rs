@@ -457,6 +457,8 @@ pub(crate) struct Session {
         Box<soulshale_protocol::packets::play::clientbound::AddEntity>,
         bool,
     )>,
+    /// Between two `bundle_delimiter`s: the rest of the bundle is still to come.
+    bundled: bool,
     /// When the gesture of an entity ends.
     gestures: Vec<(Instant, i32)>,
     /// The burning fuses of sulfur cubes.
@@ -594,6 +596,7 @@ impl Session {
             combat: combat::Combat::new(attack_indicator),
             event_flags: Vec::new(),
             spawning: None,
+            bundled: false,
             gestures: Vec::new(),
             fuses: Vec::new(),
             dancers: Vec::new(),
