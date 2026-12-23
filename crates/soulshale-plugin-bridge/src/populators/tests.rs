@@ -94,7 +94,7 @@ fn put_in_view(chunk: &mut GenChunkView<'_>, block: u16) {
 }
 
 fn put(chunk: &mut ProtoChunk, block: u16) {
-    let y = (0..).find(|&y| chunk.chunk.block(0, y, 0) == Some(0));
+    let y = (0..32).find(|&y| chunk.chunk.block(0, y, 0) == Some(0));
     chunk.chunk.set_block(0, y.expect("room"), 0, block);
 }
 
