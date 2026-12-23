@@ -722,7 +722,7 @@ pub fn click_events<L: crate::hooks::LentMenu>(
         flags: 0,
         world: crate::hooks::HookWorld::NONE,
     };
-    menu::click_event(menu, hooks, info, slot, button, input)
+    menu::click_event(game_data, menu, hooks, info, slot, button, input)
         && (slot != 0
             || menu::craft_item_event(
                 game_data,

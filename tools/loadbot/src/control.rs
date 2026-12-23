@@ -4,10 +4,10 @@
 use soulshale_protocol::codec::{Encode, write_str, write_varint};
 use soulshale_protocol::ids;
 use soulshale_protocol::packets::play::serverbound::{
-    Attack, ClientTickEnd, CommandSuggestion, ContainerClick, ContainerClose, ContainerInput,
-    CustomClickAction, CustomPayload, DigAction, Hand, HashedStack, Input, Interact, MoveFlags,
-    MovePlayerPosRot, PickItemFromBlock, PlayerAction, PlayerActionPacket, PlayerCommand,
-    PlayerInput, Punch, SetCarriedItem, UseItem, UseItemOn,
+    Attack, ClientTickEnd, CommandSuggestion, ContainerButtonClick, ContainerClick, ContainerClose,
+    ContainerInput, CustomClickAction, CustomPayload, DigAction, Hand, HashedStack, Input,
+    Interact, MoveFlags, MovePlayerPosRot, PickItemFromBlock, PlayerAction, PlayerActionPacket,
+    PlayerCommand, PlayerInput, Punch, SetCarriedItem, UseItem, UseItemOn,
 };
 use soulshale_protocol::types::{BlockPos, Identifier, LpVec3, RawBytes, Vec3};
 
@@ -58,7 +58,8 @@ fn menu_click(
 
 /// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`, `!pick <x> <y> <z>`: a
 /// middle click on the block), a click into the menu
-/// `screen` opened last (`!click <slot> [button]`, `!shift <slot>`, `!drag <slot> ...` of
+/// `screen` opened last (`!click <slot> [button]`, `!clicks <slot> ...` at once,
+/// `!button <id>`, `!shift <slot>`, `!drag <slot> ...` of
 /// the stack on the cursor, `!close`), a tab completion
 /// request (`!tab <line>`, the answer in the view's effects), a dialog's custom click
 /// (`!customclick <id> [key=value ...]`, see [`click_payload`]), a plugin message
@@ -120,6 +121,19 @@ pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) 
             if let Some(slot) = num(1).and_then(|n| i16::try_from(n).ok()) {
                 let button = num(2).and_then(|n| i8::try_from(n).ok()).unwrap_or(0);
                 menu_click(conn, screen, slot, button, ContainerInput::Pickup)?;
+            }
+        }
+        Some("!clicks") => {
+            for slot in words.iter().skip(1).filter_map(|w| w.parse().ok()) {
+                menu_click(conn, screen, slot, 0, ContainerInput::Pickup)?;
+            }
+        }
+        Some("!button") => {
+            if let Some(button_id) = num(1) {
+                conn.queue(&ContainerButtonClick {
+                    container_id: screen,
+                    button_id,
+                })?;
             }
         }
         Some("!shift") => {

@@ -227,16 +227,12 @@ impl ContainerView<'_> {
             world: crate::hooks::HookWorld::NONE,
         };
         let guarded = (self.menu.session != 0 || self.menu.shared.is_some())
-            && hooks.wants(
-                if input
+            // A drag over one slot is a click.
+            && (hooks.wants(crate::hooks::EventKind::InventoryClick)
+                || input
                     == soulshale_protocol::packets::play::serverbound::ContainerInput::QuickCraft
-                {
-                    crate::hooks::EventKind::InventoryDrag
-                } else {
-                    crate::hooks::EventKind::InventoryClick
-                },
-            );
-        let allowed = super::click_event(self, hooks, info, slot, button, input);
+                    && hooks.wants(crate::hooks::EventKind::InventoryDrag));
+        let allowed = super::click_event(data, self, hooks, info, slot, button, input);
         // As Paper, the click runs on the slots and cursor as the handlers left them (it reads
         // them live), not on a copy from before the event; only a menu whose block storage
         // changed under it is skipped.
