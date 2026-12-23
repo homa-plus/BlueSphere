@@ -953,8 +953,46 @@ impl DataComponentCodec<Self> for RarityImpl {
     }
 }
 
-#[allow(clippy::too_many_lines)]
+/// Components such as bundles and containers hold item stacks that carry components again;
+/// bounding the nesting keeps a crafted packet from overflowing the stack.
+const MAX_COMPONENT_NESTING_DEPTH: u32 = 16;
+
+thread_local! {
+    static COMPONENT_NESTING_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+struct ComponentDepthGuard;
+
+impl ComponentDepthGuard {
+    fn enter() -> Result<Self, ReadingError> {
+        COMPONENT_NESTING_DEPTH.with(|depth| {
+            if depth.get() >= MAX_COMPONENT_NESTING_DEPTH {
+                return Err(ReadingError::Message(
+                    "Data components are nested too deeply".into(),
+                ));
+            }
+            depth.set(depth.get() + 1);
+            Ok(Self)
+        })
+    }
+}
+
+impl Drop for ComponentDepthGuard {
+    fn drop(&mut self) {
+        COMPONENT_NESTING_DEPTH.with(|depth| depth.set(depth.get() - 1));
+    }
+}
+
 pub fn deserialize(
+    id: DataComponent,
+    seq: &mut impl NetworkReadExt,
+) -> Result<Box<dyn DataComponentImpl>, ReadingError> {
+    let _guard = ComponentDepthGuard::enter()?;
+    deserialize_component(id, seq)
+}
+
+#[allow(clippy::too_many_lines)]
+fn deserialize_component(
     id: DataComponent,
     seq: &mut impl NetworkReadExt,
 ) -> Result<Box<dyn DataComponentImpl>, ReadingError> {

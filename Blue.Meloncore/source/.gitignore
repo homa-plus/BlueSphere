@@ -109,7 +109,7 @@ wepif.yml
 data/*
 
 # Downloaded vanilla datapack
-
+/assets/datapack/
 
 # project's configurations
 pumpkin.toml
