@@ -395,7 +395,7 @@ pub fn default_spawn_rules(
 }
 
 /// The entity types built with `notInPeaceful()` (`EntityType.isAllowedInPeaceful`).
-pub const NOT_IN_PEACEFUL: [&str; 38] = [
+pub const NOT_IN_PEACEFUL: [&str; 39] = [
     "blaze",
     "bogged",
     "breeze",
@@ -407,6 +407,7 @@ pub const NOT_IN_PEACEFUL: [&str; 38] = [
     "enderman",
     "endermite",
     "evoker",
+    "frostbite",
     "ghast",
     "giant",
     "guardian",
