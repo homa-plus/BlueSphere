@@ -208,7 +208,8 @@ rules! {
             /// only when every chunk converted, the original folder is renamed into
             /// `<level>-before-upgrade-<data version>/` and the copy takes its place. What cannot
             /// be converted safely refuses the start with a list of the chunks and changes
-            /// nothing. Off: such worlds are refused.
+            /// nothing. Single chunks from before 1.20 in a newer world are upgraded when they
+            /// load. Off: such worlds and chunks are refused.
             upgrade_old_worlds: bool = "upgrade-old-worlds", Setting, restart = true,
                 vanilla = true;
             /// After a conversion the original files are moved into

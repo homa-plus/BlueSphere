@@ -39,11 +39,14 @@ use soulshale_data::version::DATA_VERSION;
 use soulshale_nbt::read::Cursor;
 use soulshale_nbt::{Budget, Compound, List, Tag, TagType};
 
+use crate::old_chunks::OldChunks;
+
 mod read_parts;
+pub(crate) mod retrogen;
 use read_parts::{SectionTags, extra_bytes, read_heightmaps, unpack_post_processing};
 
-/// Oldest data version read: 1.20. Chunks of older versions than this server's are upgraded by
-/// [`crate::datafix`] when they load; older worlds are opened once in current Vanilla first.
+/// The data version of 1.20: chunks from then on are upgraded by [`crate::datafix`] when they
+/// load, older ones only if [`OldChunks`] says so.
 pub const OLDEST_DATA_VERSION: i32 = crate::datafix::OLDEST_DATA_VERSION;
 
 /// Tags this module decodes; everything else goes to `extra`.
@@ -123,6 +126,8 @@ enum ReadError {
     Io(io::Error),
     /// The chunk is of an older data version: it needs the data fixers.
     Old,
+    /// The chunk is from before 1.20: it needs [`OldChunks`] too.
+    BeforeV1_20,
 }
 
 impl From<soulshale_nbt::Error> for ReadError {
@@ -220,6 +225,7 @@ fn nbt_err(e: soulshale_nbt::Error) -> io::Error {
 pub struct Codec {
     info: WorldInfo,
     biome_ids: FxHashMap<String, u16>,
+    old_chunks: OldChunks,
 }
 
 impl Codec {
@@ -234,7 +240,15 @@ impl Codec {
         Codec {
             info: info.clone(),
             biome_ids,
+            old_chunks: OldChunks::default(),
         }
+    }
+
+    /// What the codec does with chunks from before 1.20 (refused by default).
+    #[must_use]
+    pub fn with_old_chunks(mut self, old_chunks: OldChunks) -> Self {
+        self.old_chunks = old_chunks;
+        self
     }
 
     /// The world the codec belongs to.
@@ -262,11 +276,15 @@ impl Codec {
         let mut cursor = Cursor::new(nbt, &mut budget);
         let error = match self.stream(pos, &mut cursor, true) {
             Ok(chunk) => return Ok(Decoded::current(chunk)),
-            Err(ReadError::Old) => {
+            Err(old @ (ReadError::Old | ReadError::BeforeV1_20)) => {
                 let mut root =
                     soulshale_nbt::read::read_named(&mut &nbt[..], &mut Budget::record(nbt.len()))
                         .map_err(|e| invalid(format!("chunk {pos:?}: NBT: {e:?}")))?;
-                crate::datafix::upgrade_chunk(&mut root, &self.info.dimension);
+                let dimension = &self.info.dimension;
+                match old {
+                    ReadError::BeforeV1_20 => self.old_chunks.upgrade(pos, &mut root, dimension)?,
+                    _ => crate::datafix::upgrade_chunk(&mut root, dimension),
+                }
                 let mut upgraded = Vec::with_capacity(nbt.len());
                 soulshale_nbt::write::write_named("", &root, &mut upgraded).map_err(nbt_err)?;
                 let mut budget = Budget::record(upgraded.len());
@@ -286,7 +304,9 @@ impl Codec {
         Err(match error {
             ReadError::Nbt(e) => invalid(format!("chunk {pos:?}: NBT: {e:?}")),
             ReadError::Io(e) => e,
-            ReadError::Old => invalid(format!("chunk {pos:?}: upgrade failed")),
+            ReadError::Old | ReadError::BeforeV1_20 => {
+                invalid(format!("chunk {pos:?}: upgrade failed"))
+            }
         })
     }
 
@@ -391,13 +411,7 @@ impl Codec {
             .into());
         }
         if version < i64::from(OLDEST_DATA_VERSION) {
-            return Err(soulshale_chunk::store::TooOldRecord {
-                pos,
-                data_version: version,
-                oldest: OLDEST_DATA_VERSION,
-            }
-            .into_error()
-            .into());
+            return Err(ReadError::BeforeV1_20);
         }
         if upgrade && crate::datafix::is_old(version) {
             return Err(ReadError::Old);
@@ -425,7 +439,11 @@ impl Codec {
         };
         // `ChunkType.PROTOCHUNK`: its block entities are loaded pending.
         let block_entities_pending = status < ChunkStatus::Full;
-        let (status, biome_retrogen) = retrogen_status(status, retrogen, pos, &mut extra)?;
+        let retrogen::Loaded {
+            status,
+            biome_retrogen,
+            retrogen,
+        } = retrogen::read(status, retrogen, pos, &mut extra)?;
         let noise_biomes = stored_noise_biomes(noise_biomes, info);
         let stored = heightmaps.map(|raw| {
             raw.and_then(|raw| Heightmap::from_raw(info.height, raw.as_chunks::<8>().0))
@@ -454,6 +472,7 @@ impl Codec {
             retrogen_noise_biomes: None,
             plugin_writes: soulshale_chunk::slots::PluginWrites::default(),
             biome_retrogen,
+            retrogen: retrogen.map(Arc::new),
             block_entities_pending,
             blending,
         };
@@ -769,7 +788,7 @@ impl Codec {
         root.insert("xPos", chunk.pos.x);
         root.insert("yPos", min_section);
         root.insert("zPos", chunk.pos.z);
-        write_status(&mut root, chunk);
+        retrogen::write_status(&mut root, chunk);
         root.insert("InhabitedTime", chunk.inhabited_time);
         root.insert("LastUpdate", chunk.last_update);
         // Vanilla writes the flag only when set.
@@ -1040,31 +1059,9 @@ fn push_entry(extra: &mut Vec<u8>, name: &str, tag: &Tag) -> Result<(), ReadErro
     Ok(())
 }
 
-/// The status of a chunk being written. A chunk still waiting for its biomes per block is
-/// stored like Vanilla's `MoveNoiseBiomesFix` leaves it: at `noise_biomes`, with the `biomes`
-/// step to run again.
-fn write_status(root: &mut Compound, chunk: &ProtoChunk) {
-    if chunk.biome_retrogen && chunk.status > ChunkStatus::Biomes {
-        root.insert("status", ChunkStatus::Biomes.name());
-        let mut retrogen = match root.remove("retrogen") {
-            Some(Tag::Compound(retrogen)) => retrogen,
-            _ => Compound::new().with("target_status", chunk.status.name()),
-        };
-        let mut rerun = match retrogen.remove("statuses_to_rerun") {
-            Some(Tag::List(List(list))) => list,
-            _ => Vec::new(),
-        };
-        rerun.insert(0, Tag::from(names::chunk_status::BIOMES));
-        retrogen.insert("statuses_to_rerun", List(rerun));
-        root.insert("retrogen", retrogen);
-    } else {
-        root.insert("status", chunk.status.name());
-    }
-}
-
 /// The status of a chunk ([`soulshale_chunk::store::ChunkCodec::stored_status`]) from its NBT
 /// where the status tag alone tells it, without decoding the chunk: in a chunk of the current
-/// version (but not at `noise_biomes` with a `retrogen`, see [`biome_retrogen`]), and in a full
+/// version (but not at `noise_biomes` with a `retrogen`, see [`retrogen`]), and in a full
 /// one of an older version without a retrogen, which stays full when it is upgraded. `None`: the
 /// chunk must be decoded.
 pub(crate) fn stored_status(nbt: &[u8]) -> Option<ChunkStatus> {
@@ -1102,20 +1099,6 @@ pub(crate) fn stored_status(nbt: &[u8]) -> Option<ChunkStatus> {
     status.filter(|_| plain && !retrogen)
 }
 
-/// [`biome_retrogen`], with the rest of `retrogen` kept in `extra`.
-fn retrogen_status(
-    status: ChunkStatus,
-    retrogen: Option<Tag>,
-    pos: ChunkPos,
-    extra: &mut Vec<u8>,
-) -> Result<(ChunkStatus, bool), ReadError> {
-    let (status, biome_retrogen, retrogen) = biome_retrogen(status, retrogen, pos)?;
-    if let Some(Tag::Compound(retrogen)) = retrogen {
-        push_entry(extra, "retrogen", &Tag::Compound(retrogen))?;
-    }
-    Ok((status, biome_retrogen))
-}
-
 /// The noise biomes of a chunk being generated, if any section stores them.
 fn stored_noise_biomes(
     noise_biomes: Vec<Option<PalettedContainer<Biomes>>>,
@@ -1136,41 +1119,6 @@ fn provisional_biomes(chunk: &mut ProtoChunk, info: &WorldInfo) {
         let seed = soulshale_chunk::biome_zoom::obfuscate_seed(info.seed);
         soulshale_chunk::biome_zoom::provisional(chunk, seed);
     }
-}
-
-/// The status of a chunk with Vanilla's `retrogen` (26.4's `MoveNoiseBiomesFix`): a chunk
-/// stored at `noise_biomes` that runs the `biomes` step again is at its `target_status`, with
-/// its biomes per block still to be zoomed (the `bool`, [`ProtoChunk::biome_retrogen`]). The
-/// rest of `retrogen` (other statuses to run again, below-zero retrogen) is kept as it is.
-fn biome_retrogen(
-    status: ChunkStatus,
-    retrogen: Option<Tag>,
-    pos: ChunkPos,
-) -> io::Result<(ChunkStatus, bool, Option<Tag>)> {
-    let Some(Tag::Compound(mut tag)) = retrogen else {
-        return Ok((status, false, retrogen));
-    };
-    let mut rerun = match tag.remove("statuses_to_rerun") {
-        Some(Tag::List(List(list))) => list,
-        _ => Vec::new(),
-    };
-    let before = rerun.len();
-    rerun.retain(|t| t.as_str().and_then(ChunkStatus::by_name) != Some(ChunkStatus::Biomes));
-    let target = tag.get("target_status").and_then(Tag::as_str);
-    if status != ChunkStatus::Biomes || rerun.len() == before {
-        tag.insert("statuses_to_rerun", List(rerun));
-        return Ok((status, false, Some(Tag::Compound(tag))));
-    }
-    let target = target
-        .and_then(ChunkStatus::by_name)
-        .ok_or_else(|| invalid(format!("chunk {pos:?}: retrogen without a target status")))?;
-    let below_zero =
-        tag.get_bool_or("has_below_zero_retrogen", false) || tag.get("missing_bedrock").is_some();
-    let kept = (!rerun.is_empty() || below_zero).then(|| {
-        tag.insert("statuses_to_rerun", List(rerun));
-        Tag::Compound(tag)
-    });
-    Ok((target, target > ChunkStatus::Biomes, kept))
 }
 
 fn palette_compound(palette: Vec<Tag>, data: Option<Vec<i64>>) -> Compound {
@@ -1366,7 +1314,11 @@ pub fn read_entities(pos: ChunkPos, root: &Compound) -> io::Result<Decoded<Vec<A
     let fixed;
     let root = if old {
         let mut copy = root.clone();
-        crate::datafix::upgrade_entity_chunk(&mut copy);
+        if version < i64::from(OLDEST_DATA_VERSION) {
+            crate::old_chunks::upgrade_entities(pos, &mut copy)?;
+        } else {
+            crate::datafix::upgrade_entity_chunk(&mut copy);
+        }
         fixed = copy;
         &fixed
     } else {
@@ -1415,12 +1367,15 @@ pub fn write_entities(pos: ChunkPos, entities: &[Arc<[u8]>]) -> io::Result<Compo
 /// `DataVersion` as binary network NBT, unknown tags kept. A record of an older data version
 /// is marked [`Decoded::upgraded`] (Vanilla's `SectionStorage` marks it changed).
 pub fn read_poi(pos: ChunkPos, mut root: Compound) -> io::Result<Decoded<Arc<[u8]>>> {
-    let version = root.get("DataVersion").and_then(Tag::as_i64).unwrap_or(0);
+    let version = crate::old_chunks::poi_version(&root);
     if version > i64::from(DATA_VERSION) {
         return Err(invalid(format!(
             "POI of chunk {pos:?} have data version {version}, newer than this server \
              ({DATA_VERSION})"
         )));
+    }
+    if version < i64::from(OLDEST_DATA_VERSION) {
+        crate::old_chunks::upgrade_poi(pos, &mut root)?;
     }
     root.remove("DataVersion");
     let mut nbt = Vec::new();

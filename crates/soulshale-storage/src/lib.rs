@@ -40,6 +40,7 @@ pub mod journal;
 pub mod layout;
 pub mod level_dat;
 pub mod new_world;
+mod old_chunks;
 pub mod old_world;
 pub mod own_codec;
 pub mod player_data;
@@ -73,6 +74,7 @@ pub use crate::compression::Compression;
 pub use crate::format::WorldFormat;
 pub use crate::health::{StorageEvent, StorageHealth};
 pub use crate::layout::WorldLayout;
+pub use crate::old_chunks::OldChunks;
 pub use crate::own_codec::OwnCodec;
 pub use crate::saved_data::{read_saved_data, saved_data_path, write_saved_data};
 pub use crate::service::{IoPool, RegionStore, RegionStoreProvider, StoreSettings, StoreStats};
@@ -138,6 +140,13 @@ impl AnvilCodec {
             codec: Codec::new(world),
             compression,
         }
+    }
+
+    /// What the codec does with chunks from before 1.20 (refused by default).
+    #[must_use]
+    pub fn with_old_chunks(mut self, old_chunks: OldChunks) -> Self {
+        self.codec = self.codec.with_old_chunks(old_chunks);
+        self
     }
 
     /// The chunk NBT codec.
