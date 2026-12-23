@@ -353,9 +353,9 @@ version shows its section.
 - An enchanting table that a plugin fills shows the offers of the player's own enchantment seed, and
   `EnchantmentView.setEnchantmentSeed` works. The bookshelves, sounds and grindstone experience of a
   plugin's workstation are those of the player's place instead of the block 0 0 0.
-- World editing plugins that write whole chunk sections (`chunks.write`) change blocks about four
+- World editing plugins that write whole chunk sections (`chunks.write`) change blocks two to four
   times as fast. The work later in the tick is also less, most of all where no player sees the
-  blocks. A write that changes nothing costs almost nothing. Nothing changes for the plugins.
+  blocks. A write that changes nothing costs far less. Nothing changes for the plugins.
 
 ### Tunnel
 
