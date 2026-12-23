@@ -103,6 +103,7 @@ pub fn add_late_plugin_commands(global: &dyn PluginFrame) {
             &late,
             soulshale_command_exec::syntax::CommandId::Plugin,
         );
+        soulshale_command_exec::block(&mut next, &global.parts().systems.blocked);
         *tree = Arc::new(next);
     }
     for player in global.parts().roster.players.snapshot() {

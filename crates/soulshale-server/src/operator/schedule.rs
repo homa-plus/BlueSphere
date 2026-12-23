@@ -393,7 +393,7 @@ pub(crate) fn run(
             Ok(())
         }
         Action::Command { command } => {
-            server.run_console_command(command);
+            server.run_scheduled_command(command);
             Ok(())
         }
     };

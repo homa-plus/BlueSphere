@@ -178,8 +178,11 @@ fn backup_name(name: &str) -> Result<Option<String>, String> {
 
 impl Server {
     fn control_run(&mut self, line: String, admin: bool, colors: bool, reply: ControlReply) {
-        let blocked = &self.config().server.commands.blocked;
-        if !admin && let Some(entry) = crate::commands::blocked_by(&line, blocked) {
+        let systems = &self.global().systems;
+        if !admin
+            && let Some(entry) =
+                crate::commands::blocked_by(&systems.commands(), &line, &systems.blocked)
+        {
             return reply(error(format!(
                 "blocked on this server (commands.blocked: {entry:?})"
             )));
