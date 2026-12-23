@@ -51,7 +51,7 @@ pub fn drop_resources_by(
     // `LootContext.Builder.create`: the table's random sequence, else the level random.
     let mut random = level.lend_random();
     block_loot(
-        level,
+        (level, &level.entities),
         pos,
         state,
         &tool,
@@ -111,13 +111,14 @@ pub fn drop_resources_by(
 
 /// `Block.getDrops(state, level, pos, blockEntity, breaker, tool)`: the loot of `state` at `pos`
 /// broken with `tool` by `breaker` into `out`, from the table's random sequence, else from
-/// `random`. Changes nothing in the level but that sequence.
+/// `random`. Changes nothing in the level but that sequence. The entities of the level may be
+/// lent apart from it.
 #[allow(
     clippy::too_many_arguments,
     reason = "the parameters of Vanilla's getDrops plus the game data and the random"
 )]
 pub fn block_loot(
-    level: &Level,
+    (level, ents): (&Level, &crate::state::Entities),
     pos: BlockPos,
     state: BlockState,
     tool: &ItemStack,
@@ -132,7 +133,7 @@ pub fn block_loot(
     let block_entity_nbt = || entity.map(|e| Game::save_full(e, kept, state, pos));
     let enchantment_level = |name: &str| data.enchantment_level(tool, name);
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
-    let world = crate::loot::LevelLootWorld::of(level, &level.entities, breaker);
+    let world = crate::loot::LevelLootWorld::of(level, ents, breaker);
     let loot = BlockLootContext {
         state,
         tool,
@@ -192,7 +193,7 @@ pub fn break_naturally(
         let mut stacks = Vec::new();
         let mut random = level.lend_random();
         block_loot(
-            level,
+            (level, &level.entities),
             pos,
             loot,
             tool,

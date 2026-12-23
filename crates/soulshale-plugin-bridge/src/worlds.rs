@@ -722,7 +722,7 @@ impl WorldsRead for PluginWorld<'_> {
         occupancy: u32,
         out: &mut dyn FnMut(&PoiHit),
     ) -> Result<()> {
-        super::world_queries::poi(self.0.level(), center, radius, occupancy, out)
+        super::world_queries::poi(self.0.entities(), center, radius, occupancy, out)
     }
 
     fn clock(&self, _world: WorldHandle, clock: Key) -> Result<ClockInfo> {
@@ -809,7 +809,7 @@ impl WorldsRead for LevelView<'_> {
         occupancy: u32,
         out: &mut dyn FnMut(&PoiHit),
     ) -> Result<()> {
-        super::world_queries::poi(self.level()?, center, radius, occupancy, out)
+        super::world_queries::poi(self.entities()?, center, radius, occupancy, out)
     }
 
     /// The clocks are the server's, which a view while the world ticks does not reach.

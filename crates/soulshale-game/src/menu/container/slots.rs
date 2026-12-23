@@ -97,7 +97,12 @@ impl MenuSlots for ContainerView<'_> {
     }
 
     fn item(&self, slot: usize) -> &ItemStack {
-        slot_item(self.menu, self.inv, self.level, slot)
+        slot_item(
+            self.menu,
+            self.inv,
+            (self.level, &self.level.entities),
+            slot,
+        )
     }
 
     fn item_mut(&mut self, slot: usize) -> Option<&mut ItemStack> {
