@@ -29,6 +29,9 @@ version shows its section.
 
 ### Plugins
 
+- The commands of a WebAssembly plugin work as soon as it is loaded with `/wasm grant`,
+  `/wasm approve` or `/wasm reload`, also in the suggestions of players who are online, without a
+  restart.
 - Choose plugins your server must not run without, for example your land protection:
   `required = ["WorldGuard"]` under `[plugins]` in `soulshale.toml`, for native, WebAssembly and Java
   plugins. While one of them is missing, crashed or disabled, only operators can join; the console
