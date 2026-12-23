@@ -531,7 +531,7 @@ impl PluginHost {
     fn export_trees(&self, trees: &[Tree], late: Option<u64>) -> Vec<CommandTree> {
         let mut out = Vec::new();
         let commands = &self.inner.commands;
-        let places = commands.places(&self.inner, trees);
+        let places = names::places(&self.inner, trees);
         for line in commands.new_losses(&self.inner, trees, &places) {
             log::warn!("{line}");
         }

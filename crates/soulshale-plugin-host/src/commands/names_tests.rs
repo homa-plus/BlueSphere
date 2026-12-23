@@ -2,10 +2,8 @@
 
 #![allow(clippy::expect_used, reason = "a test: a failed step fails it")]
 
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use crate::api::commands::CommandsHost as _;
 use crate::api::route::tests::plugin_named;
 use crate::children::tests::Hosted;
 use crate::{Plugin, Settings};
@@ -23,20 +21,12 @@ fn server(name: &str) -> Hosted {
 }
 
 /// `<name> <owner> <given>` of each name the plugin did not get.
-fn taken(hosted: &Hosted, plugin: &Arc<Plugin>) -> Vec<String> {
-    let mut out = Vec::new();
-    let result = hosted.call(plugin).taken_commands(&mut |t| {
-        // SAFETY: the texts of a record are valid while it is handed over.
-        let text = |s: soulshale_abi::Str| unsafe { s.to_str() }.unwrap_or("?").to_owned();
-        out.push(format!(
-            "{} {} {}",
-            text(t.name),
-            text(t.owner),
-            text(t.given)
-        ));
-    });
-    assert!(result.is_ok());
-    out
+fn taken(hosted: &Hosted, plugin: &Plugin) -> Vec<String> {
+    let inner = &hosted.host.inner;
+    let taken = inner.commands.taken(inner, plugin.local).into_iter();
+    taken
+        .map(|t| format!("{} {} {}", t.name, t.owner, t.given))
+        .collect()
 }
 
 fn names(trees: Vec<crate::CommandTree>) -> Vec<String> {
@@ -47,7 +37,7 @@ fn names(trees: Vec<crate::CommandTree>) -> Vec<String> {
 fn losses(hosted: &Hosted) -> Vec<String> {
     let inner = &hosted.host.inner;
     let trees = inner.commands.trees.read().expect("no panic");
-    let places = inner.commands.places(inner, &trees);
+    let places = super::places(inner, &trees);
     inner.commands.new_losses(inner, &trees, &places)
 }
 

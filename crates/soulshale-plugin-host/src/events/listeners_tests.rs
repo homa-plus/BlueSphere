@@ -2,7 +2,7 @@
 
 #![allow(clippy::expect_used, reason = "a test: a failed step fails it")]
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use soulshale_abi::events::{HandlersEvent, SubscribeSpec, event};
 use soulshale_abi::{Ctx, EventHeader, Status, priority, size_of, status};
@@ -10,22 +10,29 @@ use soulshale_abi::{Ctx, EventHeader, Status, priority, size_of, status};
 use crate::api::events::EventsHost as _;
 use crate::api::route::tests::plugin_named;
 use crate::children::tests::Hosted;
+use crate::lockcheck::CheckedMutex;
 use crate::{NoWorlds, Plugin, Settings};
 
 /// What one plugin heard: `<event> <whether somebody listens>`.
-type Heard = Mutex<Vec<String>>;
+type Heard = CheckedMutex<Vec<String>>;
 
-unsafe extern "C" fn note(user: *mut std::ffi::c_void, _: Ctx, header: *mut EventHeader) -> Status {
-    // SAFETY: the test keeps the list, and the host lends the record of the kind.
-    let (heard, e) = unsafe { (&*user.cast::<Heard>(), &*header.cast::<HandlersEvent>()) };
-    // SAFETY: the name is valid for the call.
-    let name = unsafe { e.name.to_str() }.unwrap_or("?");
+#[allow(
+    clippy::cast_ptr_alignment,
+    reason = "the header is the start of a whole record of the kind"
+)]
+extern "C" fn note(user: *mut std::ffi::c_void, _: Ctx, header: *mut EventHeader) -> Status {
+    // SAFETY: the test keeps the list, and the host lends the record of the kind with its name
+    // for the call.
+    let (heard, handled, name) = unsafe {
+        let e = &*header.cast::<HandlersEvent>();
+        (&*user.cast::<Heard>(), e.handled, e.name.to_str())
+    };
     let mut heard = heard.lock().expect("no panic");
-    heard.push(format!("{name} {}", e.handled != 0));
+    heard.push(format!("{} {}", name.unwrap_or("?"), handled != 0));
     status::OK
 }
 
-unsafe extern "C" fn ignore(_: *mut std::ffi::c_void, _: Ctx, _: *mut EventHeader) -> Status {
+extern "C" fn ignore(_: *mut std::ffi::c_void, _: Ctx, _: *mut EventHeader) -> Status {
     status::OK
 }
 

@@ -989,18 +989,32 @@ pub struct TakenCommand {
 /// yet.
 pub fn server_commands() -> Result<Vec<ServerCommand>> {
     let mut out = Vec::new();
-    raw::commands::server_commands(&mut |c| {
-        let owner = (c.size as usize
-            >= std::mem::offset_of!(cmd::ServerCommand, owner) + size_of::<abi::Str>())
-        .then_some(c.owner);
-        out.push(ServerCommand {
-            name: owned(c.name).unwrap_or_default(),
-            permission: owned(c.permission),
-            level: c.level,
-            alias: c.alias != 0,
-            owner: owner.and_then(owned),
-        });
+    let texts = raw::strings(|text| {
+        raw::commands::server_commands(&mut |c| {
+            let with_owner =
+                std::mem::offset_of!(cmd::ServerCommand, owner) + size_of::<abi::Str>();
+            text(&c.name);
+            text(&c.permission);
+            text(if c.size as usize >= with_owner {
+                &c.owner
+            } else {
+                &abi::Str::EMPTY
+            });
+            out.push(ServerCommand {
+                name: String::new(),
+                permission: None,
+                level: c.level,
+                alias: c.alias != 0,
+                owner: None,
+            });
+        })
     })?;
+    let mut texts = texts.into_iter();
+    for command in &mut out {
+        command.name = texts.next().unwrap_or_default();
+        command.permission = texts.next().filter(|t| !t.is_empty());
+        command.owner = texts.next().filter(|t| !t.is_empty());
+    }
     Ok(out)
 }
 
@@ -1011,22 +1025,23 @@ pub fn server_commands() -> Result<Vec<ServerCommand>> {
 /// # Errors
 /// [`ErrorCode::Unsupported`](crate::ErrorCode::Unsupported) on a server before commands 1.11.
 pub fn taken_commands() -> Result<Vec<TakenCommand>> {
-    let mut out = Vec::new();
-    raw::commands::taken_commands(&mut |c| {
-        out.push(TakenCommand {
-            name: owned(c.name).unwrap_or_default(),
-            owner: owned(c.owner),
-            given: owned(c.given),
-        });
+    let texts = raw::strings(|text| {
+        raw::commands::taken_commands(&mut |c| {
+            text(&c.name);
+            text(&c.owner);
+            text(&c.given);
+        })
     })?;
+    let mut texts = texts.into_iter();
+    let mut out = Vec::new();
+    while let Some(name) = texts.next() {
+        out.push(TakenCommand {
+            name,
+            owner: texts.next().filter(|t| !t.is_empty()),
+            given: texts.next().filter(|t| !t.is_empty()),
+        });
+    }
     Ok(out)
-}
-
-/// A text of a record the host lends for a push; `None` when it is empty.
-fn owned(text: abi::Str) -> Option<String> {
-    // SAFETY: only called on the texts of a record during its push, which keeps them valid.
-    let text = unsafe { crate::text::str(text) };
-    (!text.is_empty()).then(|| text.to_owned())
 }
 
 /// Sends a player its command tree again (after its permissions changed).

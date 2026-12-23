@@ -65,11 +65,7 @@ fn of_the_server(name: &str) -> bool {
 
 /// The place of each tree; `server` are the names of the server's own commands, `child` tells
 /// the id of a plugin that runs inside another one.
-pub(super) fn places(
-    server: &[String],
-    trees: &[Tree],
-    child: impl Fn(u32) -> Option<String>,
-) -> Vec<Place> {
+fn assign(server: &[String], trees: &[Tree], child: impl Fn(u32) -> Option<String>) -> Vec<Place> {
     let mut names: HashMap<Cow<'_, str>, Option<u32>> = server
         .iter()
         .map(|name| (Cow::Borrowed(name.as_str()), None))
@@ -110,19 +106,19 @@ pub(super) fn places(
         .collect()
 }
 
-impl Commands {
-    /// The place of each of `trees`.
-    pub(super) fn places(&self, inner: &Inner, trees: &[Tree]) -> Vec<Place> {
-        places(&inner.settings.server_commands, trees, |local| {
-            let plugin = inner.plugin(local)?;
-            plugin.parent.is_some().then(|| plugin.id().to_owned())
-        })
-    }
+/// The place of each of `trees` on this server.
+pub(super) fn places(inner: &Inner, trees: &[Tree]) -> Vec<Place> {
+    assign(&inner.settings.server_commands, trees, |local| {
+        let plugin = inner.plugin(local)?;
+        plugin.parent.is_some().then(|| plugin.id().to_owned())
+    })
+}
 
+impl Commands {
     /// The names `plugin` asked for that somebody else has.
     pub(crate) fn taken(&self, inner: &Inner, plugin: u32) -> Vec<TakenName> {
         let trees = self.trees.read().unwrap_or_else(PoisonError::into_inner);
-        let places = self.places(inner, &trees);
+        let places = places(inner, &trees);
         trees
             .iter()
             .zip(places)

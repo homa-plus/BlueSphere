@@ -123,7 +123,8 @@
 # 285: + calls between plugins (`interop/`): the call of a provider's function and of a caller's
 # reply, the reads of their C records and of a child's rights, the two tasks of a later call with
 # their boxes, and in the tests the C functions of providers, callers and event handlers.
-"crates/soulshale-plugin-host" = 285
+# 286: + the C event handler of the `HANDLERS_CHANGED` test, which reads the record it is lent.
+"crates/soulshale-plugin-host" = 286
 # 23: + reading the configuration event and its call of `ResourcePacksOut::add`.
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 23
 # 3: the allocator setting jemalloc reads by symbol name and the two steps of taking over an
