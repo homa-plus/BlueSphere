@@ -683,6 +683,9 @@ impl Network {
     /// The returned guard disconnects the players that have not joined yet with a message
     /// if it is dropped (the server failed to start); [`Adoption::finish`] ends it.
     pub fn adopt(&self, mut package: handover::Package) -> Adoption {
+        for lost in &package.lost {
+            log::error!("Lost a player at the restart, the others stay connected: {lost}");
+        }
         let connections = std::mem::take(&mut package.connections);
         if !connections.is_empty() {
             log::info!(
@@ -733,6 +736,7 @@ impl Network {
             connections,
             started,
             bedrock: None,
+            lost: Vec::new(),
         }
     }
 

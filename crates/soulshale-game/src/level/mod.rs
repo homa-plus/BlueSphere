@@ -348,6 +348,7 @@ impl Level {
         let max_y = info.min_y + info.height.cast_signed() - 1;
         let mut entities = Entities::new();
         entities.item_obfuscation = settings.item_obfuscation;
+        entities.dimension = info.dimension.as_str().into();
         let mut level = Level {
             chunks,
             entities: Box::new(entities),

@@ -154,6 +154,8 @@ version shows its section.
 - Plugins learn why the server closed a menu: another menu opens, the block is gone or out of
   reach, the player dies, changes the world or leaves (`menu_flag`, plugin ABI events 1.48). A
   dead player's menu closes at once for them instead of at the respawn.
+- The damage of a TNT explosion names the TNT that exploded (`EntityDamageEvent.direct`), as on
+  Paper: it leaves the world only after its damage and its blocks.
 - Plugins no longer hear of hits on a player that do nothing because the last one was just as
   strong and less than half a second ago (a player in a wall or in lava: every tick).
 - What a plugin sets on a player stays after a death, like on Paper: invulnerable, silent, the
@@ -226,6 +228,9 @@ version shows its section.
 
 ### Fixes
 
+- A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone
+  when the connection of one player cannot be taken over. Only that player has to join again, and
+  the console says who it was and why.
 - `/plugins` shows operators of level 3 and above why a plugin failed. Everyone else sees that it
   failed.
 - Frostbites no longer spawn on Peaceful, and those already there disappear, as in Vanilla.
