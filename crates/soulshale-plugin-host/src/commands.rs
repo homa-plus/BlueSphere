@@ -336,7 +336,8 @@ impl Commands {
             callbacks,
             user: Shared(user),
         });
-        if late {
+        // The server has its tree already when a child plugin loads while it runs.
+        if late || (inner.is_running() && plugin.child_loading.load(Ordering::Acquire)) {
             self.late.store(true, Ordering::Release);
         }
         Ok(())

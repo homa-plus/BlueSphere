@@ -29,6 +29,9 @@ version shows its section.
 
 ### Plugins
 
+- The commands of a WebAssembly plugin work as soon as it is loaded with `/wasm grant`,
+  `/wasm approve` or `/wasm reload`, also in the suggestions of players who are online, without a
+  restart.
 - Bundles the WebAssembly plugin layer 0.1.2.
 - Plugins read the plain address a player connected to again: Minecraft 26.4 clients append what
   the player typed when it leads to another address (`localhost?_o=127.0.0.1%3A25565`), and that
