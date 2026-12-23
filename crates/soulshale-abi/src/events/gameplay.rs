@@ -276,7 +276,8 @@ decl! {
             /// poison damage, ...). Cancellable: this tick does nothing, the effect stays.
             EFFECT_TICK = 44,
             /// Since 1.16. Paper's `EntityJumpEvent` (`ENTITY_JUMP`): the mob `entity` is about
-            /// to jump from the ground. Cancellable: it does not jump.
+            /// to jump from the ground. Cancellable: it does not jump. Since 1.55 also for a player
+            /// a plugin lets jump (`JUMPING` of `soulshale.entities` 1.27), not for its own jumps.
             ENTITY_JUMP = 45,
             /// Since 1.16. Paper's `EntityPathfindEvent` (`ENTITY_PATHFIND`): the mob `entity`
             /// is about to search a path to the block `pos` (`other`: the entity it follows,

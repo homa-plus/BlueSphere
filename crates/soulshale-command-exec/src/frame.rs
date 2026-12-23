@@ -217,6 +217,17 @@ pub trait CommandFrame: Send + Sync + 'static {
         Some(Cow::Borrowed(command))
     }
 
+    /// Paper's `AsyncChatCommandDecorateEvent` of the `message` a command sends as `player`, in the
+    /// world the command runs in, which the handlers read: the message a plugin put in its place.
+    fn command_message(
+        &self,
+        _at: (&Level, WorldId),
+        _player: Option<u128>,
+        _message: &Component,
+    ) -> Option<Component> {
+        None
+    }
+
     /// Bukkit's `PlayerCommandPreprocessEvent` with the player's world readable.
     fn player_command(
         &self,

@@ -1004,6 +1004,13 @@ pub fn entity_jump(
     allowed(entities, action::ENTITY_JUMP, id, |a| a)
 }
 
+/// [`entity_jump`] of the player `uuid`, which jumps because a plugin lets it.
+pub fn entity_jump_of(hooks: &dyn GameHooks, world: HookWorld<'_>, uuid: u128) -> bool {
+    !Action::new(action::ENTITY_JUMP, uuid, names::entity_type::PLAYER)
+        .fire(hooks, world)
+        .cancelled
+}
+
 /// Paper's `EntityPathfindEvent` of the mob `id` about to search a path to `target`
 /// (following `follows`): whether it may.
 pub fn entity_pathfind(

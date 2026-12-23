@@ -88,21 +88,33 @@ pub fn owner_of(ents: &Entities, m: &MobData) -> Option<EntityId> {
     ents.player_by_uuid(m.owner?)
 }
 
+/// Paper's `EntityToggleSitEvent` of the ticking mob about to sit down (`on`) or stand up:
+/// whether it may.
+pub(crate) fn may_sit(t: &Tick<'_, '_>, on: bool) -> bool {
+    let world = crate::hooks::HookWorld::split(t.level, t.ents);
+    crate::gameplay_events::toggle_of(
+        t.ents,
+        world,
+        t.id,
+        crate::gameplay_events::toggle_kind::SIT,
+        on,
+    )
+}
+
+/// [`may_sit`] of the mob `id` outside its tick (hurt or used by a player).
+pub(crate) fn may_sit_in(ents: &Entities, id: EntityId, on: bool) -> bool {
+    crate::gameplay_events::toggle_of(
+        ents,
+        crate::hooks::HookWorld::entities(ents),
+        id,
+        crate::gameplay_events::toggle_kind::SIT,
+        on,
+    )
+}
+
 /// `setInSittingPose`.
 pub fn set_in_sitting_pose(t: &mut Tick<'_, '_>, on: bool) {
-    if t.mob_ref().in_sitting_pose != on {
-        // Paper's `EntityToggleSitEvent`.
-        let id = t.id;
-        let world = crate::hooks::HookWorld::split(t.level, t.ents);
-        if !crate::gameplay_events::toggle_of(
-            t.ents,
-            world,
-            id,
-            crate::gameplay_events::toggle_kind::SIT,
-            on,
-        ) {
-            return;
-        }
+    if t.mob_ref().in_sitting_pose != on && may_sit(t, on) {
         t.mob().in_sitting_pose = on;
         t.core_mut().mark_data_dirty();
     }

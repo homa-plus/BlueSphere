@@ -120,6 +120,10 @@ pub(crate) mod extra {
         pub simulation_distance: Option<u8>,
         /// `flyingFallDamage`: `Some(true)` takes fall damage while it may fly.
         pub flying_fall_damage: Option<bool>,
+        /// `LivingEntity.jumping`: a plugin lets the player jump on the server (`setJumping`).
+        pub jumping: bool,
+        /// `noJumpDelay` of these jumps.
+        pub no_jump_delay: u8,
         /// The blocks a plugin breaks for the player at its next tick (`Player.breakBlock`).
         pub breaks: Vec<BlockPos>,
     }
