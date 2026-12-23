@@ -228,7 +228,7 @@ impl ServerHost for Server {
         false
     }
 
-    fn plugin_disabled(&self, _plugin: &str) {}
+    fn plugin_disabled(&self, _plugin: &str, _number: u32) {}
 
     fn is_operator(&self, _player: u128) -> bool {
         false

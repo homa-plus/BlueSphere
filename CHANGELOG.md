@@ -106,6 +106,11 @@ version shows its section.
   plugin each command belongs to (`server_commands`, plugin ABI `soulshale.commands` 1.11). More in
   [When a name is taken](docs/plugins-commands.md#when-a-name-is-taken).
 - A native plugin that fails to start no longer keeps the names of its commands from other plugins.
+- `soulshale plugin reload <id>` (development) leaves nothing of the old build behind: its recipes,
+  granted permissions, chunk tickets, boss bars and structure templates go before the new build
+  loads. Before, they stayed until a restart, and the new build could not register its recipes.
+- A native plugin that is turned off no longer keeps an empty server from pausing or joining players
+  in the configuration phase, and its recipes go whatever namespace they are in.
 - Plugins can tell whether another plugin listens to one of their own events (`has_handlers`) and
   hear when that changes (`event::HandlersChanged`, plugin ABI `soulshale.events` 1.66), so costly
   events are prepared only when somebody wants them. More in

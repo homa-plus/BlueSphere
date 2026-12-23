@@ -41,6 +41,18 @@ impl Entry {
         }
     }
 
+    /// The entry of a build whose `load` fails.
+    #[cfg(test)]
+    pub(crate) fn failing() -> Entry {
+        extern "C" fn fails(_root: *const abi::HostRoot, _plugin: abi::PluginId) -> Status {
+            abi::status::ERROR
+        }
+        Entry {
+            load: fails,
+            ..Entry::child(0)
+        }
+    }
+
     /// Whether the plugin runs `enable` and `disable` on the exclusive owner (every world).
     pub(crate) fn exclusive_lifecycle(&self) -> bool {
         self.flags & plugin_flag::EXCLUSIVE_LIFECYCLE != 0
