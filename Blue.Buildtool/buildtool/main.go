@@ -14,9 +14,9 @@ package main
 import (
 	"errors"
 	"flag"
-	"io/fs"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
