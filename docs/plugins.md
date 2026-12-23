@@ -39,7 +39,46 @@ To share a plugin, see [Publishing your plugin](#publishing-your-plugin).
 
 ## A first plugin
 
-`Cargo.toml`:
+The quickest way is the tool `soulshale-wasm`. It creates a Rust project and builds it as a native
+plugin and as a [WebAssembly plugin](#webassembly-plugins), from the same code.
+
+1. Install [Rust](https://rustup.rs), [git](https://git-scm.com) and the tool:
+
+   ```sh
+   cargo install --locked --git https://github.com/hthoene/soulshale-wasm soulshale-wasm-pack
+   ```
+
+2. Create the plugin and build it. The folder's name becomes the plugin's id:
+
+   ```sh
+   soulshale-wasm new my-plugin
+   cd my-plugin
+   soulshale-wasm build
+   ```
+
+3. Copy **one** of the two files to your server and restart it:
+
+   | File | Copy it into | Runs on |
+   |---|---|---|
+   | `dist/my-plugin.soul` (native) | `plugins/` | The system you built it on |
+   | `dist/my-plugin.wasm` (WebAssembly) | `plugins/wasm/` | Every system |
+
+4. Join: the plugin greets you, and `/hello` answers. Now change `src/lib.rs`.
+
+A native library runs only on the system it was built for, but one `.soul` file can hold the
+libraries of several systems. The project's GitHub workflow builds them for Linux, Windows and
+macOS and puts them all into one `.soul` that runs everywhere: share that one. `build` says which
+systems a `.soul` is for.
+
+The tool's guide has more:
+[one `.soul` for every system](https://github.com/hthoene/soulshale-wasm/blob/main/docs/wasm-plugins.md#one-soul-for-every-system),
+[converting an existing native plugin](https://github.com/hthoene/soulshale-wasm/blob/main/docs/wasm-plugins.md#convert-an-existing-native-plugin)
+and [what `build` tells you](https://github.com/hthoene/soulshale-wasm/blob/main/docs/wasm-plugins.md#what-build-tells-you)
+when the plugin uses something WebAssembly plugins do not have.
+
+### By hand
+
+A native plugin needs no tool besides Cargo. `Cargo.toml`:
 
 ```toml
 [package]
@@ -106,7 +145,7 @@ same platform, one in each place, is refused. Libraries for another platform are
 | `id` | yes | Unique id; the plugin's data folder is `plugins/<id>/`. |
 | `name`, `version` | yes | Display name and the plugin's own version. |
 | `api` | yes | Plugin API version needed, `major.minor` (`1.0`). A plugin runs on servers with the same major version and at least that minor version. |
-| `library` | yes | Base name of the library, without prefix and extension. |
+| `library` | no | Base name of the library, without prefix and extension. Default: the id with `_` for `-`. |
 | `depends` | no | Plugin ids that must be loaded first; missing ones stop this plugin. |
 | `soft-depends` | no | Plugin ids loaded first when present. |
 | `threading` | no | `serialized` (default): never called on two threads at once. `concurrent`: the plugin is thread-safe and is called from several owners at once ([Concepts](plugins-concepts.md#threading)). |
