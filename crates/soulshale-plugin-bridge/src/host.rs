@@ -69,6 +69,26 @@ impl ServerHost for Services {
         Ok(sink.ok_or(soulshale_abi::status::NOT_FOUND)?.take_kept())
     }
 
+    fn tick_time_left(
+        &self,
+        world: soulshale_abi::WorldHandle,
+        own: bool,
+    ) -> Result<u64, soulshale_abi::Status> {
+        use soulshale_abi::status;
+        let frame = self.frame.upgrade().ok_or(status::WRONG_PHASE)?;
+        let here = soulshale_server_state::tick_left::on_server_thread();
+        if !own && !here {
+            return Err(status::WRONG_OWNER);
+        }
+        let dimensions = &frame.parts().world.dimensions;
+        let left = super::owners::world_of(&*frame, world)
+            .filter(|&w| dimensions.is_loaded(w))
+            .and_then(|w| dimensions.tick_left(w))
+            .ok_or(status::NOT_FOUND)?;
+        let ticking = frame.parts().ticking;
+        Ok(ticking.tick_left.left(left, here, ticking.clock.now()))
+    }
+
     fn handover(&self) -> Option<&dyn soulshale_plugin_host::Handover> {
         Some(self)
     }

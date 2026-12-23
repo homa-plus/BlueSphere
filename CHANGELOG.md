@@ -66,6 +66,10 @@ version shows its section.
 - New safe calls in the Rust SDK: changing the blocks and entities a structure places
   (`transform_blocks`, `transform_entities`), several properties of an entity at once (`get_many`),
   `drop_slot`, `spawn_prepared`, and `dimension` and `folder` of a world.
+- Plugins that spread large work over ticks can ask how much of the running tick is free
+  (`WorldMut::tick_time_left`, plugin ABI `soulshale.worlds` 1.22) instead of using a fixed time, so a
+  busy server keeps its tick rate meanwhile. More in
+  [Large edits](docs/plugins-worlds.md#large-edits).
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
   (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
   in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).
