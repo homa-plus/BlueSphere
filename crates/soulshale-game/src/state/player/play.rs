@@ -29,6 +29,8 @@ pub struct Digging {
     pub ack_up_to: i32,
     /// `dropSpamThrottler` for creative drops.
     pub(crate) drop_spam: i32,
+    /// The warnings the player's packets cause here (Vanilla logs every one).
+    pub(crate) warnings: soulshale_base::log_limit::LogLimit,
     /// Whether the last `use_item_on` reached the item's own use on entities (spawn eggs,
     /// leads, minecarts): no block reacted and the item has no block use of its own.
     pub entity_item_use: bool,

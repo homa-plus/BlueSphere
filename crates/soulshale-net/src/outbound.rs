@@ -13,6 +13,7 @@ use crate::urgent::Urgent;
 mod session;
 mod tick_gate;
 pub(crate) use session::Session;
+use soulshale_base::log_limit::LogLimit;
 use soulshale_multiversion::ClientboundHalf;
 use soulshale_protocol::compress::Codec;
 use soulshale_protocol::frame::{
@@ -748,6 +749,8 @@ struct Wire {
     play: bool,
     /// [`crate::NetConfig::degrade_oversized_packets`].
     degrade: bool,
+    /// The warnings about packets this client was not sent.
+    warnings: LogLimit,
 }
 
 /// Writes `body`, or handles it as [`oversized`] when it cannot be framed. Returns false when
@@ -758,17 +761,21 @@ fn write_body(
     body: &[u8],
     play: bool,
     degrade: bool,
+    warnings: &mut LogLimit,
 ) -> bool {
     if encoder.body(body, buf).is_ok() {
         return true;
     }
-    match oversized::decide(body, play, degrade) {
+    match oversized::decide(body, play, degrade, warnings) {
         Oversized::Skip => true,
         Oversized::Close => false,
         Oversized::Split(parts) => {
             for part in &parts {
                 if encoder.body(part, buf).is_err() {
-                    log::warn!("Left out a slot of {} bytes: too large to send", part.len());
+                    warnings.warn(
+                        "Left out slots: too large to send",
+                        format_args!("Left out a slot of {} bytes: too large to send", part.len()),
+                    );
                 }
             }
             true
@@ -777,8 +784,11 @@ fn write_body(
 }
 
 /// Whether the connection stays open after a translated packet of `body` could not be framed.
-fn translated_oversized(body: &[u8], play: bool, degrade: bool) -> bool {
-    !matches!(oversized::decide(body, play, degrade), Oversized::Close)
+fn translated_oversized(body: &[u8], play: bool, degrade: bool, warnings: &mut LogLimit) -> bool {
+    !matches!(
+        oversized::decide(body, play, degrade, warnings),
+        Oversized::Close
+    )
 }
 
 /// Logs a packet the multi-version layer could not translate for the client (it is dropped).
@@ -832,15 +842,17 @@ impl Wire {
             adapter,
             play,
             degrade,
+            warnings,
         } = self;
         let (play, degrade) = (*play, *degrade);
+        warnings.flush();
         match msg {
             Out::Body(body) | Out::Untapped(body) => match adapter.as_mut() {
                 Some(a) => {
                     let mut open = match a.translate(&body) {
                         Ok(Some(t)) => {
                             encoder.body(t, buf).is_ok()
-                                || translated_oversized(&body, play, degrade)
+                                || translated_oversized(&body, play, degrade, warnings)
                         }
                         Ok(None) => true,
                         Err(e) => {
@@ -853,14 +865,14 @@ impl Wire {
                     }
                     open
                 }
-                None => write_body(encoder, buf, &body, play, degrade),
+                None => write_body(encoder, buf, &body, play, degrade, warnings),
             },
             Out::Shared(p) => {
                 if let Some(a) = adapter.as_mut() {
                     let mut open = match a.translate_shared(&p) {
                         Some(t) => {
                             encoder.body(t, buf).is_ok()
-                                || translated_oversized(p.body(), play, degrade)
+                                || translated_oversized(p.body(), play, degrade, warnings)
                         }
                         None => true,
                     };
@@ -908,7 +920,7 @@ impl Wire {
                             encoder.frame(frame, buf);
                             true
                         }
-                        _ => write_body(encoder, buf, p.body(), play, degrade),
+                        _ => write_body(encoder, buf, p.body(), play, degrade, warnings),
                     }
                 }
             }
@@ -1087,6 +1099,7 @@ pub(crate) async fn tcp_writer(
         adapter: None,
         play: false,
         degrade: hold.degrade,
+        warnings: LogLimit::default(),
     };
     let congested = Arc::clone(&rx.congested);
     let mut closing = Closing {

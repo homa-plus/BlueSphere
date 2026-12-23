@@ -241,6 +241,7 @@ These apply to the whole server.
 | Key | Kind | Restart | `vanilla` | `balanced` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|
 | `file` | setting | yes | `true` | `true` | `true` | `true` | `true` | Also write the console's log lines, without colours, to `logs/latest.log` like Vanilla; at the start the previous file is compressed to `logs/<yyyy-MM-dd>-<n>.log.gz`. Plugins that read or share the server log need it. Environment: `SOULSHALE_LOGGING__FILE`. |
+| `keep-days` | setting | yes | `0` | `0` | `0` | `0` | `0` | Days the compressed logs `logs/<yyyy-MM-dd>-<n>.log.gz` are kept, counted from the date in their name; older ones are deleted at the start and whenever a new one is written. Other files in `logs/` are never touched. `0` keeps all of them. Integer from 0 to 36500. Environment: `SOULSHALE_LOGGING__KEEP_DAYS`. |
 
 #### `[security]`
 
@@ -256,6 +257,7 @@ These apply to the whole server.
 | `write-timeout` | security | yes | `30` | `30` | `30` | `30` | `30` | Seconds a client's connection may accept no data the server sends before it is closed (Vanilla: no limit), so clients that stop reading do not hold sockets and memory. Integer from 5 to 3600. Environment: `SOULSHALE_SECURITY__WRITE_TIMEOUT`. |
 | `degrade-oversized-packets` | security | yes | `false` | `true` | `true` | `true` | `true` | A packet too large to send to a client (an inventory, a chunk or an equipment update with oversized items another player made) is left out, the client stays connected; an inventory is then sent slot by slot (see also `performance.chunks.trim-block-entities`). `false` closes the client's connection like Vanilla. Chat packets are always left out, like in Vanilla. Environment: `SOULSHALE_SECURITY__DEGRADE_OVERSIZED_PACKETS`. |
 | `reasonable-player-names` | security | yes | `false` | `true` | `false` | `true` | `true` | Java player names at login may only use letters, digits, `_` and `.` (Paper); others are refused (`multiplayer.disconnect.invalid_player_data`). Vanilla accepts every printable ASCII character, which in offline mode or behind unsigned forwarding lets names look like selectors. Environment: `SOULSHALE_SECURITY__REASONABLE_PLAYER_NAMES`. |
+| `unique-offline-names` | security | yes | `false` | `true` | `false` | `true` | `true` | While names do not belong to Minecraft accounts (`online-mode=false`, or behind a proxy with `proxy.online-mode = false`), a player cannot join under the name of another player who is online, whatever the case: `steve` is refused while `Steve` plays (`multiplayer.disconnect.name_taken`). Vanilla and Paper let both play, and commands may then find the wrong one. The same player joining again still replaces their old connection. Environment: `SOULSHALE_SECURITY__UNIQUE_OFFLINE_NAMES`. |
 
 #### `[admin]`
 

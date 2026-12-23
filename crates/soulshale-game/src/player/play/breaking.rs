@@ -44,6 +44,7 @@ impl Digging {
         self.game_ticks = self.game_ticks.wrapping_add(1);
         // `dropSpamThrottler.tick()`: one less per tick.
         self.drop_spam = self.drop_spam.saturating_sub(1).max(0);
+        self.warnings.flush();
     }
 
     /// `ServerPlayerGameMode.tick`.

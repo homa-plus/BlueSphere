@@ -2264,6 +2264,16 @@
       "field_type": "text"
     },
     {
+      "name": "Security: Unique Offline Names",
+      "description": "While names do not belong to Minecraft accounts (`online-mode=false`, or behind a proxy with `proxy.online-mode = false`), a player cannot join under the name of another player who is online, whatever the case: `steve` is refused while `Steve` plays (`multiplayer.disconnect.name_taken`). Vanilla and Paper let both play, and commands may then find the wrong one. The same player joining again still replaces their old connection. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: security.unique-offline-names.",
+      "env_variable": "SOULSHALE_SECURITY__UNIQUE_OFFLINE_NAMES",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Admin: RCON Bind",
       "description": "Address RCON listens on. Vanilla listens on `server-ip` (all interfaces when empty); Soulshale listens on the loopback interface unless this is changed. Empty = `server-ip` like Vanilla. Empty: soulshale.toml decides, else the profile (balanced profile: 127.0.0.1). soulshale.toml: admin.rcon-bind.",
       "env_variable": "SOULSHALE_ADMIN__RCON_BIND",
@@ -3171,6 +3181,16 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Logging: Keep Days",
+      "description": "Days the compressed logs `logs/<yyyy-MM-dd>-<n>.log.gz` are kept, counted from the date in their name; older ones are deleted at the start and whenever a new one is written. Other files in `logs/` are never touched. `0` keeps all of them. Range: 0 to 36500. Empty: soulshale.toml decides, else the profile (balanced profile: 0). soulshale.toml: logging.keep-days.",
+      "env_variable": "SOULSHALE_LOGGING__KEEP_DAYS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:0,36500",
       "field_type": "text"
     },
     {
