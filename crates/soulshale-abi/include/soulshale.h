@@ -357,6 +357,7 @@ typedef struct SoulPlayerDataSpec SoulPlayerDataSpec;
 typedef struct SoulHostedPlugin SoulHostedPlugin;
 typedef struct SoulChildPlugin SoulChildPlugin;
 typedef struct SoulHangReport SoulHangReport;
+typedef struct SoulHostedLock SoulHostedLock;
 typedef struct SoulBedrockPlayer SoulBedrockPlayer;
 typedef struct SoulLootParams SoulLootParams;
 typedef struct SoulRaidInfo SoulRaidInfo;
@@ -1061,6 +1062,12 @@ typedef SoulStatus (*SoulGeneratorCarversFn)(void *instance, const SoulListSink_
  * `set_hang_report`).
  */
 typedef void (*SoulHangReportFn)(void *user, const SoulByteSink *sink);
+
+/**
+ * Since 1.4. A step of a wait for a lock (see `HostedLock`): 1 when it did what it is
+ * for, else 0.
+ */
+typedef SoulBool (*SoulHostedLockFn)(void *user);
 
 /**
  * A block transformer: the block `current` (the structure's, or what an earlier
@@ -11786,6 +11793,39 @@ struct SoulHangReport {
 };
 
 /**
+ * Since 1.4. A lock of a hosting plugin a thread found held (`wait_lock`).
+ */
+struct SoulHostedLock {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The context of the callback that needs the lock; null for none.
+     */
+    SoulContext *ctx;
+    /**
+     * The lock's holder: the `lock_token` of the thread that holds it, 0 while it is
+     * free. The host reads it atomically; it names the lock for `wake_lock`.
+     */
+    const uint64_t *holder;
+    /**
+     * Takes the lock for the calling thread if it is free, without waiting.
+     */
+    SoulHostedLockFn try_lock;
+    /**
+     * Makes the call that needs the lock, on the thread that holds it, nested in the
+     * call that waits there; 0 without having done anything when it cannot run there.
+     * Null: it never can.
+     */
+    SoulHostedLockFn call;
+    /**
+     * Passed to `try_lock` and `call`.
+     */
+    void *user;
+};
+
+/**
  * What the Bedrock frontend knows about a player (`player`).
  */
 struct SoulBedrockPlayer {
@@ -16249,7 +16289,7 @@ struct SoulSlots {
 /* Tier: extension. */
 #define SOUL_HOSTING_NAME "soulshale.hosting"
 #define SOUL_HOSTING_MAJOR 1
-#define SOUL_HOSTING_MINOR 3
+#define SOUL_HOSTING_MINOR 4
 struct SoulHosting {
     uint32_t size;
     uint16_t major;
@@ -16305,6 +16345,27 @@ struct SoulHosting {
      * asked again meanwhile. `drop` may run on any thread, after the last `write` returned.
      */
     SoulStatus (*set_hang_report)(SoulPluginId plugin, const SoulHangReport *report);
+    /**
+     * Since 1.4. The calling thread's identity for a lock's holder: never 0, the same as
+     * long as the thread lives.
+     */
+    SoulStatus (*lock_token)(SoulPluginId plugin, uint64_t *out);
+    /**
+     * Since 1.4. Waits for a lock of the hosting plugin that another thread holds, as the
+     * host waits for the lock of a serialized plugin, and writes how the wait ended
+     * (`lock_wait`). Only for a held lock: a free one is taken without the host.
+     *
+     * A lock held during calls into the host needs this wait, or the server can hang: the
+     * holder may wait for the world the waiting thread is in, or for the lock of a plugin
+     * it is in. The wait lends that world, and where that does not help the holder runs
+     * `call`. Of two threads that wait for each other at least one goes on.
+     */
+    SoulStatus (*wait_lock)(SoulPluginId plugin, const SoulHostedLock *lock, uint32_t *out);
+    /**
+     * Since 1.4. Wakes the threads waiting for the lock with this `HostedLock::holder`,
+     * after it was set free. Not needed while no thread is in `wait_lock` for it.
+     */
+    SoulStatus (*wake_lock)(SoulPluginId plugin, const void *holder);
 };
 
 /**
@@ -19392,6 +19453,13 @@ struct SoulTranslations {
 #define SOUL_CHILD_STATE_ENABLED 1u
 #define SOUL_CHILD_STATE_DISABLED 2u
 #define SOUL_CHILD_STATE_CRASHED 3u
+
+/**
+ * Since 1.4. How a wait for a lock ended (`wait_lock`).
+ */
+#define SOUL_LOCK_WAIT_TAKEN 0u
+#define SOUL_LOCK_WAIT_RAN 1u
+#define SOUL_LOCK_WAIT_REFUSED 2u
 
 /**
  * Limits of forms.

@@ -37,6 +37,7 @@ mod generator;
 mod global_worlds;
 mod goals;
 pub mod hang_report;
+mod hosted_lock;
 pub mod http;
 pub mod loader;
 pub mod lockcheck;
@@ -438,12 +439,10 @@ impl Plugin {
                      dropped (logged once)",
                     self.id()
                 ),
-                crash::Refused::Deadlock => log::error!(
-                    "Plugin {} was called ({what}) while it runs on another thread that waits \
-                     for a plugin this thread is in (this thread: {}); the call is dropped, \
-                     waiting would deadlock (logged once)",
-                    self.id(),
-                    crash::current_chain().join(" -> ")
+                crash::Refused::InUse => log::warn!(
+                    "Plugin {} could not be asked ({what}): its own call that runs waits for \
+                     this one; an event is cancelled if it can be (logged once)",
+                    self.id()
                 ),
             }
         }
