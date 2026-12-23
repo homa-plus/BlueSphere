@@ -41,8 +41,9 @@ type pqFS struct {
 	fuse.FileSystemBase
 
 	root    string
-	entries map[string]bt.Entry
-	dirs    map[string]struct{}
+	entries   map[string]bt.Entry
+	entryTime map[string]time.Time
+	dirs      map[string]struct{}
 
 	mu       sync.RWMutex
 	deleted  map[string]struct{}
@@ -80,8 +81,9 @@ func newPQFS(root string, pkgs []*bt.Package) (*pqFS, error) {
 	}
 	p := &pqFS{
 		root:    absRoot,
-		entries: make(map[string]bt.Entry),
-		dirs:    map[string]struct{}{"": {}},
+		entries:   make(map[string]bt.Entry),
+		entryTime: make(map[string]time.Time),
+		dirs:      map[string]struct{}{"": {}},
 		deleted: make(map[string]struct{}),
 		handles: make(map[uint64]*pqHandle),
 
@@ -118,6 +120,7 @@ func newPQFS(root string, pkgs []*bt.Package) (*pqFS, error) {
 				return nil, fmt.Errorf("virtual file conflicts with directory %s", full)
 			}
 			p.entries[full] = entry
+			p.entryTime[full] = pkg.Timestamp
 			p.addDir(path.Dir(full))
 		}
 	}
@@ -322,7 +325,7 @@ func (p *pqFS) getattr(rel string, stat *fuse.Stat_t, fh uint64) int {
 		if entry.Size > uint64(^uint64(0)>>1) {
 			size = int64(^uint64(0) >> 1)
 		}
-		fillPQStat(stat, pqMode(rel), size, time.Time{})
+		fillPQStat(stat, pqMode(rel), size, p.entryTime[rel])
 		return 0
 	}
 	if _, ok := p.dirs[rel]; ok {
@@ -475,7 +478,7 @@ func (p *pqFS) Open(name string, flags int) (int, uint64) {
 	if err != nil {
 		return -fuse.EIO, 0
 	}
-	return 0, p.putHandle(&pqHandle{data: data, mode: pqMode(rel)})
+	return 0, p.putHandle(&pqHandle{data: data, mode: pqMode(rel), modTime: p.entryTime[rel]})
 }
 
 func (p *pqFS) Create(name string, flags int, mode uint32) (int, uint64) {
