@@ -116,6 +116,18 @@ fn set(t: &mut Tick<'_, '_>, f: u8, on: bool) {
     }
 }
 
+/// `Panda.isSitting`.
+pub fn is_sitting(m: &MobData) -> bool {
+    has(m, SITTING)
+}
+
+/// `Panda.sit`: plugins hear of each call, also one that changes nothing.
+pub fn sit(t: &mut Tick<'_, '_>, on: bool) {
+    if crate::mob::tame::may_sit(t, on) {
+        set(t, SITTING, on);
+    }
+}
+
 fn scared(t: &Tick<'_, '_>) -> bool {
     kind_gene(t.mob_ref()) == gene::WORRIED && t.cx.env.thundering
 }
@@ -287,10 +299,10 @@ pub(crate) fn breed_allowed(t: &Tick<'_, '_>) -> bool {
 pub fn after_tick(t: &mut Tick<'_, '_>) {
     if kind_gene(t.mob_ref()) == gene::WORRIED {
         if t.cx.env.thundering && !t.mob_ref().fluids.in_water() {
-            set(t, SITTING, true);
+            sit(t, true);
             st_mut(t.mob()).eat = 0;
         } else if !eating(t.mob_ref()) {
-            set(t, SITTING, false);
+            sit(t, false);
         }
     }
     if t.target().is_none() {
@@ -438,7 +450,7 @@ fn handle_eating(t: &mut Tick<'_, '_>) {
             let at = t.pos();
             let eat = crate::game_events::events().eat;
             crate::mob::living::post_game_event(t, eat, at, None);
-            set(t, SITTING, false);
+            sit(t, false);
         }
         st_mut(t.mob()).eat = 0;
         t.core_mut().mark_data_dirty();
@@ -474,7 +486,9 @@ pub fn hurt_by_can_continue(t: &mut Tick<'_, '_>) -> Option<bool> {
 
 /// `hurtServer`: a hurt panda stands up.
 pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
-    if let Some(m) = h.ents.mob_mut(h.target) {
+    if crate::mob::tame::may_sit_in(h.ents, h.target, false)
+        && let Some(m) = h.ents.mob_mut(h.target)
+    {
         st_mut(m).panda_flags &= !SITTING;
     }
     Some(amount)
@@ -576,11 +590,14 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     }
     let infinite = crate::mob::animal::infinite(ix.ents, ix.player);
     let one = ix.stack.with_count(1);
+    let sits = crate::mob::tame::may_sit_in(ix.ents, ix.target, true);
     let current = ix.ents.mob_mut(ix.target).map(|m| {
         m.zza = 0.0;
         m.nav.stop();
         let s = st_mut(m);
-        s.panda_flags |= SITTING;
+        if sits {
+            s.panda_flags |= SITTING;
+        }
         s.eat = 1;
         crate::equip::mob_swap_slot(m, EquipmentSlot::MainHand, one)
     });
@@ -723,7 +740,7 @@ fn try_to_sit(t: &mut Tick<'_, '_>) {
     if !t.mob_ref().fluids.in_water() {
         t.mob().zza = 0.0;
         t.nav().stop();
-        set(t, SITTING, true);
+        sit(t, true);
     }
 }
 
@@ -891,7 +908,7 @@ pub fn stop(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 };
                 *cooldown = t.mob_ref().tick_count + wait * 20;
             }
-            set(t, SITTING, false);
+            sit(t, false);
         }
         Goal::LieOnBack { cooldown } => {
             set(t, ON_BACK, false);

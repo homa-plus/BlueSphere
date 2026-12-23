@@ -23,7 +23,7 @@ use super::{
 };
 
 /// The priority of encode jobs that run before generation.
-const FIRST: u32 = 0;
+const FIRST: u32 = super::order::SOON;
 
 /// The newest encode job (its token) whose record of each kind a chunk's pending snapshots
 /// submitted: a job that runs after a newer one skips the records that one already wrote.
@@ -120,6 +120,12 @@ fn run_waiting(waiting: &Waiting) {
 struct SaveRound {
     pending: VecDeque<ChunkPos>,
     waiters: Vec<SavedCallback>,
+    /// The light of blocks changed before is still computed: the round captures nothing and
+    /// does not end before it is applied ([`super::Chunks::save_with_light`]).
+    light: bool,
+    /// Somebody waits for the round (`save-all flush`): it takes more of each tick, and its
+    /// encode jobs run before generation.
+    prompt: bool,
 }
 
 /// Encoding, submitting and committing the saves of one world.
@@ -348,6 +354,30 @@ impl SavePipeline {
         self.round.as_mut()?.pending.pop_front()
     }
 
+    /// Lets the running round end soon ([`SaveRound::prompt`]).
+    pub(super) fn hurry(&mut self) {
+        if let Some(round) = &mut self.round {
+            round.prompt = true;
+        }
+    }
+
+    /// Whether somebody waits for the running round.
+    pub(super) fn prompt(&self) -> bool {
+        self.round.as_ref().is_some_and(|r| r.prompt)
+    }
+
+    /// Starts (`true`) or ends the running round's wait for light.
+    pub(super) fn await_light(&mut self, wait: bool) {
+        if let Some(round) = &mut self.round {
+            round.light = wait;
+        }
+    }
+
+    /// Whether the running round waits for light.
+    pub(super) fn awaits_light(&self) -> bool {
+        self.round.as_ref().is_some_and(|r| r.light)
+    }
+
     /// Every chunk of the running round still to capture.
     pub(super) fn take_round(&mut self) -> Vec<ChunkPos> {
         self.round
@@ -369,8 +399,14 @@ impl SavePipeline {
     /// the saves of unloaded chunks every commit interval.
     pub(super) fn seal(&mut self, tick: u64) {
         self.release_held();
-        let sealed =
-            self.round.as_ref().is_some_and(|r| r.pending.is_empty()) && self.round_jobs == 0;
+        let sealed = self
+            .round
+            .as_ref()
+            .is_some_and(|r| r.pending.is_empty() && !r.light)
+            && self.round_jobs == 0;
+        if !sealed && self.prompt() {
+            self.bring_forward();
+        }
         if sealed {
             self.finish_round(tick);
         } else if self.round.is_none()
@@ -387,6 +423,16 @@ impl SavePipeline {
         let waiters = self.round.take().map(|r| r.waiters).unwrap_or_default();
         self.commit(waiters, tick);
         self.commits
+    }
+
+    /// [`SavePipeline::finish_round`] for a joint save point, which waits for no light: a round
+    /// that does goes on after it.
+    pub(super) fn finish_cut(&mut self, tick: u64) {
+        if self.awaits_light() {
+            self.commit(Vec::new(), tick);
+        } else {
+            self.finish_round(tick);
+        }
     }
 
     /// Commits everything submitted so far; `waiters` run when it is done.

@@ -32,6 +32,7 @@ pub(super) fn travel_velocity(
         let look = Game::mob_view_vector(rot.x_rot, rot.y_rot).y;
         let pos = entity.pos();
         if look <= 0.0
+            || player.connection.paper.jumping
             || blocks
                 .block_state(BlockPos::containing(pos.x, pos.y + 1.0 - 0.1, pos.z))
                 .is_some_and(|s| !s.fluid_state().is_empty())

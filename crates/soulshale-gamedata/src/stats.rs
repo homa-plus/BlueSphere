@@ -90,6 +90,14 @@ pub struct Stat {
     pub value: u16,
 }
 
+/// Appends an id with its `:` as `.`, as [`Stat::name`] has it.
+fn push_dotted(out: &mut String, id: &str) {
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    out.push_str(namespace);
+    out.push('.');
+    out.push_str(path);
+}
+
 /// `Identifier.bySeparator(s, '.')`: the first `.` separates the namespace.
 fn by_separator(s: &str) -> String {
     let (ns, path) = s.split_once('.').unwrap_or(("", s));
@@ -482,6 +490,23 @@ impl StatsCounter {
         out
     }
 
+    /// Writes every statistic as the members of a JSON object, by its criterion name
+    /// ([`Stat::name`]), in no particular order.
+    pub fn write_members(&self, out: &mut String) {
+        let mut first = true;
+        for (stat, value) in &self.values {
+            let Some(name) = stat.kind.registry().name(stat.value) else {
+                continue;
+            };
+            out.push_str(if first { "\"" } else { ",\"" });
+            first = false;
+            push_dotted(out, stat.kind.name());
+            out.push(':');
+            push_dotted(out, name);
+            let _ = write!(out, "\":{value}");
+        }
+    }
+
     /// Reads a statistics file (`parse`); entries of unknown types or values are left out.
     pub fn from_json(text: &str) -> Result<StatsCounter, String> {
         let root: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
@@ -622,6 +647,11 @@ mod tests {
         let back = StatsCounter::from_json(&json).unwrap();
         assert_eq!(back.get(custom::JUMP), i32::MAX);
         assert_eq!(back.get(custom::PLAY_TIME), 20);
+        let mut members = String::new();
+        stats.write_members(&mut members);
+        let members: serde_json::Value = serde_json::from_str(&format!("{{{members}}}")).unwrap();
+        assert_eq!(members.as_object().unwrap().len(), 3);
+        assert_eq!(members[custom::PLAY_TIME.name()], 20);
         let packet = stats.award_packet();
         assert_eq!(packet.stats.len(), 3);
         let got = &stats.award_packet().stats;

@@ -23,6 +23,7 @@ soulshale_abi::soulshale_slots!(crate::api::generate::host_interface {
 
 use std::ffi::c_void;
 use std::sync::PoisonError;
+use std::sync::atomic::Ordering;
 
 use soulshale_abi::status;
 
@@ -43,7 +44,21 @@ impl Inner {
         if !self.may_register(plugin) {
             return Err(Error::wrong_phase());
         }
+        self.only_at_start(plugin, what)?;
         Ok(true)
+    }
+
+    /// Refuses what the server reads once at its start to a native plugin that is turned on
+    /// while the server runs, and notes it: the plugin starts with the server instead.
+    pub(crate) fn only_at_start(&self, plugin: &Plugin, what: &str) -> Result<()> {
+        if self.is_running() && plugin.parent.is_none() && plugin.loading.load(Ordering::Acquire) {
+            let _ = plugin.needs_start.set(what.to_owned());
+            return Err(Error::new(
+                status::WRONG_PHASE,
+                format!("a {what} is only read when the server starts"),
+            ));
+        }
+        Ok(())
     }
 
     /// Fills the `chunk-generator` slot.

@@ -114,7 +114,7 @@ impl<'a> EntityDamageEvent<'a> {
         self.raw.helmet != 0
     }
 
-    ///  Since 1.54. The damage of the last hit while its cool-down keeps this one from
+    ///  Since 1.57. The damage of the last hit while its cool-down keeps this one from
     ///  dealing it again (`invulnerableTime`; Bukkit's `INVULNERABILITY_REDUCTION`
     ///  modifier): only what is above it counts. 0 outside the cool-down and for
     ///  damage that bypasses it.

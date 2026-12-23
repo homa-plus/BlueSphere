@@ -1,7 +1,7 @@
 //! `soulshale plugins` (#568): the plugins with their state and version, and the manager of
 //! the plugins a plugin hosts (the Open Bukkit Layer's Java plugins): `reload` loads all of
-//! them anew while players stay online, `reload <plugin>`, `enable`, `disable` and `load
-//! <file>` act on one. The hosting plugin does the single operations and answers the sender
+//! them anew while players stay online, `reload <plugin>` and `load <file>` act on one.
+//! `enable` and `disable` act on one plugin of any kind ([`super::plugin_switch`]). The hosting plugin does the single operations and answers the sender
 //! itself; reloading all restarts it (`PluginHost::restart`).
 
 use soulshale_command::Arg as ErrArg;
@@ -20,16 +20,16 @@ use crate::server::Server;
 pub(crate) type Reply = Box<dyn FnOnce(&Global, Vec<Component>) + Send>;
 
 /// A text of these commands: key `soulshale.command.plugins.<key>`, English fallback.
-fn t(key: &str, fallback: &str, args: Vec<Arg>) -> Component {
+pub(super) fn t(key: &str, fallback: &str, args: Vec<Arg>) -> Component {
     Component::translatable_args(format!("soulshale.command.plugins.{key}"), args)
         .fallback(fallback)
 }
 
-fn value(text: impl Into<String>) -> Arg {
+pub(super) fn value(text: impl Into<String>) -> Arg {
     Arg::Component(Box::new(style::value(text)))
 }
 
-fn err(key: &str, fallback: &str, args: Vec<Arg>) -> CommandError {
+pub(super) fn err(key: &str, fallback: &str, args: Vec<Arg>) -> CommandError {
     CommandError::new(
         "%s",
         vec![ErrArg::Component(Box::new(t(key, fallback, args)))],
@@ -57,8 +57,15 @@ pub(crate) fn run(
             Some(plugin) => (manager_op::RELOAD, plugin),
             None => return reload_all(source, frame),
         },
-        SoulshaleOp::PluginsEnable => (manager_op::ENABLE, name("plugin").unwrap_or_default()),
-        SoulshaleOp::PluginsDisable => (manager_op::DISABLE, name("plugin").unwrap_or_default()),
+        SoulshaleOp::PluginsEnable | SoulshaleOp::PluginsDisable => {
+            let on = matches!(op, SoulshaleOp::PluginsEnable);
+            return super::plugin_switch::run(
+                on,
+                &name("plugin").unwrap_or_default(),
+                source,
+                frame,
+            );
+        }
         _ => match name("file") {
             Some(file) => (manager_op::LOAD, file),
             None => return Ok(load_choices(source, global)),
@@ -71,6 +78,17 @@ pub(crate) fn run(
             vec![value(target)],
         ));
     }
+    manage(code, target, source, frame)
+}
+
+/// Hands an operation on the hosted plugin (or jar file) `target` to the plugin manager.
+pub(super) fn manage(
+    code: u32,
+    target: String,
+    source: &CommandSource,
+    frame: &crate::frame::Frame,
+) -> Result<i32, CommandError> {
+    let global = &*frame.global;
     if global.plugin.plugins.plugin_manager().is_none() {
         return Err(CommandError::new(
             "%s",
@@ -121,7 +139,7 @@ fn native_library(file: &str) -> bool {
     })
 }
 
-/// Why nothing can load, enable or disable a plugin while the server runs: no installed
+/// Why nothing can load or reload a plugin while the server runs: no installed
 /// plugin hosts plugins.
 fn no_manager() -> Component {
     t(
@@ -133,7 +151,7 @@ fn no_manager() -> Component {
 
 /// The first answer of an operation the hosting plugin does in its next tick; it answers
 /// with the result itself.
-fn started(code: u32, target: &str) -> Component {
+pub(super) fn started(code: u32, target: &str) -> Component {
     let (key, fallback) = match code {
         manager_op::LOAD => ("loading", "Loading plugins/%s..."),
         manager_op::ENABLE => ("enabling", "Enabling %s..."),
@@ -260,39 +278,44 @@ fn list_lines(entries: &[PluginEntry], managed: bool, page: usize) -> Vec<Compon
         );
     }
     lines.extend(style::pager("/soulshale plugins list", page, pages));
+    let button = |label: &str, command: &str, what: &str| {
+        style::button(
+            Component::text(label),
+            Component::text(format!("{command}\n{what}")),
+            ClickEvent::SuggestCommand(format!("{command} ")),
+        )
+        .append(Component::text(" "))
+    };
+    let mut buttons = Component::empty();
     if managed {
-        let button = |label: &str, command: &str, what: &str| {
-            style::button(
-                Component::text(label),
-                Component::text(format!("{command}\n{what}")),
-                ClickEvent::SuggestCommand(format!("{command} ")),
-            )
-        };
-        lines.push(
-            button(
-                "Reload all",
-                "/soulshale plugins reload",
-                "Loads all Java plugins anew",
-            )
-            .append(Component::text(" "))
+        buttons = buttons.append(button(
+            "Reload all",
+            "/soulshale plugins reload",
+            "Loads all Java plugins anew",
+        ));
+    }
+    if !entries.is_empty() {
+        buttons = buttons
             .append(button(
                 "Enable",
                 "/soulshale plugins enable",
-                "Enables a plugin",
+                "Turns a plugin on",
             ))
-            .append(Component::text(" "))
             .append(button(
                 "Disable",
                 "/soulshale plugins disable",
-                "Disables a plugin",
-            ))
-            .append(Component::text(" "))
-            .append(button(
-                "Load",
-                "/soulshale plugins load",
-                "Loads a new jar from plugins/",
-            )),
-        );
+                "Turns a plugin off until you enable it again",
+            ));
+    }
+    if managed {
+        buttons = buttons.append(button(
+            "Load",
+            "/soulshale plugins load",
+            "Loads a new jar from plugins/",
+        ));
+    }
+    if managed || !entries.is_empty() {
+        lines.push(buttons);
     }
     lines
 }

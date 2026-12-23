@@ -424,7 +424,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes, PlayerPosition);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (1, 25), export soulshale_players {
+    pub interface Players = "soulshale.players" (1, 26), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -686,6 +686,15 @@ interface! {
         /// it in its team's format, which is not part of the answer. Independent of
         /// `display_name`. [`status::NOT_FOUND`] for a player that is not online.
         fn list_name(plugin: PluginId, player: Uuid) -> Str [global];
+        /// Since 1.26. Everything `statistic` and `soulshale.advancements`' `progress` tell of
+        /// the player, in one call: a JSON object of `stats` (every statistic it counted, by
+        /// its criteria name: `{"minecraft.custom:minecraft.jump": 12}`) and `advancements`
+        /// (every obtained criterion with when it was obtained, in epoch milliseconds:
+        /// `{"minecraft:story/root": {"crafting_table": 1766456000000}}`), in no particular
+        /// order. For plugins that keep or compare a player's records, e.g. when it leaves.
+        /// [`status::WRONG_PHASE`] in an event of the player's own packets, which has the
+        /// player's data out of the world.
+        fn records(ctx: Ctx, player: Uuid) -> Str [read(player)];
     }
 }
 

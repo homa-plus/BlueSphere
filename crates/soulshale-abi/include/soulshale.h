@@ -228,6 +228,7 @@ typedef struct SoulConnectionCloseEvent SoulConnectionCloseEvent;
 typedef struct SoulSpawnLocationEvent SoulSpawnLocationEvent;
 typedef struct SoulServerCommandEvent SoulServerCommandEvent;
 typedef struct SoulBlockCommandEvent SoulBlockCommandEvent;
+typedef struct SoulCommandMessageEvent SoulCommandMessageEvent;
 typedef struct SoulUnknownCommandEvent SoulUnknownCommandEvent;
 typedef struct SoulMaintenanceEvent SoulMaintenanceEvent;
 typedef struct SoulRestartEvent SoulRestartEvent;
@@ -3450,7 +3451,7 @@ struct SoulEntityDamageEvent {
      */
     SoulBool helmet;
     /**
-     * Since 1.54. The damage of the last hit while its cool-down keeps this one from
+     * Since 1.57. The damage of the last hit while its cool-down keeps this one from
      * dealing it again (`invulnerableTime`; Bukkit's `INVULNERABILITY_REDUCTION`
      * modifier): only what is above it counts. 0 outside the cool-down and for
      * damage that bypasses it.
@@ -7596,6 +7597,28 @@ struct SoulBlockCommandEvent {
 };
 
 /**
+ * `COMMAND_MESSAGE`. Since 1.55.
+ */
+struct SoulCommandMessageEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SoulEventHeader header;
+    /**
+     * The player the command runs as; nil for anything else.
+     */
+    SoulUuid player;
+    /**
+     * The message with its selectors resolved, as a JSON text component.
+     */
+    SoulStr message;
+    /**
+     * Replaces the message.
+     */
+    const SoulTextOut *message_out;
+};
+
+/**
  * `UNKNOWN_COMMAND`. Since 1.3.
  */
 struct SoulUnknownCommandEvent {
@@ -7604,7 +7627,7 @@ struct SoulUnknownCommandEvent {
      */
     SoulEventHeader header;
     /**
-     * The player who ran it; nil for the console.
+     * The player who ran it; nil for the console and RCON.
      */
     SoulUuid player;
     /**
@@ -7619,6 +7642,12 @@ struct SoulUnknownCommandEvent {
      * Replaces the error message; an empty text sends none.
      */
     const SoulTextOut *message_out;
+    /**
+     * Since 1.56. Where the command's output goes, as
+     * `Sender::answer` (0 for a player and the
+     * console); read it only when the header's size covers it.
+     */
+    uint64_t answer;
 };
 
 /**
@@ -13161,7 +13190,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 54
+#define SOUL_EVENTS_MINOR 57
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -13358,7 +13387,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 25
+#define SOUL_PLAYERS_MINOR 26
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -13745,6 +13774,17 @@ struct SoulPlayers {
      * `display_name`. `status::NOT_FOUND` for a player that is not online.
      */
     SoulStatus (*list_name)(SoulPluginId plugin, SoulUuid player, SoulStrBuf *out);
+    /**
+     * Since 1.26. Everything `statistic` and `soulshale.advancements`' `progress` tell of
+     * the player, in one call: a JSON object of `stats` (every statistic it counted, by
+     * its criteria name: `{"minecraft.custom:minecraft.jump": 12}`) and `advancements`
+     * (every obtained criterion with when it was obtained, in epoch milliseconds:
+     * `{"minecraft:story/root": {"crafting_table": 1766456000000}}`), in no particular
+     * order. For plugins that keep or compare a player's records, e.g. when it leaves.
+     * `status::WRONG_PHASE` in an event of the player's own packets, which has the
+     * player's data out of the world.
+     */
+    SoulStatus (*records)(SoulContext *ctx, SoulUuid player, SoulStrBuf *out);
 };
 
 /**
@@ -14127,7 +14167,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 26
+#define SOUL_ENTITIES_MINOR 27
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
@@ -17187,6 +17227,7 @@ struct SoulTranslations {
 #define SOUL_EVENT_PLAYER_UNTRACK_ENTITY 324u
 #define SOUL_EVENT_BLOCK_COMMAND 325u
 #define SOUL_EVENT_PLAYER_RESPAWN_LOCATION 326u
+#define SOUL_EVENT_COMMAND_MESSAGE 327u
 #define SOUL_EVENT_PLAYER_FOOD_LEVEL_CHANGE 291u
 #define SOUL_EVENT_PLAYER_BUCKET 292u
 #define SOUL_EVENT_PLAYER_LOCALE_CHANGE 293u
@@ -18468,6 +18509,7 @@ struct SoulTranslations {
 #define SOUL_PROP_CLEAR_BASE_POTION 287u
 #define SOUL_PROP_FORGET_MEMORY 288u
 #define SOUL_PROP_CREEPER_IGNITER 289u
+#define SOUL_PROP_SITTING 290u
 
 /**
  * Since 1.13. Why an experience orb was added (`prop::XP_ORB_REASON`; Paper's

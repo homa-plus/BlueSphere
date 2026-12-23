@@ -178,6 +178,8 @@ struct KeptWrites {
     backoff: Backoff,
     /// When the next retry is due; `None` while nothing is kept.
     due: Option<Instant>,
+    /// Nothing is written or kept any more ([`FileWriter::close`]).
+    closed: bool,
 }
 
 impl KeptWrites {
@@ -520,6 +522,9 @@ impl FileWriter {
             ON_WRITER.with(Cell::get),
             "kept writes run on the writer thread only, in the order of their jobs"
         );
+        if self.kept.lock().closed {
+            return Err(stopped());
+        }
         let result = attempt(&mut write);
         let named = result
             .as_ref()
@@ -556,6 +561,24 @@ impl FileWriter {
             self.kept.health.report(SOURCE, now, error);
         }
         result
+    }
+
+    /// The end of a stop, behind every queued write: what is still kept is given up, and
+    /// [`FileWriter::write_or_keep`] fails from now on. A later retry would write into a world
+    /// that is not locked any more, maybe under the next server; a kept write that holds a
+    /// handle of this writer would also keep its thread, and so the retries, going for ever.
+    pub fn close(&self) {
+        let kept = Arc::clone(&self.kept);
+        self.submit(move || {
+            let given_up = {
+                let mut kept = kept.lock();
+                kept.closed = true;
+                kept.due = None;
+                std::mem::take(&mut kept.by_key)
+            };
+            drop(given_up);
+        });
+        self.flush();
     }
 
     /// Waits until every write queued before this call is done.

@@ -81,6 +81,36 @@ impl Chunks {
         self.save.submit(&retry, false);
     }
 
+    /// [`Chunks::start_save_round`] that also saves the light of every block changed so far: the
+    /// round begins once the light is computed and applied, which the ticks do not wait for. It
+    /// takes up to half of each tick's remaining time, as somebody waits for it.
+    pub fn save_with_light(&mut self) {
+        self.start_save_round(None);
+        self.save.hurry();
+        self.with_system(|system, world| {
+            system.await_light(&world.relight);
+            world.save.await_light(!system.awaited_light_applied());
+        });
+    }
+
+    /// Whether the running save round may capture chunks: once the light it waits for is
+    /// applied, the chunks lit again join it.
+    fn round_has_light(&mut self, system: &mut system::ChunkSystem) -> bool {
+        if !self.save.awaits_light() {
+            return true;
+        }
+        // Also in a world that does not tick now.
+        self.drain_done(system);
+        system.start_relights(self);
+        self.drain_done(system);
+        if !system.awaited_light_applied() {
+            return false;
+        }
+        self.save.await_light(false);
+        self.start_save_round(None);
+        true
+    }
+
     /// The latest commit without confirmation, including a failed synchronous save.
     pub fn unconfirmed_commit(&self) -> Option<u64> {
         self.save.unconfirmed()
@@ -119,10 +149,15 @@ impl Chunks {
     fn autosave_step_with(&mut self, budget: Duration, system: &mut system::ChunkSystem) {
         if self.save.round_pending().is_some()
             && self.slots.store.backlog() <= self.settings.save.max_backlog
+            && self.round_has_light(system)
         {
             let started = soulshale_platform::time::now();
-            let budget = budget.min(self.settings.save.tick_budget);
-            let min = self.settings.save.min_chunks_per_tick;
+            let save = &self.settings.save;
+            let (budget, min) = if self.save.prompt() {
+                (budget / 2, save.min_chunks_per_tick.max(PROMPT_CHUNKS))
+            } else {
+                (budget.min(save.tick_budget), save.min_chunks_per_tick)
+            };
             let per_job = self.slots.codec.chunks_per_job().max(1);
             let mut batch = Vec::with_capacity(per_job);
             let (mut captured, mut visited) = (0usize, 0usize);
@@ -228,7 +263,7 @@ impl Chunks {
         self.save.submit(&captured, true);
         self.wait_until(|chunks, _| chunks.save.is_idle());
         // Busy generation jobs requeue proto chunks. They have no live inventory.
-        self.save.finish_round(self.tick);
+        self.save.finish_cut(self.tick);
     }
 
     /// Shares the server's [`SaveFence`] with this world's saves (before the first save).
@@ -266,7 +301,7 @@ impl Chunks {
     /// Commits the round of [`Chunks::begin_group`] once the fence is held, then starts a
     /// save round over the chunks it left changed.
     pub fn finish_group(&mut self) {
-        self.save.finish_round(self.tick);
+        self.save.finish_cut(self.tick);
         if !self.changed.is_empty() {
             self.start_save_round(None);
         }
@@ -337,7 +372,7 @@ impl Chunks {
 
     /// Applies results until `done` holds, blocking the caller.
     pub(super) fn wait_until(&mut self, mut done: impl FnMut(&Self, &system::ChunkSystem) -> bool) {
-        self.slots.executor.blocked(true);
+        self.slots.executor.blocked(true, Jobs::Any);
         self.with_system(|system, world| {
             let mut waiting = None;
             loop {
@@ -349,7 +384,7 @@ impl Chunks {
                 }
                 // Like a synchronous load: a queued job runs here rather than waiting for a
                 // worker of lower priority that may not get a core.
-                if world.slots.executor.help() {
+                if world.slots.executor.help(Jobs::Any) {
                     continue;
                 }
                 // An owner's wait: it declines the generators it waits for (H).
@@ -373,7 +408,7 @@ impl Chunks {
                 }
             }
         });
-        self.slots.executor.blocked(false);
+        self.slots.executor.blocked(false, Jobs::Any);
     }
 
     // --- Chunk and block access ----------------------------------------------------------
@@ -381,6 +416,10 @@ impl Chunks {
 
 /// Runs `job(0)`, …, `job(n - 1)`, possibly on several threads, and returns when all are done.
 pub type Fork<'a> = dyn Fn(usize, &(dyn Fn(usize) + Sync)) + Sync + 'a;
+
+/// Chunks a round somebody waits for captures per tick even when the tick has no time left
+/// (about a third of a millisecond).
+const PROMPT_CHUNKS: usize = 256;
 
 /// Chunks per job of [`generation_only`].
 const GENERATION_PART: usize = 2048;

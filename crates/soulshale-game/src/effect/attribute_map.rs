@@ -127,14 +127,45 @@ pub fn value(ents: &Entities, id: EntityId, attribute: Attribute) -> Result<f64>
     };
     let own = &p.survival.effects.modifiers;
     let equipment = &p.survival.equipment_modifiers;
-    if equipment.of(attribute).next().is_none() {
-        return Ok(own.value(attribute, base));
-    }
+    Ok(player_value(&p.survival, own, equipment, attribute, base))
+}
+
+/// The value of a player's attribute: its own modifiers with those of its equipment and its
+/// state ([`super::living::state_modifier`]).
+fn player_value(
+    survival: &crate::survival::Survival,
+    own: &Modifiers,
+    equipment: &Modifiers,
+    attribute: Attribute,
+    base: f64,
+) -> f64 {
+    let Some((id, amount, operation)) = super::living::state_modifier(survival, attribute) else {
+        return own.value_with(equipment, attribute, base);
+    };
     let mut all = own.clone();
-    for m in equipment.of(attribute) {
-        all.set(attribute, &m.id, m.amount, m.operation);
-    }
-    Ok(all.value(attribute, base))
+    all.set(attribute, id, amount, operation);
+    all.value_with(equipment, attribute, base)
+}
+
+/// The modifiers of a player's attribute: its own, its equipment's, its state's.
+fn player_modifiers(
+    survival: &crate::survival::Survival,
+    own: &Modifiers,
+    equipment: &Modifiers,
+    attribute: Attribute,
+) -> Vec<Modifier> {
+    let state = super::living::state_modifier(survival, attribute);
+    own.of(attribute)
+        .filter(|m| state.is_none_or(|(id, ..)| &*m.id != id))
+        .chain(equipment.of(attribute))
+        .cloned()
+        .chain(state.map(|(id, amount, operation)| Modifier {
+            attribute,
+            id: id.into(),
+            amount,
+            operation,
+        }))
+        .collect()
 }
 
 /// [`base`] and [`value`] of a player whose data is lent to a hook (the acting player while its
@@ -148,7 +179,8 @@ pub fn lent(
         .own
         .base(attribute)
         .unwrap_or_else(|| attribute.base_of(kind));
-    (base, lent.own.value_with(lent.equipment, attribute, base))
+    let value = player_value(lent.survival, lent.own, lent.equipment, attribute, base);
+    (base, value)
 }
 
 /// [`modifiers_of`] of a player whose data is lent to a hook.
@@ -156,11 +188,7 @@ pub fn lent_modifiers(
     lent: &crate::hooks::LentAttributes<'_>,
     attribute: Attribute,
 ) -> Vec<Modifier> {
-    lent.own
-        .of(attribute)
-        .chain(lent.equipment.of(attribute))
-        .cloned()
-        .collect()
+    player_modifiers(lent.survival, lent.own, lent.equipment, attribute)
 }
 
 /// `AttributeMap.getModifierValue`: the amount of the modifier `modifier`.
@@ -170,36 +198,31 @@ pub fn modifier(
     attribute: Attribute,
     modifier: &str,
 ) -> Result<f64> {
-    living_with(ents, id, attribute)?;
-    let find = |m: &Modifiers| {
-        m.of(attribute)
-            .find(|x| &*x.id == modifier)
-            .map(|x| x.amount)
-    };
-    let own = modifiers(ents, id).and_then(find);
-    let equipment = ents
-        .player(id)
-        .and_then(|p| find(&p.survival.equipment_modifiers));
-    own.or(equipment).ok_or(AttributeError::NoModifier)
+    modifiers_of(ents, id, attribute)?
+        .into_iter()
+        .find(|m| &*m.id == modifier)
+        .map(|m| m.amount)
+        .ok_or(AttributeError::NoModifier)
 }
 
 /// `AttributeInstance.getModifiers`: the modifiers of an attribute, the entity's own, then for
-/// a player those of its equipment.
+/// a player those of its equipment and its state.
 pub fn modifiers_of(ents: &Entities, id: EntityId, attribute: Attribute) -> Result<Vec<Modifier>> {
     living_with(ents, id, attribute)?;
-    let mut out: Vec<Modifier> = modifiers(ents, id)
-        .map(|m| m.of(attribute).cloned().collect())
-        .unwrap_or_default();
     if let Some(p) = ents.player(id) {
-        out.extend(p.survival.equipment_modifiers.of(attribute).cloned());
+        let s = &p.survival;
+        let (own, equipment) = (&s.effects.modifiers, &s.equipment_modifiers);
+        return Ok(player_modifiers(s, own, equipment, attribute));
     }
-    Ok(out)
+    Ok(modifiers(ents, id)
+        .map(|m| m.of(attribute).cloned().collect())
+        .unwrap_or_default())
 }
 
 /// The modifier ids of an attribute (the suggestions of `modifier remove`).
 pub fn modifier_ids(ents: &Entities, id: EntityId, attribute: Attribute) -> Vec<String> {
-    modifiers(ents, id)
-        .map(|m| m.of(attribute).map(|x| x.id.to_string()).collect())
+    modifiers_of(ents, id, attribute)
+        .map(|all| all.into_iter().map(|m| m.id.into()).collect())
         .unwrap_or_default()
 }
 
@@ -384,6 +407,15 @@ fn modifiers_mut(ents: &mut Entities, id: EntityId) -> Option<&mut Modifiers> {
         .map(|p| &mut p.survival.effects.modifiers)
 }
 
+/// Whether the player's state gives `attribute` the modifier `modifier` now.
+fn has_state_modifier(
+    survival: &crate::survival::Survival,
+    attribute: Attribute,
+    modifier: &str,
+) -> bool {
+    super::living::state_modifier(survival, attribute).is_some_and(|(id, ..)| id == modifier)
+}
+
 fn check_add(list: &Modifiers, attribute: Attribute, modifier: &str) -> Result<()> {
     if list.of(attribute).any(|m| &*m.id == modifier) {
         return Err(AttributeError::ModifierPresent);
@@ -421,11 +453,15 @@ pub fn lent_modifier(
     modifier: &str,
     change: Option<(f64, Operation)>,
 ) -> Result<()> {
+    let present = has_state_modifier(survival, attribute, modifier);
     let list = &mut survival.effects.modifiers;
     let base = list
         .base(attribute)
         .unwrap_or_else(|| attribute.base_of(kind));
     if let Some((amount, operation)) = change {
+        if present {
+            return Err(AttributeError::ModifierPresent);
+        }
         check_add(list, attribute, modifier)?;
         list.set(attribute, modifier, amount, operation);
     } else if !list.remove(attribute, modifier) {
@@ -453,6 +489,12 @@ pub fn add_modifier(
         return Err(AttributeError::NotLiving);
     };
     check_add(list, attribute, modifier)?;
+    if ents
+        .player(id)
+        .is_some_and(|p| has_state_modifier(&p.survival, attribute, modifier))
+    {
+        return Err(AttributeError::ModifierPresent);
+    }
     if event
         && !allowed(
             ents,
@@ -517,3 +559,60 @@ pub fn remove_modifier(
 }
 
 pub use crate::player_size::scale_of;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soulshale_config::GameMode;
+
+    /// Creative mode's reach and sprinting show as modifiers and count in the value, as
+    /// Vanilla's transient modifiers do; none of them is saved, and one added under the same id
+    /// does not outlive the player's next tick.
+    #[test]
+    fn a_players_state_shows_as_modifiers() {
+        let mut level = crate::level::tests::flat_level();
+        let at = soulshale_base::Vec3::new(0.5, 1.0, 0.5);
+        let id = crate::block::spawner_tests::add_player(&mut level, at, GameMode::Creative);
+        let ents = &mut level.entities;
+        let reach = Attribute::BLOCK_INTERACTION_RANGE;
+        let list = |ents: &Entities, a| -> Vec<(String, f64)> {
+            modifiers_of(ents, id, a)
+                .unwrap()
+                .into_iter()
+                .map(|m| (m.id.into(), m.amount))
+                .collect()
+        };
+        let tick = |ents: &mut Entities, mode| {
+            let p = ents.player_mut(id).unwrap();
+            p.game_mode = mode;
+            let _ = super::super::living::player_range_update(1, p);
+        };
+        let creative = "minecraft:creative_mode_block_range";
+        tick(ents, GameMode::Creative);
+        assert_eq!(list(ents, reach), [(creative.to_owned(), 0.5)]);
+        assert_eq!(value(ents, id, reach), Ok(5.0));
+        assert_eq!(
+            value(ents, id, Attribute::ENTITY_INTERACTION_RANGE),
+            Ok(5.0)
+        );
+        let add = |ents: &mut Entities| {
+            add_modifier(ents, id, reach, creative, 9.0, Operation::AddValue, false)
+        };
+        assert_eq!(add(ents), Err(AttributeError::ModifierPresent));
+        tick(ents, GameMode::Survival);
+        assert_eq!(list(ents, reach), []);
+        assert_eq!(add(ents), Ok(()));
+        tick(ents, GameMode::Survival);
+        assert_eq!(list(ents, reach), []);
+        let saved = &ents.player(id).unwrap().survival.attributes;
+        assert!(saved.0.iter().all(|a| a.modifiers.is_empty()));
+
+        let p = ents.player_mut(id).unwrap();
+        let _ = super::super::living::player_sprint_update(1, p, true);
+        let speed = Attribute::MOVEMENT_SPEED;
+        let ids: Vec<_> = list(ents, speed).into_iter().map(|m| m.0).collect();
+        assert_eq!(ids, ["minecraft:sprinting"]);
+        let base = base(ents, id, speed).unwrap();
+        assert!((value(ents, id, speed).unwrap() - base * 1.3).abs() < 1e-6);
+    }
+}

@@ -121,7 +121,7 @@ impl Guard for Online {
                 // have caught up. Only the background trim caller waits.
                 handle.run_global(move |server| {
                     server.publish_worlds(Some(Box::new(move |saved| {
-                        if saved {
+                        if saved.is_ok() {
                             let _ = tx.send(changed);
                         }
                     })));

@@ -59,6 +59,30 @@ pub type SurvivalAction<'f> = &'f mut dyn FnMut(
     &mut soulshale_game::mob::MobContext,
 );
 
+/// Why a save of all worlds did not succeed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotSaved {
+    /// Something could not be written; the log has the error.
+    Failed,
+    /// A player or entity was on its way between two worlds all the time.
+    Travelling,
+    /// A chunk with entities was still loading its stored ones all the time.
+    LoadingEntities,
+}
+
+impl std::fmt::Display for NotSaved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            NotSaved::Failed => "World save failed",
+            NotSaved::Travelling => "a player or entity is still on its way between two worlds",
+            NotSaved::LoadingEntities => "the entities of some chunks are still loading",
+        })
+    }
+}
+
+/// Receives the result of a save.
+pub type AfterSave = Box<dyn FnOnce(Result<(), NotSaved>) + Send>;
+
 /// The server as command execution sees it, implemented by the server. Its methods are
 /// grouped by purpose and hand out no server internals as a whole.
 pub trait CommandFrame: Send + Sync + 'static {
@@ -73,9 +97,10 @@ pub trait CommandFrame: Send + Sync + 'static {
     /// Queues `task` on the owner of `world`; false when the server or the world is gone.
     fn queue_in_world(&self, world: WorldId, task: WorldTask) -> bool;
 
-    /// Saves every world (`/save-all`, `flush`: and waits for the disk), then passes the result
-    /// to `then`. Returns false when the request could not be queued.
-    fn save_all(&self, flush: bool, then: Box<dyn FnOnce(bool) + Send>) -> bool;
+    /// Saves every world (`/save-all`) over the next ticks, with `flush` also the light of the
+    /// blocks changed so far, then passes the result to `then`. Returns false when the request
+    /// could not be queued.
+    fn save_all(&self, flush: bool, then: AfterSave) -> bool;
 
     /// Stops the server (`/stop`).
     fn stop(&self);
@@ -161,11 +186,11 @@ pub trait CommandFrame: Send + Sync + 'static {
     fn player_kick(&self, world: WorldId, player: u128, reason: Component) -> Option<Component>;
 
     /// Bukkit's `UnknownCommandEvent`; `at`: the level and world the command runs in, which
-    /// the handlers read.
+    /// the handlers read; `from`: the player and the id of the RCON answer (0: none).
     fn unknown_command(
         &self,
         at: Option<(&Level, WorldId)>,
-        player: Option<u128>,
+        from: (Option<u128>, u64),
         command: &str,
         message: &Component,
     ) -> UnknownCommand;
@@ -190,6 +215,17 @@ pub trait CommandFrame: Send + Sync + 'static {
         command: &'a str,
     ) -> Option<Cow<'a, str>> {
         Some(Cow::Borrowed(command))
+    }
+
+    /// Paper's `AsyncChatCommandDecorateEvent` of the `message` a command sends as `player`, in the
+    /// world the command runs in, which the handlers read: the message a plugin put in its place.
+    fn command_message(
+        &self,
+        _at: (&Level, WorldId),
+        _player: Option<u128>,
+        _message: &Component,
+    ) -> Option<Component> {
+        None
     }
 
     /// Bukkit's `PlayerCommandPreprocessEvent` with the player's world readable.
