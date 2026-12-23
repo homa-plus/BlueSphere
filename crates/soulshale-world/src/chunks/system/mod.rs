@@ -619,8 +619,13 @@ impl ChunkSystem {
 
     /// Queues a chunk (of the system, or a full chunk of the world) for a check.
     pub(super) fn enqueue(&mut self, pos: ChunkPos, port: &impl LivePort) {
-        if self.queued.contains_key(&pos) {
-            return;
+        if let Some(queued) = self.queued.get(&pos) {
+            // Queued before a waiting tick needed it (maybe for an earlier step): it moves up.
+            let reach = self.protos.get(&pos).map_or(0, ProtoHolder::next_reach);
+            if queued.wanted || !self.is_wanted(pos, reach) {
+                return;
+            }
+            self.dequeue(pos);
         }
         let (rank, urgent) = (self.rank(pos), self.is_urgent(pos));
         let (level, inline, reach) = if let Some(holder) = self.protos.get_mut(&pos) {

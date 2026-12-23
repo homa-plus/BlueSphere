@@ -10,6 +10,11 @@ const MAX_WANTED: usize = 32;
 /// jobs: longer than a worker takes for a step.
 const OTHER_JOBS_AFTER: Duration = Duration::from_millis(20);
 
+/// After this many other jobs one by one ([`OTHER_JOBS_AFTER`] apart, so about half a second)
+/// a wait for wanted steps becomes one for all jobs: whatever the chunk still waits for, it is
+/// among them.
+const MAX_OTHER_JOBS: usize = 25;
+
 impl Chunks {
     /// Whether a chunk is accessible as a full chunk (ticket level up to full).
     #[inline]
@@ -241,7 +246,7 @@ impl Chunks {
         } else {
             wanted
         };
-        let jobs = if wanted.is_empty() {
+        let mut jobs = if wanted.is_empty() {
             Jobs::Any
         } else {
             Jobs::Wanted
@@ -253,7 +258,7 @@ impl Chunks {
                 if tell {
                     world.slots.executor.blocked(true, jobs);
                 }
-                let done = world.block_on(system, tell, wanted, done);
+                let done = world.block_on(system, tell, wanted, &mut jobs, done);
                 system.want_nothing();
                 if tell {
                     world.slots.executor.blocked(false, jobs);
@@ -265,18 +270,20 @@ impl Chunks {
         done
     }
 
-    /// The loop of [`Chunks::run_blocking`].
+    /// The loop of [`Chunks::run_blocking`]. `jobs`: what the executor was told this thread
+    /// waits for.
     fn block_on(
         &mut self,
         system: &mut system::ChunkSystem,
         tell: bool,
         wanted: &[ChunkPos],
+        jobs: &mut Jobs,
         done: impl Fn(&Self, &system::ChunkSystem) -> bool,
     ) -> bool {
         let mut last_progress = soulshale_platform::time::now();
         let mut waiting = None;
         let mut told = wanted.is_empty();
-        let jobs = if told { Jobs::Any } else { Jobs::Wanted };
+        let mut others = 0;
         loop {
             let mut progress = self.drain_done(system);
             self.apply_level_changes(system);
@@ -300,18 +307,24 @@ impl Chunks {
             }
             // The tick waits anyway: it runs a queued job itself rather than waiting for a
             // worker (lower priority, maybe without a core on a busy machine).
-            if tell && self.slots.executor.help(jobs) {
+            if tell && self.slots.executor.help(*jobs) {
                 last_progress = soulshale_platform::time::now();
                 continue;
             }
             // Workers run the last wanted jobs and get the cores for them. Should the chunk
-            // need another job after all, this thread works through the rest.
+            // need another job after all, this thread starts on the rest, soon with the helpers.
             if tell
-                && jobs == Jobs::Wanted
+                && *jobs == Jobs::Wanted
                 && last_progress.elapsed() > OTHER_JOBS_AFTER
                 && self.slots.executor.help_alone()
             {
                 last_progress = soulshale_platform::time::now();
+                others += 1;
+                if others == MAX_OTHER_JOBS {
+                    self.slots.executor.blocked(true, Jobs::Any);
+                    self.slots.executor.blocked(false, Jobs::Wanted);
+                    *jobs = Jobs::Any;
+                }
                 continue;
             }
             // A job that never reports back (lost, or held by a thread that waits for this
