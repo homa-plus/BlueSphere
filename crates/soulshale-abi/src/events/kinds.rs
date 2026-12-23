@@ -541,7 +541,8 @@ decl! {
             /// ([`BreakProgressEvent`](crate::events::BreakProgressEvent)).
             BLOCK_BREAK_PROGRESS = 0x52A,
             /// Since 1.7. A dispenser or dropper found nothing to dispense
-            /// ([`PlayerBlockEvent`](crate::events::PlayerBlockEvent), no player).
+            /// ([`PlayerBlockEvent`](crate::events::PlayerBlockEvent), no player). Since 1.67
+            /// cancellable: its click does not play.
             BLOCK_FAILED_DISPENSE = 0x52B,
             /// Since 1.7. A dispenser or dropper chose the slot it dispenses from
             /// ([`PreDispenseEvent`](crate::events::PreDispenseEvent)); cancellable.

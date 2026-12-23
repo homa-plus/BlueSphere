@@ -15,9 +15,8 @@ use soulshale_data::block::property::{CHARGES, ROTATION};
 use soulshale_data::item::ids as items;
 
 use super::{
-    Source, WAX_ON, consume_with_remainder, default_execute, dispense_equipment,
-    empty_bucket_contents, empty_bucket_contents_by, hooked, hurt_and_break, play_empty_sound,
-    waxed,
+    Source, WAX_ON, consume_with_remainder, default_execute, empty_bucket_contents,
+    empty_bucket_contents_by, hooked, hurt_and_break, play_empty_sound, waxed,
 };
 use crate::block::{block_tags, sound_id};
 use crate::game_events::events;
@@ -184,20 +183,36 @@ pub(super) fn tnt(
     if Game::dispense_swallow(level, target, &mut stack) {
         return stack;
     }
-    let at = Vec3::new(
-        f64::from(target.x) + 0.5,
-        f64::from(target.y),
-        f64::from(target.z) + 0.5,
-    );
+    let at = source.place(level).unwrap_or_else(|| tnt_place(target));
     crate::block::tnt::spawn_primed(level, at, None, None);
     let sound = sound_id("entity.tnt.primed");
     level.play_sound(None, at.x, at.y, at.z, sound, SOUND_BLOCKS, 1.0, 1.0);
-    level.game_event_at(None, events().entity_place, target);
+    let block = BlockPos::containing(at.x, at.y, at.z);
+    level.game_event_at(None, events().entity_place, block);
     stack.shrink(1);
     stack
 }
 
-/// A wither skeleton skull: on a wither base, else equipped.
+/// Where dispensed TNT appears: in the block in front.
+pub(super) fn tnt_place(target: BlockPos) -> Vec3 {
+    Vec3::new(
+        f64::from(target.x) + 0.5,
+        f64::from(target.y),
+        f64::from(target.z) + 0.5,
+    )
+}
+
+/// Whether a skull dispensed to `target` finishes a wither.
+pub(super) fn finishes_wither(level: &Level, target: BlockPos) -> bool {
+    level.block(target).is_air() && Game::can_spawn_mob(level, target, level.spawner_env.difficulty)
+}
+
+/// Whether a pumpkin dispensed to `target` finishes a golem.
+pub(super) fn finishes_golem(level: &Level, target: BlockPos) -> bool {
+    level.block(target).is_air() && Game::can_spawn_golem(level, target)
+}
+
+/// A wither skeleton skull on a wither base (elsewhere it is equipped, before this).
 pub(super) fn wither_skull(
     level: &mut Level,
     source: Source,
@@ -206,7 +221,7 @@ pub(super) fn wither_skull(
     success: &mut bool,
 ) -> ItemStack {
     let difficulty = level.spawner_env.difficulty;
-    if level.block(target).is_air() && Game::can_spawn_mob(level, target, difficulty) {
+    if finishes_wither(level, target) {
         // `RotationSegment.convertToSegment(direction)` of `Direction.toYRot`.
         let y_rot = match source.facing {
             Direction::South => 0.0_f32,
@@ -225,27 +240,26 @@ pub(super) fn wither_skull(
         stack.shrink(1);
         *success = true;
     } else {
-        *success = dispense_equipment(level, source, &mut stack);
+        *success = false;
     }
     stack
 }
 
-/// A carved pumpkin: on a golem body, else equipped.
+/// A carved pumpkin on a golem body (elsewhere it is equipped, before this).
 pub(super) fn carved_pumpkin(
     level: &mut Level,
-    source: Source,
     target: BlockPos,
     mut stack: ItemStack,
     success: &mut bool,
 ) -> ItemStack {
-    if level.block(target).is_air() && Game::can_spawn_golem(level, target) {
+    if finishes_golem(level, target) {
         let pumpkin = soulshale_data::block::ids::CARVED_PUMPKIN.default_state();
         level.set_block_and_update(target, pumpkin);
         level.game_event_at(None, events().block_place, target);
         stack.shrink(1);
         *success = true;
     } else {
-        *success = dispense_equipment(level, source, &mut stack);
+        *success = false;
     }
     stack
 }

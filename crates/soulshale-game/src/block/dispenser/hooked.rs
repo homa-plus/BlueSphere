@@ -1,10 +1,12 @@
 //! The plugin events of dispensers (`BLOCK_FAILED_DISPENSE`, `BLOCK_PRE_DISPENSE`,
 //! `BLOCK_SHEAR_ENTITY`, `TNT_PRIME` by a dispenser), fired only when a plugin listens.
 
-use crate::actions::{Game, MobShear};
+use super::equipment::{Equip, dispense_equipment};
+use super::{Behaviour, Source, arms};
+use crate::actions::{Game, MinecartActions, MobShear};
 
 use crate::hooks::EventKind;
-use soulshale_base::BlockPos;
+use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 use soulshale_world::entity::EntityId;
 
@@ -12,15 +14,145 @@ use crate::block::hook_events;
 use crate::item::ItemStack;
 use crate::state::Level;
 
-/// `BLOCK_FAILED_DISPENSE` (Paper's `BlockFailedDispenseEvent`): the dispenser is empty.
-pub(super) fn failed(level: &Level, pos: BlockPos, state: BlockState) {
-    hook_events::fire(level, EventKind::BlockFailedDispense, |base| {
+/// `BLOCK_FAILED_DISPENSE` (Paper's `BlockFailedDispenseEvent`): the dispenser is empty. Whether
+/// its click and game event play.
+pub(super) fn failed(level: &Level, pos: BlockPos, state: BlockState) -> bool {
+    hook_events::passes(level, EventKind::BlockFailedDispense, |base| {
         crate::hooks::Event {
             pos,
             state: Some(state),
             ..base
         }
-    });
+    })
+}
+
+/// How often a plugin's replacement may be replaced in turn, each time by an item dispensed in
+/// another way (Paper goes on until its stack overflows).
+const MAX_REPLACED: u32 = 16;
+
+/// Dispenses `stack` in the way of its item, with the events before it (Paper's
+/// `BlockDispenseArmorEvent` where somebody in front can wear it, else its `BlockDispenseEvent`).
+/// Returns what is left of `stack`, `None` when the slot keeps what it holds: a cancelled event, a
+/// slot changed by plugins, or another item a plugin had dispensed instead. `depth` counts the
+/// replacements before this one, which come from no slot.
+pub(super) fn dispense(
+    level: &mut Level,
+    state: BlockState,
+    mut source: Source,
+    mut stack: ItemStack,
+    depth: u32,
+) -> Option<ItemStack> {
+    let dropper = state.block() == soulshale_data::block::ids::DROPPER;
+    let way = |level: &Level, stack: &ItemStack| {
+        if dropper {
+            Behaviour::Default
+        } else {
+            super::behaviour_of(level.game_data(), stack)
+        }
+    };
+    let behaviour = way(level, &stack);
+    let target = source.target();
+    let worn = match behaviour {
+        Behaviour::Equipment => true,
+        Behaviour::WitherSkull => !arms::finishes_wither(level, target),
+        Behaviour::CarvedPumpkin => !arms::finishes_golem(level, target),
+        _ => false,
+    };
+    if worn {
+        match level.while_moving_items(|level| dispense_equipment(level, source, &mut stack)) {
+            Equip::Worn => {
+                super::play_success(level, source);
+                return Some(stack);
+            }
+            Equip::Other(item) => {
+                if depth < MAX_REPLACED {
+                    dispense(level, state, source, item.with_count(1), depth + 1);
+                }
+                return None;
+            }
+            Equip::No if behaviour != Behaviour::Equipment => {
+                super::play_failure(level, source);
+                return Some(stack);
+            }
+            Equip::No => {}
+        }
+    }
+    let Some(hooks) = level.hooks_for(EventKind::BlockDispense) else {
+        return Some(super::dispense(level, source, stack, behaviour));
+    };
+    let (velocity, drops) = velocity(level, source, &stack, behaviour);
+    let mut ev = crate::hooks::Event {
+        pos: source.pos,
+        state: Some(state),
+        item: crate::hooks::item_snbt(&stack.with_count(1)),
+        to: crate::hooks::Place {
+            pos: [velocity.x, velocity.y, velocity.z],
+            ..crate::hooks::Place::default()
+        },
+        ..crate::hooks::Event::new(EventKind::BlockDispense)
+    };
+    let writes = level.plugin_writes();
+    hooks.event_level(&mut crate::hooks::LentLevel::with_entities(level), &mut ev);
+    if ev.cancelled
+        || depth == 0 && !still_holds(level, writes, source.pos, state, &stack, source.slot)
+    {
+        return None;
+    }
+    let [x, y, z] = ev.to.pos;
+    let asked = Vec3::new(x, y, z);
+    source.velocity = (drops || asked != velocity).then_some(asked);
+    let Some(item) = replacement(&ev) else {
+        return Some(super::dispense(level, source, stack, behaviour));
+    };
+    if way(level, &item) != behaviour {
+        if depth < MAX_REPLACED {
+            source.velocity = None;
+            dispense(level, state, source, item.with_count(1), depth + 1);
+        }
+        return None;
+    }
+    if drops {
+        // `DropItemDispenseBehavior`: the whole replacement drops for one item of the slot.
+        level.while_moving_items(|level| super::drop_dispensed(level, source, item));
+        super::play_success(level, source);
+        stack.shrink(1);
+        return Some(stack);
+    }
+    // The other behaviours use up nothing for a replacement.
+    super::dispense(level, source, item.with_count(1), behaviour);
+    None
+}
+
+/// The item a plugin put in place of the event's.
+pub(super) fn replacement(ev: &crate::hooks::Event) -> Option<ItemStack> {
+    let item = ev.item_out.as_deref().and_then(crate::hooks::parse_item)?;
+    (!item.is_empty()).then_some(item)
+}
+
+/// The velocity Paper's `BlockDispenseEvent` starts with: the movement of an item that drops
+/// (true: it is drawn here, before the event), the direction of a projectile, the place of TNT, a
+/// boat or a minecart, the block in front for what acts on it.
+fn velocity(
+    level: &mut Level,
+    source: Source,
+    stack: &ItemStack,
+    behaviour: Behaviour,
+) -> (Vec3, bool) {
+    let target = source.target();
+    let normal = |[x, y, z]: [i32; 3]| Vec3::new(f64::from(x), f64::from(y), f64::from(z));
+    let place = match behaviour {
+        Behaviour::Default | Behaviour::Equipment => None,
+        Behaviour::Projectile => Some(normal(source.facing.normal())),
+        Behaviour::Tnt => Some(arms::tnt_place(target)),
+        Behaviour::Boat => super::boat_place(level, source, stack).map(|(_, at)| at),
+        Behaviour::Minecart => Game::dispense_place(level, source.pos, source.facing),
+        Behaviour::Entity | Behaviour::SpawnEgg | Behaviour::Shears => Some(Vec3::ZERO),
+        _ => Some(normal([target.x, target.y, target.z])),
+    };
+    match place {
+        Some(at) => (at, false),
+        None => (super::drop_movement(level, source.facing), true),
+    }
 }
 
 /// `BLOCK_PRE_DISPENSE` (Paper's `BlockPreDispenseEvent`): whether the dispense goes on. The

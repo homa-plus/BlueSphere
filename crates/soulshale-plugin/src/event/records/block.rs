@@ -493,9 +493,21 @@ impl<'a> DispenseEvent<'a> {
         self.raw.state
     }
 
-    ///  The stack it dispenses; changeable.
+    ///  The stack it dispenses; changeable. Another item goes out in its own way.
     pub fn item(&self) -> crate::event::ItemRef<'a> {
         crate::event::ItemRef::new(self.raw.item)
+    }
+
+    ///  Since 1.67. The movement of an item that drops, the direction of a projectile, the
+    ///  place where TNT, a boat or a minecart appears, else the block it acts on;
+    ///  changeable.
+    pub fn velocity(&self) -> abi::Vec3 {
+        self.raw.velocity
+    }
+
+    /// Changes `velocity`.
+    pub fn set_velocity(&mut self, value: abi::Vec3) {
+        self.raw.velocity = value;
     }
 }
 
