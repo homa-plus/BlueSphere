@@ -350,14 +350,7 @@ pub(super) fn potion(
     target: BlockPos,
     stack: ItemStack,
 ) -> ItemStack {
-    let water = soulshale_data::registry::POTION.id(names::potion::WATER);
-    if water.is_none() || crate::recipe::potion_of(&stack) != water {
-        return default_execute(level, source, stack);
-    }
-    if !block_tags()
-        .convertible_to_mud
-        .contains(level.block(target))
-    {
+    if !makes_mud(&stack, level.block(target)) {
         return default_execute(level, source, stack);
     }
     // `sendParticles(SPLASH, ...)` five times on top of the dispenser.
@@ -381,4 +374,12 @@ pub(super) fn potion(
     level.set_block_and_update(target, ids::MUD.default_state());
     let bottle = ItemStack::new(items::GLASS_BOTTLE.0, 1);
     consume_with_remainder(level, source, stack, bottle)
+}
+
+/// Whether the potion `stack` is water and the block `state` turns into mud with it.
+pub(super) fn makes_mud(stack: &ItemStack, state: soulshale_data::block::BlockState) -> bool {
+    let water = soulshale_data::registry::POTION.id(names::potion::WATER);
+    water.is_some()
+        && crate::recipe::potion_of(stack) == water
+        && block_tags().convertible_to_mud.contains(state)
 }

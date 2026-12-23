@@ -487,3 +487,28 @@ fn a_replaced_drop_uses_up_one_item() {
     assert_eq!(contents(&level), vec![stack(items::STONE, 3)]);
     assert_eq!(items_on_ground(&level), 0);
 }
+
+/// What finds nothing to act on in front drops: the event has the movement of the item then, not
+/// the place of the block (a plugin that doubles it does not shoot the item away).
+#[test]
+fn the_event_of_a_fallback_has_the_movement_of_the_drop() {
+    for item in [
+        items::GLASS_BOTTLE,
+        items::BUCKET,
+        items::HONEYCOMB,
+        items::CHEST,
+        items::IRON_HELMET,
+        items::MINECART,
+        items::OAK_BOAT,
+    ] {
+        let mut level = level_changing(&[stack(item, 1)], |ev| {
+            assert!(ev.to.pos[1].abs() < 1.0, "a movement, not a place");
+            ev.to.pos = [0.0, 0.5, 0.25];
+        });
+        fire(&mut level);
+        let id = level.entities.all_items().next().expect("an item").0;
+        let dropped = level.entities.store.get(id).expect("the item's entity");
+        let expected = soulshale_base::Vec3::new(0.0, 0.5, 0.25);
+        assert_eq!(dropped.velocity(), expected, "{}", item.name());
+    }
+}

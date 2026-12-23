@@ -6,7 +6,8 @@ use super::{Behaviour, Source, arms};
 use crate::actions::{Game, MinecartActions, MobShear};
 
 use crate::hooks::EventKind;
-use soulshale_base::{BlockPos, Vec3};
+use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::BlockState;
 use soulshale_world::entity::EntityId;
 
@@ -100,7 +101,11 @@ pub(super) fn dispense(
     }
     let [x, y, z] = ev.to.pos;
     let asked = Vec3::new(x, y, z);
-    source.velocity = (drops || asked != velocity).then_some(asked);
+    let aims = matches!(
+        behaviour,
+        Behaviour::Projectile | Behaviour::Tnt | Behaviour::Boat | Behaviour::Minecart
+    );
+    source.velocity = (drops || aims && asked != velocity).then_some(asked);
     let Some(item) = replacement(&ev) else {
         return Some(super::dispense(level, source, stack, behaviour));
     };
@@ -147,7 +152,8 @@ fn velocity(
         Behaviour::Boat => super::boat_place(level, source, stack).map(|(_, at)| at),
         Behaviour::Minecart => Game::dispense_place(level, source.pos, source.facing),
         Behaviour::Entity | Behaviour::SpawnEgg | Behaviour::Shears => Some(Vec3::ZERO),
-        _ => Some(normal([target.x, target.y, target.z])),
+        _ => acts_in_front(level, target, stack, behaviour)
+            .then(|| normal([target.x, target.y, target.z])),
     };
     match place {
         Some(at) => (at, false),
@@ -194,6 +200,33 @@ pub(super) fn still_holds(
     writes == level.plugin_writes()
         || (level.block(pos) == state
             && crate::block::ContainerRef::Block(pos).get(level, slot) == *stack)
+}
+
+/// Whether `stack` finds something to act on at `target`, for the behaviours that drop it
+/// otherwise; the others say yes.
+fn acts_in_front(level: &Level, target: BlockPos, stack: &ItemStack, behaviour: Behaviour) -> bool {
+    let state = level.block(target);
+    match behaviour {
+        Behaviour::FilledBucket => super::bucket::empties_into(stack, state),
+        Behaviour::PowderSnowBucket => state.is_air(),
+        Behaviour::EmptyBucket => super::bucket::fills_from(state),
+        Behaviour::GlassBottle => {
+            super::full_beehive(state) || crate::block::fluid::is_water(level.fluid(target))
+        }
+        Behaviour::Glowstone => state.is(soulshale_data::block::ids::RESPAWN_ANCHOR),
+        Behaviour::Honeycomb => super::waxed(state).is_some(),
+        Behaviour::Potion => arms::makes_mud(stack, state),
+        // The chested horse or sulfur cube that takes it.
+        Behaviour::Chest | Behaviour::SulfurCube => {
+            let mut found = false;
+            let store = &level.entities.store;
+            store.for_each_in(&Aabb::of_block(target), false, |id| {
+                found |= level.entities.mob(id).is_some();
+            });
+            found
+        }
+        _ => true,
+    }
 }
 
 /// `TNT_PRIME` of TNT at `target` lit by the dispenser at `dispenser`: whether it primes.
