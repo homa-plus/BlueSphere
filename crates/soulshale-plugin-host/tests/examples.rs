@@ -64,6 +64,15 @@ fn target() -> PathBuf {
         .join("plugin-tests")
 }
 
+/// Where cargo puts the libraries it builds there: below the target's name when one is set for
+/// every cargo (the sanitizer run of the nightly does).
+fn built() -> PathBuf {
+    match std::env::var_os("CARGO_BUILD_TARGET") {
+        Some(triple) => target().join(triple).join("debug"),
+        None => target().join("debug"),
+    }
+}
+
 /// Builds packages in their own target directory (the outer cargo holds the workspace's).
 fn build(packages: &[String]) {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
@@ -216,15 +225,11 @@ fn examples_and_conformance_load_through_the_abi() {
     let mut ids = Vec::new();
     for example in EXAMPLES {
         let folder = root().join("examples").join(example);
-        let library = target()
-            .join("debug")
-            .join(loader::library_file(&library_name(&folder)));
+        let library = built().join(loader::library_file(&library_name(&folder)));
         ids.push(install(&plugins, &folder, &library));
     }
     let conformance = root().join("crates/soulshale-plugin-host/tests/plugins/conformance");
-    let library = target()
-        .join("debug")
-        .join(loader::library_file(&library_name(&conformance)));
+    let library = built().join(loader::library_file(&library_name(&conformance)));
     ids.push(install(&plugins, &conformance, &library));
     std::fs::create_dir_all(&dir).unwrap();
     if let Some(library) = build_c(&dir) {
@@ -371,9 +376,7 @@ fn voice_plugin_runs_without_interventions() {
     let dir = std::env::temp_dir().join(format!("soulshale-plugin-voice-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let plugins = dir.join("plugins");
-    let library = target()
-        .join("debug")
-        .join(loader::library_file(&library_name(&folder)));
+    let library = built().join(loader::library_file(&library_name(&folder)));
     let id = install(&plugins, &folder, &library);
     // Any free port on the loopback address, not the default one of a real server.
     std::fs::write(
@@ -417,9 +420,7 @@ fn tablist_plugin_runs_without_interventions() {
     let dir = std::env::temp_dir().join(format!("soulshale-plugin-tablist-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let plugins = dir.join("plugins");
-    let library = target()
-        .join("debug")
-        .join(loader::library_file(&library_name(&folder)));
+    let library = built().join(loader::library_file(&library_name(&folder)));
     let id = install(&plugins, &folder, &library);
     let host = PluginHost::load(
         &plugins,
@@ -449,9 +450,7 @@ fn distant_plugin_runs_without_interventions() {
     let dir = std::env::temp_dir().join(format!("soulshale-plugin-distant-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let plugins = dir.join("plugins");
-    let library = target()
-        .join("debug")
-        .join(loader::library_file(&library_name(&folder)));
+    let library = built().join(loader::library_file(&library_name(&folder)));
     let id = install(&plugins, &folder, &library);
     let host = PluginHost::load(
         &plugins,
