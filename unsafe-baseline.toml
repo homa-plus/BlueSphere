@@ -1,6 +1,10 @@
 # The `unsafe` keywords in the code of each crate (#915), checked by `cargo xtask lints`: a crate
-# may not gain any. After removing some, lower its count here in the same change; never raise it.
+# may not gain any without a reason. When the count changes, add a line `# <new count>: <reason>`
+# below the crate's earlier ones: `+` what needs `unsafe` and why no safe way or existing safe
+# wrapper does, `-` what went. The lint fails while the last such line is not for the count.
 # A crate not named here has none and forbids it (`#![forbid(unsafe_code)]`).
+# 33: the allocators with their settings read before `main` (`alloc.rs`), the Windows console
+# (`terminal.rs`) and taking over an inherited process (`main.rs`).
 "crates/soulshale" = 33
 # 51: + the function pointer type of hosting 1.2's hang report (`HangReportFn`), a C ABI
 # callback the host calls; like every callback type of the ABI it cannot be a safe `fn`.
@@ -24,8 +28,10 @@
 # callbacks the host calls.
 # 92: + `ResourcePackAddFn` of events 1.44, which offers packs to a client in configuration.
 "crates/soulshale-abi" = 92
+# 17: the floating point environment, prefetching and the FMA kernels (CPU instructions without a
+# safe function) and the counting allocator of the memory tests.
 "crates/soulshale-base" = 17
-# Embedding FFI entry, shims, validated buffer access and callbacks.
+# 14: the embedding FFI entry, shims, validated buffer access and callbacks.
 "crates/soulshale-embed" = 14
 # 3: the lender of the other worlds' levels that a world's command blocks reach while they run
 # (`LentLevels`): its erased lifetime, its use under the lock and sending it with the lock.
@@ -105,11 +111,16 @@
 "crates/soulshale-plugin-host" = 234
 # 23: + reading the configuration event and its call of `ResourcePacksOut::add`.
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 23
+# 3: the allocator setting jemalloc reads by symbol name and the two steps of taking over an
+# inherited process and its sockets.
 "crates/soulshale-proxy" = 3
 # 2: what stayed after the plugin bridge (27) moved to soulshale-plugin-bridge.
 # 3: + the read of the ticking thread's waiting worlds that its plugin calls reach
 # (`world/idle.rs`, registered for the scope of the tick).
 "crates/soulshale-server" = 3
+# 2: reading a section a holder keeps alive through its raw pointer (`chunks/holders.rs`).
 "crates/soulshale-world" = 2
+# 2: the AVX2 noise kernel and its gather instruction (`noise/perlin.rs`).
 "crates/soulshale-worldgen" = 2
+# 6: the C function table one plugin offers another (`Greeter`), its call and its buffer.
 "examples/service" = 6
