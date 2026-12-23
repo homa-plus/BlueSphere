@@ -228,6 +228,9 @@ version shows its section.
   and other block entities, also of those placed a moment ago. Before, they were as of the last save.
   A chunk that has just unloaded is captured with its last changes too. This also applies to Java
   plugins that read chunks through `ChunkMap.read`, for example map plugins.
+- Plugins place large structure templates in parts, so the world no longer has to wait for the whole
+  template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
+  same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
 
 ### Tunnel
 
