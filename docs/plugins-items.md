@@ -254,6 +254,13 @@ In the Rust SDK these are methods of `PlayerView` ([Client views](plugins-packet
   also for players that join later. A player hidden with `set_entity_hidden` also leaves the
   viewer's player list. The hide ends when that player quits: hide it again when it joins, before
   its entry goes out (in the join event).
+- `can_see` tells whether a player may see another player or an entity, as Bukkit's
+  `Player.canSee`, and `hidden_from` lists everything hidden from a player in one call (since
+  `soulshale.players` 1.27; `Player::can_see` and `Player::hidden` in the Rust SDK). Both work
+  from any thread and across worlds, e.g. for a live map: leave out what `hidden_from` names for
+  the player who looks at it. A map for everyone asks once per online player, and leaves out who
+  is hidden from any of them. Of an entity other than a player that is only hidden by default,
+  only its world knows it: read `VISIBLE_BY_DEFAULT` there.
 - `cooldown` and `set_cooldown` read and set item cooldowns by group (the `use_cooldown`
   group or the item id, e.g. `minecraft:ender_pearl`).
 - `open_book` opens a book's screen without touching the player's items; `open_sign` opens

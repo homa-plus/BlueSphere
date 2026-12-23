@@ -14,7 +14,7 @@ use soulshale_base::slot_map::SlotKey;
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_config::GameMode;
 use soulshale_game::entities::Entities;
-use soulshale_game::level::Level;
+use soulshale_game::level::{BlockEntity, Level};
 use soulshale_game::player::{
     Actor, ChatInbox, DataSync, LevelInfo, SentData, encode_update_with, player_actor,
 };
@@ -623,6 +623,14 @@ impl WorldPlayers {
             .all_players_mut()
             .map(|(_, player)| {
                 let connection = &mut player.connection;
+                let editor = &mut connection.play.sign_editor;
+                // The server ends the edit of a sign that is gone or too far away.
+                if editor.is_some_and(|at| {
+                    !matches!(block_entities.get(at), Some(BlockEntity::Sign(s)) if s.editor.is_some())
+                }) {
+                    *editor = None;
+                }
+                connection.chunks.hold_for_editor(editor.map(BlockPos::chunk));
                 (&mut connection.chunks, connection.sink.as_ref())
             })
             .collect();

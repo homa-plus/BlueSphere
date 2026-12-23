@@ -447,6 +447,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "send_chat",
             "delete_chat",
             "hidden_by_default",
+            "can_see",
+            "hidden_from",
             "item_use_hand",
             "find_known",
             "lookup_profile",

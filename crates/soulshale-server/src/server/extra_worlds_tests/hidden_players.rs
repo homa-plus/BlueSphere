@@ -238,3 +238,87 @@ fn a_hide_ends_with_the_session_and_an_entry_waits_for_the_join() {
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// `can_see` and `hidden_from` read back who the viewer may not see, from any thread: by
+/// default, for one viewer, in another world, and no longer after the player quit.
+#[test]
+fn plugins_read_what_is_hidden_from_a_viewer() {
+    use soulshale_abi::{Value, entities::prop::VISIBLE_BY_DEFAULT};
+    use soulshale_plugin_host::api::{EntitiesRead as _, EntitiesWrite as _};
+    const NETHER: WorldId = WorldId(1);
+
+    let (dir, mut server) = start("hidden-read", "");
+    let _viewer = server.join_unread("Viewer", VIEWER, None, 2);
+    server.step_until_held(WorldId(0), VIEWER);
+    let hidden = server.join_unread("Vanished", HIDDEN, None, 2);
+    server.step_until_held(WorldId(0), HIDDEN);
+    let services = server.services();
+    let caller = Caller::server();
+    let id = AbiUuid::from_u128;
+    let sees = |viewer: u128, entity: u128| {
+        PlayersGlobal::can_see(&services, &caller, id(viewer), id(entity)).map_err(|e| e.code)
+    };
+    let hidden_from = |viewer: u128| {
+        let mut out = Vec::new();
+        PlayersGlobal::hidden_from(&services, &caller, id(viewer), &mut |u| {
+            out.push(u.to_u128());
+        })
+        .map(|()| out)
+        .map_err(|e| e.code)
+    };
+    let by_default = |server: &mut Server, visible: bool| {
+        let frame = Arc::clone(&server.frame);
+        let mut worlds = lent::LentWorlds::new(server);
+        worlds.lend();
+        let mut world = crate::plugins::PluginWorld(worlds.world(0).unwrap(), &*frame);
+        let value = world.get(id(HIDDEN), VISIBLE_BY_DEFAULT).unwrap();
+        let value = Value {
+            f: f64::from(u8::from(visible)),
+            i: i64::from(visible),
+            ..value
+        };
+        world.set(id(HIDDEN), VISIBLE_BY_DEFAULT, &value).unwrap();
+    };
+    assert_eq!(sees(VIEWER, HIDDEN), Ok(true));
+    assert_eq!(hidden_from(VIEWER), Ok(vec![]));
+
+    // Hidden by default: from the others, not from itself; then shown to the viewer again.
+    by_default(&mut server, false);
+    assert_eq!(sees(VIEWER, HIDDEN), Ok(false));
+    assert_eq!(hidden_from(VIEWER), Ok(vec![HIDDEN]));
+    assert_eq!(sees(HIDDEN, HIDDEN), Ok(true));
+    assert_eq!(hidden_from(HIDDEN), Ok(vec![]));
+    hide(&mut server, HIDDEN, false);
+    assert_eq!(sees(VIEWER, HIDDEN), Ok(true));
+    assert_eq!(hidden_from(VIEWER), Ok(vec![]));
+    by_default(&mut server, true);
+
+    // Hidden for the viewer only, also from another world, and with another entity.
+    let mob = HIDDEN + 1;
+    assert_eq!(sees(VIEWER, mob), Err(status::NOT_FOUND));
+    hide(&mut server, HIDDEN, true);
+    hide(&mut server, mob, true);
+    server.run_console_command("execute in minecraft:the_nether run tp Vanished 0 100 0");
+    server.step_until_held(NETHER, HIDDEN);
+    assert_eq!(sees(VIEWER, HIDDEN), Ok(false));
+    assert_eq!(sees(VIEWER, mob), Ok(false));
+    assert_eq!(sees(HIDDEN, VIEWER), Ok(true));
+    assert_eq!(hidden_from(VIEWER), Ok(vec![HIDDEN, mob]));
+
+    // The hide ends with the session.
+    drop(hidden);
+    let deadline = Instant::now() + WAIT;
+    while players(&server).contains(PlayerUuid(HIDDEN)) {
+        assert!(Instant::now() < deadline, "never quits");
+        server.step_once();
+    }
+    assert_eq!(sees(VIEWER, HIDDEN), Err(status::NOT_FOUND));
+    assert_eq!(hidden_from(VIEWER), Ok(vec![mob]));
+    assert_eq!(hidden_from(HIDDEN), Err(status::NOT_FOUND));
+    let _hidden = server.join_unread("Vanished", HIDDEN, None, 2);
+    server.step_until_held(WorldId(0), HIDDEN);
+    assert_eq!(sees(VIEWER, HIDDEN), Ok(true));
+    assert_eq!(hidden_from(VIEWER), Ok(vec![mob]));
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}

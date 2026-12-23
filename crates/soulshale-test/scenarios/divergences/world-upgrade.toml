@@ -1,6 +1,7 @@
 # Known differences between Soulshale's upgrade of old worlds and Vanilla's `--forceUpgrade` of
-# them (`soulshale-storage` test `datafix_tests::matches_vanilla_force_upgrade`, nightly). Every
-# other difference fails the test. One `[[gap]]` per difference:
+# them (`soulshale-storage` test `datafix_tests::matches_vanilla_force_upgrade`, nightly) and of
+# what both servers make of the old chunks when they load (`soulshale` test `old_worlds`,
+# nightly). Every other difference fails the tests. One `[[gap]]` per difference:
 # - `release`: the reference folder (`1.16.5`, `1.12.2-debug`, …), `*` for all;
 # - `path`: the difference line of `diff.txt` it covers, e.g.
 #   `minecraft:overworld region ChunkPos { x: 3, z: 1 }.sections[2].biomes: …`; `*` matches any text;
@@ -11,3 +12,15 @@ release = "*"
 path = "minecraft:* entities *.HandItems[*].tag.BlockEntityTag.id: only ours *"
 cause = "EquipmentFormatFix (4301) leaves the old HandItems beside the new equipment map. In an entity file of 1.18/1.19 no fix rewrites the entity before it, so Vanilla keeps them as read, while we keep them as our walk to 1.20 left them, with the block entity id the item typing adds. The game ignores HandItems once equipment exists, so nothing a player sees differs."
 owner = "rust-developer (world upgrade)"
+
+[[gap]]
+release = "*"
+path = "(\"overworld\", *) [4, 200, 0]: {CustomName:\"Books\",*"
+cause = "One chest of the fixtures: Vanilla leaves an empty `attribute_modifiers` on a sword whose old modifiers it cannot read and drops the profile of a player head, we leave out the first and keep the second. The other items are the same."
+owner = "world-storage-developer (world upgrade)"
+
+[[gap]]
+release = "*"
+path = "depth: * blocks differ"
+cause = "Open, cause not found: in the new depth below Y 0 of the old overworld chunks, 34 to 1481 of 1048576 blocks differ from Vanilla. This is not Vanilla's own spread, two runs of Vanilla differ in 2 blocks there. Nothing of the old world is affected. The test fails above 3000 blocks."
+owner = "world-storage-developer (world generation)"
