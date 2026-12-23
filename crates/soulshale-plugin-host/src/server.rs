@@ -64,6 +64,9 @@ pub trait Handover: Send + Sync {
     /// asking the worlds (an online player); `None` otherwise. The gate then asks the worlds
     /// themselves ([`Handover::worlds`]) and makes the call in the same handover.
     fn entity_world(&self, entity: u128) -> Option<u32>;
+    /// Runs `f` with the queue of plugin writes of the loaded world `index`, from any thread;
+    /// nothing runs when no such world is loaded.
+    fn writes_of(&self, _index: u32, _f: &mut dyn FnMut(&api::write_behind::WriteBehind)) {}
     /// The indices of the loaded worlds.
     fn worlds(&self, out: &mut dyn FnMut(u32));
     /// Runs `f` while this thread holds `world`, its own: the waits inside `f` (for another

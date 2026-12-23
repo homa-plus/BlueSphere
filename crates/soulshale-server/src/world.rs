@@ -258,6 +258,7 @@ macro_rules! lap {
 }
 
 mod tick_phases;
+pub(crate) use tick_phases::republish;
 
 impl fmt::Debug for ServerWorld {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -894,6 +895,7 @@ impl ServerWorld {
             ctx.frame,
             self.id,
             ctx.compute,
+            &mut self.survival.gear,
         );
         self.mark_departing(false);
         self.plugin_phase_end(ctx);

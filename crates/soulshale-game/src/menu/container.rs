@@ -657,11 +657,13 @@ pub fn open(
     sink: &dyn PacketSink,
 ) {
     inv.prepared = None;
-    // As plugins hear of it on Paper, the lock decides before the open menu closes, which stays
-    // when the block does not open.
+    // As plugins hear of it on Paper, the lock decides and the loot is made before the open menu
+    // closes, which stays when the block does not open.
     if inv.container.is_some()
-        && blocks_of(request.storage)[0].is_some()
-        && level.hooks_for(crate::hooks::EventKind::MenuLock).is_some()
+        && (blocks_of(request.storage)[0].is_some()
+            && level.wants_hook(crate::hooks::EventKind::MenuLock)
+            || level.wants_hook(crate::hooks::EventKind::LootGenerate)
+                && has_loot(level, request.storage))
         && !prepare_with(inv, level, &request, who, 0, sink)
     {
         if who.spectator {
@@ -687,10 +689,19 @@ pub(crate) fn identities(level: &Level, storage: Storage) -> [Option<u32>; 2] {
     blocks_of(storage).map(|pos| pos.and_then(|pos| level.block_entity_identity(pos)))
 }
 
+/// Whether `storage` still has a loot table to roll.
+fn has_loot(level: &Level, storage: Storage) -> bool {
+    use crate::block::chest_loot;
+    let mut blocks = blocks_of(storage).into_iter().flatten();
+    blocks.any(|p| chest_loot::has_loot(level, p))
+        || matches!(storage, Storage::Entity(id) if chest_loot::entity_has_loot(level, id))
+}
+
 /// The loot of a container that opens for `player`, `false` for a spectator, who opens none
 /// that still has its loot table (`RandomizableContainerBlockEntity.canOpen`, `createMenu` of
-/// container minecarts and chest boats).
+/// container minecarts and chest boats). `inv` has the menu the player still sees.
 fn unpack_loot(
+    inv: &mut PlayerInventory,
     level: &mut Level,
     storage: Storage,
     player: Option<EntityId>,
@@ -698,23 +709,18 @@ fn unpack_loot(
     sink: &dyn PacketSink,
 ) -> bool {
     use crate::block::chest_loot;
-    let blocks = blocks_of(storage);
-    if spectator
-        && (blocks
-            .iter()
-            .flatten()
-            .any(|&p| chest_loot::has_loot(level, p))
-            || matches!(storage, Storage::Entity(id) if chest_loot::entity_has_loot(level, id)))
-    {
+    if spectator && has_loot(level, storage) {
         spectator_cant_open(sink);
         return false;
     }
-    for p in blocks.into_iter().flatten() {
-        chest_loot::unpack(level, p, player);
-    }
-    if let Storage::Entity(id) = storage {
-        chest_loot::unpack_entity(level, id, player);
-    }
+    crate::hooks::acting::with_inventory(inv, level, false, |level| {
+        for p in blocks_of(storage).into_iter().flatten() {
+            chest_loot::unpack(level, p, player);
+        }
+        if let Storage::Entity(id) = storage {
+            chest_loot::unpack_entity(level, id, player);
+        }
+    });
     true
 }
 
@@ -880,9 +886,13 @@ fn open_with(
     if !unlocked && who.spectator {
         spectator_cant_open(sink);
     }
-    if !unlocked || !unpack_loot(level, request.storage, opener, who.spectator, sink) {
-        inv.container.take_if(|m| m.state.container_id == id);
+    // The player gets the menu only after its loot is there.
+    let menu = inv.container.take_if(|m| m.state.container_id == id);
+    if !unlocked || !unpack_loot(inv, level, request.storage, opener, who.spectator, sink) {
         return;
+    }
+    if menu.is_some() {
+        inv.container = menu;
     }
     match prepared.and_then(|p| p.crafter) {
         Some((result, seen)) => {

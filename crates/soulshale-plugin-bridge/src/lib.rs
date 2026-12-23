@@ -15,6 +15,7 @@ use std::sync::{Arc, Weak};
 use soulshale_base::BlockPos;
 use soulshale_config::{Config, RuleSet};
 use soulshale_data::block::{BlockId, BlockState};
+use soulshale_game::block::ContainerRef;
 use soulshale_game::entities::Entities;
 use soulshale_game::hooks::{GameHooks, HookWorld, LentLevel, LentMenu, LentPlay, LentWrites};
 use soulshale_game::level::Level;
@@ -471,6 +472,10 @@ pub trait LevelWrite: ReadWorld + blocks::HeldStacks {
     fn break_as_player(&mut self, player: u128, pos: BlockPos) -> Result<bool, i32>;
     /// The level to change, counting a plugin write; `WRONG_OWNER` when it is not lent here.
     fn level_mut(&mut self) -> Result<&mut Level, i32>;
+    /// [`Self::level_mut`] to write the slots of `container`.
+    fn container_mut(&mut self, _container: ContainerRef) -> Result<&mut Level, i32> {
+        self.level_mut()
+    }
 }
 
 impl LevelWrite for PluginWorld<'_> {
@@ -499,6 +504,13 @@ impl LevelWrite for LevelView<'_> {
         let level = self.plugin_data_level()?;
         level.note_plugin_write();
         Ok(level)
+    }
+
+    fn container_mut(&mut self, container: ContainerRef) -> Result<&mut Level, i32> {
+        match self.writes {
+            LentWrites::Slots { container: c, .. } if c == container => self.plugin_data_level(),
+            _ => self.level_mut(),
+        }
     }
 }
 
@@ -719,7 +731,11 @@ impl<'a> LevelView<'a> {
                 .map_or(self.world, |p| p.world())
                 .player
                 .filter(|(uuid, _)| *uuid == player)
-                .map(|(_, inventory)| inventory),
+                .map(|(_, inventory)| inventory)
+                .or_else(|| {
+                    let entities = &self.level_mut.as_deref()?.entities;
+                    entities.acting_inventory(player)
+                }),
         }
     }
 

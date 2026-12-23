@@ -345,6 +345,11 @@ impl LootTables {
     ) {
         let mut stacks = Vec::new();
         self.roll(game_data, table_id, ctx, rng, &mut stacks);
+        Self::spread(stacks, rng, items);
+    }
+
+    /// The second half of [`Self::fill`]: spreads what [`Self::roll`] gave with the same random.
+    pub fn spread(mut stacks: Vec<ItemStack>, rng: &mut dyn LootRandom, items: &mut [ItemStack]) {
         // `getAvailableSlots`.
         let mut slots: Vec<usize> = items
             .iter()

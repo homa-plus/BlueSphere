@@ -123,6 +123,14 @@ impl Overlay {
         self.0.retain(|_, (_, seq)| *seq >= first);
     }
 
+    /// Takes what the write of order number `seq` changed.
+    pub(super) fn of(&mut self, seq: u64) -> Vec<(Aspect, Seen)> {
+        self.0
+            .extract_if(|_, (_, s)| *s == seq)
+            .map(|(aspect, (seen, _))| (aspect, seen))
+            .collect()
+    }
+
     pub(super) fn clear(&mut self) {
         self.0.clear();
     }
@@ -514,6 +522,12 @@ pub(crate) fn seen_stamp(world: &dyn api::World, seen: &Seen) -> Option<u64> {
         Seen::Vec3(v) => Some(vec3_stamp(v)),
         Seen::Block(state) => Some(u64::from(*state)),
         Seen::Stack(stack) => world.stack_stamp(stack.handle()),
+        // An empty slot; others have no stamp without making the stack.
+        Seen::Content(item, count, stack)
+            if stack.handle() == abi::item_stack::EMPTY && (*item == 0 || *count <= 0) =>
+        {
+            world.stack_stamp(abi::item_stack::EMPTY)
+        }
         Seen::Removed | Seen::Data(_) | Seen::Content(..) => None,
     }
 }

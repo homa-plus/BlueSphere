@@ -1290,6 +1290,14 @@ fn forward_remote(
         env.frame.run_in_world(world, move |w| {
             let (level, server_frame) = w.level_and_frame();
             let global = server_frame.parts();
+            let mut env = Env {
+                frame: server_frame,
+                level,
+                global: &global,
+                world,
+                others: crate::OtherLevels::none(),
+            };
+            let changing = crate::Changing::of(&line, &source, &env);
             let mut engine = super::functions::new_engine(&global, world);
             let frame = engine.top_frame(Callback::Empty);
             engine.queue_next(Entry {
@@ -1303,14 +1311,10 @@ fn forward_remote(
                     mods,
                 }),
             });
-            let mut env = Env {
-                frame: server_frame,
-                level,
-                global: &global,
-                world,
-                others: crate::OtherLevels::none(),
-            };
             engine.run(&mut env);
+            if let Some(changing) = changing {
+                changing.publish(&env);
+            }
         });
     }
     local

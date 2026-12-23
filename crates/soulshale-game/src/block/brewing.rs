@@ -408,9 +408,8 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         // Bukkit's `BrewingStartEvent`: plugins may change the brew time.
         if let Some(hooks) = &start_hooks {
             let kind = EventKind::BrewingStart;
-            time = inventory_events::cook_start_in(
-                &**hooks, level, kind, pos, state, &reagent, "", time,
-            );
+            time =
+                inventory_events::cook_start(&**hooks, level, kind, pos, state, &reagent, "", time);
         }
         let Some(BlockEntity::BrewingStand(stand)) = level.block_entities.get_mut_unchanged(pos)
         else {

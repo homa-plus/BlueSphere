@@ -249,12 +249,12 @@ fn front(state: BlockState) -> Direction {
 }
 
 /// `tick`: `dispenseFrom`.
-fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
+pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
     let Some(BlockEntity::Crafter(c)) = level.block_entity(pos) else {
         return;
     };
-    let input = c.craft_input();
-    let Some(data) = level.game_data() else {
+    let mut input = c.craft_input();
+    let Some(data) = level.game_data_arc().cloned() else {
         return;
     };
     let Some(recipe) = data
@@ -274,10 +274,19 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     // Bukkit's `CrafterCraftEvent`: a cancelled craft does nothing; plugins may change the
     // result.
     if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::CrafterCraft) {
-        let world = crate::hooks::HookWorld::of(level);
-        match crate::inventory_events::crafter_craft(&*hooks, world, pos, &recipe_id, result) {
+        let writes = level.plugin_writes();
+        match crate::inventory_events::crafter_craft(&*hooks, level, pos, &recipe_id, result) {
             Some(r) => result = r,
             None => return,
+        }
+        if writes != level.plugin_writes() {
+            // What the handlers left in the crafter is used up and leaves remainders, as the
+            // result stays the event's.
+            let Some(BlockEntity::Crafter(c)) = level.block_entity(pos) else {
+                return;
+            };
+            input = c.craft_input();
+            state = level.block(pos);
         }
     }
     if result.is_empty() {

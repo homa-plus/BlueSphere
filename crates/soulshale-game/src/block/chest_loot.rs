@@ -23,6 +23,7 @@ use soulshale_world::entity::EntityId;
 use crate::item::ItemStack;
 use crate::loot::{LootContext, LootRandom};
 use crate::map::search::{self, Asker, MapSearch};
+use crate::state::block::container::access::ContainerRef;
 use crate::state::block::loot::{Loot, RECORDS_KEY};
 use crate::state::level::Level;
 use crate::state::level::block_entity::BlockEntity;
@@ -323,14 +324,19 @@ pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
     }) else {
         return;
     };
-    let mut items = items;
     generated_loot(level, player, &table);
-    let origin = super::furnace::center(pos);
     let luck = player_luck(level, player);
-    let before = items.clone();
-    let maps = MapsOf::Now(Some(Asker::Block(pos)));
-    fill_with(level, &table, seed, origin, luck, player, &mut items, maps);
-    loot_event(level, pos, 0, player, &table, &before, &mut items);
+    let roll = Roll {
+        table: &table,
+        seed,
+        origin: super::furnace::center(pos),
+        luck,
+        player,
+    };
+    let asker = Some(Asker::Block(pos));
+    let Some((before, items)) = roll.fill(level, ContainerRef::Block(pos), asker, items) else {
+        return;
+    };
     let changed = items != before;
     if let Some(BlockEntity::Crafter(crafter)) = level.block_entity_mut(pos) {
         // `CrafterBlockEntity.setItem`: loot in a disabled slot enables it.
@@ -364,7 +370,7 @@ pub fn unpack_entity(level: &mut Level, id: EntityId, player: Option<EntityId>) 
     let Some(origin) = level.entities.store.get(id).map(|e| e.pos()) else {
         return;
     };
-    let Some(mut items) = level
+    let Some(items) = level
         .entities
         .container_items(id)
         .map(<[ItemStack]>::to_vec)
@@ -373,15 +379,16 @@ pub fn unpack_entity(level: &mut Level, id: EntityId, player: Option<EntityId>) 
     };
     generated_loot(level, player, &table);
     let luck = player_luck(level, player);
-    let before = items.clone();
-    fill(level, &table, seed, origin, luck, player, &mut items);
-    let entity = super::hook_events::uuid(level, Some(id));
-    let at = BlockPos::new(
-        origin.x.floor() as i32,
-        origin.y.floor() as i32,
-        origin.z.floor() as i32,
-    );
-    loot_event(level, at, entity, player, &table, &before, &mut items);
+    let roll = Roll {
+        table: &table,
+        seed,
+        origin,
+        luck,
+        player,
+    };
+    let Some((_, items)) = roll.fill(level, ContainerRef::Entity(id), None, items) else {
+        return;
+    };
     if let Some(slots) = level.entities.container_items_mut(id) {
         for (slot, stack) in slots.iter_mut().zip(items) {
             *slot = stack;
@@ -389,56 +396,112 @@ pub fn unpack_entity(level: &mut Level, id: EntityId, player: Option<EntityId>) 
     }
 }
 
-/// `LOOT_GENERATE` (Bukkit's `LootGenerateEvent`) after a container's loot table filled
-/// `items` (`before` its contents): cancelled, the container keeps `before`; replaced loot
-/// goes into the slots the table filled, then into empty ones (the rest is lost).
+/// One roll of a container's loot table.
+struct Roll<'a> {
+    table: &'a str,
+    seed: i64,
+    origin: Vec3,
+    luck: f32,
+    player: Option<EntityId>,
+}
+
+impl Roll<'_> {
+    /// `LootTable.fill` of `container`, whose stacks are `items`: its stacks before and after.
+    /// `None` when a plugin cancelled the loot or the container is gone: nothing changes.
+    fn fill(
+        &self,
+        level: &mut Level,
+        container: ContainerRef,
+        asker: Option<Asker>,
+        mut items: Vec<ItemStack>,
+    ) -> Option<(Vec<ItemStack>, Vec<ItemStack>)> {
+        let (table, origin, player) = (self.table, self.origin, self.player);
+        let maps = MapsOf::Now(asker);
+        let listened = (level.hooks_for(crate::hooks::EventKind::LootGenerate)).is_some();
+        if !listened {
+            let before = items.clone();
+            let (seed, luck) = (self.seed, self.luck);
+            fill_with(level, table, seed, origin, luck, player, &mut items, maps);
+            return Some((before, items));
+        }
+        // The event comes between the roll and the choice of the slots, so what its handlers
+        // put into the container stays and the loot goes next to it.
+        let mut own = seeded(self.seed);
+        let mut loot = Vec::new();
+        let level_data = level.game_data_arc().cloned();
+        let game = level_data.as_deref();
+        with_context(
+            level,
+            table,
+            &mut own,
+            origin,
+            self.luck,
+            player,
+            None,
+            maps,
+            |data, ctx, rng| data.loot.roll(game, table, ctx, rng, &mut loot),
+        );
+        loot.retain(|stack| !stack.is_empty());
+        let loot = loot_event(level, container, origin, player, table, loot)?;
+        let mut items = match container {
+            ContainerRef::Entity(id) => level.entities.container_items(id)?.to_vec(),
+            ContainerRef::Block(pos) => level.block_entity_mut(pos).and_then(loot_slots)?.to_vec(),
+            _ => return None,
+        };
+        let before = items.clone();
+        with_context(
+            level,
+            table,
+            &mut own,
+            origin,
+            self.luck,
+            player,
+            None,
+            maps,
+            |_, _, rng| crate::loot::LootTables::spread(loot, rng, &mut items),
+        );
+        Some((before, items))
+    }
+}
+
+/// `LOOT_GENERATE` (Bukkit's `LootGenerateEvent`) for what the table of `container` at `origin`
+/// gave: the loot that goes into it, `None` when cancelled. Its handlers change the slots of
+/// the container and the inventory of the player that opens it at once.
 fn loot_event(
     level: &mut Level,
-    pos: BlockPos,
-    entity: u128,
+    container: ContainerRef,
+    origin: Vec3,
     player: Option<EntityId>,
     table: &str,
-    before: &[ItemStack],
-    items: &mut [ItemStack],
-) {
-    if level
-        .hooks_for(crate::hooks::EventKind::LootGenerate)
-        .is_none()
-    {
-        return;
-    }
-    let filled: Vec<usize> = (0..items.len())
-        .filter(|&i| before.get(i) != items.get(i))
-        .collect();
-    let ev = super::hook_events::fire(level, crate::hooks::EventKind::LootGenerate, |base| {
-        crate::hooks::Event {
-            pos,
-            entity,
-            player: super::hook_events::uuid(level, player),
-            key: table.to_owned(),
-            item: crate::hooks::items_snbt(filled.iter().map(|&i| &items[i])),
-            ..base
-        }
-    });
-    let Some(ev) = ev else {
-        return;
+    loot: Vec<ItemStack>,
+) -> Option<Vec<ItemStack>> {
+    let kind = crate::hooks::EventKind::LootGenerate;
+    let Some(hooks) = level.hooks_for(kind) else {
+        return Some(loot);
     };
+    let entity = match container {
+        ContainerRef::Entity(id) => super::hook_events::uuid(level, Some(id)),
+        _ => 0,
+    };
+    let mut ev = crate::hooks::Event {
+        pos: BlockPos::containing(origin.x, origin.y, origin.z),
+        entity,
+        player: super::hook_events::uuid(level, player),
+        key: table.to_owned(),
+        item: crate::hooks::items_snbt(&loot),
+        ..crate::hooks::Event::new(kind)
+    };
+    let mut lent = crate::hooks::LentLevel::slots(level, container, player.is_some());
+    hooks.event_level(&mut lent, &mut ev);
     if ev.cancelled {
-        items.clone_from_slice(before);
-        return;
+        return None;
     }
-    let Some(loot) = crate::hooks::drops_out(&ev) else {
-        return;
-    };
-    items.clone_from_slice(before);
-    let mut slots = filled
-        .into_iter()
-        .chain((0..items.len()).filter(|&i| before.get(i).is_some_and(ItemStack::is_empty)));
-    for stack in loot {
-        if let Some(i) = slots.by_ref().find(|&i| items[i].is_empty()) {
-            items[i] = stack;
-        }
-    }
+    Some(crate::hooks::drops_out(&ev).unwrap_or(loot))
+}
+
+/// The random of a roll with a seed of its own (`withOptionalRandomSeed`).
+fn seeded(seed: i64) -> Option<LegacyRandom> {
+    (seed != 0).then(|| LegacyRandom::new(seed))
 }
 
 /// Whether the container entity `id` still has a loot table to roll.
@@ -515,7 +578,7 @@ fn fill_with(
     with_context(
         level,
         table,
-        seed,
+        &mut seeded(seed),
         origin,
         luck,
         player,
@@ -544,7 +607,7 @@ pub fn roll(
     with_context(
         level,
         table,
-        seed,
+        &mut seeded(seed),
         origin,
         luck,
         player,
@@ -559,12 +622,12 @@ pub fn roll(
 }
 
 /// Runs `f` with the loot context of a container at `origin` and the roll's random
-/// (`withOptionalRandomSeed(seed)`, else the table's random sequence, else the level random).
+/// (`own`, else the table's random sequence, else the level random).
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn with_context(
     level: &mut Level,
     table: &str,
-    seed: i64,
+    own: &mut Option<LegacyRandom>,
     origin: Vec3,
     luck: f32,
     player: Option<EntityId>,
@@ -620,9 +683,8 @@ fn with_context(
             world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
             ..LootContext::empty()
         };
-        if seed != 0 {
-            let mut rng = LegacyRandom::new(seed);
-            f(data, &ctx, &mut rng);
+        if let Some(own) = own {
+            f(data, &ctx, own);
         } else if let Some(key) = data.loot.random_sequence(table) {
             level.with_random_sequence(key, |r| {
                 if ahead {

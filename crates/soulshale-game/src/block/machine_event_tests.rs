@@ -1,6 +1,6 @@
-//! Plugin handlers of the furnace and brewing events, which get the level lent writable
+//! Plugin handlers of the furnace, brewing, campfire, crafter and hopper events, which get the level lent writable
 //! ([`crate::hooks::GameHooks::event_level`]): they read the block and its slots, and the
-//! furnace or stand goes on with what they left there, so no item is lost or there twice.
+//! block goes on with what they left there, so no item is lost or there twice.
 
 use std::sync::Arc;
 
@@ -26,8 +26,8 @@ impl GameHooks for On {
 
     fn event_level(&self, lent: &mut LentLevel<'_>, event: &mut Event) {
         // The block and its slots are there to read.
-        assert_eq!(Some(lent.level.block(POS)), event.state);
-        assert!(crate::block::container::items(lent.level, POS).is_some());
+        assert!(event.state.is_none_or(|s| s == lent.level.block(POS)));
+        assert!(lent.level.block_entity(POS).is_some());
         (self.1)(lent.level, event);
         lent.level.note_plugin_write();
     }
@@ -177,4 +177,106 @@ fn a_furnace_goes_on_with_what_its_handler_left() {
         });
         assert_eq!(out, []);
     }
+}
+
+/// The first slot of the chest a hopper with one stone feeds, and of the hopper, after the search
+/// for the chest, handled by `on`.
+fn searched(on: fn(&mut Level, &mut Event)) -> (Option<ItemStack>, Option<ItemStack>) {
+    let mut level = level(blocks::HOPPER, On(EventKind::HopperSearch, on));
+    level.set_block(BELOW, blocks::CHEST.default_state(), update::ALL);
+    put(&mut level, 0, ItemStack::new(items::STONE.0, 1));
+    level.tick_block_entities();
+    let first = |pos| crate::block::container::items(&level, pos).map(|s| s[0].clone());
+    (first(BELOW), first(POS))
+}
+
+const BELOW: BlockPos = BlockPos::new(4, -61, 4);
+
+#[test]
+fn a_hopper_goes_on_with_what_its_handler_left() {
+    let none = Some(ItemStack::EMPTY);
+    let stone = Some(ItemStack::new(items::STONE.0, 1));
+    let gold = ItemStack::new(items::GOLD_INGOT.0, 3);
+    assert_eq!(searched(|_, _| {}), (stone.clone(), none.clone()));
+
+    // What a handler puts into the chest is there before the hopper's item.
+    let filled = searched(|level, _| {
+        items_mut(level, BELOW).expect("chest")[0] = ItemStack::new(items::GOLD_INGOT.0, 3);
+    });
+    assert_eq!(filled, (Some(gold), none.clone()));
+
+    // The chest or the hopper is gone: no item moves.
+    let removed = searched(|level, _| {
+        level.set_block(BELOW, blocks::AIR.default_state(), update::ALL);
+    });
+    assert_eq!(removed, (None, stone.clone()));
+    let removed = searched(|level, _| {
+        level.set_block(POS, blocks::AIR.default_state(), update::ALL);
+    });
+    assert_eq!(removed, (none, None));
+}
+
+/// The slots of a crafter with a log and the planks of `on`'s craft on the ground.
+fn crafted(on: fn(&mut Level, &mut Event)) -> (ItemStack, i32) {
+    let mut level = level(blocks::CRAFTER, On(EventKind::CrafterCraft, on));
+    put(&mut level, 0, ItemStack::new(items::OAK_LOG.0, 5));
+    let state = level.block(POS);
+    crate::block::crafter::tick(&mut level, state, POS);
+    let ids: Vec<_> = level.entities.store.ids().collect();
+    let planks = ids
+        .into_iter()
+        .filter_map(|id| level.entities.item(id))
+        .filter(|i| i.stack.item == items::OAK_PLANKS.0)
+        .map(|i| i.stack.count)
+        .sum();
+    let left = slots(&level).first().cloned().unwrap_or_default();
+    (left, planks)
+}
+
+#[test]
+fn a_crafter_goes_on_with_what_its_handler_left() {
+    let logs = |n| ItemStack::new(items::OAK_LOG.0, n);
+    assert_eq!(crafted(|_, _| {}), (logs(4), 4));
+    assert_eq!(crafted(|_, ev| ev.cancelled = true), (logs(5), 0));
+    // A plugin's recipe that uses up three logs.
+    let more = crafted(|level, _| put(level, 0, ItemStack::new(items::OAK_LOG.0, 3)));
+    assert_eq!(more, (logs(2), 4));
+    let removed = crafted(|level, _| {
+        level.set_block(POS, blocks::AIR.default_state(), update::ALL);
+    });
+    assert_eq!(removed, (ItemStack::EMPTY, 0));
+}
+
+/// The first slot of a campfire whose food just finished, handled by `on`, and how many items
+/// dropped.
+fn cooked(on: fn(&mut Level, &mut Event)) -> (ItemStack, usize) {
+    let mut level = level(blocks::CAMPFIRE, On(EventKind::CampfireCook, on));
+    if let Some(BlockEntity::Campfire(c)) = level.block_entity_mut(POS) {
+        c.items[0] = ItemStack::new(items::BEEF.0, 1);
+        (c.progress[0], c.time[0]) = (599, 600);
+    }
+    level.tick_block_entities();
+    let slot = food(&mut level).clone();
+    let ids: Vec<_> = level.entities.store.ids().collect();
+    let dropped = ids
+        .into_iter()
+        .filter(|&id| level.entities.item(id).is_some());
+    (slot, dropped.count())
+}
+
+fn food(level: &mut Level) -> &mut ItemStack {
+    match level.block_entity_mut(POS) {
+        Some(BlockEntity::Campfire(c)) => &mut c.items[0],
+        _ => panic!("campfire"),
+    }
+}
+
+#[test]
+fn a_campfire_goes_on_with_what_its_handler_left() {
+    let beef = ItemStack::new(items::BEEF.0, 1);
+    assert_eq!(cooked(|_, _| {}), (ItemStack::EMPTY, 1));
+    assert_eq!(cooked(|_, ev| ev.cancelled = true), (beef, 0));
+    // Food a handler took out is not there cooked as well.
+    let taken = cooked(|level, _| *food(level) = ItemStack::EMPTY);
+    assert_eq!(taken, (ItemStack::EMPTY, 0));
 }

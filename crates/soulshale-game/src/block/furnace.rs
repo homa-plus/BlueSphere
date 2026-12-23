@@ -336,7 +336,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
                             && let Some(hooks) = &start_hooks
                         {
                             let time = furnace.cooking_total_time;
-                            let time = crate::inventory_events::cook_start_in(
+                            let time = crate::inventory_events::cook_start(
                                 &**hooks,
                                 level,
                                 crate::hooks::EventKind::FurnaceStartSmelt,

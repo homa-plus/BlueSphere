@@ -137,6 +137,12 @@ version shows its section.
 - What a plugin changes in `InventoryPickupItemEvent` (the hopper's or hopper minecart's slots, the
   lying item) applies at once, like on Paper. Before, a slot it wrote could stay unwritten, with
   "an event changed ..." in the console.
+- The same holds for what a plugin changes as a hopper looks for a container
+  (`HopperInventorySearchEvent`), a crafter crafts (`CrafterCraftEvent`) and a campfire starts or
+  finishes food (`CampfireStartEvent`, `BlockCookEvent`).
+- What a plugin changes of a player in the click event of a menu whose block or entity is in another
+  world (food, fire, level and so on) reaches the player. Before, it was lost with "a write made in
+  an event failed ... not found" in the console. This message now names the call that failed.
 - Plugins hear of more: the armour a joining player wears, the lock
   of a container before it opens (also when a plugin opens it), the results of a crafter's menu,
   what hopper minecarts search, every removed beacon, and the cause of entities removed by `/kill`.
@@ -166,6 +172,10 @@ version shows its section.
   readable after that, as on Paper (`LOOT_SEED`, `LOOT_LAST_FILLED` and `LOOT_NEXT_REFILL` of plugin ABI
   `soulshale.blocks` 1.16 and `soulshale.entities` 1.28). Who looted a container on Paper stays
   saved next to its loot table.
+- Plugins read and change the inventory of the player who opens a container and the container itself
+  while its loot is made: what they put in stays and the loot goes into the other slots. Reading a slot
+  of a container rolls its loot table as on Paper (`rolled_slot_contents` and `roll_loot` of plugin ABI
+  `soulshale.inventories` 1.10). Bukkit plugins get this with the next Open Bukkit Layer.
 - A chest, minecart or chest boat a plugin opens for a player rolls its loot table before the plugins'
   open event, which shows the loot as on Paper instead of an empty container.
 - `/say`, `/me`, `/msg` and `/teammsg` name an entity a selector finds like Vanilla: with its own type and

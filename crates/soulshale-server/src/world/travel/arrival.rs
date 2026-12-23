@@ -193,22 +193,8 @@ impl ServerWorld {
         if super::step::step(global, pair, departure).is_some() {
             return Err(status::NOT_LOADED);
         }
-        target.republish_player(global, uuid);
+        crate::world::republish(&target.level, (global, target.id), Some(uuid));
         Ok(())
-    }
-
-    /// The player `uuid` as plugins changed it between its world's ticks, for the callbacks of
-    /// the other worlds until its world's tick ends.
-    pub(crate) fn republish_player(&self, global: &Global, uuid: u128) {
-        let entities = &self.level.entities;
-        if let Some(generation) = global.world.dimensions.generation(self.id)
-            && let Some(id) = entities.player_by_uuid(uuid)
-            && let Some(player) = entities.player(id)
-        {
-            player.connection.presence.rewrite_values(|| {
-                soulshale_plugin_bridge::player_values(entities, id, self.id.0, generation)
-            });
-        }
     }
 
     /// Loads the chunks `route` needs in the lent world `target`.

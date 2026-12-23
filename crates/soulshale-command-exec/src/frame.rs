@@ -286,6 +286,13 @@ pub trait CommandFrame: Send + Sync + 'static {
 
     // --- Diagnostics ---
 
+    /// Whether anyone reads the players of other worlds as those published them.
+    fn players_read_elsewhere(&self) -> bool;
+
+    /// Publishes what a command made of the player `player` of `level` (all its players when
+    /// `None`) for the readers in the other worlds, before the tick of `world` does.
+    fn player_changed(&self, level: &Level, world: WorldId, player: Option<u128>);
+
     /// Records a command of the server itself (`origin`: console, server, RCON) in the session
     /// recording.
     fn record_command(&self, origin: &str, line: &str);
@@ -365,6 +372,24 @@ impl dyn CommandFrame {
         task: impl FnOnce(&mut dyn WorldPorts) + Send + 'static,
     ) -> bool {
         self.queue_in_world(world, Box::new(task))
+    }
+
+    /// [`Self::run_in_world`] for a command's part that changes the player (or other entity)
+    /// `uuid` there ([`CommandFrame::player_changed`]).
+    pub fn change_in_world(
+        &self,
+        world: WorldId,
+        uuid: u128,
+        task: impl FnOnce(&mut dyn WorldPorts) + Send + 'static,
+    ) -> bool {
+        self.run_in_world(world, move |w| {
+            task(w);
+            let id = w.id();
+            let (level, frame) = w.level_and_frame();
+            if frame.players_read_elsewhere() {
+                frame.player_changed(level, id, Some(uuid));
+            }
+        })
     }
 
     /// [`CommandFrame::with_survival`] with a result.

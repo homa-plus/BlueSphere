@@ -89,9 +89,9 @@ impl ServerWorld {
         }
     }
 
-    /// Applies the plugin writes that wait here before a player or entity leaves for another
+    /// Applies the plugin writes that wait here now: before a player or entity leaves for another
     /// world: what handlers of the events just before changed of it goes with it, as on Paper.
-    pub(super) fn apply_writes_before_leaving(&mut self, global: &crate::global::Global) {
+    pub(crate) fn apply_waiting_writes(&mut self, global: &crate::global::Global) {
         if let Some(slot) =
             crate::plugins::world_slot(global, self.id).filter(|s| s.writes.is_pending())
         {
@@ -582,5 +582,30 @@ impl ServerWorld {
         self.portal_requests = portals;
         self.after_player_ticks(ctx.global, ctx.frame);
         lap!(self, PlayerTicks);
+    }
+}
+
+/// Publishes the player `player` of `level` (all of them when `None`) as plugins or commands
+/// changed it between its world's ticks, for the callbacks of the other worlds until that
+/// world's tick ends ([`soulshale_game::presence::Presence::rewrite_values`]).
+pub(crate) fn republish(
+    level: &soulshale_game::level::Level,
+    (global, world): (&crate::global::Global, super::WorldId),
+    player: Option<u128>,
+) {
+    let entities = &level.entities;
+    let Some(generation) = global.world.dimensions.generation(world) else {
+        return;
+    };
+    let publish = |id| {
+        if let Some(player) = entities.player(id) {
+            player.connection.presence.rewrite_values(|| {
+                soulshale_plugin_bridge::player_values(entities, id, world.0, generation)
+            });
+        }
+    };
+    match player {
+        Some(uuid) => entities.player_by_uuid(uuid).into_iter().for_each(publish),
+        None => entities.all_players().for_each(|(id, _)| publish(id)),
     }
 }

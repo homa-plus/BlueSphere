@@ -156,7 +156,7 @@ interface! {
     /// Items of entities and menus. Slots of entities are named as `/item` names them
     /// (`container.0`, `weapon.mainhand`, `armor.head`, `enderchest.3`, ...); slots of menus
     /// are numbered as click events report them.
-    pub interface Inventories = "soulshale.inventories" (1, 9), export soulshale_inventories {
+    pub interface Inventories = "soulshale.inventories" (1, 10), export soulshale_inventories {
         /// A copy of the stack in a slot of an entity (the empty stack for an empty slot).
         fn slot(ctx: Ctx, holder: Uuid, slot: Str) -> ItemStack [read(holder)];
         /// Puts a copy of a stack into a slot of an entity ([`item_stack::EMPTY`] clears it).
@@ -292,6 +292,16 @@ interface! {
         /// a queued write changes (read it with `slot`). [`status::INVALID_ARGUMENT`] for a
         /// longer `out`.
         fn player_stamps(ctx: Ctx, player: Uuid, out: ItemsMut<u64>) [read(player)];
+        /// Since 1.10. [`slot_contents`](Self::slot_contents) for a plugin that wants the loot
+        /// too: [`status::WRONG_PHASE`] while a container of the slots still has a loot table
+        /// that Vanilla's `Container.getItem` rolls first (a crafter's does not).
+        /// [`roll_loot`](Self::roll_loot) rolls it. Costs nothing more than `slot_contents`.
+        fn rolled_slot_contents(ctx: Ctx, holder: In<Holder>, first: u32, out: ItemsMut<SlotContent>) [read(holder)];
+        /// Since 1.10. Rolls the loot tables of the container of the slots `first` to
+        /// `first + count - 1` as Vanilla's `Container.getItem` does, with `LOOT_GENERATE` and
+        /// without a player; whether there was one. [`status::WRONG_OWNER`] in an event that
+        /// lends its world read-only: the table stays.
+        fn roll_loot(ctx: Ctx, holder: In<Holder>, first: u32, count: u32) -> Bool [write(holder)];
     }
 }
 

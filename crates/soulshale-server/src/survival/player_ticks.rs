@@ -2,13 +2,16 @@
 
 use soulshale_base::BlockPos;
 use soulshale_game::entities::Entities;
+use soulshale_game::hooks::EventKind;
+use soulshale_game::item::ItemStack;
 use soulshale_game::level::BlockEntity;
+use soulshale_game::player::{EquipmentEvents, PlayerData};
 use soulshale_game::portal::PortalKind;
 use soulshale_game::survival::{self, Effect, Env, TickResult};
 use soulshale_protocol::SharedPacket;
-use soulshale_protocol::packets::play::clientbound::RemoveEntities;
+use soulshale_protocol::packets::play::clientbound::{RemoveEntities, UpdateAttributes};
 use soulshale_protocol::types::VarIntList;
-use soulshale_world::entity::EntityId;
+use soulshale_world::entity::{EntityId, EntityMut};
 
 use super::{WorldBlocks, WorldSurvival, raining_at};
 use crate::compute::Compute;
@@ -49,6 +52,53 @@ pub(crate) struct PortalRequests {
     pub(crate) travels: Vec<(EntityId, PortalKind, BlockPos)>,
     /// Gateways that took a player this tick and start their cooldown.
     pub(crate) gateways: Vec<BlockPos>,
+}
+
+/// What a player's tick found changed of its equipment (`detectEquipmentUpdates`), for the
+/// clients.
+#[derive(Debug)]
+pub(crate) struct GearUpdate {
+    pub(crate) player: EntityId,
+    pub(crate) attributes: Option<UpdateAttributes>,
+    /// The changed slots (ordinals) with their stacks now.
+    pub(crate) slots: Vec<(u8, ItemStack)>,
+}
+
+/// `LivingEntity.tick`: `detectEquipmentUpdates` between `updatingUsingItem` and `aiStep`, with
+/// Paper's armour and equipment change events: before the food and level events of the tick, and
+/// what the player picks up later in it counts next tick.
+fn detect_equipment_updates(
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    gear: &mut Vec<GearUpdate>,
+) {
+    let hooks = env.hooks;
+    let listened = hooks.wants(EventKind::EquipmentChange) || hooks.wants(EventKind::ArmorChange);
+    let mut events = EquipmentEvents::default();
+    let slots = player.equipment_changes(listened.then_some((hooks, &mut events)));
+    // `collectEquipmentChanges`: the attribute modifiers of the new equipment (and of
+    // Frost Walker / Soul Speed) to the client and its trackers.
+    if !slots.is_empty() || player.survival.equipment_dirty {
+        let changed: Vec<u8> = slots.iter().map(|(slot, _)| *slot).collect();
+        let network_id = entity.as_ref().network_id().0;
+        let attributes = soulshale_game::effect::player_equipment_update(
+            env.data, network_id, player, false, &changed,
+        );
+        if attributes.is_some() || !slots.is_empty() {
+            gear.push(GearUpdate {
+                player: entity.as_ref().id(),
+                attributes,
+                slots,
+            });
+        }
+    }
+    if !events.is_empty() {
+        let uuid = entity.as_ref().uuid();
+        survival::event_world(env, entity, player, |hooks, world| {
+            events.fire(hooks, world, uuid);
+        });
+    }
 }
 
 /// The entities between the steps of a player's tick (`env.lend` is set while players tick).
@@ -165,6 +215,7 @@ impl WorldSurvival {
                 .filter(|&id| arrived.is_none_or(|a| a == id)),
         );
         let mut removed = std::mem::take(&mut self.scratch);
+        let mut gear = std::mem::take(&mut self.gear);
         let level = &global.world.level;
         let values = std::sync::Arc::clone(&world_mut.values);
         // The players' `pushEntities` and `touch` see the level without its entities, as the
@@ -225,7 +276,9 @@ impl WorldSurvival {
                 env.lend = Some(&mut lend);
                 let mut solids = Vec::new();
                 for &id in &ids {
-                    match tick_player(&mut env, world, cx, id, arrived.is_some(), &mut solids) {
+                    let after_portal = arrived.is_some();
+                    let gear = &mut gear;
+                    match tick_player(&mut env, world, cx, id, after_portal, &mut solids, gear) {
                         Some(TickResult::Remove | TickResult::Credits) => removed.push(id),
                         Some(TickResult::Portal(kind, entry)) => {
                             portals.travels.push((id, kind, entry));
@@ -239,6 +292,7 @@ impl WorldSurvival {
         world_mut.entities = ents;
         world_mut.restore_random(random);
         self.ticking = ids;
+        self.gear = gear;
         self.ahead = ahead;
         self.finish_player_ticks(world_mut, global, frame, &mut removed);
         self.scratch = removed;
@@ -313,6 +367,7 @@ fn tick_player(
     id: EntityId,
     after_portal: bool,
     solids: &mut Vec<soulshale_base::Aabb>,
+    gear: &mut Vec<GearUpdate>,
 ) -> Option<TickResult> {
     if let Some(lend) = env.lend.as_deref_mut() {
         survival::forget_last_hurt_by_mob(lend.entities(), id, !after_portal);
@@ -328,13 +383,14 @@ fn tick_player(
     let result = match base {
         std::ops::ControlFlow::Break(result) => result,
         std::ops::ControlFlow::Continue(result) => {
-            // `updatingUsingItem`, then `aiStep` and the rest of the tick.
+            // `updatingUsingItem`, the equipment, then `aiStep` and the rest of the tick.
             lent(env, |entities, env| {
                 soulshale_game::player::using::tick(entities, env, id);
                 survival::server_step_solids(entities, id, solids);
                 survival::note_vehicle_movement(entities, id);
             });
             let result = survival::with_player(env, id, |entity, data, env| {
+                detect_equipment_updates(entity, data, env, gear);
                 survival::do_tick_ai(entity, data, env, result, solids)
             })?;
             // `pushEntities` and `touch` at the end of the player's `aiStep`; the world picks

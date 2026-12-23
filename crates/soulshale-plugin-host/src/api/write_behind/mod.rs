@@ -54,6 +54,8 @@ struct Write {
     plugin: abi::PluginId,
     /// The callback that made it: a failed take drops the callback's later writes.
     callback: u64,
+    /// The type of the host call that made it, for its error line ([`call_name`]).
+    call: &'static str,
     /// What it takes and the stamp the subject had when the plugin made the write.
     take: Option<(Take, u64)>,
     /// What it changes, with the stamp each had when the plugin made the write (`None` when a
@@ -138,11 +140,12 @@ impl WriteBehind {
         seen: Vec<(Aspect, Seen)>,
         apply: QueuedWrite,
     ) {
-        self.push_guarded(subject, take, Vec::new(), seen, apply);
+        self.push_guarded("", subject, take, Vec::new(), seen, apply);
     }
 
     fn push_guarded(
         &self,
+        call: &'static str,
         subject: Subject,
         take: Option<(Take, u64)>,
         guard: Vec<(Aspect, Option<u64>)>,
@@ -150,23 +153,19 @@ impl WriteBehind {
         apply: QueuedWrite,
     ) {
         let (plugin, callback) = crate::context::calling_callback().unwrap_or((0, 0));
-        let mut queue = self.lock();
-        let seq = queue.next;
-        queue.next += 1;
-        for (aspect, seen) in seen {
-            queue.overlay.set(aspect, seen, seq);
-        }
-        queue.writes.push(Write {
-            seq,
-            subject,
-            plugin,
-            callback,
-            take,
-            guard,
-            apply,
-        });
-        self.pending.store(true, Ordering::Relaxed);
-        self.due.store(true, Ordering::Relaxed);
+        self.add(
+            Write {
+                seq: 0,
+                subject,
+                plugin,
+                callback,
+                call,
+                take,
+                guard,
+                apply,
+            },
+            seen,
+        );
     }
 
     /// Queues a write the calling context's view of its own world, `world`, cannot make now (it
@@ -174,11 +173,13 @@ impl WriteBehind {
     /// value already, in the world or by a queued write) is not queued, as on Paper it changes
     /// nothing. Else it is queued with the stamps of what it changes ([`Write::guard`]) and of
     /// what it takes, unless a queued write changed that already. `WRONG_OWNER` stays the answer
-    /// when a take cannot be checked (the view cannot read it).
+    /// when a take cannot be checked (the view cannot read it). `call` names the call in the
+    /// error line of a write that fails ([`call_name`]).
     pub fn queue(
         &self,
         world: &dyn World,
         subject: Subject,
+        call: &'static str,
         (take, seen, write): Queued,
     ) -> super::Result<()> {
         let mut unchanged = !seen.is_empty();
@@ -213,7 +214,7 @@ impl WriteBehind {
             }
             _ => None,
         };
-        self.push_guarded(subject, take, guard, seen, write);
+        self.push_guarded(call, subject, take, guard, seen, write);
         Ok(())
     }
 
@@ -264,7 +265,7 @@ impl WriteBehind {
                 self.pending.store(false, Ordering::Relaxed);
                 std::mem::take(&mut queue.writes)
             };
-            let rest = apply_writes(writes, world, whole, held);
+            let rest = self.apply_writes(writes, world, whole, held);
             let stop = rest.is_some();
             let mut queue = self.lock();
             if let Some(mut rest) = rest {
@@ -292,76 +293,130 @@ impl WriteBehind {
             "Plugins kept answering their own writes in events; {dropped} writes were dropped"
         );
     }
-}
 
-/// Applies `writes` on `world`; the writes from the first one `world` cannot make on, when there
-/// is one.
-fn apply_writes(
-    writes: Vec<Write>,
-    world: &mut dyn World,
-    whole: bool,
-    held: Option<u128>,
-) -> Option<Vec<Write>> {
-    let mut failed: Vec<u64> = Vec::new();
-    // What the writes applied so far changed (their own changes are no game change), and what
-    // the game changed before a dropped write (later writes of it lose to the game as well).
-    let mut written = rustc_hash::FxHashSet::default();
-    let mut lost = rustc_hash::FxHashSet::default();
-    let mut writes = writes.into_iter();
-    while let Some(mut write) = writes.next() {
-        if failed.contains(&write.callback) {
-            continue;
-        }
-        if matches!(write.subject, Subject::Entity(e) if Some(e.to_u128()) == held) {
-            return Some(kept(write, writes, &*world, &written));
-        }
-        if let Some((take, stamp)) = &write.take
-            && world.stamp(take) != Some(*stamp)
-        {
-            failed.push(write.callback);
-            log::error!(
-                "Plugin {}: an event changed {take:?} in the world before the plugin's write \
-                 applied; the write and the rest of the plugin's writes of that event were \
-                 dropped",
-                plugin_name(write.plugin)
-            );
-            continue;
-        }
-        if let Some(aspect) = game_changed(&write.guard, &*world, &written, &lost) {
-            log::debug!(
-                "Plugin {}: the game changed {aspect:?} after the plugin's write in an event; \
-                 the write was dropped, the game's change stays",
-                plugin_name(write.plugin)
-            );
-            lost.extend(write.guard.iter().map(|(a, _)| a.clone()));
-            continue;
-        }
-        let result = {
-            let _calling = crate::context::Calling::new(write.plugin, write.callback);
-            super::route::applied(world, &write.subject, &mut write.apply)
-        };
-        match result {
-            Ok(()) => written.extend(write.guard.iter().map(|(a, _)| a.clone())),
-            Err(e) if e.code == abi::status::WRONG_OWNER && !whole => {
-                // Only a world with its ports makes it: it and every later write wait.
+    /// Applies `writes` on `world`; the writes from the first one `world` cannot make on, when there
+    /// is one.
+    fn apply_writes(
+        &self,
+        writes: Vec<Write>,
+        world: &mut dyn World,
+        whole: bool,
+        held: Option<u128>,
+    ) -> Option<Vec<Write>> {
+        let mut failed: Vec<u64> = Vec::new();
+        // What the writes applied so far changed (their own changes are no game change), and what
+        // the game changed before a dropped write (later writes of it lose to the game as well).
+        let mut written = rustc_hash::FxHashSet::default();
+        let mut lost = rustc_hash::FxHashSet::default();
+        let mut writes = writes.into_iter();
+        while let Some(mut write) = writes.next() {
+            if failed.contains(&write.callback) {
+                continue;
+            }
+            if matches!(write.subject, Subject::Entity(e) if Some(e.to_u128()) == held) {
                 return Some(kept(write, writes, &*world, &written));
             }
-            // On Paper a write to an entity that is gone changes only the object the plugin holds.
-            Err(e) if e.code == abi::status::NOT_FOUND && gone(&*world, &write.subject) => {
-                log::debug!(
-                    "Plugin {}: the entity of a write made in an event is gone; the write was \
+            if let Some((take, stamp)) = &write.take
+                && world.stamp(take) != Some(*stamp)
+            {
+                failed.push(write.callback);
+                log::error!(
+                    "Plugin {}: an event changed {take:?} in the world before the plugin's write \
+                     applied; the write and the rest of the plugin's writes of that event were \
                      dropped",
                     plugin_name(write.plugin)
                 );
+                continue;
             }
-            Err(e) => log::warn!(
-                "Plugin {}: a write made in an event failed at the end of the step: {}",
-                plugin_name(write.plugin),
-                e.message()
-            ),
+            if let Some(aspect) = game_changed(&write.guard, &*world, &written, &lost) {
+                log::debug!(
+                    "Plugin {}: the game changed {aspect:?} after the plugin's write in an event; \
+                     the write was dropped, the game's change stays",
+                    plugin_name(write.plugin)
+                );
+                lost.extend(write.guard.iter().map(|(a, _)| a.clone()));
+                continue;
+            }
+            if write.take.is_none()
+                && let Some(other) = other_world(&*world, &write)
+            {
+                match self.hand_over(write, other) {
+                    None => continue,
+                    Some(kept) => write = kept,
+                }
+            }
+            let result = {
+                let _calling = crate::context::Calling::new(write.plugin, write.callback);
+                super::route::applied(world, &write.subject, &mut write.apply)
+            };
+            match result {
+                Ok(()) => written.extend(write.guard.iter().map(|(a, _)| a.clone())),
+                Err(e) if e.code == abi::status::WRONG_OWNER && !whole => {
+                    // Only a world with its ports makes it: it and every later write wait.
+                    return Some(kept(write, writes, &*world, &written));
+                }
+                // On Paper a write to an entity that is gone changes only the object the plugin holds.
+                Err(e) if e.code == abi::status::NOT_FOUND && gone(&*world, &write.subject) => {
+                    log::debug!(
+                        "Plugin {}: the entity of a write made in an event is gone; the write was \
+                         dropped",
+                        plugin_name(write.plugin)
+                    );
+                }
+                Err(e) => log::warn!(
+                    "Plugin {}: a write made in an event ({}) failed at the end of the step: {}",
+                    plugin_name(write.plugin),
+                    call_name(write.call),
+                    e.message()
+                ),
+            }
         }
+        None
     }
-    None
+
+    /// Moves `write`, whose entity left for world `index` or was never here (a player whose menu
+    /// shows a container of this world), to that world's queue with what reads see of it; the
+    /// write back when that world is gone.
+    fn hand_over(&self, write: Write, index: u32) -> Option<Write> {
+        let (inner, _) = crate::Inner::resolve(write.plugin)?;
+        let seen = self.lock().overlay.of(write.seq);
+        let mut moved = Some((write, seen));
+        if let Some(handover) = inner.server().and_then(|server| server.handover()) {
+            handover.writes_of(index, &mut |queue| {
+                if let Some((write, seen)) = moved.take() {
+                    queue.add(write, seen);
+                }
+            });
+        }
+        moved.map(|(write, _)| write)
+    }
+
+    /// Queues `write` behind the writes that wait here.
+    fn add(&self, mut write: Write, seen: Vec<(Aspect, Seen)>) {
+        let mut queue = self.lock();
+        write.seq = queue.next;
+        queue.next += 1;
+        for (aspect, seen) in seen {
+            queue.overlay.set(aspect, seen, write.seq);
+        }
+        queue.writes.push(write);
+        self.pending.store(true, Ordering::Relaxed);
+        self.due.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The other world that holds the entity `write` is for, when the server knows it (an online
+/// player).
+fn other_world(world: &dyn World, write: &Write) -> Option<u32> {
+    let Subject::Entity(entity) = write.subject else {
+        return None;
+    };
+    if world.owns(&write.subject) {
+        return None;
+    }
+    let (inner, _) = crate::Inner::resolve(write.plugin)?;
+    let index = inner.server()?.handover()?.entity_world(entity.to_u128())?;
+    (index != world.handle().index).then_some(index)
 }
 
 /// Whether `subject` is an entity that is in no world any more: removed or unloaded, or a player
@@ -411,6 +466,17 @@ fn game_changed<'a>(
                 && overlay::aspect_stamp(world, aspect).is_some_and(|now| Some(now) != *base));
         changed.then_some(aspect)
     })
+}
+
+/// The host function `call` is the type of a closure of: `entities::set_property` of
+/// `soulshale_plugin_host::api::entities::set_property::{{closure}}`.
+fn call_name(call: &'static str) -> &'static str {
+    let call = call.split("::{{closure}}").next().unwrap_or(call);
+    let start = call
+        .rmatch_indices("::")
+        .nth(1)
+        .map_or(0, |(i, sep)| i + sep.len());
+    &call[start..]
 }
 
 /// The id of a plugin for a log line.

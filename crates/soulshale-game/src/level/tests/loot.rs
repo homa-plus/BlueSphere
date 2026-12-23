@@ -1,4 +1,6 @@
 use super::*;
+use crate::item::ItemStack;
+use soulshale_base::Vec3;
 
 /// A container Paper saved with its loot table still set (`lootables.auto-replenish`, plugins)
 /// keeps its stacks through load and save, as on Paper.
@@ -80,4 +82,81 @@ fn rolled_loot_leaves_its_seed_and_time() {
     let saved = level.save_entity(id).expect("saved");
     assert_eq!(saved.get("LootTableSeed"), None);
     assert_eq!(saved.get(RECORDS_KEY), None);
+}
+
+const BARREL_AT: BlockPos = BlockPos::new(5, -60, 5);
+
+/// A plugin that adds an emerald to the container and to the opening player's inventory while
+/// the loot of a container is made.
+struct OnLoot;
+
+impl crate::hooks::GameHooks for OnLoot {
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+        kind == crate::hooks::EventKind::LootGenerate
+    }
+
+    fn event_level(&self, lent: &mut crate::hooks::LentLevel<'_>, event: &mut crate::hooks::Event) {
+        let level = &mut *lent.level;
+        let container = crate::block::ContainerRef::Block(BARREL_AT);
+        assert!(container.is_empty(level));
+        assert!(!container.read_rolls(level, &(0..27)), "rolled once");
+        container.set_slots(
+            level,
+            0,
+            vec![ItemStack::new(soulshale_data::item::ids::EMERALD.0, 1)],
+        );
+        if event.player != 0 {
+            let inventory = level.entities.acting_inventory_mut(event.player);
+            let inventory = inventory.expect("the opening player's inventory");
+            assert!(inventory.container.is_none(), "it opens after its loot");
+            inventory.items[3] = ItemStack::new(soulshale_data::item::ids::EMERALD.0, 1);
+        }
+    }
+}
+
+/// The loot goes next to what a handler puts into the container, whether a player opens it or a
+/// plugin reads it; none of it is lost or made twice.
+#[test]
+fn loot_goes_next_to_what_its_handlers_put_into_the_container() {
+    use crate::block::spawner_tests::add_player;
+    use soulshale_config::GameMode;
+    let table = "{LootTable:\"minecraft:chests/simple_dungeon\",LootTableSeed:7L}";
+    let nbt = soulshale_nbt::snbt::parse_compound(table).expect("snbt");
+    let container = crate::block::ContainerRef::Block(BARREL_AT);
+    let count = |level: &Level| -> i32 { (0..27).map(|i| container.get(level, i).count).sum() };
+    let barrel = || {
+        let mut level = crate::map::search::tests::world(false);
+        level.set_block_and_update(BARREL_AT, ids::BARREL.default_state());
+        assert!(level.load_block_entity_nbt(BARREL_AT, &nbt));
+        level
+    };
+    let mut plain = barrel();
+    container.roll_read(&mut plain, &(0..1));
+    let loot = count(&plain);
+    assert!(loot > 0);
+    for opened in [false, true] {
+        let mut level = barrel();
+        level.set_hooks(std::sync::Arc::new(OnLoot));
+        assert!(container.read_rolls(&level, &(0..1)));
+        if opened {
+            let viewer = add_player(&mut level, Vec3::new(0.5, -60.0, 0.5), GameMode::Survival);
+            let name = soulshale_data::names::menu::GENERIC_9X3;
+            let ready = crate::menu::prepare_bound(&mut level, viewer, name, BARREL_AT, 1);
+            assert_eq!(ready, Some(true));
+            let player = level.entities.player(viewer).expect("player");
+            assert_eq!(
+                player.inventory.items[3],
+                ItemStack::new(soulshale_data::item::ids::EMERALD.0, 1)
+            );
+        } else {
+            container.roll_read(&mut level, &(0..1));
+        }
+        assert_eq!(
+            container.get(&level, 0),
+            ItemStack::new(soulshale_data::item::ids::EMERALD.0, 1)
+        );
+        assert_eq!(count(&level), loot + 1);
+        container.roll_read(&mut level, &(0..27));
+        assert_eq!(count(&level), loot + 1, "a second read rolls nothing");
+    }
 }

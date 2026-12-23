@@ -346,4 +346,22 @@ impl Entities {
     pub fn menu_out(&self) -> bool {
         self.acting.as_deref().is_some_and(|a| a.menu_out)
     }
+
+    /// The inventory of the acting player `player`, where it is here with its living data.
+    pub fn acting_inventory(
+        &self,
+        player: u128,
+    ) -> Option<&crate::state::inventory::PlayerInventory> {
+        let acting = self.acting.as_deref().filter(|a| a.uuid == player)?;
+        acting.inventory.as_ref()
+    }
+
+    /// [`Self::acting_inventory`], to change.
+    pub fn acting_inventory_mut(
+        &mut self,
+        player: u128,
+    ) -> Option<&mut crate::state::inventory::PlayerInventory> {
+        let acting = self.acting.as_deref_mut().filter(|a| a.uuid == player)?;
+        acting.inventory.as_mut()
+    }
 }
