@@ -342,6 +342,15 @@ impl Level {
         self.hooks.as_ref().is_some_and(|h| h.wants(kind))
     }
 
+    /// Whether a plugin removed the entity in an event and the removal still waits
+    /// ([`crate::hooks::GameHooks::removal_waits`]).
+    pub(crate) fn removal_waits(&self, id: soulshale_world::entity::EntityId) -> bool {
+        self.hooks.as_ref().is_some_and(|hooks| {
+            let entity = self.entities.store.get(id);
+            entity.is_some_and(|e| hooks.removal_waits(e.uuid()))
+        })
+    }
+
     /// Installs the server's access to the full predicates of data pack loot conditions.
     pub fn set_loot_access(&mut self, access: Arc<dyn crate::state::loot::LootAccess>) {
         self.loot_access = Some(access);

@@ -58,13 +58,22 @@ impl Entities {
         if self.hooks.0.is_some()
             && let Some(e) = self.store.get(id)
         {
-            self.remains.push((e.uuid(), elsewhere));
+            let left = if elsewhere { i32::MAX } else { 0 };
+            self.remains.push((e.uuid(), left));
         }
     }
 
-    /// Whether something of the entity `uuid`, destroyed since [`Entities::forget_remains`], is
-    /// elsewhere now; `None` for an entity that was not destroyed.
-    pub fn remains(&self, uuid: u128) -> Option<bool> {
+    /// Notes that a player took `count` of the item entity `uuid` although a plugin removed it.
+    pub fn note_picked_up(&mut self, uuid: u128, count: i32) {
+        if let Some(noted) = self.remains.iter_mut().find(|(gone, _)| *gone == uuid) {
+            noted.1 = count;
+        }
+    }
+
+    /// How much of the entity `uuid`, destroyed since [`Entities::forget_remains`], is elsewhere
+    /// now: 0 for nothing, a count of its item, or `i32::MAX` for anything it was or carried;
+    /// `None` for an entity that was not destroyed.
+    pub fn remains(&self, uuid: u128) -> Option<i32> {
         let noted = self.remains.iter().find(|(gone, _)| *gone == uuid)?;
         Some(noted.1)
     }

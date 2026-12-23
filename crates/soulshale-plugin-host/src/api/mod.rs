@@ -313,9 +313,9 @@ pub trait Owned {
     fn stack_stamp(&self, _stack: abi::ItemStack) -> Option<u64> {
         None
     }
-    /// The names of the items, blocks and the entity type `entity` is or carries now, which the game
-    /// may turn it into; `None` when this world cannot tell (a mob: its loot is not known).
-    fn carried(&self, _entity: Uuid) -> Option<Vec<String>> {
+    /// The items, blocks and the entity type `entity` is or carries now, which the game may turn it
+    /// into; `None` when this world cannot tell (a mob: its loot is not known).
+    fn carried(&self, _entity: Uuid) -> Option<Vec<write_behind::Carried>> {
         None
     }
     /// What the game left of `entity`, which it took out of this world since the last phase of the
@@ -323,10 +323,21 @@ pub trait Owned {
     fn remains(&self, _entity: Uuid) -> Option<write_behind::Remains> {
         None
     }
-    /// Whether `write` hands out something of `carried` ([`Self::carried`]): it runs on a view that
-    /// takes no write. A world that cannot tell answers that it does.
-    fn hands_out(&self, _write: &mut write_behind::QueuedWrite, _carried: &[String]) -> bool {
-        true
+    /// What `write` hands out of `carried` ([`Self::carried`]), which loses it: the write runs on a
+    /// view that takes none. A world that cannot tell answers that all of it is a copy.
+    fn copies(
+        &self,
+        _write: &mut write_behind::WriteCall<'_>,
+        carried: &mut [write_behind::Carried],
+    ) -> write_behind::Copies {
+        write_behind::Copies {
+            names: carried.iter().map(|c| c.name.clone()).collect(),
+            rest: None,
+        }
+    }
+    /// Whether this view has the inventory of `player`, whose packets are handled now.
+    fn lends_player(&self, _player: Uuid) -> bool {
+        false
     }
     /// The UUID of an entity a queued spawn adds, drawn now as the world draws a new entity's;
     /// `None` when this world queues no spawn.
