@@ -157,6 +157,29 @@ pub fn passes(level: &Level, kind: EventKind, build: impl FnOnce(Event) -> Event
     fire(level, kind, build).is_none_or(|ev| !ev.cancelled)
 }
 
+/// `ENTITY_BLOCK_FORM` (Bukkit's `EntityBlockFormEvent`): whether plugins let the entity `id` of
+/// `entities` form `state` at `pos` (a snow golem's snow, the rose of the wither's victim).
+pub fn entity_may_form(
+    level: &Level,
+    entities: &crate::state::Entities,
+    id: soulshale_world::entity::EntityId,
+    pos: BlockPos,
+    state: BlockState,
+) -> bool {
+    let Some(hooks) = level.hooks_for(EventKind::EntityBlockForm) else {
+        return true;
+    };
+    let mut ev = Event {
+        pos,
+        key: state_text(level.block(pos)),
+        state: Some(state),
+        entity: entities.store.get(id).map_or(0, |e| e.uuid()),
+        ..Event::new(EventKind::EntityBlockForm)
+    };
+    hooks.event(crate::hooks::HookWorld::split(level, entities), &mut ev);
+    !ev.cancelled
+}
+
 /// [`fire`] of an event in the middle of block updates about `state` at `pos`: the handlers get
 /// the level writable, as on Paper, unless stacks are on their way
 /// ([`Level::while_moving_items`]). The site goes on with `state`, as Vanilla does with the state

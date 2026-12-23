@@ -115,6 +115,7 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
                 soulshale_block::class_of_block(block),
                 soulshale_block::Class::Crop | soulshale_block::Class::PitcherCrop
             )
+            && crate::hook_events::change_block_of(level, t.ents, id, pos, BlockState::AIR)
         {
             // `CropBlock.entityInside` / `PitcherCropBlock.entityInside`.
             actions.push(super::super::WorldAction::DestroyBlockBy(pos, true, id));
