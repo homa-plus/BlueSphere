@@ -740,11 +740,14 @@ pub fn items_mut(level: &mut Level, pos: BlockPos) -> Option<&mut [ItemStack]> {
     }
 }
 
-/// `BlockEntity.setChanged`: comparators next to the container read it again.
+/// `BlockEntity.setChanged`: comparators next to the container read it again. The caller may
+/// be in the middle of moving a stack.
 pub fn set_changed(level: &mut Level, pos: BlockPos) {
     let state = level.block(pos);
     if !state.is_air() {
-        level.update_neighbour_for_output_signal(pos, state.block());
+        level.while_moving_items(|level| {
+            level.update_neighbour_for_output_signal(pos, state.block());
+        });
     }
 }
 

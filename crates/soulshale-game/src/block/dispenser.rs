@@ -408,8 +408,19 @@ fn is_shulker_box(id: ItemId) -> bool {
 
 /// `DefaultDispenseItemBehavior.dispense`: runs the behaviour, plays the dispense sound (the
 /// fail click if an optional behaviour failed) and the smoke animation; returns the stack for
-/// the slot.
+/// the slot. The caller puts it back over what the slot holds, so plugins change nothing before
+/// that ([`Level::while_moving_items`]).
 fn dispense(
+    level: &mut Level,
+    source: Source,
+    stack: ItemStack,
+    behaviour: Behaviour,
+) -> ItemStack {
+    level.while_moving_items(|level| dispense_with(level, source, stack, behaviour))
+}
+
+/// [`dispense`] itself.
+fn dispense_with(
     level: &mut Level,
     source: Source,
     stack: ItemStack,

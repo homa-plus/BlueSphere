@@ -1132,7 +1132,8 @@ impl<'a> CompostEvent<'a> {
 ///  `BLOCK_PHYSICS_BATCH`. Since 1.29. The `BLOCK_PHYSICS` events of one block change's
 ///  neighbours, in the order the single events would fire, for a handler with
 ///  `subscribe_flag::BATCH`. Each entry is one
-///  event; the world does not change between them.
+///  event; the world does not change between them, unless the handler changes it
+///  (`subscribe_flag::BATCH_STOPS`).
 ///
 /// The record of [`BlockPhysicsBatch`](super::super::BlockPhysicsBatch).
 #[derive(Debug)]
@@ -1176,5 +1177,23 @@ impl<'a> PhysicsBatchEvent<'a> {
     ///  The events (at least 2); valid only during the call.
     pub fn entries(&mut self) -> &mut [abi::events::PhysicsEntry] {
         self.lent.items_mut(self.raw.entries)
+    }
+
+    ///  Since 1.60. Not 0 once a call of the handler changed the world; valid only
+    ///  during the call.
+    pub fn changed(&self) -> u32 {
+        self.lent.number(self.raw.changed)
+    }
+
+    ///  Since 1.60. Out: how many entries were delivered (from the first on), with
+    ///  `subscribe_flag::BATCH_STOPS`; 0 for
+    ///  all.
+    pub fn fired(&self) -> u32 {
+        self.raw.fired
+    }
+
+    ///  0.
+    pub fn reserved(&self) -> u32 {
+        self.raw.reserved
     }
 }

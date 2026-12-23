@@ -318,6 +318,24 @@ impl Level {
         self.plugin_writes = self.plugin_writes.wrapping_add(1);
     }
 
+    /// Runs `f`, which updates blocks while stacks of the level are between two places (taken
+    /// out of a container, or a copy that is written back afterwards): the block physics and
+    /// redstone events it fires lend the level read-only, so plugin writes wait for the end of
+    /// the step and can neither copy nor lose those stacks.
+    #[inline]
+    pub(crate) fn while_moving_items<R>(&mut self, f: impl FnOnce(&mut Level) -> R) -> R {
+        self.moving_items += 1;
+        let result = f(self);
+        self.moving_items -= 1;
+        result
+    }
+
+    /// Whether [`Self::while_moving_items`] runs.
+    #[inline]
+    pub(crate) fn moves_items(&self) -> bool {
+        self.moving_items > 0
+    }
+
     /// Whether a plugin listens to `kind` ([`Self::hooks_for`] without taking the hooks).
     #[inline]
     pub fn wants_hook(&self, kind: crate::hooks::EventKind) -> bool {
@@ -432,6 +450,8 @@ impl Level {
             safe_point_due: None,
             phase_due: None,
             plugin_writes: 0,
+            blocks_dropped: 0,
+            moving_items: 0,
             poi_changes: Vec::new(),
         };
         level.entities.poi = crate::poi::PoiManager::new_live();

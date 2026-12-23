@@ -356,6 +356,11 @@ pub struct Level {
     /// ([`crate::hooks::LentLevel`]): the site compares it around the event to know whether
     /// the world changed under its running action. Only the plugin write path bumps it.
     pub(crate) plugin_writes: u64,
+    /// How many blocks dropped their items so far: a hook site compares it around an event to
+    /// know whether the block it is about was dropped in it.
+    pub(crate) blocks_dropped: u64,
+    /// Nested [`Level::while_moving_items`] calls running now.
+    pub(crate) moving_items: u32,
     /// The server's dispatcher for command blocks and command block minecarts.
     pub(crate) command_runner:
         Option<Arc<dyn crate::state::block::technical::command_block::CommandRunner>>,

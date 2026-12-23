@@ -119,6 +119,15 @@ impl Lent {
         unsafe { crate::text::str(s) }
     }
 
+    /// A number of the lent record, as the host's calls left it by now.
+    pub(crate) fn number(&self, number: *const u32) -> u32 {
+        let one = abi::Items {
+            ptr: number,
+            len: usize::from(!number.is_null()),
+        };
+        self.items(one).first().copied().unwrap_or_default()
+    }
+
     /// Bytes of the lent record.
     pub(crate) fn bytes<'a>(&self, bytes: abi::Bytes) -> &'a [u8] {
         // SAFETY: as `str`.

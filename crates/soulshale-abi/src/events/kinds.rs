@@ -880,6 +880,13 @@ decl! {
             /// Since 1.42. The handler runs only where a [`SOLE`] one would not: another plugin's
             /// handler comes after it. Not with [`SOLE`].
             NOT_SOLE = 64,
+            /// Since 1.60. With [`BATCH`]: the handler ends a [`PhysicsBatchEvent`] after an entry
+            /// whose handling changed the world: it looks at `changed` after each entry and, once
+            /// that is not 0, writes the number of entries it delivered to `fired` and returns.
+            /// The host then runs what the change caused and sends the rest anew. Only a handler
+            /// with this flag may write the world inside a batch; for others such writes wait, as
+            /// in every event that lends its world read-only.
+            BATCH_STOPS = 128,
         }
     }
     structs {

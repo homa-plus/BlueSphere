@@ -136,7 +136,16 @@ impl Digging {
             if let Some(level) = ctx.level.level_mut() {
                 level.update_neighbors_at(target, existing.block());
             }
-        } else if !ctx.lend_level(|level| level.set_block(target, state, update::ALL_IMMEDIATE)) {
+        } else if !ctx.lend_level(|level| {
+            let flags = update::ALL_IMMEDIATE;
+            match level.level_mut() {
+                // The contents of a container item go into the placed block afterwards.
+                Some(level) if state.has(soulshale_data::block::flags::HAS_BLOCK_ENTITY) => {
+                    level.while_moving_items(|level| level.set_block(target, state, flags))
+                }
+                _ => level.set_block(target, state, flags),
+            }
+        }) {
             return false;
         }
         // `placedState.is(block)`: the block components, `setPlacedBy` and `PLACED_BLOCK` only
