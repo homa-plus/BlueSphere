@@ -271,6 +271,19 @@ pub(crate) fn unpack_when_ready(level: &mut Level, pos: BlockPos) -> bool {
     false
 }
 
+/// Whether reading the slots at `pos` leaves its loot table alone: `CrafterBlockEntity` overrides
+/// `getItem` and `isEmpty` without `unpackLootTable`, so only `setItem`, `removeItem` and opening
+/// its menu roll it.
+pub(crate) fn reads_unrolled(level: &Level, pos: BlockPos) -> bool {
+    matches!(level.block_entity(pos), Some(BlockEntity::Crafter(_)))
+}
+
+/// `getItem` and `isEmpty` of a hopper or comparator: [`unpack_when_ready`] for the containers
+/// that roll their loot table when read.
+pub(crate) fn read_when_ready(level: &mut Level, pos: BlockPos) -> bool {
+    reads_unrolled(level, pos) || unpack_when_ready(level, pos)
+}
+
 /// Rolls the containers of [`unpack_when_ready`] whose searches ended (once per tick).
 pub(crate) fn unpack_waiting(level: &mut Level) {
     if level.searches.waiting.is_empty() {
@@ -319,7 +332,14 @@ pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
     fill_with(level, &table, seed, origin, luck, player, &mut items, maps);
     loot_event(level, pos, 0, player, &table, &before, &mut items);
     let changed = items != before;
-    if let Some(slots) = level.block_entity_mut(pos).and_then(loot_slots) {
+    if let Some(BlockEntity::Crafter(crafter)) = level.block_entity_mut(pos) {
+        // `CrafterBlockEntity.setItem`: loot in a disabled slot enables it.
+        for (slot, stack) in items.into_iter().enumerate() {
+            if before.get(slot) != Some(&stack) {
+                crafter.set_item(slot, stack);
+            }
+        }
+    } else if let Some(slots) = level.block_entity_mut(pos).and_then(loot_slots) {
         for (slot, stack) in slots.iter_mut().zip(items) {
             *slot = stack;
         }

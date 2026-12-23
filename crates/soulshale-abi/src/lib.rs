@@ -42,8 +42,9 @@
 //! is refused with [`status::WRONG_PHASE`]. `[read]` functions also answer in read-only contexts
 //! (events fired while the world is ticking). Inside the handlers of `PLAYER_INTERACT`,
 //! `INVENTORY_CLICK`, `INVENTORY_DRAG`, `CRAFT_ITEM` (a container's menu) and
-//! `INVENTORY_MOVE_ITEM` the event's world lends its level: block, block entity and block
-//! container writes apply at once there, and the action after the event runs on them. A loaded
+//! `INVENTORY_MOVE_ITEM` the event's world lends its level: block, block entity and container
+//! writes (of blocks, minecarts and boats) apply at once there, and the action after the event
+//! runs on them; `INVENTORY_PICKUP_ITEM` lends its entities as well. A loaded
 //! chunk's plugin data (`worlds::set_plugin_data` with `data_scope::CHUNK`) is writable there
 //! too and inside `BLOCK_GROW`, `BLOCK_FORM`, `BLOCK_SPREAD`, `BLOCK_FADE`,
 //! `FLUID_LEVEL_CHANGE` and `BLOCK_FLUID_FLOW`; other writes and other in-tick events answer

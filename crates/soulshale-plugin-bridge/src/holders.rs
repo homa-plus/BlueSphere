@@ -289,6 +289,30 @@ pub(super) fn write_block(
     Ok(())
 }
 
+/// The minecart, boat or chested entity `h` names, when `w` sees it in its level.
+pub(super) fn container_entity(w: &impl ReadWorld, h: &Holder) -> Option<EntityId> {
+    match entity(w.level().ok()?, h.entity) {
+        Ok(EntityHolder::Container(id)) => Some(id),
+        _ => None,
+    }
+}
+
+/// [`write_block`] for the slots of a [`container_entity`].
+pub(super) fn write_container(
+    w: &mut impl super::LevelWrite,
+    id: EntityId,
+    first: u32,
+    new: Vec<ItemStack>,
+) -> Result<()> {
+    let c = ContainerRef::Entity(id);
+    let slots = range(c.size(w.level()?), first, new.len())?;
+    if !slots.is_empty() {
+        w.stacks().link_inventory(w.world_id());
+    }
+    c.set_slots(w.level_mut()?, slots.start, new);
+    Ok(())
+}
+
 /// The offers of a merchant holder (`ENTITY`, `MENU`). A merchant entity is read from the
 /// world's entities, which an event lends apart from its level (a dying villager).
 pub(super) fn offers(w: &impl ReadWorld, h: &Holder) -> Result<MerchantOffers> {

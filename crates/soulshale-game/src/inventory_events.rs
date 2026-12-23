@@ -8,7 +8,7 @@ use crate::hooks::EventKind;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 
-use crate::hooks::{Event, GameHooks, HookWorld, Place, item_snbt, parse_item};
+use crate::hooks::{Event, GameHooks, HookWorld, LentLevel, Place, item_snbt, parse_item};
 use crate::item::ItemStack;
 
 /// A stack a handler put in place of the event's (`None`: unchanged or bad SNBT).
@@ -276,25 +276,21 @@ pub fn brewing_fuel(
 /// to pick up the item entity `item_entity` holding `stack`. `false` cancels it.
 pub fn container_pickup(
     hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
+    lent: &mut LentLevel<'_>,
     at: Vec3,
     minecart: u128,
     item_entity: u128,
     stack: &ItemStack,
 ) -> bool {
-    if !hooks.wants(EventKind::InventoryPickupItem) {
-        return true;
-    }
-    hooks.cancellable(
-        world,
-        Event {
-            entity: minecart,
-            other: item_entity,
-            from: Place::at(at),
-            item: item_snbt(stack),
-            ..Event::new(EventKind::InventoryPickupItem)
-        },
-    )
+    let mut ev = Event {
+        entity: minecart,
+        other: item_entity,
+        from: Place::at(at),
+        item: item_snbt(stack),
+        ..Event::new(EventKind::InventoryPickupItem)
+    };
+    hooks.event_level(lent, &mut ev);
+    !ev.cancelled
 }
 
 /// `HopperInventorySearchEvent`: the hopper at `hopper` looks for its source (or `destination`)

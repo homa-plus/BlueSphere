@@ -884,6 +884,9 @@ impl LevelView<'_> {
         let uuid = holder.entity.to_u128();
         match holder.kind {
             soulshale_abi::inventories::holder::ENTITY => {
+                if let Some(id) = holders::container_entity(self, holder) {
+                    return holders::write_container(self, id, first, new);
+                }
                 let inventory = self.event_inventory(uuid)?;
                 if end > PLAYER_INVENTORY_SLOTS {
                     return Err(Error::invalid("the slots go beyond the holder"));

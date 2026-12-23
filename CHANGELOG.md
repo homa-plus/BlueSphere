@@ -134,6 +134,9 @@ version shows its section.
   the border (`event::WorldInit`, plugin ABI `soulshale.events` 1.47). Bukkit plugins can set
   everything in `WorldInitEvent` as on Paper, also for worlds with their own generator; before,
   calls like `World.setSpawnLimit` failed there.
+- What a plugin changes in `InventoryPickupItemEvent` (the hopper's or hopper minecart's slots, the
+  lying item) applies at once, like on Paper. Before, a slot it wrote could stay unwritten, with
+  "an event changed ..." in the console.
 - Plugins hear of more: the armour a joining player wears, the lock
   of a container before it opens (also when a plugin opens it), the results of a crafter's menu,
   what hopper minecarts search, every removed beacon, and the cause of entities removed by `/kill`.
@@ -304,6 +307,9 @@ version shows its section.
 - `/plugins` shows operators of level 3 and above why a plugin failed. Everyone else sees that it
   failed.
 - Frostbites no longer spawn on Peaceful, and those already there disappear, as in Vanilla.
+- A crafter with an unopened loot table behaves as in Vanilla: comparators, hoppers below it and
+  breaking it no longer roll its loot. A hopper or dropper that puts an item in does, and the item
+  replaces the loot of its slot.
 - Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
   client that clicks, digs or picks a block with no open side gets no answer about it. Blocks a
   player can see, and those around a mined block, are sent as before.

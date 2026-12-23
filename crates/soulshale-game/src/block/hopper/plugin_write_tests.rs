@@ -270,3 +270,47 @@ fn partial_pickup_by_hoppers_syncs_the_remainder_even_in_vanilla() {
         assert!(level.entities.item(drop).is_none());
     }
 }
+
+/// What a handler of `INVENTORY_PICKUP_ITEM` writes into the hopper or takes from the lying
+/// stack applies before the pickup, and nothing is taken of an item it removed.
+#[test]
+fn pickup_goes_on_with_what_the_handler_left() {
+    use crate::block::container::ContainerRef;
+    use crate::item_entity::ItemData;
+    use soulshale_base::Vec3;
+    use soulshale_world::entity::{EntityId, NetworkIds};
+
+    struct OnPickup(EntityId, Option<i32>);
+
+    impl GameHooks for OnPickup {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::InventoryPickupItem
+        }
+        fn event_level(&self, lent: &mut LentLevel<'_>, _: &mut Event) {
+            put(lent.level, HOPPER, 0, 5);
+            match (self.1, lent.level.entities.item_mut(self.0)) {
+                (Some(n), Some(data)) => data.stack.count = n,
+                _ => lent.level.despawn(self.0),
+            }
+            lent.level.note_plugin_write();
+        }
+    }
+
+    for (left, taken) in [(Some(3), 3), (None, 0)] {
+        let mut level = flat_level();
+        place(&mut level, HOPPER, ids::HOPPER);
+        let drop = level.entities.spawn_item(
+            NetworkIds::new().next(),
+            1,
+            Vec3::new(4.5, -58.0, 4.5),
+            Vec3::ZERO,
+            0.0,
+            ItemData::new(ItemStack::new(items::STONE.0, 8), 0, None, 0),
+        );
+        level.set_hooks(Arc::new(OnPickup(drop, left)));
+        let into = ContainerRef::Block(HOPPER);
+        assert_eq!(super::add_item_entity(&mut level, into, drop), taken > 0);
+        assert_eq!(count(&level, HOPPER), 5 + taken);
+        assert!(level.entities.item(drop).is_none());
+    }
+}
