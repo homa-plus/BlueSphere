@@ -7,6 +7,17 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 status-level = "fail"
 final-status-level = "slow"
 
+# Saving a chest and a player of over 100 MiB each takes about 2 GiB, twice what
+# scripts/mem-guard.sh plans per test thread: both formats at once got a test killed on a machine
+# short of memory. One at a time, on two threads. The other profiles inherit this.
+[[profile.default.overrides]]
+filter = 'test(/^server::extra_worlds_tests::large_records::large_records_are_saved_/)'
+test-group = "large-records"
+threads-required = 2
+
+[test-groups]
+large-records = { max-threads = 1 }
+
 [profile.ci]
 fail-fast = false
 # Flaky tests must be fixed, not hidden by retries.
