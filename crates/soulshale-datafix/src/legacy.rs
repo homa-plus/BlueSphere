@@ -1,7 +1,5 @@
-//! The fixes of 1.16.1 (2567) up to 1.20 that structure templates still need: data packs ship
-//! templates saved by those versions, and Vanilla upgrades them when it loads them
-//! (`StructureTemplateManager.readStructure`). Chunks of these versions are refused, so only
-//! templates reach these steps. Fixes of versions before 2567 are not ported.
+//! The fixes of 1.16.1 (2567) up to 1.20 of blocks, items, entities and block entities, which
+//! the walkers of [`super::pre120`] run.
 
 #![allow(
     clippy::cast_possible_truncation,

@@ -163,7 +163,7 @@ and heroes, and sets a raid's bad omen level.
 
 ## Structure templates
 
-`raw::structures` (`soulshale.structures` 1.0) works with structure templates, the format of
+`raw::structures` (`soulshale.structures` 1.1) works with structure templates, the format of
 structure blocks and Vanilla's `.nbt` files, each step in one call: `load` reads template NBT
 (gzip or not), `capture` copies an area of a world (up to 512×384×512 blocks, with its
 entities on request), `find` takes one of the data packs or the world's `generated` folder,
@@ -173,6 +173,28 @@ integrity with a seed, a palette and the entities. Block entities placed get the
 data, entities a new UUID each; what stood there before is replaced without dropping its
 contents. `info` tells the size, palettes, blocks and entities, `save` the template's NBT.
 A template handle belongs to the plugin until `release`.
+
+`capture` and `place` stop their world until they are done: roughly 0.2 µs per block to capture
+and 0.3 to 0.6 µs to place, so 64×64×64 blocks can take longer than a tick. Two ways around that:
+
+- `place_begin` plans the placement on a thread of the server, then `place_part` places about as
+  many blocks per call as you say, e.g. once per tick until it returns true. All parts together
+  give the same result as one `place`, however you cut them.
+- [`raw::chunks::read` and `write`](#chunks) move plain blocks of large areas faster and chunk by
+  chunk.
+
+```rust
+let placement = raw::structures::place_begin(ctx, world, template, &spec)?;
+// Then once per tick:
+if raw::structures::place_part(ctx, world, placement, 20_000)? {
+    raw::structures::place_release(placement)?;
+}
+```
+
+The world goes on between two parts: water flows and sand falls. Place with `place_flag::STRICT`
+where that matters. `place_release` before the end leaves out the
+rest; what was placed stays. A placement that
+is not complete when the server stops is not continued.
 
 ## Maps
 

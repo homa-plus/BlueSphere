@@ -6,7 +6,7 @@ mod villager;
 
 use soulshale_nbt::{Compound, Tag};
 
-use super::{block, block_entity, item, steps};
+use super::{block, block_entity, early as before_1_12, item, steps};
 use crate::{Ctx, compound_mut, get_str, id_of, list_mut};
 
 pub(super) use early::legacy_state;
@@ -27,6 +27,7 @@ fn entity(c: &mut Compound, cx: Ctx) {
     if get_str(c, "id").is_none() {
         return;
     }
+    before_1_12::entity_id(c, cx);
     namespace_id(c);
     for key in steps(cx) {
         step(c, key);
@@ -57,6 +58,10 @@ pub(super) fn step(c: &mut Compound, key: i32) {
     namespace_id(c);
     let id = id_of(c, "id");
     match key {
+        // `EntityShulkerColorFix`.
+        808_1 if id == "minecraft:shulker" && c.get("Color").is_none() => {
+            c.insert("Color", 10i8);
+        }
         1451_3 => early::block_states(c, &id),
         1451_5 => early::step_1451_5(c, &id),
         1456_0 if id == "minecraft:item_frame" => early::item_frame_facing(c),

@@ -175,7 +175,7 @@ fn step(c: &mut Compound, key: i32) {
             }
         }
         4541_0 => rename_item(c, &[("minecraft:chain", "minecraft:iron_chain")]),
-        _ => super::legacy::item(c, key),
+        _ => {}
     }
 }
 
@@ -195,7 +195,7 @@ pub(super) fn rename_item_name(name: &mut String, cx: Ctx) {
             3692_0 => &[("minecraft:grass", "minecraft:short_grass")],
             3800_0 => &[("minecraft:scute", "minecraft:turtle_scute")],
             4541_0 => &[("minecraft:chain", "minecraft:iron_chain")],
-            _ => super::legacy::item_renames(key),
+            _ => continue,
         };
         if let Some((_, new)) = renames.iter().find(|(old, _)| ns(name) == *old) {
             (*new).clone_into(name);

@@ -1018,7 +1018,7 @@ fn new_global(
         },
         plugin: crate::global::PluginParts::new(
             config.server.proxy.bungeecord || !config.server.proxy.velocity_secret.is_empty(),
-            parts.plugins,
+            parts.plugins.clone(),
             parts.net_hooks,
             journal,
             tags,
@@ -1038,6 +1038,7 @@ fn new_global(
                 soulshale_game::player::install_language(Arc::clone(&language));
                 language
             },
+            plugins: parts.plugins.clone(),
             broadcast_console_to_ops: config.properties.broadcast_console_to_ops,
             broadcast_rcon_to_ops: config.properties.broadcast_rcon_to_ops,
         },

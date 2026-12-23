@@ -266,13 +266,18 @@ fn an_idle_lease_on_the_way_is_no_cycle() {
     let first = Arc::new(Slot::<Log>::new("first"));
     let second = Arc::new(Slot::<Log>::new("second"));
     let done = Arc::new(AtomicBool::new(false));
+    // The lender stays until the owner is gone: the owner may be in a call on the first world
+    // when `done` is set, and nobody would lend it to that call.
+    let owner_gone = Arc::new(AtomicBool::new(false));
     let lender = {
-        let (first, done) = (Arc::clone(&first), Arc::clone(&done));
+        let (first, owner_gone) = (Arc::clone(&first), Arc::clone(&owner_gone));
         spawn(move || {
             let _owned = first.own();
             let mut world = Vec::new();
             first.hold(&mut world, true, || {
-                owner_wait(Wait::Join, || done.load(Ordering::Acquire).then_some(()));
+                owner_wait(Wait::Join, || {
+                    owner_gone.load(Ordering::Acquire).then_some(())
+                });
             });
         })
     };
@@ -297,7 +302,9 @@ fn an_idle_lease_on_the_way_is_no_cycle() {
         .count();
     end_leases();
     done.store(true, Ordering::Release);
-    owner.join().expect("owner");
+    let owner = owner.join();
+    owner_gone.store(true, Ordering::Release);
+    owner.expect("owner");
     lender.join().expect("lender");
     assert_eq!(refused, 0, "of {ROUNDS} calls");
 }

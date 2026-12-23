@@ -19,6 +19,7 @@ use soulshale_game::level::{
     EVENT_RANGE, EventKind, Level, LevelOutput, SectionChanges, level_event_packet,
     particles_reach, sound_packet, sound_range,
 };
+use soulshale_game::player::PlayerChunks;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::codec::{write_varint, write_varlong};
 use soulshale_protocol::ids::play::clientbound as ids;
@@ -55,6 +56,31 @@ struct ChunkUpdates {
     light: Option<(Arc<SharedPacket>, u64)>,
     /// The changed blocks per section, each followed by the data of the block entities there.
     blocks: Vec<Arc<SharedPacket>>,
+}
+
+impl ChunkUpdates {
+    /// The bytes of the block changes.
+    fn block_bytes(&self) -> usize {
+        self.blocks.iter().map(|packet| packet.len()).sum()
+    }
+
+    /// The bytes of the light update.
+    fn light_bytes(&self) -> usize {
+        self.light.as_ref().map_or(0, |(packet, _)| packet.len())
+    }
+}
+
+/// Whether a player that has the chunk at `pos` gets its light update with `stamp`:
+/// `ChunkMap.isChunkOnTrackedBorder`, the client lights the chunks inside its view itself, but
+/// not the changes it got with whole chunks. A chunk packet encoded after the light change
+/// holds its light, as will one still to go out.
+fn gets_light(chunks: &PlayerChunks, pos: ChunkPos, stamp: u64) -> bool {
+    !chunks.is_pending(pos)
+        && !chunks.has_light(pos, stamp)
+        && (chunks.needs_light(pos)
+            || (-1..=1).any(|dz| {
+                (-1..=1).any(|dx| chunks.lacks_terrain(ChunkPos::new(pos.x + dx, pos.z + dz)))
+            }))
 }
 
 impl WorldUpdates {
@@ -97,6 +123,7 @@ impl WorldUpdates {
         output
             .block_entity_updates
             .retain(|&pos| later.get(&pos.section()).is_none_or(|c| !c.contains(pos)));
+        self.leave_out_changes(level);
         let entities = &level.entities;
         let targets = EventTargets::new(entities, &level.values, (global, frame), world);
         let mut done = Sent::default();
@@ -113,20 +140,13 @@ impl WorldUpdates {
                 let Some(view) = chunks.view() else {
                     continue;
                 };
-                // `ChunkMap.isChunkTracked`.
-                let tracked = |pos: ChunkPos| view.contains(pos, true) && !chunks.is_pending(pos);
                 for (pos, updates) in changed.near(view, &mut near) {
-                    if !tracked(pos) {
+                    // `ChunkMap.isChunkTracked`.
+                    if chunks.lacks_terrain(pos) || chunks.skips_changes(pos) {
                         continue;
                     }
-                    // `ChunkMap.isChunkOnTrackedBorder`: the client lights the chunks inside
-                    // its view itself. A chunk packet encoded after the light change holds its
-                    // light.
                     if let Some((packet, stamp)) = &updates.light
-                        && !chunks.has_light(pos, *stamp)
-                        && (-1..=1).any(|dz| {
-                            (-1..=1).any(|dx| !tracked(ChunkPos::new(pos.x + dx, pos.z + dz)))
-                        })
+                        && gets_light(chunks, pos, *stamp)
                     {
                         player.connection.sink.send_shared(packet);
                     }
@@ -173,8 +193,66 @@ impl WorldUpdates {
             *reuse = output;
         }
         merge_changes(&mut level.output().changed, later);
+        let (chunks, held) = (&level.chunks, &self.held);
         for (_, player) in level.entities.all_players_mut() {
-            player.connection.chunks.clear_sent_light();
+            player
+                .connection
+                .chunks
+                .changes_broadcast(|pos| chunks.relight_reaches(pos) || held.contains_key(&pos));
+        }
+    }
+
+    /// Chooses the changes the players get with the whole chunk instead
+    /// ([`PlayerChunks::goes_whole`]): only for connections with much queued, or while such
+    /// chunks are on their way.
+    fn leave_out_changes(&self, level: &mut Level) {
+        if self.per_chunk.is_empty() {
+            return;
+        }
+        let total: usize = self
+            .per_chunk
+            .values()
+            .map(|u| u.block_bytes().saturating_add(u.light_bytes()))
+            .sum();
+        let mut changed = None;
+        let mut near = Vec::new();
+        for (_, player) in level.entities.all_players_mut() {
+            let connection = &mut player.connection;
+            let (mut queued, limit) = connection.sink.backlog();
+            let chunks = &mut connection.chunks;
+            let Some(view) = chunks.view() else {
+                continue;
+            };
+            if queued.saturating_add(total) <= limit / 4 && !chunks.has_waiting_changes() {
+                continue;
+            }
+            let changed = changed.get_or_insert_with(|| ChangedChunks::new(&self.per_chunk));
+            for (pos, updates) in changed.near(view, &mut near) {
+                let bytes = updates.block_bytes();
+                if bytes == 0 || chunks.lacks_terrain(pos) {
+                    continue;
+                }
+                if chunks.goes_whole(pos, bytes, queued, limit) {
+                    chunks.send_whole(pos, true);
+                } else {
+                    queued = queued.saturating_add(bytes);
+                }
+            }
+            // The light the client needs follows from the blocks left out.
+            for (pos, updates) in changed.near(view, &mut near) {
+                let Some((_, stamp)) = &updates.light else {
+                    continue;
+                };
+                if chunks.lacks_terrain(pos) || !gets_light(chunks, pos, *stamp) {
+                    continue;
+                }
+                let after = queued.saturating_add(updates.light_bytes());
+                if after > limit / 4 {
+                    chunks.send_whole(pos, false);
+                } else {
+                    queued = after;
+                }
+            }
         }
     }
 

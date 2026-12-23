@@ -77,7 +77,8 @@ impl WorldPlayers {
             let sink = &player.connection.sink;
             // A player the server moves itself (a test player without a client) has no
             // connection tick that acknowledges.
-            if let Some(sequence) = player.connection.play.take_ack()
+            let ack = player.connection.play.take_ack();
+            if let Some(sequence) = ack
                 && !player.survival.simulate_movement
             {
                 sink.send(&BlockChangedAck { sequence });
@@ -85,6 +86,11 @@ impl WorldPlayers {
             let Some(entity) = level.entities.store.get(id) else {
                 continue;
             };
+            let at = ack.map(|_| {
+                let at = entity.pos();
+                BlockPos::containing(at.x, at.y, at.z).chunk()
+            });
+            player.connection.chunks.changes_acknowledged(at);
             let actor = actor_of(
                 &entity,
                 player.game_mode,
@@ -414,7 +420,7 @@ impl WorldPlayers {
         match how {
             Leave::Kick(reason) => {
                 let shown = style::console(style::NAME, &name);
-                log::info!("{shown} lost connection: {}", reason.plain());
+                log::info!("{shown} lost connection: {}", global.edge.english(&reason));
                 player.connection.sink.kick(*reason);
             }
             Leave::Disconnected => log::info!(

@@ -7,6 +7,9 @@ version shows its section.
 
 ### Worlds
 
+- Players who watch a very large building change (a plugin or `/fill` that replaces millions of
+  blocks around them) stay connected. A connection that is behind gets the changed chunks again as
+  a whole, at the pace its client takes them.
 - What does not fit into a saved chunk or player any more (above 1 GiB) still goes to a file in
   `set-aside/`, and now it is back in its place when the chunk or player is loaded again. Keep that
   folder with the world. Files written there by earlier versions are not read on their own.
@@ -26,6 +29,12 @@ version shows its section.
 - A world folder with symbolic links is refused before anything is written into it.
 - Broken data packs are reported instead of stopping the server: very long chains of density
   functions or advancements, and flat worlds with layers above the height limit.
+- Structure files saved by Minecraft versions before 1.16.1 load with the right blocks, block contents,
+  entities and items, as in Vanilla, wherever they come from: data packs, structure blocks, `/place
+  template` or plugins. Before, a sign from 1.13 became air, for example. The console names files
+  that are too old to be upgraded completely (from before 1.9).
+- Players who last joined before 1.20, and maps, raids and scoreboards from that time, are upgraded
+  completely in worlds that a newer version has already opened.
 - A chest boat or mount whose chunk unloads while exactly one player rides it no longer disappears.
 - Creating a world (for example with Multiverse) no longer stops the server while a slow disk writes
   its files. If the power fails in that moment, the next start creates what is missing again.
@@ -42,6 +51,17 @@ version shows its section.
 
 ### Plugins
 
+- Plugins written in Rust add and remove commands while the server runs (`Ctx::command`,
+  `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
+  once, and a removed command leaves nothing in memory. More in
+  [Commands and permissions](docs/plugins-commands.md#commands-while-the-plugin-runs).
+- Command suggestions of a Rust plugin can begin at any place of the typed text
+  (`SuggestRequest::set_start`), so `/place max n` offers `north` and not `max north`. Slow ones are
+  found off the tick (`Command::suggests_async`, `Command::async_suggestions`). WebAssembly plugins
+  get this and the commands above with the next version of their layer, without a permission. More in
+  [Suggestions](docs/plugins-commands.md#suggestions).
+- When the last command with slow suggestions is removed, the server answers suggestions on the tick
+  again. A development reload also takes over new, changed and removed commands.
 - A world with a plugin's generator keeps the terrain that generator chose when another plugin
   registers a chunk populator (`slots::populator`). Before, such a world also got the server's
   surface, caves, decorations or structures its generator had turned off, and a plugin that replaces
@@ -234,10 +254,19 @@ version shows its section.
   for a world that is not loaded. Reading light, setting biomes, reading and setting block properties
   and spawning an item or armor stand in an event do the same. Chunk coordinates outside the world
   are always refused: the world's chunks are -1,875,000 to 1,874,999.
+- The console, the log and RCON show the translated texts of native and WebAssembly plugins
+  (`lang/en_us.json`) in English. Before, only the arguments or the key appeared there. The log also
+  says in words why a player was kicked, as in Vanilla, not with the key of the text.
+- Native and WebAssembly plugins read the server's version, its memory and CPU use, the settings of
+  `soulshale.toml` and the facts about blocks, items, entity types and attributes already in `load`.
+  Before, these calls failed there with `WrongPhase`.
 - A chunk a plugin captures (`capture_chunk`, `capture_chunks`) holds the current contents of chests
   and other block entities, also of those placed a moment ago. Before, they were as of the last save.
   A chunk that has just unloaded is captured with its last changes too. This also applies to Java
   plugins that read chunks through `ChunkMap.read`, for example map plugins.
+- Plugins place large structure templates in parts, so the world no longer has to wait for the whole
+  template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
+  same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
 
 ### Tunnel
 

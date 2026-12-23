@@ -355,6 +355,26 @@ mod tests {
     }
 
     #[test]
+    fn starts_of_several_providers_are_joined() {
+        // Two arguments at the same place; the first provider completes the last word only.
+        let input = "x one t";
+        let words = SuggestionsBuilder::new(input, 2);
+        let mut last = words.offset(6);
+        last.suggest_matching(["two", "three", "one"]);
+        let mut whole = words.offset(2);
+        whole.suggest_matching(["one tree"]);
+        let alone = Suggestions::merge(input, vec![last.build(), Suggestions::default()]);
+        assert_eq!((alone.start, alone.end), (6, 7));
+        assert_eq!(alone.texts(), ["three", "two"]);
+
+        let mut last = words.offset(6);
+        last.suggest_matching(["two"]);
+        let both = Suggestions::merge(input, vec![last.build(), whole.build()]);
+        assert_eq!((both.start, both.end), (2, 7));
+        assert_eq!(both.texts(), ["one tree", "one two"]);
+    }
+
+    #[test]
     fn matches_sub_strings() {
         assert!(matches_sub_str("q", "query"));
         assert!(matches_sub_str("st", "minecraft:armor_stand"));

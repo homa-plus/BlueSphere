@@ -650,7 +650,8 @@ impl WorldPlayers {
         }
     }
 
-    /// Whether `chunk` is in view of `player` but not sent yet.
+    /// Whether `chunk` is in view of `player` but not sent yet: one that only goes out again
+    /// keeps its entities.
     pub(crate) fn chunk_pending(
         entities: soulshale_game::entities::TrackerView<'_>,
         player: EntityId,
@@ -658,7 +659,7 @@ impl WorldPlayers {
     ) -> bool {
         entities
             .player(player)
-            .is_some_and(|p| p.connection.chunks.is_pending(chunk))
+            .is_some_and(|p| p.connection.chunks.lacks_terrain(chunk))
     }
 
     /// Sends the tracker's updates: each encoded once, then copied into one batch per viewer

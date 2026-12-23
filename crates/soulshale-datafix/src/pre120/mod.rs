@@ -10,13 +10,15 @@
 //! version declares them. Fixes from 2567 on that structure templates need too are shared with
 //! `legacy`.
 //!
-//! What cannot be converted safely is refused ([`Refusal`]) instead of guessed: data of a
-//! version before 1139, records without the form of their version, block ids Vanilla does not
+//! What cannot be converted safely is refused ([`Refusal`]) instead of guessed: worlds of a
+//! version before 1139 (single records of players and structure files reach back to
+//! [`OLDEST_RECORD`]), records without the form of their version, block ids Vanilla does not
 //! know (modded worlds), customized worlds.
 
 mod block;
 mod block_entity;
 mod chunk;
+mod early;
 mod entity;
 mod flatten;
 mod item;
@@ -31,12 +33,15 @@ pub use structures::LegacyStructures;
 
 use std::fmt;
 
-use soulshale_nbt::Compound;
+use soulshale_nbt::{Compound, Tag};
 
 use super::{Ctx, data_version};
 
 /// Oldest data version upgraded: 1.12 (1139).
 pub const OLDEST: i32 = 1139;
+/// Oldest data version from which on every fix of entities, block entities, item stacks and block
+/// states is here, before 1.9: player data and structure files can be older than [`OLDEST`].
+pub const OLDEST_RECORD: i32 = 165;
 /// The data version the records leave this stage with: 1.20 (3463).
 pub const TARGET: i32 = super::OLDEST_DATA_VERSION;
 
@@ -71,8 +76,9 @@ pub fn is_pre_1_20(data_version: i64) -> bool {
     (i64::from(OLDEST)..i64::from(TARGET)).contains(&data_version)
 }
 
-/// Every version key of a fix between 1.12 and 1.20, in order.
+/// Every version key of a fix up to 1.20 (from [`OLDEST_RECORD`] on), in order.
 const STEPS: &[i32] = &[
+    502_0, 700_0, 701_0, 702_0, 703_0, 704_0, 705_0, 804_0, 806_0, 808_1, 813_0, 820_0, 1125_0,
     1344_0, 1446_0, 1450_0, 1451_0, 1451_1, 1451_2, 1451_3, 1451_4, 1451_5, 1451_6, 1451_7, 1456_0,
     1458_0, 1460_0, 1466_0, 1470_0, 1474_0, 1475_0, 1480_0, 1481_0, 1483_0, 1484_0, 1486_0, 1487_0,
     1488_0, 1490_0, 1492_0, 1494_0, 1496_0, 1500_0, 1501_0, 1502_0, 1506_0, 1510_0, 1514_0, 1515_0,
@@ -143,7 +149,7 @@ pub fn upgrade_entity_chunk(root: &mut Compound) -> Fix {
 pub fn upgrade_poi_chunk(root: &mut Compound) -> Fix {
     let version = root
         .get("DataVersion")
-        .and_then(soulshale_nbt::Tag::as_i64)
+        .and_then(Tag::as_i64)
         .unwrap_or(1945);
     if version >= i64::from(TARGET) {
         return Ok(());
@@ -174,7 +180,12 @@ pub fn upgrade_player(root: &mut Compound) -> Fix {
     if version >= i64::from(TARGET) {
         return Ok(());
     }
-    let cx = context("the player data", version)?;
+    if version < i64::from(OLDEST_RECORD) {
+        return Err(Refusal(format!(
+            "the player data has data version {version}, older than Minecraft 1.9"
+        )));
+    }
+    let cx = Ctx::new(version);
     entity::player(root, cx);
     finish(root);
     Ok(())
@@ -196,4 +207,32 @@ pub fn upgrade_saved_data(id: &str, root: &mut Compound) -> Fix {
     saved_data::saved_data(id, root, cx);
     finish(root);
     Ok(())
+}
+
+/// Upgrades a block state (`{Name, Properties}`) of `data_version` in place to 1.20.
+pub(crate) fn block_state(state: &mut Compound, data_version: i64) {
+    block::block_state(state, Ctx::new(data_version));
+}
+
+/// Upgrades a block entity of `data_version` in place to 1.20; `false` if Vanilla cannot read it
+/// at that version and leaves it as it is.
+pub(crate) fn block_entity(nbt: &mut Compound, data_version: i64) -> bool {
+    let cx = Ctx::new(data_version);
+    let known = early::knows_block_entity(nbt, cx);
+    if known {
+        block_entity::block_entity(nbt, cx);
+    }
+    known
+}
+
+/// Upgrades an entity with its passengers like [`block_entity`].
+pub(crate) fn entity(nbt: &mut Tag, data_version: i64) -> bool {
+    let cx = Ctx::new(data_version);
+    let known = nbt
+        .as_compound()
+        .is_some_and(|c| early::knows_entity(c, cx));
+    if known {
+        entity::entity_tree(nbt, cx);
+    }
+    known
 }

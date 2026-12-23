@@ -321,6 +321,8 @@ pub struct StructureTemplate {
     size: BlockPos,
     /// `author`: who saved it with a structure block (not stored in the file).
     author: String,
+    /// See [`Self::too_old`].
+    too_old: Option<i64>,
 }
 
 impl Default for StructureTemplate {
@@ -330,6 +332,7 @@ impl Default for StructureTemplate {
             entities: Vec::new(),
             size: BlockPos::ZERO,
             author: "?".to_owned(),
+            too_old: None,
         }
     }
 }
@@ -726,11 +729,26 @@ impl StructureTemplate {
         let mut tag = soulshale_nbt::read::read_named(&mut &data[..], &mut budget)
             .map_err(|e| Error::new(format!("invalid structure NBT: {e}")))?;
         // `readStructure`: templates of older versions (data packs) are upgraded first.
-        let version = tag.get("DataVersion").and_then(Tag::as_i64).unwrap_or(500);
+        let version = soulshale_datafix::structure_version(&tag);
         if soulshale_datafix::is_old(version) {
             soulshale_datafix::upgrade_structure_template(&mut tag);
         }
-        Ok(Self::load_filtered(&tag, outline))
+        let mut template = Self::load_filtered(&tag, outline);
+        if version < i64::from(soulshale_datafix::OLDEST_STRUCTURE_VERSION) {
+            template.too_old = Some(version);
+        }
+        Ok(template)
+    }
+
+    /// Why a template read from a file is not complete: its data version is older than the data
+    /// fixers go back. For the log.
+    pub fn too_old(&self) -> Option<String> {
+        self.too_old.map(|version| {
+            format!(
+                "was saved by a version before Minecraft 1.9 (data version {version}): its \
+                 blocks are upgraded, but items and entities in it may be missing"
+            )
+        })
     }
 
     /// Estimated heap bytes of the template (for the template cache's limit).
@@ -977,6 +995,8 @@ impl StructureTemplate {
                 }
             }
         }
+
+        level.end_template_blocks();
 
         let mut filled = true;
         while filled && !to_fill.is_empty() {

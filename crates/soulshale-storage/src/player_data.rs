@@ -892,7 +892,14 @@ fn number(tag: Option<&Tag>) -> Option<f64> {
 
 impl PlayerData {
     fn from_nbt(mut root: Compound) -> PlayerData {
-        if crate::datafix::is_old(crate::datafix::data_version(&root)) {
+        let version = crate::datafix::data_version(&root);
+        if crate::datafix::is_old(version) {
+            if version < i64::from(crate::datafix::pre120::OLDEST_RECORD) {
+                log::warn!(
+                    "Player data from before Minecraft 1.9 (data version {version}) is not \
+                     upgraded completely: items may be missing"
+                );
+            }
             crate::datafix::upgrade_player(&mut root);
         }
         let list = |root: &mut Compound, name: &str| match root.remove(name) {

@@ -74,6 +74,11 @@ pub const HANDLE_KINDS: &[HandleKind] = &[
         none: None,
         release: ("soulshale.structures", "release"),
     },
+    HandleKind {
+        name: "structure-placement",
+        none: None,
+        release: ("soulshale.structures", "place_release"),
+    },
 ];
 
 /// Every place a handle of a kind other than item stacks appears.
@@ -181,6 +186,30 @@ pub const HANDLE_SITES: &[HandleSite] = &[
         "soulshale.structures",
         "release",
         "template",
+    )),
+    site(
+        "structure-template",
+        "soulshale.structures",
+        "place_begin",
+        "template",
+    ),
+    site(
+        "structure-placement",
+        "soulshale.structures",
+        "place_begin",
+        RESULT,
+    ),
+    site(
+        "structure-placement",
+        "soulshale.structures",
+        "place_part",
+        "placement",
+    ),
+    consumed(site(
+        "structure-placement",
+        "soulshale.structures",
+        "place_release",
+        "placement",
     )),
 ];
 

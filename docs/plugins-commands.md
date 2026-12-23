@@ -43,6 +43,39 @@ load.command(
   callback's context, and tells whether it parsed, its successes and its result value (Paper's
   `dispatchCommand`); a world the context does not own answers `WRONG_OWNER`.
 
+## Commands while the plugin runs
+
+`load.command` registers a command at the start. `ctx.command` adds one later, for example when a
+setting turns an alias on, and `ctx.remove_command` takes one away:
+
+```rust
+if this.short_names {
+    ctx.command(Command::<Self>::literal("w").executes(|this, ctx, inv| this.warp(ctx, inv)))?;
+} else {
+    ctx.remove_command("w")?; // whether there was one
+}
+```
+
+- Both work in every callback that has a context, on every owner: `enable`, events, tasks, also
+  inside the command itself. The server changes its commands at its next tick and sends every
+  player the new command tree.
+- The command always names the plugin's type: `Command::<Self>::literal(..)`, in a concurrent
+  plugin `Command::<Self, Concurrent>::literal(..)`. Another type is refused
+  (`InvalidArgument`).
+- When the name is taken:
+
+  | Who has it | What happens |
+  |---|---|
+  | This plugin (also from `load.command`) | The new command replaces the old one. |
+  | The server | The plugin's command gets the name, the server's stays as `minecraft:<name>`. A WebAssembly plugin's becomes `<plugin id>:<name>` instead. |
+  | Another plugin | The other plugin keeps it, and `ctx.command` gives no error. This command takes the name once the other one is removed. |
+
+- `ctx.remove_command` removes only commands of this plugin. A server command it replaced comes
+  back.
+- All commands of a plugin go away when it is turned off or reloaded. A removed command leaves
+  nothing in memory, so a plugin may add and remove commands as often as it likes.
+- Functions of data packs are read before a later command exists: they know it after `/reload`.
+
 ## Permissions
 
 `load.permission("myplugin.use", PermissionDefault::True)` registers a node with its default
@@ -55,15 +88,12 @@ tree again.
 for a while (0 ticks: until it is revoked, the player leaves or the plugin is disabled);
 grants answer before the permission provider, the latest grant of a node wins.
 `revoke(grant)` ends one early. Each change sends the player its command tree again and fires
-`event::PermissionsChanged` (granted, revoked, expired). `raw::commands::remove(name)` drops a
-command the plugin registered, at any time; every player gets its command tree again, and a
-server command it replaced comes back. Registering the name again afterwards replaces the
-command.
+`event::PermissionsChanged` (granted, revoked, expired).
 
 A plugin another plugin hosts in a sandbox (a WebAssembly plugin) registers and grants only nodes
 that do not belong to somebody else: the server's (`minecraft.…`, `bukkit.…`, `soulshale.…`),
 those of another loaded plugin and wildcards answer `DENIED`. It has at most 4096 nodes with a
-default, 4096 grants at once and 1024 commands (removed ones included) until it is loaded again.
+default, 4096 grants at once and 1024 commands at once.
 
 The command storage (what `/data ... storage` reads and writes) is open to plugins too:
 `raw::commands::storage(id)` returns the compound of an id as NBT, `set_storage(id, nbt)`
@@ -72,8 +102,49 @@ saves it with the world.
 
 ## Suggestions
 
-`event::TabComplete` sees every command line a player asks suggestions for, with the
-suggestions the server found, and may replace them (with tooltips). A command registered with
-`command_flag::ASYNC_SUGGEST` gets its suggestion callback called off the tick; while such a
-command exists, all suggestions are answered on a background thread. Otherwise the suggestions
-are found on the tick and only the `TabComplete` handlers run off it.
+`suggests` on an argument gives the values the client offers. The server leaves out those that do
+not continue what is typed. They replace the whole argument, unless the provider says where they
+begin: `req.set_start(offset)` takes a byte offset into `req.remaining()`. An argument that holds a
+whole line can so complete its last word:
+
+```rust
+Command::<Self>::literal("place").then(
+    Command::<Self>::argument("line", ArgType::GreedyString).suggests(|this, _ctx, req| {
+        let typed = req.remaining();
+        req.set_start(typed.rfind(' ').map_or(0, |at| at + 1))?;
+        Ok(this.words_after(typed))
+    }),
+)
+```
+
+- For `/place max n` this offers `north`, not `max north`.
+- An offset behind the text or inside a character (`é` has two bytes) is refused with
+  `InvalidArgument`, and the start stays as it was. `typed.len()` is allowed: the suggestions are
+  added at the end.
+- The start counts for all suggestions of one answer; the last call wins.
+- When several arguments are possible at the same place, each provider has its own start. The
+  client knows only one, so the server takes the earliest and puts the typed text before the
+  suggestions that begin later.
+- A provider that returns an error gives no suggestions.
+
+Suggestions are found on the tick, so a provider should answer at once from the plugin's state. One
+that takes longer runs off the tick:
+
+- `suggests_async(|this, req| ..)` is `suggests` off the tick. It gets no context, so it cannot
+  reach a world. Collect what it needs before, for example in a task, and keep it in the plugin.
+- `async_suggestions()` on the first literal does the same for all `suggests` providers of a
+  command. Their context owns no world, on the tick or off it: calls on blocks and entities fail
+  with `WrongOwner`.
+- While one plugin has such a command, the suggestions of all commands are answered on a background
+  thread.
+- A serialized plugin still runs one callback at a time: while its provider waits, its events and
+  commands wait too, and the worlds with them. Wait for a file or a database only in a concurrent
+  plugin ([Threading](plugins-concepts.md#threading)).
+
+All this works for WebAssembly plugins too, without a capability. In one with
+`threading = "per-owner"`, register commands in `load`: a command added later belongs to the world
+whose instance added it.
+
+`event::TabComplete` sees every command line a player asks suggestions for, with the suggestions the
+server found, and may replace them (with tooltips). Its handlers run off the tick. A plugin does not
+need it for its own commands; for a WebAssembly plugin it takes the capability `commands.watch`.

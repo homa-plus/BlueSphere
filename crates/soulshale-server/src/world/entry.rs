@@ -76,7 +76,7 @@ impl EntityCallbacks for PairAtOnce {
             if entities.may_see(viewer, id)
                 && dx * dx + dz * dz <= range * range
                 && view.sees_chunk(chunk)
-                && !chunks.is_pending(chunk)
+                && !chunks.lacks_terrain(chunk)
             {
                 viewers.push(viewer);
             }
