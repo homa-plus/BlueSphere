@@ -383,6 +383,17 @@ impl<'a> PlayContext<'a> {
         Some((self.level.level()?, self.actor.entity?))
     }
 
+    /// The player turned to where `body` looks; its head follows with its tick.
+    pub(super) fn turn(&mut self, body: &super::Body) {
+        (self.actor.y_rot, self.actor.x_rot) = (body.y_rot, body.x_rot);
+        let entity = (self.actor.entity).zip(self.level.level_mut());
+        if let Some(mut e) = entity.and_then(|(id, level)| level.entities.store.get_mut(id)) {
+            let mut rot = e.as_ref().rot();
+            (rot.y_rot, rot.x_rot) = (body.y_rot, body.x_rot);
+            e.set_rot(rot);
+        }
+    }
+
     fn loan(&mut self) -> breaking::PlayLoan<'_, 'a> {
         breaking::PlayLoan {
             ctx: self,

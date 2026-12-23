@@ -764,14 +764,16 @@ impl Connection {
                         Hand::MainHand => play.inventory.selected_item(),
                         Hand::OffHand => &play.inventory.offhand,
                     };
-                    if !stack.is_empty() {
+                    let before = stack.clone();
+                    if !before.is_empty() {
                         let y_rot = crate::player::movement::wrap_degrees(p.y_rot);
                         let x_rot = crate::player::movement::wrap_degrees(p.x_rot);
                         if x_rot != state.body.x_rot || y_rot != state.body.y_rot {
                             crate::player::movement::snap_rotation(&mut state.body, y_rot, x_rot);
+                            // Plugins see where it looks now while they decide the use.
+                            play.turn(&state.body);
                         }
                     }
-                    let before = stack.clone();
                     let handled = self
                         .play
                         .use_item(play, p.hand, p.sequence, p.y_rot, p.x_rot);

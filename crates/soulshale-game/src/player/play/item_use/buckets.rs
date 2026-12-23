@@ -95,13 +95,25 @@ pub(super) fn bucket(
     } else {
         ItemStack::new(items::BUCKET.0, 1)
     };
-    if content != Content::Empty {
+    // Paper asks once a block takes the fluid, and names that one.
+    let target = match (fluid, ctx.level.level()) {
+        (Some(fluid), Some(level)) => crate::block::dispenser::emptying_target(
+            level,
+            player,
+            fluid,
+            place_pos,
+            (pos, face),
+            sneaking,
+        ),
+        _ => (content != Content::Empty).then_some(place_pos),
+    };
+    if let Some(block) = target {
         let event = BucketUse {
             hooks,
             player: uuid,
             hand,
             fill: false,
-            block: place_pos,
+            block,
             clicked: (pos, face),
         };
         match event.fire(ctx.hook_world(), &stack, result) {
