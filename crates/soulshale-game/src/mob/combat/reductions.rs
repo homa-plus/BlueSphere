@@ -42,5 +42,12 @@ pub(super) fn of(
             .unwrap_or(-1),
         absorption: m.absorption,
         helmet: !m.equipment.get(crate::item::EquipmentSlot::Head).is_empty(),
+        last_hurt: if m.damage_cooldown > ents.max_damage_cooldown_of(target) / 2
+            && !types.is(source.kind, tag::BYPASSES_COOLDOWN)
+        {
+            m.last_hurt
+        } else {
+            0.0
+        },
     }
 }

@@ -182,6 +182,11 @@ decl! {
             /// Since 1.41. It wears something on its head: damage of `#damages_helmet` is cut
             /// to three quarters (Bukkit's `HARD_HAT` modifier).
             pub helmet: Bool,
+            /// Since 1.54. The damage of the last hit while its cool-down keeps this one from
+            /// dealing it again (`invulnerableTime`; Bukkit's `INVULNERABILITY_REDUCTION`
+            /// modifier): only what is above it counts. 0 outside the cool-down and for
+            /// damage that bypasses it.
+            pub last_hurt: f32,
         }
         /// `ENTITY_DEATH`.
         pub struct EntityDeathEvent {
