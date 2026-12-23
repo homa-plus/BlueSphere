@@ -4,8 +4,9 @@
 
 ## Worlds
 
-`World` handles work from any thread: `World::all()`, `World::find("world_nether")`, `time`,
-`set_time`, `weather`, `set_weather`, `game_rule`, `set_game_rule`, `info`. `World::create`
+`World` handles work from any thread: `World::all()`, `World::find("minecraft:the_nether")`,
+`time`, `set_time`, `weather`, `set_weather`, `game_rule`, `set_game_rule`, `info`. `find` takes a
+dimension key or the name of a world's folder (`world`, an extra world's folder). `World::create`
 creates or loads an extra world with its own folder; `unload` unloads it.
 
 On the world's owner, `ctx.world(world)` reaches its blocks, entities and chunks.
@@ -23,7 +24,7 @@ if w.block(pos)? == BlockState::parse("minecraft:dirt")? {
 - `set_block_quietly` sets a block without updating its neighbours.
 - `blocks(area)` and `set_blocks(area, states)` read and write a whole box in one call (x
   fastest, then z, then y); positions outside loaded chunks read as `BlockState::NONE` and are
-  skipped when written. Keep boxes moderate and split large edits into slices.
+  skipped when written. Keep boxes moderate and split [large edits](#large-edits) into slices.
 - `block_entity` and `merge_block_entity` read and change a block entity's data as SNBT.
   Since `soulshale.blocks` 1.10 `entity_nbt_bytes` and `merge_entity_nbt_bytes` do the same with
   binary NBT, without formatting and parsing text.
@@ -58,13 +59,131 @@ if w.block(pos)? == BlockState::parse("minecraft:dirt")? {
 ## Chunks
 
 `chunk_state`, `is_chunk_loaded`, `load_chunk` (loads or generates a chunk now),
-`set_force_loaded`. Whole chunk sections are read and written in bulk with
-`raw::chunks::read` and `write`, on the owner or queued from the plugin's own threads.
+`set_force_loaded`. Whole chunk sections are read and written in bulk with `read_chunk` and
+`write_chunk` ([Reading and writing whole sections](#reading-and-writing-whole-sections)).
 
 `World::request_chunk(x, z, generate, f)` loads a chunk without waiting, from any thread: the
 world's parallel chunk pipeline loads it (with `generate` also generates and later saves one that
 never was, as Vanilla does) after the chunks its players need, and `f` runs once on the chunk's
 owner while the chunk is held loaded (`chunk_state` tells whether it could be loaded).
+
+### Large edits
+
+Which call fits depends on how many blocks you change. The costs are a rough order, from one
+plugin's measurement with 0.1.0-beta.37; they depend on the hardware and on the blocks.
+
+| Blocks | Read | Write | Cost per block |
+|---|---|---|---|
+| A few | `block` | `set_block`, `set_block_quietly` | One call each |
+| Up to a few thousand | `blocks` (`raw::blocks::get_box`) | `set_blocks`, or `raw::blocks::set_box` with `NO_PHYSICS` | Read: about 10 ns. Write: about 100 ns with `NO_PHYSICS`, several times that with updates |
+| Whole 16×16×16 sections | `read_chunk` | `write_chunk` | Read: a few ns. Write: about half of `set_box` with `NO_PHYSICS` |
+
+`write_chunk` sets the blocks without updates unless the write has `updates()`. An entry of
+`BlockState::NONE` keeps the block that is there, so it also fits edits that are not whole sections
+([below](#reading-and-writing-whole-sections)).
+
+**Split a large edit over ticks.** Run a task on the world's owner that works until its time budget
+is used up and goes on in the next tick:
+
+```rust
+const BUDGET: Duration = Duration::from_millis(10); // of the 50 ms of a tick
+
+fn edit(world: World, mut chunks: Vec<ChunkEdit>) -> Result<()> {
+    scheduler::run_on(Owner::World(world.0), 1, move |ctx| {
+        let start = Instant::now();
+        while start.elapsed() < BUDGET {
+            let Some(chunk) = chunks.pop() else {
+                return Ok(());
+            };
+            chunk.write(ctx, world)?; // WorldMut::write_chunk
+        }
+        edit(world, chunks)
+    })?;
+    Ok(())
+}
+```
+
+Prepare the sections before, on a background task.
+
+**From a thread the plugin started itself**, `World::read_chunk_queued` and `write_chunk_queued` do
+the same as `read_chunk` and `write_chunk`: the call waits until the world's owner has run it
+between two ticks.
+
+- They work only on such a thread. A callback gets `WRONG_OWNER`, and a task of
+  `scheduler::run_async` counts as a callback.
+- The owner runs queued calls in slices of 20 ms: after that it starts no further one until the
+  world's next tick has run. The 20 ms are fixed and come on top of the tick, so many queued calls
+  can make the ticks of a busy server too long. For large edits use a task with your own budget, as
+  above.
+
+**What players get.** Each changed section goes to the players who see it. When a write replaces most
+of a chunk, you can call `raw::chunks::refresh` right after it, in the same task: players then get the
+chunk once as a whole, which is much less data. You do not have to: a player whose connection falls
+behind gets the changed chunks as a whole anyway.
+
+### Reading and writing whole sections
+
+World editors, terrain tools and rollbacks read whole 16×16×16 sections, change them and write
+them back. `soulshale_plugin::chunk::ChunkSections` is the buffer for it: a palette and 4096
+indices per section, optionally biomes (per 4×4×4 cell or per block), and the block entities of
+the chunk. Reuse one buffer for many chunks, it keeps its memory.
+
+```rust
+use soulshale_plugin::chunk::{ChunkRead, ChunkSections, ChunkWrite};
+
+// In a task on the world (`scheduler::run_on`): replaces stone with air in the sections -4 to 3.
+// `buf` is a ChunkSections.
+let w = ctx.world(world);
+w.read_chunk(x, z, -4..=3, ChunkRead::new().block_entities(), &mut buf)?;
+undo.store(x, z, &buf); // the plugin's own: palette(), indices(), block_entities_nbt()
+buf.set_block_entities_nbt(&[]); // block entities that stay keep their data
+for section in &mut buf {
+    let old = section.palette().iter().position(|s| *s == stone);
+    let new = section.palette_index(air)?;
+    if let (Some(old), Some(indices)) = (old, section.indices_mut()) {
+        for i in indices.iter_mut().filter(|i| usize::from(**i) == old) {
+            *i = new;
+        }
+    }
+}
+let changed = w.write_chunk(x, z, &mut buf, ChunkWrite::new())?;
+```
+
+**Block states and biomes are numbers of the running server.** They may mean something else after
+a restart, an update or a change of data packs. An undo in memory may keep them; for a file or a
+database store `BlockState::text` and the names of the biomes. A biome's number is its place in
+the list of names:
+
+```rust
+let names = soulshale_plugin::registry_entries("minecraft:worldgen/biome")?;
+let name = names.get(id as usize);
+let plains = names.iter().position(|n| n == "minecraft:plains");
+```
+
+- **Writing part of a section:** `section(y).fill(BlockState::NONE)` keeps every block that is
+  there until an index points to another state; `KEEP_BIOME` does the same for biomes. A section
+  without blocks writes only its biomes.
+- **Updates:** blocks are set as they are, without neighbour updates or drops, unless the write
+  has `updates()`. Light and heightmaps follow either way. Without updates the contents of a
+  container that is replaced are lost; with them they drop, so writing an earlier read back would
+  duplicate them.
+- **Block entities** are those of the whole chunk, whatever sections were read. A write merges the
+  data it is given; `replace_block_entities()` makes it the whole data, for an undo. An undo of
+  some sections leaves out the block entities of the others.
+- **Loading:** a chunk that is not loaded is `NotLoaded` unless the read or write has `load()`.
+- One call covers one chunk: [spread large edits over ticks](#large-edits) by the number of calls.
+
+| Where | `read_chunk`, `write_chunk` | `World::read_chunk_queued`, `write_chunk_queued` |
+|---|---|---|
+| Task on the world | at once | `WrongOwner` |
+| Command, or event while its world ticks (read-only) | reads a loaded chunk, else `WrongOwner`: write in a task on the world | `WrongOwner` |
+| Task of another owner | waits until the world is handed over | `WrongOwner` |
+| The plugin's own thread | no `Ctx` there | runs between the world's ticks, the call waits |
+
+Between two queued calls the world ticks on: a chunk that nothing keeps loaded may be unloaded
+before the write, which then needs `load()` too.
+
+WebAssembly plugins have no threads of their own, so the queued calls are of no use to them.
 
 ### Reading chunks on other threads
 
@@ -76,7 +195,7 @@ completed into Vanilla's chunk NBT (blocks, biomes, block entities, heightmaps, 
 thread:
 
 ```rust
-// On one of the plugin's own threads, never inside a callback:
+// On a thread the plugin started itself, not in a callback or a `run_async` task:
 let captures = world.capture_chunks(&[(0, 0), (0, 1), (1, 0)])?; // one hop to the owner
 for capture in captures {
     let nbt = capture.nbt()?; // reads storage when needed; may run in parallel
@@ -116,9 +235,16 @@ Since `soulshale.entities` 1.17 `get_many` reads several properties in one call,
 `load_nbt_bytes` replaces the data as Vanilla's `Entity.load` does: what the NBT leaves out gets
 its default, only the UUID and the passengers stay.
 
-Since `soulshale.worlds` 1.17 `particles` and `play_sound` show particles or play a sound to the
-players of a world in range (Vanilla's range, or a `Broadcast::range` of the plugin's) in one
-call from any thread, as Bukkit's `World.spawnParticle` and `playSound` do.
+`World::play_sound` and `World::show_particles` (`soulshale.worlds` 1.17) play a `Sound` or show
+`Particles` to the players of a world in range (Vanilla's range, or the plugin's with `range`) in
+one call from any thread, as Bukkit's `World.playSound` and `spawnParticle` do. The same values go
+to one player with `Player::play_sound` and `Player::show_particles`:
+
+```rust
+let ding = Sound::new("minecraft:block.note_block.pling").pitch(2.0);
+World::find("world")?.play_sound(&ding, pos)?;
+player.show_particles(&Particles::new("minecraft:flame").count(20).speed(0.1), pos)?;
+```
 
 Players are entities too: `ctx.player(uuid)` adds their movement state, statistics,
 advancements, inventories and menus; `Player::new(uuid)` works from any thread for messages,
@@ -128,7 +254,7 @@ criterion in one call, as JSON.
 
 ### Players without a client
 
-`raw::fakeplayers::place` (`soulshale.fakeplayers` 1.0) joins a player that has no client, as
+`FakePlayer::new(uuid, "Bot").place(ctx, &at)` (`soulshale.fakeplayers` 1.0) joins a player that has no client, as
 bot plugins do with `PlayerList.placeNewPlayer` on Paper: a real player in every respect (saved
 data, join and quit events, tab list, player count, chunk loading and ticking, mobs and
 redstone see them) without the login checks. It works from every context: global events and
@@ -180,8 +306,8 @@ and 0.3 to 0.6 µs to place, so 64×64×64 blocks can take longer than a tick. T
 - `place_begin` plans the placement on a thread of the server, then `place_part` places about as
   many blocks per call as you say, e.g. once per tick until it returns true. All parts together
   give the same result as one `place`, however you cut them.
-- [`raw::chunks::read` and `write`](#chunks) move plain blocks of large areas faster and chunk by
-  chunk.
+- [`read_chunk` and `write_chunk`](#reading-and-writing-whole-sections) move plain blocks of large
+  areas faster and chunk by chunk.
 
 ```rust
 let placement = raw::structures::place_begin(ctx, world, template, &spec)?;
@@ -196,13 +322,21 @@ where that matters. `place_release` before the end leaves out the
 rest; what was placed stays. A placement that
 is not complete when the server stops is not continued.
 
+To turn block states without a template (clipboards, palettes), use
+`raw::blocks::transform_states(states, rotation, mirror, &mut out)` (`soulshale.blocks` 1.17) for
+a list or `BlockState::transformed(rotation, mirror)` for one state, with the constants of
+`abi::structures::rotation` and `mirror`. It is the logic templates are placed with: mirrored
+first, then rotated clockwise as seen from above. It works on any thread and needs no world.
+`BlockState::NONE` stays as it is; an unknown state is an error and nothing is written. Only the
+states turn: move the positions, block entity data (such as a jigsaw's) and entities yourself.
+
 ## Maps
 
 `raw::maps` reads and changes a map by its id (scale, centre, dimension, tracking, lock),
 creates maps, reads their colours and the players their updates go to. A plugin that draws a
 map itself (Bukkit's `MapRenderer`s) sets `set_plugin_drawn`: the server then sends no
 colours of its own for that map, and the plugin sends its pixels and cursors with
-`raw::client::map_update` ([Client views](plugins-packets.md#client-views)).
+`player.view().map(id, &MapCanvas::new().pixels(x, z, width, &colors))` ([Client views](plugins-packets.md#client-views)).
 
 ## Trimming chunks
 
@@ -225,4 +359,9 @@ Worlds of plugin generators are refused.
 Mobs follow goals: `ctx.entity(mob).add_goal(Goal::new(priority, flags, can_use, tick))` adds
 one that reads the mob's state each tick and answers with actions (move, look, jump, target).
 `set_target`, `navigate`, `move_to`, `attack` and `clear_goals` steer a mob directly;
-`raw::ai::spawn_npc` spawns a player-like NPC. See the example `npc`.
+A goal that has to ask the API implements `MobGoal`: its functions get a context that reads the
+world and steers the mob (`add_context_goal(ContextGoal::new(key, priority, flags, goal))`).
+
+`ctx.world(world).spawn_npc(&Npc::player("Guard").ai(true), pos, yaw, pitch)` spawns an NPC that
+clients see as a player (with a `skin`), `Npc::mob(kind)` one of another type. See the example
+`npc`.

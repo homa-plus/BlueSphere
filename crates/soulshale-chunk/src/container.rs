@@ -474,7 +474,8 @@ impl<S: Strategy> PalettedContainer<S> {
         if values.iter().all(|&v| v == first) {
             return Self::new(first);
         }
-        let mut palette = Vec::with_capacity(16);
+        let mut palette = [0u16; 256];
+        let mut len = 0usize;
         let mut indices = [0u8; bits::MAX_ENTRIES];
         // Where each value's palette index plus one is, by the value's low bits, linear probing:
         // at most 256 of 1024 slots are taken. Values mixed at random cost no more than runs.
@@ -483,24 +484,25 @@ impl<S: Strategy> PalettedContainer<S> {
             let mut at = usize::from(value);
             *index = loop {
                 let slot = &mut slots[at % 1024];
-                match palette.get(usize::from(*slot).wrapping_sub(1)) {
+                match palette[..len].get(usize::from(*slot).wrapping_sub(1)) {
                     Some(&known) if known == value => break (*slot - 1) as u8,
                     Some(_) => at += 1,
-                    None if palette.len() < 256 => {
-                        palette.push(value);
-                        *slot = palette.len() as u16;
-                        break (palette.len() - 1) as u8;
+                    None if len < 256 => {
+                        palette[len] = value;
+                        len += 1;
+                        *slot = len as u16;
+                        break (len - 1) as u8;
                     }
                     None => return Self::direct(values),
                 }
             };
         }
-        let needed = (palette.len() - 1).bit_width() as u8;
+        let needed = (len - 1).bit_width() as u8;
         match S::indirect_bits(needed.max(1)) {
             Some(bits) => Self::wrap(ContainerData::Indirect {
                 bits,
                 data: bits::pack(S::ENTRIES, bits, |i| u32::from(indices[i])),
-                palette,
+                palette: palette[..len].to_vec(),
             }),
             None => Self::direct(values),
         }

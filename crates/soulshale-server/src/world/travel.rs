@@ -33,10 +33,12 @@ use crate::global::Global;
 
 mod landing;
 mod placement;
+mod respawned;
 mod stop;
 use landing::respawn_dimension;
 use placement::containing;
 pub(crate) use placement::valid_destination;
+pub(crate) use respawned::Respawns;
 
 mod arrival;
 mod departure;
@@ -116,6 +118,9 @@ pub(crate) struct Traveller {
     /// The plugins chose where it respawns ([`landing`]): what it does not keep of its
     /// inventory is gone already, what it holds now stays.
     asked: bool,
+    /// The player it was when it died, for the menus over its slots; `None` for a player that
+    /// did not.
+    died: Option<respawned::Died>,
     /// Its entity tags (`entityTags`), kept like `PlayerList.respawn` and `teleport` do.
     tags: Vec<String>,
     /// The plugins' persistent data.

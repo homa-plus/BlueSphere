@@ -690,6 +690,7 @@ fn inventory_checks_in(
     // `ResultSlot.checkTakeAchievements`.
     for crafted in crafts {
         let recipe = crafted.recipe.clone();
+        let recipe = recipe.filter(|_| crafted.unlocked.is_none());
         let recipes: Vec<&str> = recipe.as_deref().into_iter().collect();
         with_recipe_events(level, id, data, &recipes, |p, found| {
             crafted_checks(data, p, crafted, found);
@@ -710,7 +711,13 @@ fn crafted_checks(
     if let Some(recipe) = crafted.recipe {
         let event = Event::RecipeCrafted(recipe.clone(), crafted.ingredients);
         player.advancements.trigger(event);
-        player.unlock_recipes(data, found, &[recipe.as_str()]);
+        let Some(unlocked) = crafted.unlocked else {
+            player.unlock_recipes(data, found, &[recipe.as_str()]);
+            return;
+        };
+        if unlocked.new {
+            player.advancements.trigger(Event::RecipeUnlocked(recipe));
+        }
     }
 }
 

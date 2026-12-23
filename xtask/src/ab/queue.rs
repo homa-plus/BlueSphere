@@ -7,7 +7,8 @@
 //! keeps the first one granted. The machines' own lock (`soulshale-bench lock`) stays the
 //! guard against everything outside the queue (the nightly series, `xtask bench`).
 //!
-//! An entry is a file `jobs/<ns>-<pid>.json`; an entry whose process is gone is dropped by the
+//! An entry is a file `jobs/<ns>-<pid>.json` (`0-<ns>-<pid>.json` for a release check's pair,
+//! which goes before the others that wait); an entry whose process is gone is dropped by the
 //! next reader. `history.jsonl` keeps how long finished pairs measured, for the estimated start
 //! that `cargo xtask ab status` shows.
 
@@ -116,14 +117,22 @@ pub(super) struct Ticket {
 
 impl Ticket {
     /// Joins the queue at its end. `key` names the measurement for the estimate (same kind and
-    /// command, same estimate).
-    pub(super) fn join(owner: &str, kind: &str, key: &str, hosts: &[String]) -> Result<Self> {
+    /// command, same estimate). `first`: before every waiting pair that is no release check.
+    pub(super) fn join(
+        owner: &str,
+        kind: &str,
+        key: &str,
+        hosts: &[String],
+        first: bool,
+    ) -> Result<Self> {
         let jobs = dir().join("jobs");
         std::fs::create_dir_all(&jobs).map_err(|e| format!("{}: {e}", jobs.display()))?;
         let ns = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let name = format!("{ns:020}-{}.json", std::process::id());
+        // The names order the queue, also for the xtask of older checkouts.
+        let rank = if first { "0-" } else { "" };
+        let name = format!("{rank}{ns:020}-{}.json", std::process::id());
         let v = json!({
             "owner": owner,
             "kind": kind,

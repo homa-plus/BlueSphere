@@ -71,7 +71,7 @@ pub(crate) mod declared {
 
 interface! {
     /// Subscribing to events, and plugin events.
-    pub interface Events = "soulshale.events" (1, 64), export soulshale_events {
+    pub interface Events = "soulshale.events" (1, 66), export soulshale_events {
         /// Adds a handler; writes its handle. In `load`, and since 1.14 also while the plugin
         /// is enabled, from any thread: a dispatch that is running keeps its handlers, the
         /// next one of the kind calls the new handler too. Since 1.25
@@ -113,6 +113,24 @@ interface! {
         /// and has none at the moment: it arms the handler before such a listener may hear
         /// the next event. [`crate::status::NOT_FOUND`] for no handler of the plugin.
         fn set_armed(plugin: PluginId, handler: u64, armed: Bool) [host];
+        /// Since 1.65. [`Events::fire`] of an event under the plugin's own name: the name of
+        /// `kind` begins with the id of the plugin that fires it and `:` (`shop:sold`,
+        /// [`crate::status::DENIED`] otherwise), so a handler with
+        /// [`subscribe_flag::GENUINE`] knows whom it comes from. `identity` names a plugin this
+        /// one hosts (`hosting.open_identity`), 0 the plugin itself; an event of a hosted
+        /// plugin also reaches the handlers of its host (those with
+        /// [`subscribe_flag::NESTED`] when the host is in a call on this thread).
+        /// [`crate::status::LIMIT`] for more than
+        /// [`MAX_DATA`](crate::interop::interop_limits::MAX_DATA) bytes.
+        fn publish(plugin: PluginId, ctx: Ctx, identity: u32, kind: u32, data: Bytes) -> Bool [host];
+        /// Since 1.66. Whether another plugin has an armed handler for a plugin event
+        /// (`kind_of`), so that an event that is costly to prepare is prepared only then. From
+        /// any thread, without a lock. A plugin's own handlers do not count: `fire` does not
+        /// call them either. [`event::HANDLERS_CHANGED`] tells of changes.
+        /// [`crate::status::INVALID_ARGUMENT`] for a built-in kind or one `kind_of` never gave.
+        /// A plugin another plugin hosts in a sandbox asks and hears only about names that
+        /// begin with its id (`<plugin id>:`), else [`crate::status::DENIED`].
+        fn has_handlers(plugin: PluginId, kind: u32) -> Bool [host];
     }
 }
 

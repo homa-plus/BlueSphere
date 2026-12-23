@@ -482,7 +482,7 @@ impl GameWorld {
                         continue;
                     };
                     let target_ok = item.target.is_none_or(|t| t == uuid);
-                    if item.pickup_delay != 0 || !target_ok || item.stack.is_empty() {
+                    if item.pickup_delay > 0 || !target_ok || item.stack.is_empty() {
                         continue;
                     }
                     if let Some(pickup) =

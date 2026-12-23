@@ -91,7 +91,7 @@ impl<'a> EnchantPrepareEvent<'a> {
         self.raw.player
     }
 
-    ///  The enchanting table.
+    ///  The enchanting table; in a menu a plugin opened without one, the player's block.
     pub fn pos(&self) -> abi::BlockPos {
         self.raw.pos
     }
@@ -542,7 +542,7 @@ impl<'a> PlayerTradeEvent<'a> {
         self.raw.player
     }
 
-    ///  The merchant.
+    ///  The merchant (`Uuid::NIL` for a plugin's merchant).
     pub fn merchant(&self) -> abi::Uuid {
         self.raw.merchant
     }
@@ -558,7 +558,8 @@ impl<'a> PlayerTradeEvent<'a> {
         self.lent.str(self.raw.trade)
     }
 
-    ///  Whether the trade gives experience; changeable.
+    ///  Whether the trade gives experience (at first not with a plugin's merchant);
+    ///  changeable.
     pub fn reward_exp(&self) -> bool {
         self.raw.reward_exp != 0
     }
@@ -841,7 +842,7 @@ impl<'a> BeaconEffectEvent<'a> {
         self.raw.player
     }
 
-    ///  The beacon.
+    ///  The beacon; in a menu a plugin opened without one, the player's block.
     pub fn pos(&self) -> abi::BlockPos {
         self.raw.pos
     }
@@ -1120,5 +1121,61 @@ impl<'a> MenuLockEvent<'a> {
     /// Changes `notify`.
     pub fn set_notify(&mut self, value: bool) {
         self.raw.notify = abi::Bool::from(value);
+    }
+}
+
+///  `BLOCK_EXP`. Since 1.65.
+///
+/// The record of [`BlockExp`](super::super::BlockExp).
+#[derive(Debug)]
+pub struct BlockExpEvent<'a> {
+    raw: &'a mut abi::events::BlockExpEvent,
+}
+
+impl<'a> Event<'a> for BlockExpEvent<'a> {
+    type Raw = abi::events::BlockExpEvent;
+
+    fn wrap(raw: &'a mut abi::events::BlockExpEvent, _lent: crate::event::Lent) -> Self {
+        Self { raw }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> BlockExpEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::BlockExpEvent {
+        self.raw
+    }
+
+    ///  The world.
+    pub fn world(&self) -> abi::WorldHandle {
+        self.raw.world
+    }
+
+    ///  The block.
+    pub fn pos(&self) -> abi::BlockPos {
+        self.raw.pos
+    }
+
+    ///  The player who takes the result (`Uuid::NIL` when the block goes).
+    pub fn player(&self) -> abi::Uuid {
+        self.raw.player
+    }
+
+    ///  The experience; changeable.
+    pub fn experience(&self) -> i32 {
+        self.raw.experience
+    }
+
+    /// Changes `experience`.
+    pub fn set_experience(&mut self, value: i32) {
+        self.raw.experience = value;
     }
 }

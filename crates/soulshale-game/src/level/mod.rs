@@ -53,6 +53,7 @@ pub use crate::random_sequences::RandomSequences;
 mod block_changes;
 mod block_level;
 mod travelled;
+mod upgrade_data;
 
 /// The loot random sequences the levels of a server share.
 pub type SharedRandomSequences = Arc<std::sync::Mutex<RandomSequences>>;
@@ -67,6 +68,8 @@ mod load_tests;
 mod physics_batch_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod upgrade_data_tests;
 
 use std::sync::Arc;
 

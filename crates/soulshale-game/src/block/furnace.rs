@@ -536,6 +536,39 @@ fn experience_reward(count: i32, experience: f32, random: &mut dyn FnMut() -> f3
     reward
 }
 
+/// Paper's `BlockExpEvent`: the block at `pos` drops `xp` experience, `player` took its result
+/// (0: no one).
+pub(crate) fn block_exp_event(player: u128, pos: BlockPos, xp: i32) -> crate::hooks::Event {
+    crate::hooks::Event {
+        entity: player,
+        pos,
+        value: i64::from(xp),
+        ..crate::hooks::Event::new(crate::hooks::EventKind::BlockExp)
+    }
+}
+
+/// The experience the handlers of an event left.
+pub(crate) fn event_experience(ev: &crate::hooks::Event) -> i32 {
+    /// The most experience a plugin may give.
+    const MAX_XP: i64 = 100_000;
+    i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0)
+}
+
+/// [`award_experience`] of the furnace that goes from `pos`, with Paper's `BlockExpEvent` of
+/// each used recipe.
+pub(crate) fn drop_experience(level: &mut Level, pos: BlockPos) {
+    let at = center(pos);
+    let Some(hooks) = level.hooks_for(crate::hooks::EventKind::BlockExp) else {
+        award_experience(level, pos, at);
+        return;
+    };
+    for reward in pop_experience(level, pos) {
+        let mut ev = block_exp_event(0, pos, reward);
+        hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
+        level.award_experience(at, event_experience(&ev));
+    }
+}
+
 /// `getRecipesToAwardAndPopExperience(level, at)`: per used recipe its reward (the level's
 /// random) and then its orbs (`ExperienceOrb.award`), in turn.
 pub fn award_experience(level: &mut Level, pos: BlockPos, at: Vec3) {

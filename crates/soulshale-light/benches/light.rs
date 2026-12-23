@@ -196,5 +196,47 @@ fn light(c: &mut Bench) {
     group.finish();
 }
 
-bench_group!(benches, light);
+/// Whole sections replaced by a plugin: 16 of them above the flat ground of 4 × 4 chunks,
+/// filled with stone and emptied again (the light of both edits).
+fn bulk(c: &mut Bench) {
+    let mut group = c.benchmark_group("light");
+    let info = WorldInfo {
+        height: 320,
+        ..info()
+    };
+    let engine = BfsLightEngine::new(&info);
+    let stone = state("minecraft:stone");
+    let mut flat = ProtoChunk::empty(ChunkPos::new(0, 0), &info);
+    flat.status = ChunkStatus::Full;
+    flat.light_on = true;
+    for i in 0..256 * 64u32 {
+        let y = i32::try_from(i >> 8).unwrap();
+        flat.chunk.set_block(i & 15, y, (i >> 4) & 15, stone);
+    }
+    let mut chunks: Vec<Arc<ProtoChunk>> = (-3..=4)
+        .flat_map(|z| (-3..=4).map(move |x| ChunkPos::new(x, z)))
+        .map(|pos| {
+            let mut chunk = flat.clone();
+            chunk.pos = pos;
+            Arc::new(chunk)
+        })
+        .collect();
+    for z in -2..=3 {
+        for x in -2..=3 {
+            engine.relight_area(ChunkPos::new(x, z), &mut Neighbours::new(&mut chunks));
+        }
+    }
+    let changes: Vec<BlockPos> = (0..64 * 64 * 256)
+        .map(|i| BlockPos::new(i & 63, 64 + (i >> 12), (i >> 6) & 63))
+        .collect();
+    group.bench_function("fill_and_clear_16_chunks", |b| {
+        b.iter(|| {
+            change(&engine, &mut chunks, black_box(&changes), stone)
+                + change(&engine, &mut chunks, &changes, BlockState::AIR.0)
+        });
+    });
+    group.finish();
+}
+
+bench_group!(benches, light, bulk);
 bench_main!(benches);

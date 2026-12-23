@@ -67,10 +67,15 @@ fn on_entity(
 ) -> bool {
     let global = env.global;
     let dimension = global.world.dimensions.name_or_overworld(target.world);
-    if let Some((mut level, id)) = env.target_level(target) {
-        f(&mut level.entities, id, global, dimension);
+    let mut f = Some(f);
+    let now = env.in_target(target, |level, id| {
+        if let Some(f) = f.take() {
+            f(&mut level.entities, id, global, dimension);
+        }
+    });
+    let (None, Some(f)) = (now, f) else {
         return true;
-    }
+    };
     let uuid = target.uuid;
     let dimension = dimension.to_owned();
     env.frame.change_in_world(target.world, uuid, move |w| {
@@ -268,7 +273,7 @@ fn effect_give(
             // The source's entity id only holds in its own world.
             let by = by.filter(|_| target.world == home);
             for instance in &instances {
-                let changed = if let Some((mut level, id)) = env.target_level(target) {
+                let here = env.in_target(target, |level, id| {
                     add_queued_from(
                         level_data.as_deref(),
                         &mut level.entities,
@@ -276,7 +281,8 @@ fn effect_give(
                         instance.clone(),
                         by,
                     )
-                } else {
+                });
+                let changed = here.unwrap_or_else(|| {
                     // An entity of another world: applied on its world's thread; counted as
                     // added when its kind can be affected.
                     let instance = instance.clone();
@@ -290,7 +296,7 @@ fn effect_give(
                         target.kind,
                         effect,
                     ) && !soulshale_game::effect::refuses_all_effects(target.kind)
-                };
+                });
                 added += i32::from(changed);
             }
         }
@@ -338,14 +344,14 @@ fn remove_effects(
 /// `removeEffects`/`removeAllEffects` on one target (`only`: one effect, else all); whether it
 /// had it.
 fn clear_on(env: &mut Env<'_>, target: &Target, only: Option<MobEffect>) -> bool {
-    if let Some((mut level, id)) = env.target_level(target) {
+    let here = env.in_target(target, |level, id| {
         remove_effects(&mut level.entities, id, only)
-    } else {
+    });
+    here.unwrap_or_else(|| {
         on_entity(env, target, move |entities, id, _, _| {
             remove_effects(entities, id, only);
-        });
-        true
-    }
+        })
+    })
 }
 
 /// `EffectCommands.clearEffects` and `clearEffect` (26.4).

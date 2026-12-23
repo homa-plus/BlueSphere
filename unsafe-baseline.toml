@@ -27,7 +27,10 @@
 # 91: + the ten function pointer types of the audio provider (`soulshale.audio`), C ABI
 # callbacks the host calls.
 # 92: + `ResourcePackAddFn` of events 1.44, which offers packs to a client in configuration.
-"crates/soulshale-abi" = 92
+# 93: + `HostedLockFn` of hosting 1.4: how the host takes a hosting plugin's lock and runs its call.
+# 95: + `FunctionFn` and `ReplyFn` of calls between plugins (`soulshale.interop`), the C ABI
+# callbacks that run a function and take its answer.
+"crates/soulshale-abi" = 95
 # 17: the floating point environment, prefetching and the FMA kernels (CPU instructions without a
 # safe function) and the counting allocator of the memory tests.
 "crates/soulshale-base" = 17
@@ -55,7 +58,8 @@
 # 98: + the futex wait and wake of `thread::Event` and the two pointer steps of the lock-free
 # `thread::Inbox`: threads at the idle priority must never hold a lock a tick thread waits for
 # (priority inversion), and std offers neither a futex nor a lock-free list.
-"crates/soulshale-platform" = 98
+# 99: + `thread::leave_idle`: std has no call for the scheduling class of another thread.
+"crates/soulshale-platform" = 99
 # 125: + the SDK's player data store (`slots::player_data`): its five C callbacks and the
 # reads of the host's records and sinks in them.
 # 134: + the generator's optional biome lookup and population (`slots::Generator`): their
@@ -86,9 +90,19 @@
 # records, strings and bytes, the writes to the host's outputs and sink, and its box.
 # 234: + the call of the host's `ResourcePacksOut::add` (`event/packs.rs`).
 # 235: + reading the strings of `server::version`.
-"crates/soulshale-plugin" = 235
+# 261: + the C callbacks of context goals, HTTP handlers, registry changes and the permission
+# provider with a location, with the reads of their arguments and the write of a changed entry;
+# the test of a recipe's record reads its lists.
+# 264: + the stand-in for the host in the tests of the chunk calls (`chunk/tests.rs`): it writes
+# through a read's records, reads a write's and calls the byte sink.
+# 362: + the calls of the raw functions that take pointers, which are `unsafe fn` since SDK 2.0: one
+# block per call, where the record is built from borrowed values; `Value::from_raw`; the callbacks of
+# the structure transformers (`event/structures.rs`).
+"crates/soulshale-plugin" = 362
 # 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
-"crates/soulshale-plugin-bridge" = 27
+# 29: + the test level that answers a plugin's chunk calls (`chunk_batch/sdk_tests.rs`): the
+# host's `read_batch` and `write_batch`, as `chunks.rs` calls them for a world.
+"crates/soulshale-plugin-bridge" = 29
 # 157: + the calls into a plugin's player data store and the push of its player list
 # (`player_data.rs`).
 # 166: + the calls into a plugin's density functions (create, sample, destroy), the call of a
@@ -109,7 +123,16 @@
 # (`api/audio.rs`, `audio.rs`), and the fake provider of their test (`api/audio_tests.rs`).
 # 233: + `ResourcePacksOut::add` and its reads of the plugin's texts (`events/packs.rs`);
 # `enable` and `disable` are called in one place each (`switch.rs`).
-"crates/soulshale-plugin-host" = 233
+# 245: + the wait for a hosting plugin's lock (`wait_lock`): the read of its record and holder,
+# the calls of its two functions, the callback's context before and after the wait, and the C
+# functions of a lock in its tests.
+# 247: + the permission provider of `permissions_tests.rs`: a provider is an
+# `unsafe extern "C" fn` by the plugin interface and reads the node and output it gets.
+# 285: + calls between plugins (`interop/`): the call of a provider's function and of a caller's
+# reply, the reads of their C records and of a child's rights, the two tasks of a later call with
+# their boxes, and in the tests the C functions of providers, callers and event handlers.
+# 286: + the C event handler of the `HANDLERS_CHANGED` test, which reads the record it is lent.
+"crates/soulshale-plugin-host" = 286
 # 23: + reading the configuration event and its call of `ResourcePacksOut::add`.
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 23
 # 3: the allocator setting jemalloc reads by symbol name and the two steps of taking over an

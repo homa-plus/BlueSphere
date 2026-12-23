@@ -31,6 +31,35 @@ mod text;
 /// The longest plugin event name in bytes.
 const MAX_NAME: usize = 256;
 
+/// The index of a plugin event's kind.
+fn custom_index(kind: u32) -> crate::api::Result<usize> {
+    kind.checked_sub(event::FIRST_CUSTOM)
+        .and_then(|i| usize::try_from(i).ok())
+        .ok_or_else(|| crate::api::Error::invalid("not a plugin event kind (events.kind_of)"))
+}
+
+/// Fires a plugin event with the subjects of the callback of `ctx`; `source`: the plugin whose
+/// handlers get none, and who fired it.
+fn fire_custom(
+    inner: &crate::Inner,
+    ctx: Ctx,
+    index: usize,
+    source: (Option<u32>, &str),
+    data: &[u8],
+) -> crate::api::Result<bool> {
+    // SAFETY: checked against the contexts of this thread's running callbacks.
+    let mut held = (!ctx.is_null())
+        .then(|| unsafe { crate::context::ctx(ctx) })
+        .map(|held| held.ok_or_else(crate::api::Error::wrong_phase))
+        .transpose()?;
+    let world = held
+        .as_mut()
+        .and_then(|c| crate::context::reborrow(&mut c.world));
+    inner
+        .fire_custom(index, source, data, world, false)
+        .map_err(crate::api::Error::from)
+}
+
 impl EventsHost for crate::api::HostCall<'_> {
     fn subscribe(&self, spec: &SubscribeSpec) -> crate::api::Result<u64> {
         // Since 1.14 also after `load`: the subscriptions are a snapshot replaced under the
@@ -76,24 +105,24 @@ impl EventsHost for crate::api::HostCall<'_> {
     }
 
     fn fire(&self, ctx: Ctx, kind: u32, data: &[u8]) -> crate::api::Result<bool> {
-        let index = kind
-            .checked_sub(event::FIRST_CUSTOM)
-            .and_then(|i| usize::try_from(i).ok())
-            .ok_or_else(|| {
-                crate::api::Error::invalid("not a plugin event kind (events.kind_of)")
-            })?;
-        // SAFETY: checked against the contexts of this thread's running callbacks.
-        let mut held = (!ctx.is_null())
-            .then(|| unsafe { crate::context::ctx(ctx) })
-            .map(|held| held.ok_or_else(crate::api::Error::wrong_phase))
-            .transpose()?;
-        let world = held
-            .as_mut()
-            .and_then(|c| crate::context::reborrow(&mut c.world));
-        let source = (self.plugin.local, self.plugin.id());
-        self.inner
-            .fire_custom(index, source, data, world, false)
-            .map_err(crate::api::Error::from)
+        let source = (Some(self.plugin.local), self.plugin.id());
+        fire_custom(self.inner, ctx, custom_index(kind)?, source, data)
+    }
+
+    fn publish(&self, ctx: Ctx, identity: u32, kind: u32, data: &[u8]) -> crate::api::Result<bool> {
+        let index = custom_index(kind)?;
+        crate::interop::check_size(data.len())?;
+        let who = self.inner.interop.who(self.plugin, identity)?;
+        let name = self.inner.events.custom_name(index).unwrap_or_default();
+        if crate::events::namespace(&name) != Some(who.id()) {
+            return Err(crate::api::Error::new(
+                soulshale_abi::status::DENIED,
+                format!("the event {name} is not one of {}", who.id()),
+            ));
+        }
+        // The plugins of one host hear each other: its handlers get the event too.
+        let except = (identity == 0).then_some(self.plugin.local);
+        fire_custom(self.inner, ctx, index, (except, who.id()), data)
     }
 
     fn fired_kinds(&self, out: &mut dyn FnMut(&u32)) -> crate::api::Result<()> {
@@ -126,6 +155,29 @@ impl EventsHost for crate::api::HostCall<'_> {
                 "no handler of this plugin with that handle",
             ))
         }
+    }
+
+    fn has_handlers(&self, kind: u32) -> crate::api::Result<bool> {
+        let events = &self.inner.events;
+        let index = kind
+            .checked_sub(event::FIRST_CUSTOM)
+            .and_then(|i| usize::try_from(i).ok())
+            .filter(|i| events.is_custom(*i))
+            .ok_or_else(|| {
+                crate::api::Error::invalid("not a plugin event kind (events.kind_of)")
+            })?;
+        // Only a sandboxed plugin needs the name.
+        if self.plugin.parent.is_some()
+            && !events
+                .custom_name(index)
+                .is_some_and(|name| self.plugin.hears_of_handlers(&name))
+        {
+            return Err(crate::api::Error::new(
+                soulshale_abi::status::DENIED,
+                "a sandboxed plugin asks only about events named after itself",
+            ));
+        }
+        Ok(events.listeners(index).others(self.plugin.local))
     }
 
     fn fire_voice(&self, kind: u32, player: Uuid, whispering: bool) -> crate::api::Result<bool> {

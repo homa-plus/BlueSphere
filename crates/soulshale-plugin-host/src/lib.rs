@@ -37,7 +37,9 @@ mod generator;
 mod global_worlds;
 mod goals;
 pub mod hang_report;
+mod hosted_lock;
 pub mod http;
+mod interop;
 pub mod loader;
 pub mod lockcheck;
 mod off;
@@ -207,6 +209,9 @@ pub struct PluginEntry {
 
 const LOADING: u8 = 0;
 const RUNNING: u8 = 1;
+
+/// How many plugins [`Inner::with_plugin`] finds without the lock.
+const CALLED: usize = 64;
 
 /// A plugin's value that may cross threads: its user data, or a spec holding its functions and
 /// user data. The plugin declares how they may be used (its threading mode; providers are
@@ -438,12 +443,10 @@ impl Plugin {
                      dropped (logged once)",
                     self.id()
                 ),
-                crash::Refused::Deadlock => log::error!(
-                    "Plugin {} was called ({what}) while it runs on another thread that waits \
-                     for a plugin this thread is in (this thread: {}); the call is dropped, \
-                     waiting would deadlock (logged once)",
-                    self.id(),
-                    crash::current_chain().join(" -> ")
+                crash::Refused::InUse => log::warn!(
+                    "Plugin {} could not be asked ({what}): its own call that runs waits for \
+                     this one; an event is cancelled if it can be (logged once)",
+                    self.id()
                 ),
             }
         }
@@ -495,6 +498,9 @@ pub(crate) struct Inner {
     /// while their plugins are still there.
     pub(crate) registry_modifiers: registry::Modifiers,
     pub(crate) plugins: CheckedRwLock<Vec<Arc<Plugin>>>,
+    /// The first plugins of `plugins`, each since its first call ([`Self::with_plugin`]). After
+    /// `plugins`, so both are dropped before the handlers' data.
+    called: [OnceLock<Arc<Plugin>>; CALLED],
     phase: AtomicU8,
     /// Local index + 1 of the plugin being reloaded (its registrations replace the old ones).
     reloading: AtomicU32,
@@ -520,6 +526,8 @@ pub(crate) struct Inner {
     pub(crate) services: CheckedRwLock<Vec<Service>>,
     /// Providers of the standard contracts (`soulshale.services`).
     pub(crate) contracts: services::Services,
+    /// The plugins' own functions other plugins call (`soulshale.interop`).
+    pub(crate) interop: interop::Interop,
     /// Plugins that plugins host (`set_hosted_plugins`), by the hosting plugin.
     pub(crate) hosted: CheckedRwLock<Vec<(u32, Vec<PluginEntry>)>>,
     /// Packages that did not load, by id (shown disabled, with the reason).
@@ -596,6 +604,21 @@ impl Inner {
             .unwrap_or_else(PoisonError::into_inner)
             .get(usize::try_from(local).ok()?)
             .cloned()
+    }
+
+    /// Runs `f` with a plugin, `None` for an unknown one. For calls as frequent as events: a
+    /// plugin keeps its local index for good, so the first [`CALLED`] are found without the lock
+    /// and without counting a reference. Not where [`PluginHost::reload`] may put a new build in
+    /// a plugin's place.
+    pub(crate) fn with_plugin<R>(&self, local: u32, f: impl FnOnce(&Plugin) -> R) -> Option<R> {
+        let slot = self.called.get(usize::try_from(local).ok()?);
+        let Some(slot) = slot.filter(|_| !self.settings.development) else {
+            return self.plugin(local).map(|p| f(&p));
+        };
+        if slot.get().is_none() {
+            let _ = slot.set(self.plugin(local)?);
+        }
+        slot.get().map(|p| f(p))
     }
 
     /// Whether `plugin` may register now: during `load`, or its own development reload.
@@ -681,6 +704,7 @@ impl PluginHost {
             settings,
             registry_modifiers: registry::Modifiers::default(),
             plugins: CheckedRwLock::new("host.plugins", Vec::new()),
+            called: [const { OnceLock::new() }; CALLED],
             phase: AtomicU8::new(LOADING),
             reloading: AtomicU32::new(0),
             restarting: AtomicU32::new(0),
@@ -696,6 +720,7 @@ impl PluginHost {
             data_packs: CheckedMutex::new("host.data_packs", Vec::new()),
             services: CheckedRwLock::new("host.services", Vec::new()),
             contracts: services::Services::new(),
+            interop: interop::Interop::default(),
             hosted: CheckedRwLock::new("host.hosted", Vec::new()),
             failed: CheckedRwLock::new("host.failed", Vec::new()),
             packages: CheckedMutex::new("host.packages", HashMap::new()),
@@ -919,6 +944,9 @@ impl PluginHost {
                 .write()
                 .unwrap_or_else(PoisonError::into_inner);
             let local = u32::try_from(plugins.len()).map_err(|_| "too many plugins")?;
+            if self.inner.is_hosted_id(&manifest.id) {
+                return Err(format!("a hosted plugin has the id {}", manifest.id));
+            }
             let data_dir = self.inner.dir.join(&manifest.id);
             soulshale_platform::fs::create_dir_all(&data_dir)
                 .map_err(|e| format!("{}: {e}", data_dir.display()))?;
@@ -1118,6 +1146,7 @@ impl PluginHost {
             hang_report::remove_plugin(plugin.abi_id);
         }
         self.inner.tasks.report_slow(true);
+        self.inner.clear_later_calls();
         self.inner.tasks.clear(&self.inner);
     }
 
@@ -1203,6 +1232,7 @@ impl PluginHost {
             *slot = Arc::clone(&new);
         }
         hang_report::remove_plugin(old.abi_id);
+        self.inner.drop_interop(old.local);
         self.inner.events.remove_plugin(&self.inner, old.local);
         self.inner.registry_modifiers.remove_plugin(old.local);
         self.inner.packets.forget_plugin(old.local);
@@ -1247,6 +1277,7 @@ impl PluginHost {
                 "the new build's enable failed (status {enabled}); {id} is disabled"
             ));
         }
+        self.inner.tell_apis(new.local, true);
         log::info!(
             "Reloaded plugin {id} {} (SHA-256 {})",
             new.manifest.version,
@@ -1272,6 +1303,8 @@ impl PluginHost {
     /// time between ticks and before the time advances, as Paper's scheduler runs).
     pub fn run_global_tasks(&self, tick: u64, worlds: &mut dyn GlobalWorlds) {
         self.inner.tick.store(tick, Ordering::Release);
+        self.inner.expire_later_calls();
+        self.inner.tell_handler_changes();
         self.inner.tasks.run_global(&self.inner, tick, worlds);
     }
 
@@ -1307,91 +1340,6 @@ impl PluginHost {
             .chunk_requests_done(&self.inner, world, done);
     }
 
-    /// Whether a player has a permission node: the permission provider decides; without one
-    /// or when it does not decide, operators have every node.
-    pub fn has_permission(&self, player: u128, node: &str, operator: bool) -> bool {
-        self.has_permission_at(player, node, operator, None)
-    }
-
-    /// Checks a node with the player's original command location when available.
-    pub fn has_permission_at(
-        &self,
-        player: u128,
-        node: &str,
-        operator: bool,
-        at: Option<Location>,
-    ) -> bool {
-        permissions::has_permission(&self.inner, player, node, operator, at)
-    }
-
-    /// The permission provider's explicit answer for a node, else the default a plugin
-    /// registered for it; `None` when nobody decides it (the caller's own default applies).
-    pub fn permission_answer(&self, player: u128, node: &str, operator: bool) -> Option<bool> {
-        self.permission_answer_at(player, node, operator, None)
-    }
-
-    /// The explicit answer with the player's original command location when available.
-    pub fn permission_answer_at(
-        &self,
-        player: u128,
-        node: &str,
-        operator: bool,
-        at: Option<Location>,
-    ) -> Option<bool> {
-        permissions::permission_answer(&self.inner, player, node, operator, at)
-    }
-
-    /// Whether `caller` may decide who has the permission node `node`: a child plugin only
-    /// nodes of its own ([`permissions::check_node`]).
-    pub fn check_permission_node(&self, caller: &api::Caller<'_>, node: &str) -> api::Result<()> {
-        caller.plugin().map_or(Ok(()), |plugin| {
-            permissions::check_node(&self.inner, plugin, node)
-        })
-    }
-
-    /// A plugin grants (`value`) or denies a node to a player until the server tick `until`
-    /// (`None`: until revoked), answered before the permission provider; the grant's handle.
-    pub fn grant_permission(
-        &self,
-        plugin: &str,
-        player: u128,
-        node: &str,
-        value: bool,
-        until: Option<u64>,
-    ) -> u64 {
-        self.inner.grants.add(plugin, player, node, value, until)
-    }
-
-    /// Whether `caller` may have one more grant ([`PluginHost::grant_permission`]).
-    pub fn check_grants(&self, caller: &api::Caller<'_>) -> api::Result<()> {
-        if caller.sandboxed() && self.inner.grants.count(caller.id()) >= quota::GRANTS {
-            return Err(api::Error::new(
-                abi::status::LIMIT,
-                format!(
-                    "a sandboxed plugin has at most {} grants at once",
-                    quota::GRANTS
-                ),
-            ));
-        }
-        Ok(())
-    }
-
-    /// Ends a plugin's grant; what it granted, `None` when it ended already.
-    pub fn revoke_permission(&self, plugin: &str, grant: u64) -> Option<EndedGrant> {
-        self.inner.grants.revoke(plugin, grant)
-    }
-
-    /// Ends the grants that run out at or before the server tick `tick`; one atomic load
-    /// while there are none.
-    pub fn expire_permissions(&self, tick: u64) -> Vec<EndedGrant> {
-        self.inner.grants.expire(tick)
-    }
-
-    /// Ends a disabled plugin's grants; what they granted.
-    pub fn drop_plugin_grants(&self, plugin: &str) -> Vec<EndedGrant> {
-        self.inner.grants.drop_plugin(plugin)
-    }
-
     /// Runs `job` on a plugin thread (it runs plugin code that may wait); dropped when the
     /// server is not connected or stops.
     pub fn run_in_background(&self, job: Box<dyn FnOnce() + Send>) {
@@ -1422,6 +1370,7 @@ impl Inner {
     /// Removes everything a plugin registered (after a failed load or enable).
     pub(crate) fn forget(&self, local: u32) {
         self.remove_children(local);
+        self.drop_interop(local);
         if let Some(plugin) = self.plugin(local) {
             hang_report::remove_plugin(plugin.abi_id);
             if let Some(server) = self.server() {
@@ -1432,6 +1381,7 @@ impl Inner {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|(p, _)| *p != local);
+        self.commands.forget_plugin(local);
         self.events.remove_plugin(self, local);
         self.registry_modifiers.remove_plugin(local);
         self.packets.forget_plugin(local);
@@ -1470,5 +1420,7 @@ fn canonical(path: &Path) -> PathBuf {
     soulshale_platform::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
+#[cfg(test)]
+mod permissions_tests;
 #[cfg(test)]
 mod tests;

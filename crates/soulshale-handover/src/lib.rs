@@ -30,7 +30,11 @@
 //!   cannot serve the holder hands its own call to the holder ([`owner_wait_or_help`],
 //!   [`offer_help`]): the holder runs it nested at its next wait, under the lock it holds, and
 //!   the owner serves the holder at its next safe point. Waits through such a lock wait decline
-//!   nothing ([`Refused::LockHolder`] only for a wait without help).
+//!   nothing ([`Refused::LockHolder`] only for a wait without help). The same ends a cycle
+//!   without a request: two threads that wait for each other's locks, and a borrower of a world
+//!   that waits for a lock of the thread it borrowed the world from. A call that cannot run on
+//!   the holder declines it, or ends without the lock when nobody else can end the cycle
+//!   ([`owner_wait_or_refuse`]).
 //! - **Open worlds.** A thread that holds worlds at a safe point and runs plugin code with them
 //!   (a command, a scheduled task, a plugin's enable or disable) opens them for that code
 //!   ([`Slot::open`], [`away`]): plugin code can block on threads that wait for these worlds
@@ -60,7 +64,7 @@ mod loom_tests;
 
 pub use bell::{
     Helped, LockWait, PollingWait, ThreadToken, Waker, offer_help, owner_wait, owner_wait_for,
-    owner_wait_or_help, thread_token, waker,
+    owner_wait_or_help, owner_wait_or_refuse, thread_token, waker,
 };
 pub use lend::{
     Back, Owned, Slot, as_generator, as_job, as_part, away, back, end_leases, generating, withdraw,
@@ -149,7 +153,7 @@ impl Wait {
             Wait::Lent => "its lent world to come back",
             Wait::PluginLock => "a plugin's lock",
             Wait::Join => "the parts of a parallel phase",
-            Wait::ChunkLoad => "a synchronous chunk load",
+            Wait::ChunkLoad => "the chunk jobs of a synchronous load or save",
             Wait::ChunkRequest => "a chunk it requested",
             Wait::Barrier => "the other worlds at a phase barrier",
             Wait::Receive => "a message",

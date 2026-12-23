@@ -314,6 +314,15 @@ fn pickup_listeners_set_the_delay_of_the_item() {
     assert!(set(42).is_err());
     let item = level.entities.item(id).expect("item");
     assert_eq!((item.pickup_delay, item.stack.count), (2000, 3));
+
+    // `Item.setItemStack` with no item empties the entity at once; no other entity is one.
+    let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+    view.lent_entities = Some(&mut level.entities);
+    let mut empty = |entity| view.merge_nbt(Uuid::from_u128(entity), "{Item:{}}");
+    empty(41).expect("the item is emptied");
+    assert!(empty(42).is_err());
+    let item = level.entities.item(id).expect("still there");
+    assert!(item.stack.is_empty());
 }
 
 /// The player whose own action the event is (a `PlayerInteractEntityEvent` of its packets),

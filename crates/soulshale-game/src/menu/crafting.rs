@@ -12,6 +12,7 @@ use crate::advancements::award::Award;
 use crate::hooks::acting::ActingMenu;
 use crate::hooks::{Event, EventKind, GameHooks, HookWorld, LentMenu};
 use crate::inventory::crafting::CraftingSlots;
+use crate::inventory::{Crafted, Unlocked};
 use crate::item::ItemStack;
 use crate::recipe::CraftingInput;
 use crate::stats::{Stat, StatType};
@@ -60,6 +61,58 @@ pub(crate) fn award_now<L: LentMenu + ActingMenu>(
     true
 }
 
+/// The experience of a block whose result the player of `view` takes, as the plugins leave it
+/// (Paper's `BlockExpEvent`).
+pub(super) fn block_exp(hooks: &dyn GameHooks, view: &mut ContainerView<'_>, xp: i32) -> i32 {
+    let player = view.menu.player;
+    let mut ev = crate::block::furnace::block_exp_event(player, view.menu.pos, xp);
+    hooks.event_lent(HookWorld::NONE, &mut ev, player, view);
+    crate::block::furnace::event_experience(&ev)
+}
+
+/// Whether a craft's recipe unlock runs during the click ([`unlock_now`]).
+pub(crate) fn unlocks_now(hooks: &dyn GameHooks, lent: &impl ActingMenu) -> bool {
+    let acting = lent.world().0.entities.acting.as_deref();
+    hooks.wants(EventKind::RecipeDiscover) && acting.is_some_and(|a| a.recipe_book.is_some())
+}
+
+/// `awardRecipes` of the recipe `id` with its `PlayerRecipeDiscoverEvent` at once, as Paper
+/// fires it, where a plugin listens and the player's recipe book is lent.
+pub(crate) fn unlock_now<L: LentMenu + ActingMenu>(
+    hooks: &dyn GameHooks,
+    player: u128,
+    lent: &mut L,
+    data: &GameData,
+    id: &str,
+) -> Option<Unlocked> {
+    if !unlocks_now(hooks, lent) {
+        return None;
+    }
+    let recipes = &data.recipes.book;
+    let mut unlocked = Unlocked {
+        new: false,
+        packet: None,
+    };
+    if !recipes.contains(id) || book(lent)?.contains(id) {
+        return Some(unlocked);
+    }
+    let mut ev = crate::inventory_events::recipe_discover_event(player, id, recipes.notifies(id));
+    hooks.event_lent(HookWorld::NONE, &mut ev, player, lent);
+    if !ev.cancelled {
+        let book = book(lent)?;
+        unlocked.new = !book.contains(id);
+        let notify = Some(ev.flags & 1 != 0);
+        (_, unlocked.packet) = book.unlock(Some(data), recipes, &[id], |_, _| notify);
+    }
+    Some(unlocked)
+}
+
+/// The acting player's recipe book in the level.
+fn book(menu: &mut impl ActingMenu) -> Option<&mut crate::recipe::book::PlayerRecipeBook> {
+    let (level, _) = menu.world_mut();
+    level.entities.acting.as_deref_mut()?.recipe_book.as_mut()
+}
+
 /// Runs `f` on the acting player's statistics in the level.
 fn with_stats<R>(
     menu: &mut impl ActingMenu,
@@ -101,5 +154,20 @@ impl CraftingSlots for ContainerView<'_> {
             let stat = Stat::of(StatType::Crafted, item);
             self.inv.awards.push(Award::Stat(stat, count));
         }
+    }
+
+    fn tells_recipes(&self) -> bool {
+        self.level
+            .hooks_for(EventKind::RecipeDiscover)
+            .is_some_and(|hooks| unlocks_now(&*hooks, self))
+    }
+
+    fn award_recipe(&mut self, data: &GameData, mut crafted: Crafted) {
+        if let Some(id) = &crafted.recipe
+            && let Some(hooks) = self.level.hooks_for(EventKind::RecipeDiscover)
+        {
+            crafted.unlocked = unlock_now(&*hooks, self.menu.player, self, data, id);
+        }
+        self.inv.crafted.push(crafted);
     }
 }

@@ -1,4 +1,4 @@
-abi 1.64
+abi 1.66
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -220,6 +220,7 @@ const event::LECTERN_PAGE: u32 = 1575
 const event::TRADE_RESULT_UPDATE: u32 = 1576
 const event::MENU_LOCK: u32 = 1577
 const event::ITEM_CRAFTED: u32 = 1578
+const event::BLOCK_EXP: u32 = 1579
 const event::CHUNK_LOAD: u32 = 1793
 const event::CHUNK_UNLOAD: u32 = 1794
 const event::WORLD_SAVE: u32 = 1795
@@ -271,6 +272,9 @@ const event::TICK_END: u32 = 2568
 const event::PLUGIN_ENABLE: u32 = 2569
 const event::PLUGIN_DISABLE: u32 = 2570
 const event::RESOURCES_RELOADED: u32 = 2571
+const event::PLUGIN_API_ADDED: u32 = 2572
+const event::PLUGIN_API_REMOVED: u32 = 2573
+const event::HANDLERS_CHANGED: u32 = 2574
 const event::FIRST_CUSTOM: u32 = 65536
 const subscribe_flag::IGNORE_CANCELLED: u32 = 1
 const subscribe_flag::NESTED: u32 = 2
@@ -280,6 +284,7 @@ const subscribe_flag::BATCH_ONCE: u32 = 16
 const subscribe_flag::SOLE: u32 = 32
 const subscribe_flag::NOT_SOLE: u32 = 64
 const subscribe_flag::BATCH_STOPS: u32 = 128
+const subscribe_flag::GENUINE: u32 = 256
 const item_frame_action::PLACE: u32 = 0
 const item_frame_action::REMOVE: u32 = 1
 const item_frame_action::ROTATE: u32 = 2
@@ -573,6 +578,30 @@ const click::CLONE: u32 = 3
 const click::THROW: u32 = 4
 const click::QUICK_CRAFT: u32 = 5
 const click::PICKUP_ALL: u32 = 6
+const click_action::UNKNOWN: u32 = 0
+const click_action::NOTHING: u32 = 1
+const click_action::PICKUP_ALL: u32 = 2
+const click_action::PICKUP_SOME: u32 = 3
+const click_action::PICKUP_HALF: u32 = 4
+const click_action::PICKUP_ONE: u32 = 5
+const click_action::PLACE_ALL: u32 = 6
+const click_action::PLACE_SOME: u32 = 7
+const click_action::PLACE_ONE: u32 = 8
+const click_action::SWAP_WITH_CURSOR: u32 = 9
+const click_action::DROP_ALL_CURSOR: u32 = 10
+const click_action::DROP_ONE_CURSOR: u32 = 11
+const click_action::DROP_ALL_SLOT: u32 = 12
+const click_action::DROP_ONE_SLOT: u32 = 13
+const click_action::MOVE_TO_OTHER_INVENTORY: u32 = 14
+const click_action::HOTBAR_SWAP: u32 = 15
+const click_action::CLONE_STACK: u32 = 16
+const click_action::COLLECT_TO_CURSOR: u32 = 17
+const click_action::PICKUP_FROM_BUNDLE: u32 = 18
+const click_action::PICKUP_ALL_INTO_BUNDLE: u32 = 19
+const click_action::PICKUP_SOME_INTO_BUNDLE: u32 = 20
+const click_action::PLACE_FROM_BUNDLE: u32 = 21
+const click_action::PLACE_ALL_INTO_BUNDLE: u32 = 22
+const click_action::PLACE_SOME_INTO_BUNDLE: u32 = 23
 const drag_type::SPLIT: u32 = 0
 const drag_type::ONE_EACH: u32 = 1
 const drag_type::CLONE: u32 = 2
@@ -1259,12 +1288,13 @@ struct BlockDropEvent size=136 align=8
   block_entity: Str @88
   entities: Items<Uuid> @104
   add: ItemsMut<u8> @120
-struct BlockChangeEvent size=40 align=4
+struct BlockChangeEvent size=52 align=4
   header: EventHeader @0
   world: WorldHandle @12
   pos: BlockPos @20
   old_state: BlockState @32
   new_state: BlockState @36
+  source: BlockPos @40
 struct FluidFlowEvent size=52 align=4
   header: EventHeader @0
   world: WorldHandle @12
@@ -1537,6 +1567,7 @@ struct ClickEvent size=88 align=8
   item: ItemStack @64
   cursor: ItemStack @72
   flags: u32 @80
+  action: u32 @84
 struct DragEvent size=112 align=8
   header: EventHeader @0
   player: Uuid @16
@@ -1553,13 +1584,14 @@ struct CraftPrepareEvent size=64 align=8
   recipe: Str @32
   result: ItemStack @48
   flags: u32 @56
-struct CraftEvent size=64 align=8
+struct CraftEvent size=72 align=8
   header: EventHeader @0
   player: Uuid @16
   recipe: Str @32
   result: ItemStack @48
   click: u32 @56
   button: i32 @60
+  action: u32 @64
 struct AnvilPrepareEvent size=64 align=8
   header: EventHeader @0
   player: Uuid @16
@@ -1587,6 +1619,12 @@ struct FurnaceExtractEvent size=64 align=8
   pos: BlockPos @32
   item: ItemStack @48
   experience: i32 @56
+struct BlockExpEvent size=56 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  player: Uuid @32
+  experience: i32 @48
 struct ItemMoveEvent size=96 align=8
   header: EventHeader @0
   world: WorldHandle @12
@@ -1996,10 +2034,21 @@ struct PluginStateEvent size=48 align=8
   header: EventHeader @0
   plugin: Str @16
   version: Str @32
+struct PluginApiEvent size=56 align=8
+  header: EventHeader @0
+  name: Str @16
+  plugin: Str @32
+  major: u32 @48
+  minor: u32 @52
+struct HandlersEvent size=40 align=8
+  header: EventHeader @0
+  kind: u32 @12
+  handled: Bool @16
+  name: Str @24
 struct ReloadEvent size=16 align=4
   header: EventHeader @0
   cause: u32 @12
-struct Events size=72 align=8
+struct Events size=88 align=8
   subscribe(plugin:PluginId,spec:In<SubscribeSpec>)->u64 [host] @8
   unsubscribe(plugin:PluginId,handler:u64) [host] @16
   kind_of(plugin:PluginId,name:Str)->u32 [host] @24
@@ -2008,3 +2057,5 @@ struct Events size=72 align=8
   take_stages(plugin:PluginId,ctx:Ctx)->Bool [host] @48
   fire_voice(plugin:PluginId,kind:u32,player:Uuid,whispering:Bool)->Bool [host] @56
   set_armed(plugin:PluginId,handler:u64,armed:Bool) [host] @64
+  publish(plugin:PluginId,ctx:Ctx,identity:u32,kind:u32,data:Bytes)->Bool [host] @72
+  has_handlers(plugin:PluginId,kind:u32)->Bool [host] @80

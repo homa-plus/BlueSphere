@@ -129,19 +129,24 @@ pub struct BannerPattern {
 
 impl Props for BlockEntityMut<'_> {
     fn prop(&self, prop: u32) -> Result<Value> {
-        raw::blocks::prop(self.ctx, self.world, self.pos, prop).map(|v| Value::from_raw(&v))
+        // SAFETY: the host has just written the value.
+        raw::blocks::prop(self.ctx, self.world, self.pos, prop)
+            .map(|v| unsafe { Value::from_raw(&v) })
     }
 
     fn set_prop(&self, prop: u32, value: &Value) -> Result<()> {
-        raw::blocks::set_prop(self.ctx, self.world, self.pos, prop, &value.to_raw())
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::blocks::set_prop(self.ctx, self.world, self.pos, prop, &value.to_raw()) }
     }
 }
 
 impl BlockEntityMut<'_> {
     /// Does an action of the block ([`BlockAction`]'s constructors); what it writes.
     pub fn act(&self, action: &BlockAction) -> Result<Value> {
-        raw::blocks::act(self.ctx, self.world, self.pos, &action.to_raw())
-            .map(|v| Value::from_raw(&v))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::blocks::act(self.ctx, self.world, self.pos, &action.to_raw()) }
+            // SAFETY: the host has just written the value.
+            .map(|v| unsafe { Value::from_raw(&v) })
     }
 
     /// Its data as an NBT tree.

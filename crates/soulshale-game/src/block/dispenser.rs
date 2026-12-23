@@ -152,11 +152,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         if ev.cancelled {
             return;
         }
-        // Handlers that wrote the world: the dispenser must still hold the stack it read,
-        // else nothing goes out this time (no stale copy is dispensed).
-        if writes != level.plugin_writes()
-            && (level.block(pos) != state || container.get(level, slot) != stack)
-        {
+        if !hooked::still_holds(level, writes, pos, state, &stack, slot) {
             return;
         }
         // Bukkit: a plugin's replacement is dispensed by its own behaviour instead and the

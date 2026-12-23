@@ -439,6 +439,68 @@ fn player_at_item(hooks: &Arc<dyn GameHooks + Send>) -> (Level, EntityId, Entity
     (level, player, item)
 }
 
+/// Paper takes a pickup delay below 0 for none (it saved -1 for items that found no room) and
+/// ends it once some of the item fits, also when the item then belongs to somebody else.
+#[test]
+fn an_item_with_a_negative_pickup_delay_is_picked_up() {
+    #[derive(Default)]
+    struct Quiet(std::sync::atomic::AtomicBool);
+    impl GameHooks for Quiet {
+        fn wants(&self, kind: EventKind) -> bool {
+            matches!(
+                kind,
+                EventKind::EntityPickupItem | EventKind::PlayerPickupAttempt
+            )
+        }
+        fn event_entities(&self, _: Option<&Level>, _: &mut Entities, event: &mut Event) {
+            event.cancelled = self.0.load(std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    // Whose item it is, whether the inventory is full and the events are cancelled; the delay
+    // left of an item that stays.
+    for (foreign, full, cancel, left) in [
+        (false, false, false, None),
+        (false, false, true, Some(-1)),
+        (false, true, false, Some(-1)),
+        (true, false, false, Some(0)),
+        (true, false, true, Some(-1)),
+        (true, true, false, Some(-1)),
+    ] {
+        for listening in [false, true] {
+            if cancel && !listening {
+                continue;
+            }
+            let hooks: Arc<dyn GameHooks + Send> = Arc::new(Quiet(cancel.into()));
+            let (mut level, player, item) = player_at_item(&hooks);
+            let data = level.entities.item_mut(item).unwrap();
+            data.pickup_delay = -1;
+            data.target = foreign.then_some(77);
+            if full {
+                let dirt = ItemStack::new(soulshale_data::item::ids::DIRT.0, 64);
+                let player = level.entities.player_mut(player).unwrap();
+                player.inventory.items.fill(dirt);
+            }
+            collect(&mut level, listening.then_some(&*hooks));
+            assert_eq!(
+                level.entities.item(item).map(|item| item.pickup_delay),
+                left,
+                "foreign {foreign}, full {full}, cancel {cancel}, listening {listening}"
+            );
+            let held = level.entities.player(player).unwrap().inventory.items[0].count;
+            assert_eq!(
+                held,
+                if full {
+                    64
+                } else if left.is_none() {
+                    6
+                } else {
+                    0
+                }
+            );
+        }
+    }
+}
+
 /// An item the player cannot take (no room, or somebody else's) is an attempt, every tick and
 /// without a pickup; what the handlers do to the item and the inventory counts once.
 #[test]

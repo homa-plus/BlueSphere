@@ -5,7 +5,9 @@
 #   pinned server's `--forceUpgrade` of a copy without its chunk tickets (`run/world/`). Releases
 #   before 1.20 move the spawn to 0, 0 and get the fixtures of `scripts/reference-worlds/`
 #   (signs, books, banners, beds, containers, items, entities, nether and end from 1.14 on);
-#   `<release>-debug` is that release's debug world (every block state);
+#   `<release>-debug` is that release's debug world (every block state). For the releases of
+#   LOADED_RELEASES, `loaded/world/` is a copy of `run/world/` whose old chunks the pinned server
+#   loaded and saved, never ticked (soulshale old_worlds: the same on a real Soulshale server);
 # - SOULSHALE_COMPARE_* (soulshale-worldgen vanilla_world_compare): four worlds the pinned server
 #   generated from the same seed, with the compared area and one ring around it fully generated and
 #   never ticked. Vanilla decorates neighbouring chunks in a run-dependent order, so the test
@@ -29,8 +31,10 @@ out=$(cd "${1:-target/reference-worlds}" && pwd -P)
 # `storage.upgrade-old-worlds`) and from 1.20 on (OLDEST_DATA_VERSION) one before the item
 # components (1.20.5), one before text components in NBT (1.21.5), and the last 1.21.
 OLD_RELEASES=(1.12.2 1.12.2-debug 1.13.2 1.14.4 1.15.2 1.16.5 1.17.1 1.18.2 1.19.4 1.20.4 1.21.4 1.21.10)
+# One before the flattening, the last without entity files and the last without the depth below Y 0.
+LOADED_RELEASES=(1.12.2 1.16.5 1.17.1)
 GENERATED=(a b c d)
-[ "${2:-}" = light ] && OLD_RELEASES=() && GENERATED=(a)
+[ "${2:-}" = light ] && OLD_RELEASES=() && LOADED_RELEASES=() && GENERATED=(a)
 SEED=20261211
 # Chunks compared by the worldgen and light tests; away from the spawn, which ticks before the
 # game can be frozen.
@@ -169,7 +173,35 @@ $(forceload -4 -4 3 3)"
     properties >"$dir/run/server.properties"
     echo "reference worlds: $pinned_id upgrades the $release world (--forceUpgrade)" >&2
     run_server "$out/jars/$pinned_id" "$dir/run" "" --forceUpgrade
+    # The old records of 1.12 in a world that is current already, upgraded one by one like when
+    # they load: without the legacy structure files, which only the upgrade of the world reads.
+    if [[ $entry = 1.12* ]]; then
+        mkdir -p "$dir/load"
+        cp -a "$dir/run/world" "$dir/run/server.properties" "$dir/load"
+        for place in .:overworld DIM-1:the_nether DIM1:the_end; do
+            [ -d "$dir/original/${place%:*}/region" ] || continue
+            rm -rf "$dir/load/world/dimensions/minecraft/${place#*:}/region"
+            cp -a "$dir/original/${place%:*}/region" "$dir/load/world/dimensions/minecraft/${place#*:}/"
+        done
+        echo "reference worlds: $pinned_id upgrades the records of $release alone" >&2
+        run_server "$out/jars/$pinned_id" "$dir/load" "" --forceUpgrade
+    fi
     rm -rf "$dir/old"
+    touch "$dir/done"
+done
+
+for release in "${LOADED_RELEASES[@]}"; do
+    dir=$out/datafix/$release/loaded
+    [ -f "$dir/done" ] && continue
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    cp -a "$out/datafix/$release/run/world" "$dir/world"
+    properties >"$dir/server.properties"
+    echo "reference worlds: $pinned_id loads the old chunks of $release" >&2
+    run_server "$out/jars/$pinned_id" "$dir" "tick freeze
+$(for dimension in overworld the_nether the_end; do
+        forceload -4 -4 3 3 | sed "s/^/execute in minecraft:$dimension run /"
+    done)"
     touch "$dir/done"
 done
 

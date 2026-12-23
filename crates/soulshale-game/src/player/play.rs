@@ -394,6 +394,32 @@ impl<'a> PlayContext<'a> {
         hooks.event_play(&mut self.loan(), event);
     }
 
+    /// [`Self::lend_event`] in the middle of a click: the player's open menu is lent too, so
+    /// what the handlers write into it counts for the rest of the click.
+    pub(crate) fn lend_menu_event(&mut self, event: &mut crate::hooks::Event) {
+        let lent = self.acting(|play| {
+            let (hooks, player, pos) = (play.hooks, play.actor.uuid, play.actor.pos);
+            let Some(level) = play.level.level_mut() else {
+                return false;
+            };
+            let world = crate::hooks::HookWorld::NONE;
+            let inventory = &mut *play.inventory;
+            if inventory.container.is_none() {
+                let mut menu = super::acting::OwnMenu { inventory, level };
+                hooks.event_lent(world, event, player, &mut menu);
+                return true;
+            }
+            crate::menu::container::with_view(inventory, level, pos, None, None, |view| {
+                view.acting = view.level.entities.acting.is_some();
+                hooks.event_lent(world, event, player, view);
+            })
+            .is_some()
+        });
+        if !lent {
+            self.lend_event(event);
+        }
+    }
+
     fn allow_place(
         &mut self,
         target: BlockPos,
@@ -987,6 +1013,7 @@ fn open_menu(
         spectator: ctx.actor.game_mode == GameMode::Spectator,
         infinite: ctx.actor.creative(),
         disconnected: false,
+        enchantment_seed: ctx.survival.as_deref().map_or(0, |s| s.xp.seed),
     };
     // Spectators open menus without using the block, so without its statistic.
     let stat = open_stat(request.block).filter(|_| !who.spectator);

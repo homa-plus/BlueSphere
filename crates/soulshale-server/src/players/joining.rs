@@ -19,9 +19,9 @@ use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
 use soulshale_game::player::{
     self, Actor, Body, ChatContext, ChunkView, Connection, EQUIPMENT_SLOTS, Handled, MoveContext,
-    PacketSink, PlayContext, PlayerData, PlayerState, Swing, effective_view_distance, throw_item,
+    PacketSink, PlayContext, PlayerData, PlayerState, Swing, effective_view_distance,
 };
-use soulshale_game::stats::{Stat, StatType, StatsCounter, custom};
+use soulshale_game::stats::StatsCounter;
 use soulshale_game::survival::Survival;
 use soulshale_nbt::Tag;
 use soulshale_protocol::SharedPacket;
@@ -751,7 +751,7 @@ impl WorldPlayers {
                 .handle_packets(state, ctx, chat, &mut play, PACKETS_PER_TICK)
         };
         actor = play.actor;
-        handle_drops(&mut play, &player.connection);
+        player.connection.handle_drops(&mut play);
         if actor.game_mode != player.game_mode {
             player.game_mode_changed(actor.game_mode);
         }
@@ -888,59 +888,6 @@ pub(super) fn with_packet_player(
         level.entities.return_player(taken);
     }
     *players = level.entities.lend_players();
-}
-
-/// The stacks the handled packets of one player dropped ([`WorldPlayers::play_packets`]),
-/// with Bukkit's `PlayerDropItemEvent` and the drop statistics.
-#[inline]
-fn handle_drops(play: &mut PlayContext<'_>, connection: &Connection) {
-    let drops = std::mem::take(play.drops);
-    let hooks = play.hooks;
-    for (i, mut drop) in drops.into_iter().enumerate() {
-        // Thrown from where the player was when its packet dropped it.
-        let actor = connection.drop_actor(&play.actor, i);
-        // `LivingEntity.drop`: a stack to drop swings the main hand.
-        if !drop.stack.is_empty() {
-            play.swings.push((
-                soulshale_protocol::packets::play::serverbound::Hand::MainHand,
-                Swing::Drop,
-            ));
-        }
-        // Bukkit's `PlayerDropItemEvent` with the item entity before it joins the world, for
-        // thrown stacks and for what the inventory had no room for.
-        if !drop.stack.is_empty()
-            && soulshale_game::hooks::GameHooks::wants(
-                hooks,
-                soulshale_game::hooks::EventKind::PlayerDropItem,
-            )
-        {
-            let thrown = drop.thrown;
-            match soulshale_game::player::throw_item_event(play, &actor, drop) {
-                Ok(fell) => {
-                    if thrown && !fell.is_empty() {
-                        play.award_stat(Stat::of(StatType::Dropped, fell.item), fell.count);
-                        play.award_stat(custom::DROP, 1);
-                    }
-                    continue;
-                }
-                Err(back) => drop = back,
-            }
-        }
-        // `ServerPlayer.drop` of a stack thrown from the hand.
-        if drop.thrown
-            && !drop.stack.is_empty()
-            && let Some(stats) = play.stats.as_mut().map(std::cell::RefCell::get_mut)
-        {
-            stats.award(
-                Stat::of(StatType::Dropped, drop.stack.item),
-                drop.stack.count,
-            );
-            stats.award(custom::DROP, 1);
-        }
-        if let Some(survival) = &mut play.survival {
-            throw_item(play.level, &actor, drop, &mut survival.random);
-        }
-    }
 }
 
 /// `player-idle-timeout` (`ServerGamePacketListenerImpl.tick`; not while the end credits

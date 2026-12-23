@@ -610,7 +610,10 @@ and `retag` it builds nothing and only points the moving tags, as the branch's `
 them, at the published image of that release (`gh workflow run docker.yml --ref dev -f
 release_tag=v0.1.0-beta.3+mc26.3 -f retag=true`). `-f dry_run=true` builds both platforms of the
 ref and checks the image without pushing. `image` (`both`, the default, `server` or `proxy`)
-chooses the images of a run; each runs as a job of its own with the same rules. Publishing runs only from main or dev (environment
+chooses the images of a run; each runs as a job of its own with the same rules. The texts of the
+two Docker Hub pages are in `deploy/docker-hub/`; `release.yml` fills in the versions and sets them
+after each release that moves `latest` (`scripts/release/docker-hub-text.sh`), and `docker.yml` with
+`release_tag` and `texts` sets them in between. Publishing runs only from main or dev (environment
 `docker-hub`), signs the pushed image with keyless cosign and refuses to rebuild a release whose
 version tag (`<version>-mc<minecraft>`) is already on Docker Hub: published version tags never
 change, only `retag` moves the other tags.

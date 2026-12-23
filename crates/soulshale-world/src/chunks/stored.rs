@@ -100,7 +100,8 @@ impl Chunks {
     /// blocks post-processing changes are in the chunk packet instead of following it as
     /// light and block updates.
     pub fn is_ready_to_send(&self, pos: ChunkPos) -> bool {
-        self.meta(pos).is_some_and(|c| c.post_processing.is_empty())
+        self.meta(pos)
+            .is_some_and(|c| c.post_processing.is_empty() && !c.upgrade_pending)
             && neighbours_full(&self.holders, pos)
     }
 
@@ -175,6 +176,20 @@ impl Chunks {
         };
         chunk.extra = extra;
         holder.touch(pos, &mut self.changed);
+    }
+
+    /// The stored tags of a full chunk whose `UpgradeData` is still to be worked out
+    /// ([`ProtoChunk::upgrade_pending`]); from now on it is not. The caller stores the tags
+    /// without it ([`Self::set_stored_extra`]).
+    pub fn take_upgrade_pending(&mut self, pos: ChunkPos) -> Option<Arc<[u8]>> {
+        if !self.meta(pos)?.upgrade_pending {
+            return None;
+        }
+        let chunk = self.holders.map_mut().get_mut(&pos)?.chunk.meta_mut()?;
+        chunk.upgrade_pending = false;
+        let extra = chunk.extra.clone();
+        self.ready.changed(pos);
+        extra
     }
 
     /// Sets `noSave` (`/save-off`): while set, chunks no ticket needs stay loaded instead of

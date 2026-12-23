@@ -14,7 +14,7 @@ use crate::hooks::{Event, EventKind, GameHooks, HookWorld, LentMenu};
 use crate::inventory::PlayerInventory;
 use crate::level::{Level, update};
 
-const CHEST: BlockPos = BlockPos::new(0, 0, 0);
+pub(super) const CHEST: BlockPos = BlockPos::new(0, 0, 0);
 
 /// A plugin that runs `write` on the lent level in the handler of `kind`, counting it as a
 /// plugin write (as the server's write path does).
@@ -33,7 +33,7 @@ impl GameHooks for Writes {
 }
 
 /// A chest at [`CHEST`] holding `items` in its first slots, opened by a new player.
-fn open_chest(items: &[(&str, i32)]) -> (Level, PlayerInventory) {
+pub(super) fn open_chest(items: &[(&str, i32)]) -> (Level, PlayerInventory) {
     install_data();
     let mut level = level_with(CHEST, blocks::CHEST.default_state());
     if let Some(slots) = items_mut(&mut level, CHEST) {
@@ -728,7 +728,11 @@ fn plugin_menu_click_keeps_its_handlers_slot_writes() {
 fn plugin_crafter_prepares_its_result_and_keeps_it() {
     use crate::hooks::codes::craft_prepare::{CRAFTER, OPENING};
     use std::sync::{Arc, Mutex};
-    struct OnPrepare(Arc<super::SharedContainer>, Mutex<Vec<(u32, i32)>>);
+    struct OnPrepare(
+        Arc<super::SharedContainer>,
+        Mutex<Vec<(u32, i32)>>,
+        Mutex<bool>,
+    );
     impl OnPrepare {
         fn take(&self) -> Vec<(u32, i32)> {
             std::mem::take(&mut *self.1.lock().expect("events"))
@@ -741,6 +745,8 @@ fn plugin_crafter_prepares_its_result_and_keeps_it() {
         fn event_lent(&self, _: HookWorld<'_>, ev: &mut Event, _: u128, lent: &mut dyn LentMenu) {
             let logs = self.0.get(0).expect("slot").count;
             self.1.lock().expect("events").push((ev.flags, logs));
+            let living = lent.play().is_some_and(|p| p.world().attributes.is_some());
+            *self.2.lock().expect("living") = living;
             if logs == 2 && self.0.get(8).is_some_and(|s| s.is_empty()) {
                 // One write through the container, one through the menu.
                 assert!(self.0.set(8, stack("dirt", 1)));
@@ -759,7 +765,7 @@ fn plugin_crafter_prepares_its_result_and_keeps_it() {
     let player = level.entities.player_mut(viewer).expect("viewer");
     player.inventory.items[0] = stack("oak_log", 3);
     let store = super::SharedContainer::new(9);
-    let hooks = Arc::new(OnPrepare(store.clone(), Mutex::default()));
+    let hooks = Arc::new(OnPrepare(store.clone(), Mutex::default(), Mutex::default()));
     level.set_hooks(hooks.clone());
     let title = soulshale_protocol::text::Component::text("crafter");
     super::open_shared(&mut level, viewer, MenuKind::Crafter, title, &store).expect("open");
@@ -820,6 +826,15 @@ fn plugin_crafter_prepares_its_result_and_keeps_it() {
     store.set(8, crate::item::ItemStack::EMPTY);
     super::set_cursor(&mut level, viewer, stack("oak_log", 1)).expect("open");
     assert_ne!(hooks.take(), []);
+    // The tick's broadcast has the player out of the level, its handlers read it all the same.
+    store.set(6, stack("dirt", 1));
+    super::broadcast_container_slots(&mut level, viewer);
+    // The slot, and the one the handlers wrote in the last round; each once.
+    assert_eq!(hooks.take(), [(CRAFTER, 2); 2]);
+    super::broadcast_container_slots(&mut level, viewer);
+    assert_eq!(hooks.take(), []);
+    assert!(*hooks.2.lock().expect("living"));
+    store.set(6, crate::item::ItemStack::EMPTY);
     assert!(super::close_for(&mut level, viewer));
     assert_eq!(store.get(0), Some(stack("oak_log", 2)));
     let inventory = &level.entities.player(viewer).expect("viewer").inventory;
@@ -839,51 +854,6 @@ fn plugin_crafter_prepares_its_result_and_keeps_it() {
             .iter()
             .any(|s| s.item == stack("oak_planks", 1).item)
     );
-}
-
-/// A chest whose slot size a plugin set to 1 (Bukkit's `Inventory.setMaxStackSize`): a
-/// shift-click puts one diamond into each free slot and the rest stays in the source slot;
-/// nothing is created or lost.
-#[test]
-fn shift_click_into_a_chest_follows_its_plugin_max_stack() {
-    let installed = crate::menu::tests::install_data();
-    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
-    let mut level = level_with(CHEST, blocks::CHEST.default_state());
-    if let Some(items) = items_mut(&mut level, CHEST) {
-        for slot in items.iter_mut().skip(2) {
-            *slot = stack("stone", 64);
-        }
-    }
-    assert!(crate::block::ContainerRef::Block(CHEST).set_plugin_max_stack(&mut level, 1));
-    let mut inv = PlayerInventory::default();
-    inv.items[0] = stack("diamond", 5);
-    open(
-        &mut inv,
-        &mut level,
-        request(
-            MenuKind::Generic { rows: 3 },
-            Storage::Block(CHEST),
-            CHEST,
-            blocks::CHEST,
-        ),
-    );
-    let mut drops = Vec::new();
-    super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
-        let ctx = ClickContext { infinite: false };
-        super::container::click(
-            data,
-            view,
-            54,
-            0,
-            ContainerInput::QuickMove,
-            ctx,
-            &mut drops,
-        );
-    });
-    let chest = crate::block::container::items(&level, CHEST).expect("chest");
-    assert_eq!((chest[0].count, chest[1].count), (1, 1));
-    assert_eq!(inv.items[0].count, 3);
-    assert_eq!(drops, [] as [crate::state::inventory::Drop; 0]);
 }
 
 /// `PrepareAnvilEvent` lends the anvil's menu, as the other prepare events: its handlers read

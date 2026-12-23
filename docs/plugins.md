@@ -21,13 +21,14 @@ Paper and Spigot plugins run too: see [Paper and Spigot plugins](#paper-and-spig
 | [Concepts](plugins-concepts.md) | Owners and contexts, handles and keys, lifecycle, threading, errors. |
 | [Events](plugins-events.md) | Subscribing, priorities, cancelling and changing events, plugin events. |
 | [Commands and permissions](plugins-commands.md) | Command trees, arguments, suggestions, permission nodes. |
-| [Items and inventories](plugins-items.md) | Item stacks, components, persistent data, inventories and menus; names, server version, tick times, memory and CPU use. |
+| [Items and inventories](plugins-items.md) | Item stacks, components, persistent data, recipes, inventories and menus; names, server version, tick times, memory and CPU use. |
 | [Worlds, blocks and entities](plugins-worlds.md) | Blocks, boxes of blocks, chunks, entities, AI, extra worlds. |
 | [Scheduler](plugins-scheduler.md) | Tasks on owners, periodic and background tasks. |
 | [Packets](plugins-packets.md) | Packet listeners, sending packets, plugin channels, services off the tick (voice, web), transactions, anti-cheat checks. |
 | [Providers and services](plugins-providers.md) | Chunk generators, populators, the permission provider, the standard contracts (placeholders, economy, groups, protection), services between plugins. |
 | [C plugins](plugins-c.md) | Writing a plugin in C (or any language with a C interface). |
 | [Coming from Paper](plugins-paper.md) | Paper's API and its counterparts here. |
+| [Moving to SDK 2.0](plugins-sdk-2.md) | What to change when a Rust plugin is rebuilt with version 2.0 of the SDK. |
 | [Building plugins with an AI agent](plugins-agents.md) | For AI agents and the people who guide them: how plugins and the server fit together, where to look things up, rules with good and bad examples, recipes, a checklist and an `AGENTS.md` template for plugin repositories. |
 | [Build a host](plugins-host.md) | Running Soulshale plugins (and the Open Bukkit Layer) on another server: the host crate and its snapshot, the contract, tiers, the events to fire first, a JVM in your process, the conformance kit. |
 
@@ -91,7 +92,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The SDK of the server version you build for (a release tag, or a path to a checkout).
-soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.37+mc26.4.1" }
+soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.38+mc26.4.1" }
 ```
 
 `src/lib.rs`:
@@ -304,6 +305,25 @@ WebAssembly (WASM) plugins for Soulshale. To get a plugin listed:
 2. Add the topic **`soulshale-plugin`** to the repository (the gear next to "About" on the
    repository page).
 3. Give the repository a short description of what the plugin does. It is shown in the directory.
+4. Optional: add a file `soulshale-plugin.toml` to the main folder of the repository. It sets the
+   name, description, authors, links and image the directory shows:
+
+   ```toml
+   #:schema https://soulshale.org/schemas/soulshale-plugin-1.json
+   format = 1
+   name = "Night Lanterns"
+   description = "Lanterns light up at dusk and go out at sunrise."
+   # Everything below is optional.
+   authors = ["Mira", "Tom"]
+   image = "assets/icon.png"
+   category = "gameplay"
+   website = "https://example.org/night-lanterns"
+   support = "https://example.org/night-lanterns/help"
+   ```
+
+   All fields and the rules for the image: [soulshale.org/plugin-info](https://soulshale.org/plugin-info).
+   Try your file and image at [soulshale.org/plugins/check](https://soulshale.org/plugins/check).
+   It is not the `plugin.toml` of the package, which the server reads.
 
 Nothing else is needed: there is no form and no account to create. The directory finds the
 repository by its topic, a moderator reviews it and assigns a category, and it appears in the
@@ -316,6 +336,7 @@ directory. This takes up to 48 hours. If it is not listed after 48 hours, ask on
 - Renaming the repository or changing its description sends the listing back to review until a
   moderator approves it again. Removing the topic, making the repository private or deleting it
   removes the listing.
+- A changed `soulshale-plugin.toml` is reviewed too; the approved version stays online until then.
 
 ## WebAssembly plugins
 

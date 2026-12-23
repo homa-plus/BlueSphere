@@ -1166,17 +1166,18 @@ fn pick_up_items(
             return;
         }
         let detached = removed.as_ref().map(|(_, uuid)| *uuid);
-        let item = match removed.as_mut() {
+        let item = if let Some((data, _)) = removed.as_mut() {
             // A handler removed the item: Paper's `playerTouch` takes its stack all the same.
-            Some((data, _)) => data,
-            None => match level
-                .entities
-                .item_mut(item_id)
-                .filter(|item| pickable(item, uuid))
-            {
-                Some(item) => item,
-                None => continue,
-            },
+            data
+        } else {
+            let Some(item) = level.entities.item_mut(item_id) else {
+                continue;
+            };
+            end_negative_delay(item, player);
+            if !pickable(item, uuid) {
+                continue;
+            }
+            item
         };
         let count = item.stack.count;
         if let Some(pickup) = item.pick_up(player, level.settings.report_partial_pickups, None) {
@@ -1217,9 +1218,21 @@ fn pick_up_items(
     }
 }
 
-/// Whether the player `uuid` may take `item` now (`ItemEntity.playerTouch`).
+/// Paper's `playerTouch` ends a delay below 0 once the player could take some of `item`, also
+/// when it then belongs to somebody else.
+fn end_negative_delay(item: &mut soulshale_game::item_entity::ItemData, player: &PlayerData) {
+    if item.pickup_delay < 0
+        && (player.game_mode == GameMode::Creative || player.inventory.room_for(&item.stack) > 0)
+    {
+        item.pickup_delay = 0;
+    }
+}
+
+/// Whether the player `uuid` may take `item` now (`ItemEntity.playerTouch`). As on Paper, whose
+/// earlier versions saved -1 for an item that found no room, a delay below 0 is none; Vanilla
+/// never picks such an item up.
 fn pickable(item: &soulshale_game::item_entity::ItemData, uuid: u128) -> bool {
-    item.pickup_delay == 0 && !item.stack.is_empty() && item.target.is_none_or(|t| t == uuid)
+    item.pickup_delay <= 0 && !item.stack.is_empty() && item.target.is_none_or(|t| t == uuid)
 }
 
 /// How Bukkit's `EntityPickupItemEvent` of an item ended ([`pickup_event`]).
@@ -1257,7 +1270,7 @@ fn pickup_event(
     ) else {
         return PickupEvent::Taken;
     };
-    if data.pickup_delay != 0 || data.stack.is_empty() {
+    if data.pickup_delay > 0 || data.stack.is_empty() {
         return PickupEvent::Taken;
     }
     let room = if player.game_mode == GameMode::Creative {
@@ -1303,6 +1316,13 @@ fn pickup_event(
     let removed = entities.release_held(item);
     level.return_entities(entities);
     *players = level.entities.lend_players();
+    if !takes
+        && !event.cancelled
+        && let Some(player) = players.get(row)
+        && let Some(item) = level.entities.item_mut(item)
+    {
+        end_negative_delay(item, player);
+    }
     let animation = u32::try_from(event.extra).unwrap_or(pickup_animation::WITH_PICKUP);
     match (event.cancelled, last.filter(|_| removed)) {
         (false, _) if !takes => PickupEvent::Cancelled,
@@ -1371,6 +1391,7 @@ fn tick_inventory(
                 infinite: player.game_mode == GameMode::Creative,
                 // What a dead player's menu holds drops, as when it respawns.
                 disconnected: dead,
+                enchantment_seed: 0,
             };
             let sink = std::sync::Arc::clone(sink);
             // The handlers of its events read the player.
@@ -1419,6 +1440,7 @@ fn broadcast_menus(
         &dyn soulshale_game::player::PacketSink,
     ),
 ) {
+    soulshale_game::menu::prepare_crafters(level, only);
     let mut players = level.entities.lend_players();
     for row in 0..players.len() {
         let Some(&id) = players.rows().0.get(row) else {

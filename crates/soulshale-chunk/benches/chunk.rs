@@ -117,7 +117,7 @@ fn access(c: &mut Bench) {
 fn section_writes(c: &mut Bench) {
     install();
     for (place, index) in [("surface", 8usize), ("deep", 1)] {
-        for changed in [0u16, 3, 128, 256, 512, 4096] {
+        for changed in [0u16, 3, 128, 255, 256, 512, 4096] {
             let chunk = terrain_chunk();
             let bottom = i32::try_from(index).unwrap_or_default() * 16 - 64;
             let mut states = [0u16; 4096];

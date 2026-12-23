@@ -174,6 +174,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "face_sturdy",
             "state_shape",
             "state_outline",
+            "transform_states",
         ],
     ),
     (
@@ -253,6 +254,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "answer",
             "hold_answer",
             "release_answer",
+            "permission_state",
+            "taken_commands",
         ],
     ),
     (
@@ -294,6 +297,9 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "take_stages",
             "fire_voice",
             "set_armed",
+            // What the handlers write counts itself.
+            "publish",
+            "has_handlers",
         ],
     ),
     (
@@ -306,6 +312,25 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "remove_child",
             "set_child_state",
             "set_hang_report",
+            "lock_token",
+            "wait_lock",
+            "wake_lock",
+            "open_identity",
+            "close_identity",
+            "set_child_rights",
+        ],
+    ),
+    // What the called function writes counts itself.
+    (
+        "Interop",
+        &[
+            "offer",
+            "withdraw",
+            "find",
+            "call",
+            "call_later",
+            "answer",
+            "apis",
         ],
     ),
     (
@@ -316,6 +341,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "container_slot",
             "set_container_slot",
             "container_version",
+            "set_container_max_stack",
         ],
     ),
     (
@@ -421,6 +447,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "send_chat",
             "delete_chat",
             "hidden_by_default",
+            "can_see",
+            "hidden_from",
             "item_use_hand",
             "find_known",
             "lookup_profile",

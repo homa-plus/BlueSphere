@@ -78,6 +78,33 @@ impl HostingHost for HostCall<'_> {
         };
         crate::hang_report::set(self.plugin, report)
     }
+
+    fn lock_token(&self) -> Result<u64> {
+        Ok(soulshale_handover::thread_token().get())
+    }
+
+    fn wait_lock(&self, lock: &HostedLock) -> Result<u32> {
+        // SAFETY: the record, its functions and data are valid for the call.
+        unsafe { crate::hosted_lock::wait(self.plugin, lock) }
+    }
+
+    fn wake_lock(&self, holder: Ptr) -> Result<()> {
+        crate::hosted_lock::wake(holder.addr());
+        Ok(())
+    }
+
+    fn open_identity(&self, name: &str) -> Result<u32> {
+        self.inner.open_identity(self.plugin, name)
+    }
+
+    fn close_identity(&self, identity: u32) -> Result<()> {
+        self.inner.close_identity(self.plugin, identity)
+    }
+
+    fn set_child_rights(&self, child: PluginId, rights: &ChildRights) -> Result<()> {
+        let child = self.inner.child_of(self.plugin, child)?;
+        self.inner.set_child_rights(&child, rights)
+    }
 }
 
 /// Checks and copies a hosting plugin's records of the plugins it hosts; `None` when one is

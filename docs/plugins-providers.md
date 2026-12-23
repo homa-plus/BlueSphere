@@ -211,7 +211,12 @@ population, not in the biome step (`soulshale.slots` 1.7).
 
 `slots::permission_provider(|player, node| Permission::Allow)` answers every permission check
 of the server; `Permission::Undefined` leaves the decision to the node's default. One plugin
-provides it.
+provides it. Answer `Allow` and `Deny` only for what somebody set (also through a wildcard or a
+group) and `Undefined` for everything else, also when you cannot tell: other plugins ask with
+`Player::permission_state` whether a node was set. A provider that keeps defaults of its own
+answers `ALLOW_BY_DEFAULT` or `DENY_BY_DEFAULT` (`raw::slots::permissions`, commands 1.10; an older
+server takes both as a denial).
+`slots::permission_provider_at` also gets where the player runs the checked command.
 
 ## Player data store
 
@@ -360,3 +365,32 @@ if let Some((greeter, 1)) = unsafe { soulshale_plugin::find_service::<Greeter>("
 
 A service has a name and a version its provider chooses; consumers check the version before
 they use the table. List `depends` or `soft-depends` in `plugin.toml` so the provider loads first.
+
+### Functions other plugins call
+
+A C table only works between native plugins, and only as long as its provider stays loaded.
+`soulshale.interop` 1.0 connects plugins of every kind, native, WebAssembly and Java, and either
+side can be turned off or reloaded at any time. This is the C ABI all of them build on; its rules:
+
+- A plugin **offers** an API under its own id (`shop` or `shop:orders`) with a version and named
+  functions (`offer`). Others **find** a function by name and version (`find`) and get a number
+  for it. When the API goes away the number answers `NOT_FOUND`: find it again. `apis` lists what
+  is there, and the events `PLUGIN_API_ADDED` and `PLUGIN_API_REMOVED` tell of changes.
+- `call` runs the function at once, on the caller's thread, and it may use the world the caller's
+  callback has. `call_later` runs it as a task of its plugin and hands the answer to a callback,
+  exactly once, after 30 seconds at the latest.
+- Requests and answers are bytes, at most 1 MiB. **No handles** go across: an item travels as data,
+  so as a copy. Whoever hands one over removes it on its side first.
+- **What an error means:** `BUSY`, `DENIED`, `DISABLED`, `NOT_FOUND` and `LIMIT` say that the
+  function did not run. `BUSY` is the answer to two plugins that wait for each other. `UNCLEAR` says
+  that the function failed in the middle or its plugin went away: what it was asked to do may have
+  happened, so do not simply try again. The server never repeats a call.
+- The provider learns from the server who calls; no plugin can pretend to be another one.
+- Each function is **open** or **restricted**. It matters for plugins in a sandbox (WebAssembly):
+  a restricted function needs the right `plugins.call.<id>`, and so does every function of
+  another sandboxed plugin that has rights the caller lacks. A refusal and the console name the
+  command that gives the right. A function whose plugin does not say what it is, is restricted.
+
+`events.publish` (events 1.65) fires a plugin event whose name begins with the plugin's own id
+(`shop:sold`). A handler with the flag `GENUINE` hears only events the named plugin really fired.
+The header `soulshale.h` describes every function and record.

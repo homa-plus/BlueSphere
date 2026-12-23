@@ -32,7 +32,7 @@ pub(super) fn item(name: &str) -> u16 {
     ITEM.id(&format!("minecraft:{name}")).expect("item")
 }
 
-pub(super) fn stack(name: &str, count: i32) -> ItemStack {
+pub(crate) fn stack(name: &str, count: i32) -> ItemStack {
     ItemStack::new(item(name), count)
 }
 
@@ -432,6 +432,7 @@ pub(super) fn open(inv: &mut PlayerInventory, level: &mut Level, request: MenuRe
         spectator: false,
         infinite: false,
         disconnected: false,
+        enchantment_seed: 0,
     };
     let mut drops = Vec::new();
     super::container::open(inv, level, request, who, &mut drops, &sink);
@@ -621,6 +622,7 @@ fn breaking_a_chest_drops_its_contents_and_closing_returns_the_carried_stack() {
         spectator: false,
         infinite: false,
         disconnected: false,
+        enchantment_seed: 0,
     };
     super::container::close(&mut inv, &mut level, who, &mut drops, None);
     assert_eq!(inv.items[0].count, 20);

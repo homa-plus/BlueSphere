@@ -50,7 +50,7 @@ fn err(code: i32) -> Error {
 
 /// Whether a position is finite and inside the world's coordinate limits.
 pub(super) fn valid_pos(p: [f64; 3]) -> bool {
-    p.iter().all(|v| v.is_finite() && v.abs() < 3.0e7)
+    super::bounds::valid_position(p)
 }
 
 pub(super) fn vec3(v: Vec3) -> [f64; 3] {
@@ -721,9 +721,7 @@ impl EntitiesWrite for PluginWorld<'_> {
 
     fn spawn(&mut self, _world: WorldHandle, spec: &SpawnSpec) -> Result<Uuid> {
         let (kind, pos, nbt) = spawn_data(spec)?;
-        entity_ops::spawn_entity(self, kind, pos, &nbt, !carries_data(&nbt))
-            .map(Uuid::from_u128)
-            .map_err(err)
+        entity_ops::spawn_entity(self, kind, pos, &nbt, !carries_data(&nbt)).map(Uuid::from_u128)
     }
 
     fn prepare_mob(&mut self, world: WorldHandle, kind: Key, pos: Vec3) -> Result<u64> {
@@ -952,7 +950,7 @@ fn spawn_in_play(
         ));
     }
     soulshale_command_exec::execute::summon_in_level(level, kind, pos, nbt)
-        .ok_or_else(|| Error::invalid("the spawn was refused"))
+        .map_err(|e| entity_ops::spawn_error(&e, "the spawn was refused"))
 }
 
 fn modifier_change(
@@ -982,6 +980,15 @@ impl EntitiesWrite for LevelView<'_> {
         }
         let level = self.world.level;
         let uuid = entity.to_u128();
+        // At an apply point of the level a lying item goes at once, so what the plugin wrote after
+        // the removal does not wait. Other entities may be in the middle of their step.
+        if self.behind.is_none()
+            && let Some(soulshale_game::hooks::DamageWorld::Level(level)) = &mut self.damage
+            && let Some(id) = level.entities.store.by_uuid(uuid)
+            && level.entities.item(id).is_some()
+        {
+            return entity_ops::remove_entity(level, uuid).map_err(err);
+        }
         let entities = self
             .lent_entities
             .as_deref()
@@ -1084,7 +1091,19 @@ impl EntitiesWrite for LevelView<'_> {
             names::entity_type::ARMOR_STAND => ids::ARMOR_STAND,
             _ => return Err(err(soulshale_abi::status::WRONG_OWNER)),
         };
-        let level = self.event_level()?;
+        let level = if self.level_mut.is_some() {
+            // Like the drops of a block a handler breaks. Behind a write that waits it waits too:
+            // a take that comes too late must not leave what was made of it.
+            if self
+                .write_behind()
+                .is_some_and(soulshale_plugin_host::api::write_behind::WriteBehind::is_pending)
+            {
+                return Err(Error::wrong_owner());
+            }
+            crate::LevelWrite::level_mut(self).map_err(err)?
+        } else {
+            self.event_level()?
+        };
         spawn_in_play(level, kind, pos, &nbt).map(Uuid::from_u128)
     }
 

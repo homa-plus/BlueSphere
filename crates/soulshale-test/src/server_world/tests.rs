@@ -92,6 +92,40 @@ fn generated_entities_give_their_ids_back() {
     std::fs::remove_dir_all(&snapshot).unwrap();
 }
 
+/// Ores write straight into the chunk sections; `/place feature` said it placed them and the
+/// world stayed as it was.
+#[test]
+fn place_feature_places_ores() {
+    use crate::world::ScenarioWorld;
+    use soulshale_base::BlockPos;
+    use soulshale_data::block::ids;
+
+    let snapshot = std::env::temp_dir().join(format!("soulshale-place-ore-{}", std::process::id()));
+    std::fs::create_dir_all(snapshot.join("region")).unwrap();
+    let json = serde_json::json!({
+        "world": {"seed": 1, "snapshot": snapshot},
+        "region": [[0, 200, 0], [15, 215, 15]], "ticks": 1
+    });
+    let scenario = Scenario::parse("place_ore", &json.to_string()).unwrap();
+    let mut world = ServerWorld::new(&scenario.world).unwrap();
+    world.step();
+    world
+        .server
+        .command("fill 0 200 0 15 215 15 minecraft:stone");
+    world.step();
+    let mut run = |line: &str| world.server.command_at(line, soulshale_base::Vec3::ZERO);
+    let answer = run("place feature minecraft:ore_diamond_buried 8 208 8");
+    let ores = (0..4096)
+        .map(|i| BlockPos::new(i & 15, 200 + (i >> 8), (i >> 4) & 15))
+        .filter(|&pos| world.block(pos).block() == ids::DIAMOND_ORE)
+        .count();
+    assert!(ores > 0, "no ore placed: {answer:?}");
+    let start = soulshale_world::chunks::BlockChangeMark::default();
+    let changes = world.level().chunks.block_changes_since(start).count();
+    assert_eq!(changes, ores, "exactly the ores changed");
+    std::fs::remove_dir_all(&snapshot).unwrap();
+}
+
 #[test]
 fn respawn_settles_snapshot_chunks_before_scheduled_ticks() {
     use crate::world::ScenarioWorld;

@@ -3,19 +3,77 @@
 use super::super::chat::{ChatSession, is_chat_message_illegal};
 use super::super::movement::Kick;
 use super::super::play::PlayContext;
+use super::throws::in_steps;
 use super::{
     AdminRequest, ChatContext, ChatRequest, Connection, EntityAction, chat_validation_failed,
     clone_item, play_bundle_sounds,
 };
 use crate::block::technical;
-use crate::inventory::ClickContext;
+use crate::inventory::{ClickContext, Drop, PlayerInventory};
+use crate::menu::MenuSlots;
+use crate::sink::PacketSink;
 use soulshale_base::BlockPos;
 use soulshale_protocol::chat::{ChatSessionData, LastSeenUpdate, MessageSignature};
 use soulshale_protocol::packets::common::ChatVisibility;
 use soulshale_protocol::packets::play::clientbound::SetHeldSlot;
 use soulshale_protocol::packets::play::clientbound::SystemChat;
-use soulshale_protocol::packets::play::serverbound::DigAction;
+use soulshale_protocol::packets::play::serverbound::{ContainerClick, DigAction};
 use soulshale_protocol::text::{Color, Component, NamedColor};
+
+/// A step of a click on the player's own menu ([`Connection::own_click`]).
+enum OwnStep<'a> {
+    Click(&'a ContainerClick),
+    /// The next stack of a Ctrl+Q click.
+    Throw,
+}
+
+impl OwnStep<'_> {
+    fn run(
+        self,
+        data: Option<&soulshale_gamedata::GameData>,
+        slots: &mut impl MenuSlots,
+        ctx: ClickContext,
+        drops: &mut Vec<Drop>,
+    ) -> bool {
+        match self {
+            Self::Click(p) => {
+                crate::menu::click(data, slots, p.slot, p.button, p.input, ctx, drops);
+                true
+            }
+            Self::Throw => crate::slots::throw_on(data, slots, ctx, drops),
+        }
+    }
+}
+
+/// The end of a click on an open menu: what the client gets.
+fn finish_click(
+    p: &ContainerClick,
+    full_resync: bool,
+    view: &mut crate::menu::container::ContainerView<'_>,
+    sink: &dyn PacketSink,
+) {
+    view.flush_result_updates(sink);
+    crate::menu::receive_predictions(&mut view.menu.state, &p.changed, &p.carried);
+    view.menu.state.suppress_remote = false;
+    if full_resync {
+        crate::menu::broadcast_full_state(view, sink);
+    } else {
+        crate::menu::broadcast_changes(view, sink);
+    }
+}
+
+/// Sends the recipes a click unlocked.
+fn send_unlocked(inventory: &mut PlayerInventory, sink: &dyn PacketSink) {
+    for unlocked in inventory
+        .crafted
+        .iter_mut()
+        .filter_map(|c| c.unlocked.as_mut())
+    {
+        if let Some(packet) = unlocked.packet.take() {
+            sink.send(&packet);
+        }
+    }
+}
 
 impl Connection {
     /// The edit packets of the technical blocks: run on the player's level with the player as
@@ -149,9 +207,10 @@ impl Connection {
     /// its level for the plugins' handlers ([`PlayContext::acting`]).
     fn container_menu_click(
         &mut self,
-        p: &soulshale_protocol::packets::play::serverbound::ContainerClick,
+        p: &ContainerClick,
+        steps: bool,
         play: &mut PlayContext<'_>,
-    ) {
+    ) -> Option<bool> {
         let sink = self.sink.as_ref();
         let actor = play.actor;
         let PlayContext {
@@ -163,21 +222,19 @@ impl Connection {
             ..
         } = play;
         let hooks = *hooks;
-        let Some(level) = level.level_mut() else {
-            return;
-        };
+        let level = level.level_mut()?;
         if actor.game_mode == soulshale_config::GameMode::Spectator || actor.dead {
             crate::menu::container::with_view(inventory, level, actor.pos, None, None, |view| {
                 crate::menu::send_all(view, sink);
             });
-            return;
+            return None;
         }
         let in_range = |pos| actor.within_block_range(pos, 4.0);
         if !crate::menu::container::still_valid(inventory, level, actor.entity, &in_range, &|b| {
             actor.within_entity_range(b, 4.0)
         }) {
             log::debug!("A player interacted with an invalid menu");
-            return;
+            return None;
         }
         let acting = level.entities.acting.is_some();
         let (xp, random) = survival
@@ -188,14 +245,16 @@ impl Connection {
             view.acting = acting;
             if !crate::menu::is_valid_slot_index(view, p.slot) {
                 log::debug!("A player clicked invalid slot index {}", p.slot);
-                return;
+                return None;
             }
+            // For the event's action; the click itself reads it again.
+            view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
             if view.menu.shared.is_some()
                 && crate::menu::shared_click::park(
                     view, hooks, actor.uuid, p.slot, p.button, p.input,
                 )
             {
-                return;
+                return None;
             }
             // Plugins may cancel the click: nothing changes, the client is corrected.
             let writes = view.level.plugin_writes();
@@ -208,7 +267,7 @@ impl Connection {
                 p.input,
             ) {
                 crate::menu::send_all(view, sink);
-                return;
+                return None;
             }
             // Their handlers may have changed the world under the click (the menu's
             // block entity replaced or gone, its contents dropped): the click runs only on
@@ -219,7 +278,7 @@ impl Connection {
                 actor.within_entity_range(b, 4.0)
             }) {
                 crate::menu::send_all(view, sink);
-                return;
+                return None;
             }
             // `hasInfiniteMaterials` is read live: a handler may have changed the game mode.
             let mode = view.level.entities.acting.as_deref();
@@ -229,6 +288,7 @@ impl Connection {
             };
             let full_resync = p.state_id != view.menu.state.state_id();
             view.menu.state.suppress_remote = true;
+            view.menu.state.throw_steps = steps;
             crate::menu::container::click(
                 Some(play.data),
                 view,
@@ -238,15 +298,13 @@ impl Connection {
                 ctx,
                 drops,
             );
-            view.flush_result_updates(sink);
-            crate::menu::receive_predictions(&mut view.menu.state, &p.changed, &p.carried);
-            view.menu.state.suppress_remote = false;
-            if full_resync {
-                crate::menu::broadcast_full_state(view, sink);
-            } else {
-                crate::menu::broadcast_changes(view, sink);
+            if steps && view.menu.state.throwing.is_some() {
+                return Some(full_resync);
             }
-        });
+            finish_click(p, full_resync, view, sink);
+            None
+        })
+        .flatten()
     }
 
     /// `handleContainerButtonClick`.
@@ -455,37 +513,55 @@ impl Connection {
         });
     }
 
-    /// The click `p` on the player's own menu; the events of its crafts fire while it runs.
-    fn own_click(
-        &self,
-        p: &soulshale_protocol::packets::play::serverbound::ContainerClick,
-        ctx: ClickContext,
-        play: &mut PlayContext<'_>,
-    ) {
-        use crate::player::own_click::OwnClick;
-        let hooks = play.hooks;
-        if !OwnClick::wanted(hooks) {
-            play.inventory
-                .click(Some(play.data), p.slot, p.button, p.input, ctx, play.drops);
+    /// [`finish_click`] of the open menu, unless the click's handlers closed it.
+    fn finish_menu_click(&self, p: &ContainerClick, resync: bool, play: &mut PlayContext<'_>) {
+        let open = play.inventory.container.as_ref();
+        if open.is_none_or(|m| m.state.container_id != p.container_id) {
             return;
         }
+        let pos = play.actor.pos;
         play.acting(|play| {
-            let data = Some(play.data);
+            if let Some(level) = play.level.level_mut() {
+                let inventory = &mut *play.inventory;
+                crate::menu::container::with_view(inventory, level, pos, None, None, |view| {
+                    finish_click(p, resync, view, self.sink.as_ref());
+                });
+            }
+        });
+    }
+
+    /// A step of a click on the player's own menu, whose crafts have their events while it
+    /// runs; whether it took something. `prepared`: how many of the inventory's results had
+    /// their event.
+    fn own_click(
+        step: OwnStep<'_>,
+        ctx: ClickContext,
+        prepared: &mut usize,
+        play: &mut PlayContext<'_>,
+    ) -> bool {
+        use crate::player::own_click::OwnClick;
+        let (hooks, data) = (play.hooks, Some(play.data));
+        if !OwnClick::wanted(hooks) {
+            return step.run(data, play.inventory, ctx, play.drops);
+        }
+        play.acting(|play| {
             let Some(level) = play.level.level_mut() else {
-                play.inventory
-                    .click(data, p.slot, p.button, p.input, ctx, play.drops);
+                let took = step.run(data, play.inventory, ctx, play.drops);
                 play.craft_prepare_event();
-                return;
+                return took;
             };
             let menu = crate::player::acting::OwnMenu {
                 inventory: &mut *play.inventory,
                 level,
             };
             let mut click = OwnClick::new(menu, hooks, play.actor.uuid);
-            crate::menu::click(data, &mut click, p.slot, p.button, p.input, ctx, play.drops);
+            click.prepare_after(*prepared);
+            let took = step.run(data, &mut click, ctx, play.drops);
             // A result a plugin's earlier change of the grid made.
             click.prepare(data);
-        });
+            *prepared = click.prepared;
+            took
+        })
     }
 
     /// `handleContainerClick`: clicks go to the open menu with that id.
@@ -496,7 +572,16 @@ impl Connection {
     ) {
         if let Some(open) = &play.inventory.container {
             if p.container_id == open.state.container_id {
-                play.acting(|play| self.container_menu_click(p, play));
+                let steps = in_steps(play.hooks, p);
+                if steps {
+                    self.handle_drops(play);
+                }
+                if let Some(resync) = play.acting(|play| self.container_menu_click(p, steps, play))
+                {
+                    self.throw_rest_of_menu(p.container_id, play);
+                    self.finish_menu_click(p, resync, play);
+                }
+                send_unlocked(play.inventory, self.sink.as_ref());
                 let sounds = play
                     .inventory
                     .container
@@ -523,6 +608,7 @@ impl Connection {
             log::debug!("A player clicked invalid slot index {}", p.slot);
             return;
         }
+        play.inventory.menu.creative = play.actor.game_mode == soulshale_config::GameMode::Creative;
         // Plugins may cancel the click: nothing changes, the client is corrected.
         if !play.acting(|play| {
             let (data, hooks, player) = (Some(play.data), play.hooks, play.actor.uuid);
@@ -545,8 +631,24 @@ impl Connection {
         let ctx = ClickContext {
             infinite: play.actor.game_mode == soulshale_config::GameMode::Creative,
         };
+        let steps = in_steps(play.hooks, p);
+        if steps {
+            self.handle_drops(play);
+        }
         play.inventory.menu.suppress_remote = true;
-        self.own_click(p, ctx, play);
+        play.inventory.menu.throw_steps = steps;
+        let mut prepared = 0;
+        Self::own_click(OwnStep::Click(p), ctx, &mut prepared, play);
+        if steps && play.inventory.menu.throwing.is_some() {
+            self.throw_rest(play, |play| {
+                let ctx = ClickContext {
+                    infinite: play.actor.game_mode == soulshale_config::GameMode::Creative,
+                };
+                Self::own_click(OwnStep::Throw, ctx, &mut prepared, play)
+            });
+        }
+        let sink = self.sink.as_ref();
+        send_unlocked(play.inventory, sink);
         super::super::play::flush_equips(play);
         let sounds = std::mem::take(&mut play.inventory.menu.sounds);
         play_bundle_sounds(play, sounds);

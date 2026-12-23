@@ -26,5 +26,8 @@ scheduler::run_async(move || save_to_database(&stats))?;
   back. Scheduling itself succeeds, also for an unknown UUID. Plugins that use the C ABI or
   WebAssembly can set `retired`, which then runs instead.
 - `run_on` and `every` return a `TaskId`; `cancel()` stops the task (a running call finishes).
-- A background task may not touch the game; it schedules a task on an owner for that.
+- A background task may not touch the game; it schedules a task on an owner for that. It counts as
+  a callback, not as one of the plugin's own threads: `World::read_chunk_queued`,
+  `write_chunk_queued` and `capture_chunks` answer `WRONG_OWNER` in it
+  ([Large edits](plugins-worlds.md#large-edits)).
 - Tasks get no plugin state; they capture what they need (an `Arc`, a UUID).

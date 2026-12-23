@@ -68,7 +68,7 @@ jukebox code of its own:
    `{"my_song": {"sounds": [{"name": "myplugin:my_song", "stream": true}]}}` and the audio as
    `assets/myplugin/sounds/my_song.ogg` (Ogg Vorbis, mono so that it fades with distance).
    Players get the pack from `resource-pack` and `resource-pack-sha1` in `server.properties`, or
-   from the plugin with `raw::players::push_resource_pack`; the plugin can serve the file on the
+   from the plugin with `Player::push_resource_pack`; the plugin can serve the file on the
    game port itself ([HTTP on the game port](plugins-packets.md#http-on-the-game-port)). Without
    the pack the client plays nothing.
 3. **The disc:**
@@ -80,9 +80,29 @@ jukebox code of its own:
    ctx.player(player).give(&disc)?;
    ```
 
-The same sound plays without a jukebox through `Player::sound` or `raw::worlds::play_sound`.
+The same sound plays without a jukebox through `Player::play_sound` or `World::play_sound`.
 Audio that is not in a resource pack (files downloaded at runtime, streams) cannot be played to
 players yet: the voice chat plugin passes no audio to other plugins ([Voice chat](voice.md#plugins)).
+
+## Recipes
+
+A plugin adds recipes from `enable` on; they go when it is disabled. There is one constructor per
+kind (`shaped`, `shapeless`, `transmute`, `smelting`, `blasting`, `smoking`, `campfire`,
+`stonecutting`, `smithing`, `smithing_trim`, `brewing`):
+
+```rust
+Recipe::shaped("saddle", ItemStack::of("minecraft:saddle", 1)?)
+    .pattern(["LLL", "I I"])
+    .symbol('L', "minecraft:leather")
+    .symbol('I', "minecraft:iron_ingot")
+    .add()?;
+```
+
+An ingredient is an item, a tag (`"#minecraft:planks"`), one of several items
+(`Ingredient::any_of`) or exact stacks with their components (`Ingredient::exact`). `Recipe::remove`
+also takes a data pack's recipe away until the server stops. `ctx.player(uuid).discover_recipe(key,
+true)` puts one into a player's recipe book. Recipes that never change are simpler in the
+[plugin's data pack](plugins.md#plugin-data-packs).
 
 ## Inventories
 
@@ -145,6 +165,10 @@ Since `soulshale.inventories` 1.1:
   players, and what players put in stays when they close the menu. `container_slot` and
   `set_container_slot` read and change it from any thread, also inside events;
   `container_version` changes with every change, so a plugin can tell when to read again.
+  Since 1.11 `set_container_max_stack` sets the most items one of its slots takes (Bukkit's
+  `Inventory.setMaxStackSize`): a click, shift-click, drag or number key puts no more into a slot,
+  and the rest stays with the player. `holder_max_stack` reads it. Stacks already there and those
+  of `set_container_slot` are not cut.
 - `set_menu_title` changes the title of an open menu (`InventoryView.setTitle`).
 - `menu_cursor` and `set_menu_cursor` read and set the stack on the player's cursor.
 
@@ -152,7 +176,14 @@ Since `soulshale.inventories` 1.2:
 
 - `open_menu` also opens the workstations `anvil`, `crafting`, `grindstone`, `stonecutter`,
   `smithing`, `loom` and `cartography_table` without their block: they work as at the block
-  and give their inputs back when they close (they take no `container`).
+  and give their inputs back when they close (they take no `container`). `enchantment` works the
+  same way.
+- **What a player pays in such a menu, plugins can refuse as at the block.** The same events fire:
+  `EnchantPrepare` for the offers and `EnchantItem` before levels and lapis lazuli are taken,
+  `AnvilPrepare` and `PrepareResult` for results, `MenuSelect` for a stonecutter recipe or loom
+  pattern, `BeaconEffect` before a beacon's payment is used up, `TradeSelect` and `PlayerTrade` with
+  a plugin's merchant (its `merchant` is nil). Cancelled, nothing is taken. Without a block, their
+  `pos` is the block the player stood in when the menu opened. The bookshelves around it count.
 - `menu_data` and `set_menu_data` read and change the data slots of any open menu
   (`ContainerData`: a furnace's burn and cook times, an anvil's level cost, an enchanting table's
   costs, seed and offers, a beacon's levels and powers, a lectern's page, ...). Menus of a block
@@ -230,6 +261,13 @@ In the Rust SDK these are methods of `PlayerView` ([Client views](plugins-packet
   also for players that join later. A player hidden with `set_entity_hidden` also leaves the
   viewer's player list. The hide ends when that player quits: hide it again when it joins, before
   its entry goes out (in the join event).
+- `can_see` tells whether a player may see another player or an entity, as Bukkit's
+  `Player.canSee`, and `hidden_from` lists everything hidden from a player in one call (since
+  `soulshale.players` 1.27; `Player::can_see` and `Player::hidden` in the Rust SDK). Both work
+  from any thread and across worlds, e.g. for a live map: leave out what `hidden_from` names for
+  the player who looks at it. A map for everyone asks once per online player, and leaves out who
+  is hidden from any of them. Of an entity other than a player that is only hidden by default,
+  only its world knows it: read `VISIBLE_BY_DEFAULT` there.
 - `cooldown` and `set_cooldown` read and set item cooldowns by group (the `use_cooldown`
   group or the item id, e.g. `minecraft:ender_pearl`).
 - `open_book` opens a book's screen without touching the player's items; `open_sign` opens

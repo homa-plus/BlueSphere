@@ -3,14 +3,14 @@
 //!
 //! On Paper the plugin's removal came first and everything it did after it stays. Here the same
 //! holds, but nothing the game made of the entity (an item in a hopper, a landed block, the drops
-//! of a vehicle) may exist a second time: of the later writes of the callback, only what would hand
-//! it out again is dropped. A write an event could make at once waits for the removal it copies
-//! ([`WriteBehind::holds_back`]).
+//! of a vehicle) may exist a second time: of the callback's writes before and after the removal,
+//! only what would hand it out again is dropped. A write an event could make at once waits for the
+//! removal it copies, also for one that may still come ([`WriteBehind::holds_back`]).
 
 use soulshale_abi::{PluginId, Uuid};
 
 use super::super::{Subject, World};
-use super::{Aspect, QueuedWrite, Seen, Take, WriteBehind, WriteCall};
+use super::{Aspect, QueuedWrite, Seen, Take, Write, WriteBehind, WriteCall};
 
 /// What the game left of an entity it took out of the world in a step ([`super::super::Owned::remains`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +42,8 @@ pub struct Copies {
     pub names: Vec<String>,
     /// The write without the copies, when something else of it is left.
     pub rest: Option<QueuedWrite>,
+    /// The slots and blocks it writes.
+    pub touched: Vec<Aspect>,
 }
 
 /// What a taking write takes, noted when the plugin makes the write.
@@ -62,6 +64,7 @@ impl std::fmt::Debug for Copies {
         f.debug_struct("Copies")
             .field("names", &self.names)
             .field("rest", &self.rest.is_some())
+            .field("touched", &self.touched)
             .finish()
     }
 }
@@ -113,14 +116,38 @@ impl Taken {
         }
         *before = now;
     }
+
+    /// What of the entity the game made something of, which the callback that removed it may not
+    /// hand out: `None` when that is not known.
+    fn elsewhere(&mut self, world: &dyn World) -> Option<Vec<Carried>> {
+        let Take::Entity(entity) = &self.take else {
+            return None;
+        };
+        let parts = std::mem::take(&mut self.parts);
+        match (world.remains(*entity), self.carried.take()) {
+            (Some(Remains::Nothing), _) => Some(parts),
+            (None, _) if self.stamp.is_none() => Some(parts),
+            (Some(Remains::Count(took)), Some(mut carried)) => {
+                for c in &mut carried {
+                    c.count = c.count.min(took);
+                }
+                Some(carried)
+            }
+            (Some(Remains::Elsewhere), Some(mut carried)) => {
+                carried.extend(parts);
+                Some(carried)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// What a callback may no longer write after the game took what it was about to take.
 enum Barred {
     /// Any write.
     All,
-    /// What hands out these, as often as they were there.
-    Copies(Vec<Carried>),
+    /// What hands out these, as often as they were there. Writes to the entity they were do not.
+    Copies(Uuid, Vec<Carried>),
 }
 
 /// The callbacks with a taking write that came too late. It lasts as long as writes wait: a
@@ -129,31 +156,54 @@ enum Barred {
 pub(super) struct TooLate(Vec<(u64, Barred)>);
 
 impl TooLate {
-    /// Whether `write` of `callback` may not apply. A write that hands out copies and something else
-    /// goes on without the copies.
-    pub(super) fn bars(
-        &mut self,
-        world: &dyn World,
-        plugin: PluginId,
-        callback: u64,
-        write: &mut QueuedWrite,
-    ) -> bool {
-        for (_, barred) in self.0.iter_mut().filter(|(c, _)| *c == callback) {
-            let Barred::Copies(carried) = barred else {
+    /// Notes what the game took of the entities `writes` remove, before any of them applies: a
+    /// callback may have handed out copies before the removal as well as after it. A removal of an
+    /// entity the game took is done.
+    pub(super) fn note(&mut self, world: &dyn World, writes: &mut Vec<Write>) {
+        writes.retain_mut(|write| {
+            let Some(taken) = &mut write.take else {
                 return true;
             };
-            let copies = world.copies(&mut **write, carried);
+            let Take::Entity(entity) = taken.take else {
+                return true;
+            };
+            if taken.unchanged(world) {
+                self.copies(write.callback, entity, std::mem::take(&mut taken.parts));
+                return true;
+            }
+            // What is not known bars only the writes after it ([`TooLate::add`]).
+            let carried = taken.carried.clone();
+            if let Some(copies) = taken.elsewhere(world) {
+                self.copies(write.callback, entity, copies);
+                return false;
+            }
+            taken.carried = carried;
+            true
+        });
+    }
+
+    /// Whether `write` may not apply. A write that hands out copies and something else goes on
+    /// without the copies.
+    pub(super) fn bars(&mut self, world: &dyn World, write: &mut Write) -> bool {
+        for (_, barred) in self.0.iter_mut().filter(|(c, _)| *c == write.callback) {
+            let Barred::Copies(entity, carried) = barred else {
+                return true;
+            };
+            if matches!(write.subject, Subject::Entity(e) if e.to_u128() == entity.to_u128()) {
+                continue;
+            }
+            let copies = world.copies(&mut *write.apply, carried);
             if copies.names.is_empty() {
                 continue;
             }
             log::error!(
                 "Plugin {}: it removed an entity in an event and handed out again what the game had \
                  made of it ({}); the copy was dropped",
-                super::plugin_name(plugin),
+                super::plugin_name(write.plugin),
                 copies.names.join(", ")
             );
             match copies.rest {
-                Some(rest) => *write = rest,
+                Some(rest) => write.apply = rest,
                 None => return true,
             }
         }
@@ -161,47 +211,31 @@ impl TooLate {
     }
 
     /// Notes that the game changed what `taken` takes before the write of `callback` applied.
-    pub(super) fn add(&mut self, world: &dyn World, plugin: PluginId, callback: u64, taken: Taken) {
-        let remains = match &taken.take {
-            Take::Entity(entity) => world.remains(*entity),
-            _ => None,
-        };
-        let barred = match (remains, taken.carried) {
-            (Some(Remains::Nothing), _) => Barred::Copies(taken.parts),
-            (None, _) if taken.stamp.is_none() => Barred::Copies(taken.parts),
-            (Some(Remains::Count(took)), Some(mut carried)) => {
-                for c in &mut carried {
-                    c.count = c.count.min(took);
-                }
-                Barred::Copies(carried)
-            }
-            (Some(Remains::Elsewhere), Some(mut carried)) => {
-                carried.extend(taken.parts);
-                Barred::Copies(carried)
-            }
-            _ => {
-                log::error!(
-                    "Plugin {}: an event changed {:?} in the world before the plugin's write \
-                     applied; the write and the rest of the plugin's writes of that event were \
-                     dropped",
-                    super::plugin_name(plugin),
-                    taken.take
-                );
-                Barred::All
-            }
-        };
-        self.push(callback, barred);
+    pub(super) fn add(
+        &mut self,
+        world: &dyn World,
+        plugin: PluginId,
+        callback: u64,
+        mut taken: Taken,
+    ) {
+        if let Take::Entity(entity) = taken.take
+            && let Some(copies) = taken.elsewhere(world)
+        {
+            self.copies(callback, entity, copies);
+            return;
+        }
+        log::error!(
+            "Plugin {}: an event changed {:?} in the world before the plugin's write applied; the \
+             write and the rest of the plugin's writes of that event were dropped",
+            super::plugin_name(plugin),
+            taken.take
+        );
+        self.0.push((callback, Barred::All));
     }
 
-    /// Notes what the game took of an entity that stayed, whose removal by `callback` applies now.
-    pub(super) fn add_parts(&mut self, callback: u64, taken: &mut Taken) {
-        let parts = std::mem::take(&mut taken.parts);
-        self.push(callback, Barred::Copies(parts));
-    }
-
-    fn push(&mut self, callback: u64, barred: Barred) {
-        if !matches!(&barred, Barred::Copies(copies) if copies.is_empty()) {
-            self.0.push((callback, barred));
+    fn copies(&mut self, callback: u64, entity: Uuid, copies: Vec<Carried>) {
+        if !copies.is_empty() {
+            self.0.push((callback, Barred::Copies(entity, copies)));
         }
     }
 
@@ -242,20 +276,37 @@ impl WriteBehind {
         self.push_guarded("", subject, Some(taken), Vec::new(), Vec::new(), apply);
     }
 
+    /// Whether the calling callback removed `take` already, and that removal waits.
+    pub(super) fn removed_already(&self, take: Option<&Take>) -> bool {
+        let Some(Take::Entity(entity)) = take.filter(|_| self.is_pending()) else {
+            return false;
+        };
+        let callback = calling_callback();
+        self.lock().writes.iter().any(|w| {
+            w.callback == callback
+                && matches!(&w.take, Some(Taken { take: Take::Entity(e), .. }) if e.to_u128() == entity.to_u128())
+        })
+    }
+
     /// Whether `write` to `subject`, which the calling callback could make at once, has to wait: it
-    /// hands out what an entity carried whose removal by the same callback waits. Only the next
-    /// apply point knows whether the game took that entity.
+    /// hands out what an entity carried whose removal by the same callback waits, or the entity the
+    /// game takes after the event ([`super::super::Owned::taking`]), which the callback may still
+    /// remove. Only the next apply point knows whether the game took that entity. A write over a
+    /// slot or block that one of those writes waits for waits behind it.
     pub fn holds_back(
         &self,
         world: &dyn World,
         subject: &Subject,
         write: &mut WriteCall<'_>,
     ) -> bool {
+        let taking = world.taking();
         // The game reads what the acting player holds right after the event: its writes are at once.
-        if !self.is_pending() || matches!(subject, Subject::Entity(e) if world.lends_player(*e)) {
+        if (!self.is_pending() && taking.is_none())
+            || matches!(subject, Subject::Entity(e) if world.lends_player(*e))
+        {
             return false;
         }
-        let callback = crate::context::calling_callback().map_or(0, |(_, callback)| callback);
+        let callback = calling_callback();
         let mut carried: Vec<Carried> = self
             .lock()
             .writes
@@ -265,6 +316,16 @@ impl WriteBehind {
             .flatten()
             .cloned()
             .collect();
-        !carried.is_empty() && !world.copies(write, &mut carried).names.is_empty()
+        carried.extend(taking.and_then(|e| world.carried(e)).unwrap_or_default());
+        if carried.is_empty() {
+            return false;
+        }
+        let copies = world.copies(write, &mut carried);
+        !copies.names.is_empty() || copies.touched.iter().any(|aspect| self.changed(aspect))
     }
+}
+
+/// The number of the calling callback.
+fn calling_callback() -> u64 {
+    crate::context::calling_callback().map_or(0, |(_, callback)| callback)
 }

@@ -1,12 +1,25 @@
 //! A call into a plugin ([`Plugin::enter`]): its crash slot, its serialized lock or the
 //! hand-over of the call to the lock's holder, and its timing.
 
+use std::cell::Cell;
 use std::sync::atomic::Ordering;
 
 use soulshale_abi::{Status, status};
 
 use crate::serial_lock::{self, SerialLock};
 use crate::{Plugin, context, crash, events, lockcheck};
+
+/// Why a function another plugin called did not run ([`Plugin::enter_function`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NotRun {
+    /// The plugin is in a call that waits for this one, or its lock's holder waits for this
+    /// thread.
+    Busy,
+    /// [`soulshale_abi::limits::MAX_CALL_DEPTH`] calls are nested already.
+    TooDeep,
+    /// The plugin takes no calls any more.
+    Stopped,
+}
 
 impl Plugin {
     /// A call that runs also while the plugin is disabled.
@@ -70,10 +83,75 @@ impl Plugin {
         self.panicked(result, what, event)
     }
 
+    /// Runs `f`, a function of the plugin another plugin calls (`soulshale.interop`); its
+    /// status. Unlike an event the call is never dropped or left waiting in a cycle of waits:
+    /// the caller learns that it did not run. `nested`: it may run inside a call of the plugin
+    /// on this thread or on the one holding its lock; `locked`: it needs the lock of a
+    /// serialized plugin. What becomes of a function that panicked its caller decides
+    /// ([`Plugin::function_panicked`]).
+    pub(crate) fn enter_function<H: context::Held>(
+        &self,
+        nested: bool,
+        locked: bool,
+        mut held: H,
+        f: impl FnOnce(H) -> Status,
+    ) -> Result<Status, NotRun> {
+        const WHAT: &str = "a function another plugin calls";
+        lockcheck::assert_free(self.id(), WHAT);
+        let _entered = crash::enter(self.tag, nested).map_err(|why| match why {
+            crash::Refused::TooDeep => NotRun::TooDeep,
+            crash::Refused::Reentered | crash::Refused::InUse => NotRun::Busy,
+        })?;
+        // Its status once it began: until it returned, that of a failure in the middle.
+        let ran = Cell::new(None);
+        let f = |held| {
+            if self.takes_calls() {
+                ran.set(Some(status::PANICKED));
+                ran.set(Some(f(held)));
+            }
+            status::OK
+        };
+        match self.serialized.as_ref().filter(|_| locked) {
+            None => {
+                self.run(held, f);
+            }
+            Some(serial) if nested => {
+                let mut call = Some((held, f));
+                match self.lock_or_help(serial, WHAT, Some((u32::MAX, true)), &mut call) {
+                    Ok(_lock) => {
+                        if let Some((held, f)) = call.take() {
+                            self.run(held, f);
+                        }
+                    }
+                    // It ran on the lock's holder, or could not nest deeper there.
+                    Err(status::OK) => {}
+                    Err(_) if ran.get().is_none() => return Err(NotRun::Busy),
+                    Err(_) => {}
+                }
+            }
+            Some(serial) => {
+                let _lock = serial.lock_or_refuse(&mut held).ok_or(NotRun::Busy)?;
+                self.run(held, f);
+            }
+        }
+        ran.get().ok_or(NotRun::Stopped)
+    }
+
+    /// Tells the console of a panic in a function another plugin called. A native plugin stays
+    /// enabled, as after a panic in an event handler: what a caller sends must not turn off
+    /// what it calls. A child is disabled; its hosting plugin decides what becomes of it.
+    pub(crate) fn function_panicked(&self) {
+        if self.survives_events() {
+            self.panicked_for_others();
+        } else {
+            self.panicked(status::PANICKED, "a function another plugin called", None);
+        }
+    }
+
     /// Takes the lock of a serialized plugin for `call`, or hands `call` to the thread holding
     /// it when that thread waits for this one, which cannot serve it: the holder runs it nested
     /// in its own call ([`serial_lock::Lock::Help`]). `Err` with the call's status when it ran
-    /// there or was refused.
+    /// there.
     fn lock_or_help<'s, H: context::Held, F: FnOnce(H) -> Status>(
         &self,
         serial: &'s SerialLock,
@@ -87,9 +165,6 @@ impl Plugin {
             };
             let holder = match serial.lock(held) {
                 serial_lock::Lock::Held(guard) => return Ok(guard),
-                serial_lock::Lock::Refused => {
-                    return Err(self.refuse(crash::Refused::Deadlock, what, event));
-                }
                 serial_lock::Lock::Help(holder) => holder,
             };
             let state = events::bus::CallState::current();
@@ -110,6 +185,10 @@ impl Plugin {
                 serial_lock::Helped::Ran => {
                     let (result, state) = ran.unwrap_or((status::PANICKED, state));
                     state.resume();
+                    if result == status::WRONG_PHASE && event.is_some_and(|(k, _)| k != u32::MAX) {
+                        self.refuse(crash::Refused::InUse, what, event);
+                        return Err(events::failure::UNDECIDED);
+                    }
                     return Err(self.panicked(result, what, event));
                 }
             }

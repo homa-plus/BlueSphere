@@ -29,6 +29,11 @@ pub mod flags {
     pub const INVISIBLE: i32 = 4;
     /// `UPDATE_KNOWN_SHAPE`: no post-processing mark.
     pub const KNOWN_SHAPE: i32 = 16;
+    /// A block an ore writes straight into its section, as a live world gets it: clients see
+    /// it, but it updates no neighbours or shapes, runs no `onPlace` and drops nothing
+    /// (`UPDATE_CLIENTS`, `UPDATE_KNOWN_SHAPE`, `UPDATE_SUPPRESS_DROPS`,
+    /// `UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS`, `UPDATE_SKIP_ON_PLACE`).
+    pub const SECTION: i32 = CLIENTS | KNOWN_SHAPE | 32 | 256 | 512;
 }
 
 /// A live world a feature places into (`ServerLevel` as the feature's level, e.g. a growing
@@ -58,8 +63,7 @@ pub struct NewEntity {
     pub finalize: bool,
 }
 
-/// A successful `setBlock` of a region whose writes are recorded
-/// ([`WorldGenRegion::take_writes`]).
+/// A block write of a region whose writes are recorded ([`WorldGenRegion::take_writes`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Write {
     /// The block.
@@ -108,7 +112,9 @@ pub struct WorldGenRegion<'a> {
     mobs: Option<(&'a dyn StructureMobs, &'a StructureRegistry)>,
     /// The structure whose pieces are being placed.
     placing: Option<StructureId>,
-    /// Every successful `setBlock` in call order, when recorded.
+    /// The lowest and highest Y the region writes ([`Self::set_write_heights`]).
+    write_heights: (i32, i32),
+    /// Every block write in call order, when recorded.
     journal: Option<Vec<Write>>,
     /// How many of them placed a template's own blocks ([`Self::end_template_blocks`]).
     template_writes: usize,
@@ -164,6 +170,7 @@ impl<'a> WorldGenRegion<'a> {
             structure_starts: ReferencedStarts::empty(),
             mobs: None,
             placing: None,
+            write_heights: (i32::MIN, i32::MAX),
             journal: None,
             template_writes: 0,
             entity_journal: Vec::new(),
@@ -185,6 +192,17 @@ impl<'a> WorldGenRegion<'a> {
         if let Some(slot) = self.slot(chunk_x, chunk_z).filter(|&slot| slot < 64) {
             self.read_only |= 1 << slot;
         }
+    }
+
+    /// Limits the blocks the region writes to these heights: the centre chunk has its terrain
+    /// above them from an older version (`WorldGenRegion.ensureCanWrite`, `isUpgrading`).
+    pub fn set_write_heights(&mut self, lowest: i32, highest: i32) {
+        self.write_heights = (lowest, highest);
+    }
+
+    /// The heights blocks may be written at ([`Self::set_write_heights`]).
+    pub(crate) fn write_heights(&self) -> (i32, i32) {
+        self.write_heights
     }
 
     /// Notes a block written straight into a section of a read-only chunk.
@@ -217,7 +235,42 @@ impl<'a> WorldGenRegion<'a> {
         self.far = far;
     }
 
-    /// Records every following successful `setBlock` (`/place` replays them on a live world).
+    /// Whether every block write must be reported: to the live world, the record or the plugins'
+    /// transformers of a structure part. Writes straight into a section then go through
+    /// [`Self::set_reported_section_block`].
+    pub(crate) fn reports_writes(&self) -> bool {
+        self.live.is_some() || self.journal.is_some() || self.structure_writes.is_some()
+    }
+
+    /// A block written straight into a section (`LevelChunkSection.setBlockState`) while
+    /// [`Self::reports_writes`]: it goes to the live world or into the records with
+    /// [`flags::SECTION`].
+    pub(crate) fn set_reported_section_block(&mut self, pos: BlockPos, state: BlockState) {
+        if let Some(live) = self.live.as_deref_mut() {
+            live.set_block(pos, state, flags::SECTION);
+            self.mirror_live();
+            return;
+        }
+        let old = self
+            .chunk_mut(pos)
+            .set_block_in_section(pos.x, pos.y, pos.z, state);
+        if self.is_read_only(pos) {
+            self.note_read_only_write(pos, state);
+        }
+        if let Some(writes) = &mut self.structure_writes {
+            writes.blocks.push((pos, state, old, flags::SECTION));
+        }
+        if let Some(journal) = &mut self.journal {
+            journal.push(Write {
+                pos,
+                state,
+                old,
+                flags: flags::SECTION,
+            });
+        }
+    }
+
+    /// Records every following block write (`/place` replays them on a live world).
     pub fn record_writes(&mut self) {
         self.journal = Some(Vec::new());
     }
@@ -437,7 +490,8 @@ impl<'a> WorldGenRegion<'a> {
     }
 
     /// The slot ([`Self::chunk_at`]) of chunk `(chunk_x, chunk_z)` if blocks may be written
-    /// there (`ensureCanWrite`), for loops that touch many blocks of few chunks.
+    /// there (`ensureCanWrite`, within [`Self::write_heights`]), for loops that touch many blocks
+    /// of few chunks.
     pub(crate) fn writable_chunk(&self, chunk_x: i32, chunk_z: i32) -> Option<usize> {
         ((chunk_x - self.center.x).abs() <= self.write_radius
             && (chunk_z - self.center.z).abs() <= self.write_radius)
@@ -583,6 +637,7 @@ impl<'a> WorldGenRegion<'a> {
     /// `ensureCanWrite(pos)`.
     pub fn ensure_can_write(&self, pos: BlockPos) -> bool {
         self.is_within_write_zone(pos)
+            && (self.write_heights.0..=self.write_heights.1).contains(&pos.y)
     }
 
     /// `setBlock(pos, state, flags)`: writes the block and its heightmaps, creates (unless a
@@ -752,6 +807,11 @@ impl<'a> WorldGenRegion<'a> {
         for (i, &(pos, state, _, update_flags)) in writes.blocks.iter().enumerate() {
             let new = out[i];
             if new != state && placed.get(&pos).is_some_and(|&(last, _)| last == i) {
+                if self.is_read_only(pos) {
+                    // Only writes straight into its sections reach a read-only chunk.
+                    self.set_reported_section_block(pos, new);
+                    continue;
+                }
                 self.set_block(pos, new, update_flags);
                 self.retype_block_entity(pos, new);
             }

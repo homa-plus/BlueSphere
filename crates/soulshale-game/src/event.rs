@@ -440,6 +440,10 @@ pub struct GoalAction {
     pub target: u128,
 }
 
+/// The most events of one batch ([`crate::hooks::GameHooks::physics_batch`]): the neighbours of
+/// the seven positions a changed redstone wire updates.
+pub const MAX_PHYSICS_BATCH: usize = 7 * 6;
+
 /// One `BLOCK_PHYSICS` event of a batch ([`crate::hooks::GameHooks::physics_batch`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PhysicsEntry {

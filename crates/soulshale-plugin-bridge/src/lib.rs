@@ -28,6 +28,7 @@ use soulshale_server_state::parts::WorldState;
 use soulshale_server_state::player_list::Uuid;
 use soulshale_server_state::{WorldId, access, dimensions, player_list};
 
+pub use bounds::valid_position;
 pub use frame::{GlobalTask, MobPorts, PluginFrame, PluginParts, PluginPorts, PluginTask};
 
 mod advancements;
@@ -42,6 +43,7 @@ pub mod block_spawn;
 mod blocks;
 mod body_props;
 mod bossbars;
+mod bounds;
 mod builtin_entries;
 mod chunk_batch;
 pub mod chunk_generator;
@@ -227,6 +229,11 @@ pub fn load<T>(
                 version: env!("CARGO_PKG_VERSION").to_owned(),
             },
             fired_events: None,
+            server_commands: soulshale_command_exec::build_dispatcher(
+                soulshale_command::limits::Limits::default(),
+                config,
+            )
+            .command_names(),
             constants: Some(soulshale_plugin_host::Constants(Arc::new(Constants::new(
                 config,
             )))),
@@ -633,6 +640,8 @@ pub struct LevelView<'a> {
     tags: Option<&'a soulshale_command_exec::systems::SharedTags>,
     /// The world's queue of plugin writes the view cannot make at once (write-behind).
     behind: Option<&'a soulshale_plugin_host::api::write_behind::WriteBehind>,
+    /// The entity the game takes after the event ([`soulshale_plugin_host::api::Owned::taking`]).
+    taking: Option<u128>,
 }
 
 impl<'a> LevelView<'a> {
@@ -659,6 +668,7 @@ impl<'a> LevelView<'a> {
             values: None,
             tags: None,
             behind: None,
+            taking: None,
         }
     }
 
@@ -1063,13 +1073,22 @@ impl GameHooks for Hooks<'_> {
         source: BlockState,
         entries: &mut [soulshale_game::hooks::PhysicsEntry],
     ) -> Option<usize> {
-        let taker = self.host.physics_batch_taker()?;
-        let mut batch = [soulshale_abi::events::PhysicsEntry {
+        const EMPTY: soulshale_abi::events::PhysicsEntry = soulshale_abi::events::PhysicsEntry {
             pos: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
             state: 0,
             source: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
             cancelled: 0,
-        }; 6];
+        };
+        let taker = self.host.physics_batch_taker()?;
+        // Most batches are the neighbours of one position: only a wire's need the long one.
+        let (mut few, mut many);
+        let batch: &mut [_] = if entries.len() <= 6 {
+            few = [EMPTY; 6];
+            &mut few
+        } else {
+            many = [EMPTY; soulshale_game::hooks::MAX_PHYSICS_BATCH];
+            &mut many
+        };
         let batch = batch.get_mut(..entries.len())?;
         for (out, e) in batch.iter_mut().zip(entries.iter()) {
             let at = |p: soulshale_base::BlockPos| soulshale_abi::BlockPos {
@@ -1126,6 +1145,8 @@ impl GameHooks for Hooks<'_> {
             return;
         }
         let mut view = self.lent_view(lent);
+        view.taking = (event.kind == soulshale_game::hooks::EventKind::InventoryPickupItem)
+            .then_some(event.other);
         self.event_in(Some(&mut view), event);
     }
 

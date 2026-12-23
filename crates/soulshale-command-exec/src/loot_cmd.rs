@@ -678,27 +678,24 @@ fn output(
             // `Inventory.add` takes no empty stack.
             for drop in drops.iter().filter(|d| !d.is_empty()) {
                 for player in &players {
-                    let stack = drop.clone();
-                    let added = if let Some((mut level, id)) = env.target_level(player) {
-                        let Some(p) = level.entities.player_mut(id) else {
-                            continue;
+                    let add =
+                        |level: &mut soulshale_game::level::Level, id, mut stack: ItemStack| {
+                            let Some(p) = level.entities.player_mut(id) else {
+                                return false;
+                            };
+                            let infinite = p.game_mode == soulshale_config::GameMode::Creative;
+                            let added = p.inventory.add(None, &mut stack, infinite);
+                            send_inventory(&mut level.entities, id);
+                            added
                         };
-                        let infinite = p.game_mode == soulshale_config::GameMode::Creative;
-                        let mut s = stack;
-                        let added = p.inventory.add(None, &mut s, infinite);
-                        send_inventory(&mut level.entities, id);
-                        added
-                    } else {
+                    let here = env.in_target(player, |level, id| add(level, id, drop.clone()));
+                    let added = here.unwrap_or_else(|| {
+                        let stack = drop.clone();
                         items::on_player(env, player, move |level, id| {
-                            if let Some(p) = level.entities.player_mut(id) {
-                                let infinite = p.game_mode == soulshale_config::GameMode::Creative;
-                                let mut s = stack;
-                                p.inventory.add(None, &mut s, infinite);
-                                send_inventory(&mut level.entities, id);
-                            }
+                            add(level, id, stack);
                         });
                         true
-                    };
+                    });
                     if added {
                         used.track(drop, 1);
                     }
@@ -804,19 +801,18 @@ fn output(
                 .copied()
                 .map_or(drops.len(), |n| usize::try_from(n).unwrap_or(0));
             for t in &targets {
-                let Some(id) = t.entity else {
-                    continue;
-                };
-                for i in 0..count {
-                    let add = drops.get(i).cloned().unwrap_or_default();
-                    let index = start.saturating_add(i32::try_from(i).unwrap_or(i32::MAX));
-                    if let Some(slot) = items::entity_slot(&env.level.entities, id, index)
-                        && items::slot_set(env.level, id, slot, add.clone())
-                    {
-                        used.track(&add, 1);
+                let _ = env.in_target(t, |level, id| {
+                    for i in 0..count {
+                        let add = drops.get(i).cloned().unwrap_or_default();
+                        let index = start.saturating_add(i32::try_from(i).unwrap_or(i32::MAX));
+                        if let Some(slot) = items::entity_slot(&level.entities, id, index)
+                            && items::slot_set(level, id, slot, add.clone())
+                        {
+                            used.track(&add, 1);
+                        }
                     }
-                }
-                items::sync_inventory(&mut env.level.entities, id);
+                    items::sync_inventory(&mut level.entities, id);
+                });
             }
         }
     }

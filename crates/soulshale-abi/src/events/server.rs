@@ -118,6 +118,30 @@ decl! {
             /// Its version.
             pub version: Str,
         }
+        /// `PLUGIN_API_ADDED` and `PLUGIN_API_REMOVED`. Since 1.65.
+        pub struct PluginApiEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The name of the API (`shop`, `shop:orders`).
+            pub name: Str,
+            /// The id of the plugin that offers it.
+            pub plugin: Str,
+            /// Its major version.
+            pub major: u32,
+            /// Its minor version.
+            pub minor: u32,
+        }
+        /// `HANDLERS_CHANGED`. Since 1.66.
+        pub struct HandlersEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The kind of the plugin event.
+            pub kind: u32,
+            /// Non-zero when another plugin has an armed handler for it now.
+            pub handled: Bool,
+            /// The name of the plugin event.
+            pub name: Str,
+        }
         /// `RESOURCES_RELOADED`. Since 1.30.
         pub struct ReloadEvent {
             /// Header (not cancellable).

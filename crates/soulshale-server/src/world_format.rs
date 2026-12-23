@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use soulshale_chunk::slots::WorldInfo;
 use soulshale_config::{Config, RegionFileCompression};
+use soulshale_storage::OldChunks;
 use soulshale_storage::format::{self, ConvertSettings, ConvertStats};
 use soulshale_storage::{Compression, WorldFormat, WorldLayout};
 
@@ -90,7 +91,7 @@ pub(crate) fn plan_in(
     {
         soulshale_storage::files::refuse_links(folder).map_err(error)?;
     }
-    let backup = convert_settings(config, dir, 1).backup;
+    let backup = backup_dir(config, dir);
     if let format::Interrupted::Pending(to) =
         format::finish_interrupted(dir, &level_dir, dimension_dirs, backup.as_deref())
             .map_err(error)?
@@ -186,20 +187,30 @@ pub(crate) fn new_world_seed(level_dir: &Path, level_seed: &str) -> i64 {
     seed
 }
 
-/// The conversion settings of the configuration.
-pub(crate) fn convert_settings(config: &Config, dir: &Path, threads: usize) -> ConvertSettings {
-    let backup = config.server.storage.keep_converted_files.then(|| {
+/// The folder the original files of a conversion that starts now are moved into, if kept.
+fn backup_dir(config: &Config, dir: &Path) -> Option<PathBuf> {
+    config.server.storage.keep_converted_files.then(|| {
         let now = soulshale_platform::time::wall()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         dir.join("world-format-backup").join(now.to_string())
-    });
+    })
+}
+
+/// The conversion settings of the configuration.
+fn convert_settings(
+    config: &Config,
+    dir: &Path,
+    threads: usize,
+    old_chunks: OldChunks,
+) -> ConvertSettings {
     ConvertSettings {
         threads,
         anvil_compression: anvil_compression(config),
         level: i32::from(config.server.storage.compression_level),
-        backup,
+        backup: backup_dir(config, dir),
         light: Some(offline_light()),
+        old_chunks,
     }
 }
 
@@ -223,12 +234,14 @@ pub(crate) fn convert_on_start(
     dir: &Path,
     level_name: &str,
     infos: &[WorldInfo],
+    world_gen: &crate::world_setup::WorldGen,
     threads: usize,
 ) -> WorldFormat {
     let Some(to) = plan.convert_to else {
         return plan.format;
     };
-    let settings = convert_settings(config, dir, threads);
+    let old_chunks = world_gen.old_chunks(config, infos.iter().map(|i| i.dimension.as_str()));
+    let settings = convert_settings(config, dir, threads, old_chunks);
     match format::convert_world(dir, &dir.join(level_name), infos, to, &settings) {
         Ok(_) => to,
         Err(e) => {
@@ -248,7 +261,14 @@ pub(crate) struct Offline {
     pub(crate) config: Config,
     pub(crate) level_name: String,
     pub(crate) infos: Vec<WorldInfo>,
+    old_chunks: OldChunks,
     _lock: crate::server::WorldLock,
+}
+
+impl Offline {
+    fn settings(&self, dir: &Path) -> ConvertSettings {
+        convert_settings(&self.config, dir, threads(), self.old_chunks.clone())
+    }
 }
 
 pub(crate) fn open_offline(dir: &Path) -> Result<Offline, StartError> {
@@ -275,16 +295,17 @@ pub(crate) fn open_offline(dir: &Path) -> Result<Offline, StartError> {
     )?;
     crate::world_setup::install_facts(packs.as_ref())?;
     // The dimensions of the data packs and `world_gen_settings.dat`, like a start.
-    let dimensions = crate::world_setup::WorldGen::load(&level_dir)?
+    let world_gen = crate::world_setup::WorldGen::load(&level_dir)?
         .unwrap_or_else(crate::world_setup::WorldGen::empty)
-        .bake(packs.as_ref())
-        .dimensions(packs.as_ref());
+        .bake(packs.as_ref());
+    let dimensions = world_gen.dimensions(packs.as_ref());
+    let old_chunks = world_gen.old_chunks(&config, dimensions.names());
     let layout = layout(&config);
     let dimension_dirs: Vec<PathBuf> = dimensions
         .names()
         .map(|d| layout.dimension_dir(dir, &level_name, d))
         .collect();
-    let backup = convert_settings(&config, dir, 1).backup;
+    let backup = backup_dir(&config, dir);
     format::finish_interrupted(dir, &level_dir, &dimension_dirs, backup.as_deref())
         .map_err(|e| StartError::Io(format!("world \"{level_name}\": {e}")))?;
     let infos = dimensions
@@ -303,6 +324,7 @@ pub(crate) fn open_offline(dir: &Path) -> Result<Offline, StartError> {
         config,
         level_name,
         infos,
+        old_chunks,
         _lock: lock,
     })
 }
@@ -327,7 +349,7 @@ pub fn convert_world(dir: &Path, to: Option<WorldFormat>) -> Result<ConvertStats
             to.name()
         )));
     }
-    let settings = convert_settings(&offline.config, dir, threads());
+    let settings = offline.settings(dir);
     format::convert_world(dir, &level_dir, &offline.infos, to, &settings).map_err(error)
 }
 
@@ -364,7 +386,7 @@ pub fn export_world(
             levels.push(level);
         }
     }
-    let mut settings = convert_settings(&offline.config, dir, threads());
+    let mut settings = offline.settings(dir);
     settings.anvil_compression = Compression::Deflate;
     settings.backup = None;
     format::export_world(dir, &levels, &offline.infos, target, to, &settings).map_err(error)
@@ -384,6 +406,6 @@ pub fn upgrade_world(dir: &Path) -> Result<ConvertStats, StartError> {
             offline.level_name
         )));
     }
-    let settings = convert_settings(&offline.config, dir, threads());
+    let settings = offline.settings(dir);
     format::upgrade_world(dir, &level_dir, &offline.infos, &settings).map_err(error)
 }

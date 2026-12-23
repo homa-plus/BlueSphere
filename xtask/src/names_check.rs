@@ -76,6 +76,7 @@ const NOT_REGISTRY_NAMES: &[(&str, &str)] = &[
     ("minecraft:world_clocks", "saved data"),
     ("minecraft:world_gen_settings", "saved data"),
     // Attribute modifier ids.
+    ("minecraft:baby", "attribute modifier"),
     ("minecraft:covered", "attribute modifier"),
     ("minecraft:creative_mode_block_range", "attribute modifier"),
     ("minecraft:creative_mode_entity_range", "attribute modifier"),

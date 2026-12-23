@@ -58,7 +58,7 @@ pub fn spawn_location(
     };
     host.game_event(None, &mut ev);
     let to = ev.to;
-    if to == from || !to.pos.iter().all(|v| v.is_finite() && v.abs() < 3.0e7) {
+    if to == from || !super::bounds::valid_position(to.pos) {
         return None;
     }
     let world = u16::try_from(to.world).ok().map(WorldId)?;

@@ -331,6 +331,9 @@ pub struct ProtoChunk {
     /// biomes around (a chunk stored before biomes were kept per block, Vanilla's
     /// `MoveNoiseBiomesFix` retrogen); the next step with neighbours does it.
     pub biome_retrogen: bool,
+    /// Generation steps an older version's chunk still runs below its old terrain; dropped at
+    /// their end ([`Self::reach`]). Its tag stays in [`Self::extra`] as stored.
+    pub retrogen: Option<Arc<Retrogen>>,
     /// The stored block entities are pending (Vanilla's `ProtoChunk.pendingBlockEntities`):
     /// the chunk was stored at a status before `Full`, so when it becomes live they are
     /// created in the order of a `java.util.HashMap` rather than of the chunk's fastutil map.
@@ -339,6 +342,34 @@ pub struct ProtoChunk {
     /// `blending_data`): new chunks around it blend their terrain and biomes into it. Its tag
     /// stays in [`Self::extra`] as stored.
     pub blending: Option<Arc<OldGeneration>>,
+    /// [`Self::extra`] holds Vanilla's `UpgradeData`: blocks of a version before 1.13 whose
+    /// states depend on their neighbours. The world works them out once the chunk ticks and
+    /// then drops the tag; until then it is stored as it was.
+    pub upgrade_pending: bool,
+}
+
+/// Vanilla's `RetroGen` of a chunk of a version whose overworld ended at Y 0: it is stored at an
+/// early status, and the steps from there up to [`Self::target`] build only what is missing below
+/// Y 0. The chunk keeps its blocks, biomes and entities above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Retrogen {
+    /// The status the old chunk had: past it, generation goes on as for a new chunk.
+    pub target: ChunkStatus,
+    /// The columns without bedrock at the old bottom, bit `x` of row `z`: they stay open down to
+    /// the new bottom.
+    pub missing_bedrock: [u16; 16],
+}
+
+impl Retrogen {
+    /// The lowest block the steps may write (`UPGRADE_HEIGHT_ACCESSOR`).
+    pub const MIN_Y: i32 = -64;
+    /// The highest block the steps may write.
+    pub const MAX_Y: i32 = -1;
+
+    /// `hasBedrockHole(x, z)`.
+    pub fn has_bedrock_hole(&self, x: u32, z: u32) -> bool {
+        (self.missing_bedrock[(z & 15) as usize] >> (x & 15)) & 1 != 0
+    }
 }
 
 /// The stored `blending_data` of a chunk of an older version (`BlendingData.Packed`).
@@ -401,6 +432,23 @@ impl ProtoChunk {
         }
     }
 
+    /// Sets the status a generation step brought the chunk to and ends its [`Self::retrogen`]
+    /// at its target (`updateRetroGenStatus`).
+    pub fn reach(&mut self, status: ChunkStatus) {
+        self.status = status;
+        if self.retrogen.as_ref().is_some_and(|r| status >= r.target) {
+            self.retrogen = None;
+        }
+    }
+
+    /// `getHighestGeneratedStatus()`: a chunk of an older version has what its status there
+    /// stands for, although it runs steps again.
+    pub fn highest_generated(&self) -> ChunkStatus {
+        self.retrogen
+            .as_ref()
+            .map_or(self.status, |r| self.status.max(r.target))
+    }
+
     /// Heap bytes of what the chunk carries for storage besides its blocks, light and
     /// heightmaps ([`Chunk::heap_bytes`]): stored block entities, entities, POI and other tags,
     /// ticks and post-processing marks (`/soulshale memory`; shared parts count in each chunk).
@@ -454,8 +502,10 @@ impl ProtoChunk {
             noise_biomes: None,
             retrogen_noise_biomes: None,
             biome_retrogen: false,
+            retrogen: None,
             block_entities_pending: false,
             blending: None,
+            upgrade_pending: false,
         }
     }
 }
@@ -520,6 +570,12 @@ impl<'a> Neighbours<'a> {
     /// All chunks, sorted by position.
     pub fn iter(&self) -> impl Iterator<Item = &ProtoChunk> {
         self.chunks.iter().map(|chunk| &**chunk)
+    }
+
+    /// The chunks at the positions `keep` accepts, sorted by position.
+    pub fn part(&self, keep: impl Fn(ChunkPos) -> bool) -> Vec<Arc<ProtoChunk>> {
+        let chunks = self.chunks.iter().filter(|chunk| keep(chunk.pos));
+        chunks.cloned().collect()
     }
 
     /// Number of chunks.
@@ -1084,12 +1140,25 @@ pub trait LightEngine: Send + Sync {
     fn light_chunks(&self, targets: &mut [ProtoChunk], neighbours: &mut Neighbours<'_>);
 
     /// Updates the light after the block changes at `changes`. `area` holds the chunks within 1
-    /// of every changed chunk (light travels 15 blocks) with the blocks after the changes and
+    /// of every changed chunk (light travels 15 blocks), with the blocks after the changes and
     /// the light before them, which was right for the blocks before. Chunks before
     /// `InitializeLight` have no light layers and take no light. Returns the new light of every
     /// chunk whose light changes; the runtime applies it unless the light of one of them
     /// changed meanwhile, in which case it asks again.
     fn relight(&self, changes: &[BlockPos], area: &Neighbours<'_>) -> Vec<(ChunkPos, ChunkLight)>;
+
+    /// [`LightEngine::relight`] for one part of a large edit whose other parts are updated on
+    /// their own, before, after or at the same time: blocks of the chunks around may have
+    /// changed as well without their light, and the light near the changes may already be that
+    /// of an update of such a part. `area` also holds the chunks within 2 of the changed ones as
+    /// far as they are lit; only those within 1 are written.
+    fn relight_part(
+        &self,
+        changes: &[BlockPos],
+        area: &Neighbours<'_>,
+    ) -> Vec<(ChunkPos, ChunkLight)> {
+        self.relight(changes, area)
+    }
 
     /// Whether changing a block from `old` to `new` can change any light level. The runtime
     /// only recomputes the light around changes where this is `true` (the default).

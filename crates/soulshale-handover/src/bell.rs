@@ -22,6 +22,8 @@ pub(crate) struct Doorbell {
     /// Whether calls of lock waiters wait in [`Doorbell::helps`]: the one relaxed load of a
     /// wait for them.
     pub(crate) asked: AtomicBool,
+    /// How often a wait of this thread found nothing to do and slept: advanced after its check.
+    pub(crate) checks: AtomicU32,
     /// The calls lock waiters hand to this thread, which holds their lock (`lend`, help).
     pub(crate) helps: Mutex<Vec<Arc<Help>>>,
     /// How many such calls this thread runs now (nested): a wait for it ends with them.
@@ -45,6 +47,9 @@ struct Waiting {
     /// The lock holder this wait hands its call to when the holder waits for this thread
     /// ([`owner_wait_or_help`]), or the thread running the handed call ([`offer_help`]).
     helper: Option<Arc<Doorbell>>,
+    /// The lock holder this wait waits for by a call that cannot run there
+    /// ([`owner_wait_or_refuse`]).
+    lock: Option<Arc<Doorbell>>,
 }
 
 /// Whom a waiting thread waits for, for the wait chains.
@@ -69,6 +74,7 @@ impl Doorbell {
                 NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
             },
             asked: AtomicBool::new(false),
+            checks: AtomicU32::new(0),
             helps: Mutex::new(Vec::new()),
             helping: AtomicU32::new(0),
             sleep: Sleep::default(),
@@ -178,12 +184,31 @@ pub fn owner_wait_or_help<R>(
 ) -> LockWait<R> {
     let poll = wait.poll();
     let watch = Watch::new(wait, None, Some(holder.0.rank), Some(Arc::clone(&holder.0)));
-    match wait_loop(watch, 0, Some(&holder.0), || {
+    match wait_loop(watch, 0, Lock::Help(&holder.0), || {
         ready().map_or(Check::Sleep(poll), Check::Done)
     }) {
         Some(result) => LockWait::Ready(result),
         None => LockWait::Help,
     }
+}
+
+/// [`owner_wait_for`] the thread of `holder`, which holds a lock this thread waits for, by a
+/// call that cannot run on the holder ([`offer_help`] answered that it did not run): the
+/// holder's requests this thread cannot serve are declined. `None` when the lock can never
+/// come free while this thread waits: its holder waits for this thread to go on (it lent this
+/// thread the world of the call, or waits for a lock this thread holds) and no thread on the
+/// way can hand its call over.
+pub fn owner_wait_or_refuse<R>(
+    wait: Wait,
+    holder: &Waker,
+    mut ready: impl FnMut() -> Option<R>,
+) -> Option<R> {
+    let poll = wait.poll();
+    let mut watch = Watch::new(wait, None, Some(holder.0.rank), None);
+    watch.lock_of(&holder.0);
+    wait_loop(watch, 0, Lock::Refuse(&holder.0), || {
+        ready().map_or(Check::Sleep(poll), Check::Done)
+    })
 }
 
 /// What a call handed to a lock's holder ([`offer_help`]) ended with.
@@ -242,25 +267,72 @@ pub(crate) fn wait_for<R>(
 
 /// [`wait_for`] with the wait already in the wait chains (a request posted after it).
 pub(crate) fn wait_watched<R>(watch: Watch, check: impl FnMut() -> Check<R>) -> R {
-    match wait_loop(watch, 0, None, check) {
+    match wait_loop(watch, 0, Lock::None, check) {
         Some(result) => result,
-        None => unreachable!("only a wait with a helper ends for help"),
+        None => unreachable!("only a wait for a lock's holder ends without a result"),
+    }
+}
+
+/// What a wait does when the holder of the lock it waits for waits for this thread.
+#[derive(Clone, Copy)]
+enum Lock<'a> {
+    /// Nothing: it waits for no such holder.
+    None,
+    /// It ends, to hand its call to that holder ([`owner_wait_or_help`]).
+    Help(&'a Arc<Doorbell>),
+    /// It ends when nothing else ends the cycle ([`owner_wait_or_refuse`]).
+    Refuse(&'a Arc<Doorbell>),
+}
+
+/// How soon a wait looks again whether every thread of a cycle checked its wait ([`Cycle`]).
+const LOOK_AGAIN: Duration = Duration::from_millis(1);
+
+/// A cycle of waits through this thread that only a refusal ends: its threads, each with its
+/// [`Doorbell::checks`] when the cycle was seen first.
+///
+/// A thread whose wait just ended still shows in the wait chains until it runs, so a chain can
+/// look like a cycle. It is one once every thread checked its wait after that and still waits:
+/// each goes on only when the next one does, and this one did nothing meanwhile.
+struct Cycle(Vec<(Arc<Doorbell>, u32)>);
+
+impl Cycle {
+    fn seen(threads: Vec<Arc<Doorbell>>) -> Cycle {
+        let checked = |bell: Arc<Doorbell>| {
+            let checks = bell.checks.load(Ordering::Acquire);
+            bell.ring();
+            (bell, checks)
+        };
+        Cycle(threads.into_iter().map(checked).collect())
+    }
+
+    /// Whether it still goes through `threads`, who all checked their waits.
+    fn is_sure(&self, threads: &[Arc<Doorbell>]) -> bool {
+        self.0.len() == threads.len()
+            && self.0.iter().zip(threads).all(|((bell, checks), now)| {
+                Arc::ptr_eq(bell, now) && bell.checks.load(Ordering::Acquire) != *checks
+            })
+    }
+
+    fn is_of(&self, threads: &[Arc<Doorbell>]) -> bool {
+        self.0.len() == threads.len()
+            && (self.0.iter().zip(threads)).all(|((bell, _), now)| Arc::ptr_eq(bell, now))
     }
 }
 
 /// The loop of the waits: checks, runs the calls lock waiters handed to this thread, serves
-/// what this thread holds and sleeps. `None` when the lock holder `helper` this thread waits
-/// for waits for this thread and should run its call ([`LockWait::Help`]). `jobs`: the chunk
+/// what this thread holds and sleeps. `None` when the lock holder `by` this thread waits for
+/// waits for this thread ([`Lock`]). `jobs`: the chunk
 /// jobs a [`Wait::ChunkLoad`] waits for (`lend::as_job`), 0 for any.
 fn wait_loop<R>(
     mut watch: Watch,
     jobs: u64,
-    helper: Option<&Arc<Doorbell>>,
+    by: Lock<'_>,
     mut check: impl FnMut() -> Check<R>,
 ) -> Option<R> {
     let bell = Arc::clone(&watch.bell);
     let wait = watch.wait;
     let waiting_for = watch.holder;
+    let mut cycle: Option<Cycle> = None;
     loop {
         // A ring after `listen` ends the sleep below; whatever rang before it (a request, a
         // changed condition) the check and the serving after it see.
@@ -268,29 +340,55 @@ fn wait_loop<R>(
         bell.rung.store(false, Ordering::Relaxed);
         // The own condition first: a world offered to this thread is taken before it lends
         // its own (`lend`, offers).
-        let timeout = match check() {
+        let mut timeout = match check() {
             Check::Done(result) => return Some(result),
             Check::Sleep(timeout) => timeout,
         };
-        if lend::run_helps(&bell) {
-            continue;
-        }
-        if lend::serve_holds(wait, waiting_for, jobs, helper.is_some()) {
-            continue;
-        }
-        if let Some(helper) = helper
-            && lend::needs_help(helper)
+        if lend::run_helps(&bell, None)
+            || lend::serve_holds(wait, waiting_for, jobs, matches!(by, Lock::Help(_)))
         {
-            return None;
+            cycle = None;
+            continue;
         }
+        match by {
+            Lock::None => {}
+            Lock::Help(holder) => {
+                // A call handed to this thread meanwhile runs first: it may end the cycle.
+                if lend::needs_help(holder) && !bell.asked.load(Ordering::Relaxed) {
+                    return None;
+                }
+            }
+            Lock::Refuse(holder) => match way_to(holder, bell.rank) {
+                Some(way) if way.last == Hop::Thread && way.helpers.is_empty() => {
+                    match &cycle {
+                        Some(cycle) if cycle.is_sure(&way.threads) => return None,
+                        Some(cycle) if cycle.is_of(&way.threads) => {}
+                        _ => cycle = Some(Cycle::seen(way.threads)),
+                    }
+                    timeout = timeout.min(LOOK_AGAIN);
+                }
+                Some(way) if way.last == Hop::Thread => {
+                    cycle = None;
+                    way.helpers.iter().for_each(|bell| bell.ring());
+                }
+                _ => cycle = None,
+            },
+        }
+        bell.checks.fetch_add(1, Ordering::Release);
         watch.sleeping();
         Sleep::wait(listener, timeout.min(REPORT_AFTER));
     }
 }
 
 /// [`wait_for`] without serving what this thread holds (they are lent with a call handed to
-/// a lock's holder, `lend`, help); it still runs the calls handed to this thread.
-pub(crate) fn wait_quiet<R>(watch: Watch, mut check: impl FnMut() -> Check<R>) -> R {
+/// a lock's holder, `lend`, help: `own`); it still runs the calls handed to this thread.
+pub(crate) fn wait_quiet<R>(
+    watch: Watch,
+    own: &lend::Handed,
+    mut check: impl FnMut() -> Check<R>,
+) -> R {
+    // Whether worlds of an earlier call it handed over came back.
+    let mut serves = false;
     let mut watch = watch;
     let bell = Arc::clone(&watch.bell);
     loop {
@@ -300,9 +398,14 @@ pub(crate) fn wait_quiet<R>(watch: Watch, mut check: impl FnMut() -> Check<R>) -
             Check::Done(result) => return result,
             Check::Sleep(timeout) => timeout,
         };
-        if lend::run_helps(&bell) {
+        if lend::run_helps(&bell, Some(own)) {
             continue;
         }
+        serves |= lend::reclaim();
+        if serves && lend::serve_holds(watch.wait, None, 0, true) {
+            continue;
+        }
+        bell.checks.fetch_add(1, Ordering::Release);
         watch.sleeping();
         Sleep::wait(listener, timeout.min(REPORT_AFTER));
     }
@@ -338,7 +441,7 @@ impl PollingWait {
     /// itself, which may go on without a sleep for as long as it finds some.
     pub fn answer(&mut self) {
         let bell = Arc::clone(&self.0.bell);
-        lend::run_helps(&bell);
+        lend::run_helps(&bell, None);
         lend::serve_holds(self.0.wait, None, self.1, false);
     }
 }
@@ -354,6 +457,7 @@ pub(crate) struct Watch {
     target: Option<Target>,
     holder: Option<u64>,
     helper: Option<Arc<Doorbell>>,
+    lock: Option<Arc<Doorbell>>,
     since: Option<Instant>,
     /// How far the wait has been reported: 0 not yet, 1 at debug level, 2 as a warning.
     reported: u8,
@@ -380,6 +484,7 @@ impl Watch {
                 target: target.clone(),
                 holder,
                 helper: helper.clone(),
+                lock: None,
             });
         }
         Watch {
@@ -388,9 +493,18 @@ impl Watch {
             target,
             holder,
             helper,
+            lock: None,
             since: None,
             reported: 0,
             outer,
+        }
+    }
+
+    /// The wait is for the lock the thread of `holder` holds, by a call that cannot run there.
+    fn lock_of(&mut self, holder: &Arc<Doorbell>) {
+        self.lock = Some(Arc::clone(holder));
+        if let Some(waiting) = lock(&self.bell.waiting).as_mut() {
+            waiting.lock = Some(Arc::clone(holder));
         }
     }
 
@@ -403,6 +517,7 @@ impl Watch {
                 target: self.target.clone(),
                 holder: self.holder,
                 helper: self.helper.clone(),
+                lock: self.lock.clone(),
             });
             at
         });
@@ -523,6 +638,7 @@ pub(crate) fn waited_for(start: &Arc<Doorbell>) -> Chain {
             target,
             holder,
             helper,
+            lock: by,
             ..
         }) = lock(&at.waiting).clone()
         else {
@@ -545,7 +661,10 @@ pub(crate) fn waited_for(start: &Arc<Doorbell>) -> Chain {
                 Some(holder) => holder,
                 None => break,
             },
-            None => break,
+            None => match by {
+                Some(holder) => holder,
+                None => break,
+            },
         };
         if next.rank == start.rank || chain.contains(next.rank) {
             break;
@@ -582,28 +701,60 @@ impl Chain {
     }
 }
 
-/// Whether the thread of `from` waits for the thread `rank`, directly or through the waits of
-/// others (a world's holder or, without one, its owner).
-pub(crate) fn reaches(from: &Arc<Doorbell>, rank: u64) -> bool {
-    let mut seen: Vec<u64> = Vec::new();
+/// The last wait on the way to a thread ([`way_to`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hop {
+    /// For a world the thread holds or owns, which its waits lend or decline.
+    World,
+    /// For the thread to go on: it uses a world lent to it, runs a call handed to it or holds a
+    /// lock.
+    Thread,
+}
+
+/// How a thread waits for another one ([`way_to`]).
+pub(crate) struct Way {
+    pub(crate) last: Hop,
+    /// The lock waits on the way that hand their call to their lock's holder.
+    helpers: Vec<Arc<Doorbell>>,
+    /// The threads on the way, from the first one on.
+    threads: Vec<Arc<Doorbell>>,
+}
+
+/// How the thread of `from` waits for the thread `rank`, directly or through the waits of
+/// others (a world's holder or, without one, its owner; a lock's holder); `None` when it does
+/// not.
+pub(crate) fn way_to(from: &Arc<Doorbell>, rank: u64) -> Option<Way> {
+    let mut threads: Vec<Arc<Doorbell>> = Vec::new();
+    let mut helpers = Vec::new();
+    let mut last = Hop::Thread;
     let mut at = Arc::clone(from);
     loop {
         if at.rank == rank {
-            return true;
+            return Some(Way {
+                last,
+                helpers,
+                threads,
+            });
         }
-        if seen.contains(&at.rank) {
-            return false;
+        if threads.iter().any(|t| t.rank == at.rank) {
+            return None;
         }
-        seen.push(at.rank);
-        let target = lock(&at.waiting).as_ref().and_then(|w| w.target.clone());
-        at = match target {
-            Some(Target::Thread(bell)) => bell,
-            Some(Target::Lent(request)) => Arc::clone(&request.caller),
-            Some(Target::World(core)) => match core.holder_or_owner() {
-                Some(next) => next,
-                None => return false,
-            },
-            None => return false,
+        threads.push(Arc::clone(&at));
+        let waiting = lock(&at.waiting).clone()?;
+        (at, last) = match waiting.target {
+            Some(Target::Thread(bell)) => (bell, Hop::Thread),
+            // Between its calls the lender takes the world back without the caller.
+            Some(Target::Lent(request)) if request.between_calls() => {
+                (Arc::clone(&request.caller), Hop::World)
+            }
+            Some(Target::Lent(request)) => (Arc::clone(&request.caller), Hop::Thread),
+            Some(Target::World(core)) => (core.holder_or_owner()?, Hop::World),
+            None => {
+                if waiting.helper.is_some() {
+                    helpers.push(Arc::clone(&at));
+                }
+                (waiting.helper.or(waiting.lock)?, Hop::Thread)
+            }
         };
     }
 }

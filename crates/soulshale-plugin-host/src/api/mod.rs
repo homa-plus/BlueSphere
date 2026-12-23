@@ -36,6 +36,7 @@ pub mod entities;
 pub mod events;
 pub mod fakeplayers;
 pub mod hosting;
+pub mod interop;
 pub mod inventories;
 pub mod items;
 pub mod keys;
@@ -97,6 +98,8 @@ pub struct Error {
     /// One of [`status`].
     pub code: Status,
     message: Cow<'static, str>,
+    /// Whether a listener refused the call ([`Error::cancelled`]).
+    cancelled: bool,
 }
 
 impl Error {
@@ -105,7 +108,22 @@ impl Error {
         Error {
             code,
             message: message.into(),
+            cancelled: false,
         }
+    }
+
+    /// A listener cancelled the event of the call: the plugins wanted it so, nothing failed.
+    pub const fn cancelled(why: &'static str) -> Error {
+        Error {
+            code: status::INVALID_ARGUMENT,
+            message: Cow::Borrowed(why),
+            cancelled: true,
+        }
+    }
+
+    /// Whether a listener refused the call.
+    pub const fn is_cancelled(&self) -> bool {
+        self.cancelled
     }
 
     /// An error with only a code.
@@ -113,6 +131,7 @@ impl Error {
         Error {
             code,
             message: Cow::Borrowed(""),
+            cancelled: false,
         }
     }
 
@@ -333,8 +352,14 @@ pub trait Owned {
     ) -> write_behind::Copies {
         write_behind::Copies {
             names: carried.iter().map(|c| c.name.clone()).collect(),
-            rest: None,
+            ..write_behind::Copies::default()
         }
+    }
+    /// The entity the game takes after the event this view is of, unless a plugin cancels it: a
+    /// removal of it waits, while other writes apply at once
+    /// ([`write_behind::WriteBehind::holds_back`]).
+    fn taking(&self) -> Option<Uuid> {
+        None
     }
     /// Whether this view has the inventory of `player`, whose packets are handled now.
     fn lends_player(&self, _player: Uuid) -> bool {

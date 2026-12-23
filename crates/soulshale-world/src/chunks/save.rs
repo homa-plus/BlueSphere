@@ -59,6 +59,24 @@ impl Chunks {
         pos: ChunkPos,
         system: &mut system::ChunkSystem,
     ) -> Option<Snapshot> {
+        self.light_left &= !self.relight.is_empty() || !system.relighting.is_empty();
+        let mut snapshot = self.capture_as_it_is(pos, system)?;
+        if self.light_left && snapshot.blocks && system.relight_reaches(pos, &self.relight) {
+            // Its sections are shared: the copy is small.
+            let mut unlit = ProtoChunk::clone(&snapshot.chunk);
+            unlit.light_on = false;
+            snapshot.chunk = Arc::new(unlit);
+            // Saved again with its light, if the world goes on.
+            system.note_unsaved(pos, self);
+        }
+        Some(snapshot)
+    }
+
+    fn capture_as_it_is(
+        &mut self,
+        pos: ChunkPos,
+        system: &mut system::ChunkSystem,
+    ) -> Option<Snapshot> {
         let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
             let mut requeue = false;
             let snapshot = system.capture(pos, &mut requeue);

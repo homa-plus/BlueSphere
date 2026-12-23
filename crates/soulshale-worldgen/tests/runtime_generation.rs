@@ -14,9 +14,9 @@ use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::slots::{
     ChunkGenerator, ChunkStatus, LightEngine, Neighbours, NullCodec, NullStore, ProtoChunk,
-    WorldInfo,
+    Retrogen, WorldInfo,
 };
-use soulshale_data::block::BlockState;
+use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::{Budget, Compound, List, Tag};
 use soulshale_world::chunks::{ChunkSettings, ChunkSlots, Chunks, InlineExecutor};
 use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
@@ -209,6 +209,105 @@ fn entities_of_populators_outlive_a_neighbours_decoration() {
     );
 }
 
+/// A chunk of a version whose overworld ended at Y 0 is stored at the status `empty`: the steps
+/// build its depth and leave everything above as it is. The chunks around still learn of a
+/// structure that starts in it.
+#[test]
+fn old_chunks_get_their_depth_and_keep_the_rest() {
+    let (terrain, info) = overworld(372);
+    let slot = VanillaChunkGenerator::new(terrain, info);
+    let center = ChunkPos::new(3, 5);
+    let mut old = slot.new_chunk(center);
+    let stone = ids::STONE.default_state().0;
+    let bedrock = ids::BEDROCK.default_state().0;
+    for (x, z) in (0..256).map(|i| (i & 15, i >> 4)) {
+        // One column has no bedrock at the old bottom.
+        let floor = if (x, z) == (7, 9) {
+            BlockState::AIR.0
+        } else {
+            bedrock
+        };
+        old.chunk.set_block(x, 0, z, floor);
+        for y in 1..=40 {
+            old.chunk.set_block(x, y, z, stone);
+        }
+    }
+    let mut missing_bedrock = [0; 16];
+    missing_bedrock[9] = 1 << 7;
+    old.retrogen = Some(Arc::new(Retrogen {
+        target: ChunkStatus::Features,
+        missing_bedrock,
+    }));
+    let village = Compound::new().with("id", "minecraft:village_plains").with(
+        "Children",
+        List(vec![Tag::Compound(
+            Compound::new().with("BB", Tag::IntArray(vec![40, 41, 80, 63, 50, 95])),
+        )]),
+    );
+    let starts = Compound::new().with("minecraft:village_plains", village);
+    let stored = Compound::new()
+        .with("structures", Compound::new().with("starts", starts.clone()))
+        .with(
+            "entities",
+            List(vec![Tag::Compound(
+                Compound::new().with("id", "minecraft:pig"),
+            )]),
+        );
+    store_tags(&mut old, &stored);
+    let mut chunks = HashMap::from([(center, Arc::new(old))]);
+    for (status, radius) in [
+        (ChunkStatus::StructureStarts, 10),
+        (ChunkStatus::StructureReferences, 2),
+        (ChunkStatus::Biomes, 2),
+        (ChunkStatus::Terrain, 1),
+        (ChunkStatus::Features, 0),
+    ] {
+        for (dx, dz) in (-radius..=radius).flat_map(|z| (-radius..=radius).map(move |x| (x, z))) {
+            let pos = ChunkPos::new(center.x + dx, center.z + dz);
+            step(&slot, &mut chunks, status, pos);
+        }
+    }
+
+    let chunk = &chunks[&center];
+    let block = |x, y, z| {
+        chunk
+            .chunk
+            .block(x, y, z)
+            .map_or(BlockState::AIR, BlockState)
+    };
+    for (x, z) in (0..256).map(|i| (i & 15, i >> 4)) {
+        let hole = (x, z) == (7, 9);
+        let (floor, bottom) = if hole {
+            (BlockState::AIR, BlockState::AIR)
+        } else {
+            (ids::DEEPSLATE.default_state(), ids::BEDROCK.default_state())
+        };
+        assert_eq!(block(x, 0, z), floor, "{x} {z}");
+        assert_eq!(block(x, -64, z), bottom, "{x} {z}");
+        for y in 1..320 {
+            let kept = if y <= 40 {
+                ids::STONE.default_state()
+            } else {
+                BlockState::AIR
+            };
+            assert_eq!(block(x, y, z), kept, "{x} {y} {z}");
+        }
+    }
+    assert!(chunk.retrogen.is_none());
+    assert_eq!(entity_kinds(chunk), ["minecraft:pig"]);
+    let structures = |pos: ChunkPos, part: &str| {
+        let tags = stored_tags(&chunks[&pos]);
+        let structures = tags.get("structures").and_then(Tag::as_compound).cloned();
+        structures.and_then(|s| s.get(part).and_then(Tag::as_compound).cloned())
+    };
+    assert_eq!(structures(center, "starts"), Some(starts));
+    let west = structures(ChunkPos::new(center.x - 1, center.z), "References").unwrap();
+    assert_eq!(
+        west.get("minecraft:village_plains"),
+        Some(&Tag::LongArray(vec![center.as_long()]))
+    );
+}
+
 /// Runs the step to `status` for the chunk at `pos`, a new one if it is not there yet.
 fn step(
     slot: &VanillaChunkGenerator,
@@ -224,7 +323,7 @@ fn step(
     slot.generate(status, &mut target, &mut Neighbours::new(&mut neighbours));
     chunks.extend(neighbours.into_iter().map(|n| (n.pos, n)));
     let [mut target] = target;
-    target.status = status;
+    target.reach(status);
     chunks.insert(pos, Arc::new(target));
 }
 

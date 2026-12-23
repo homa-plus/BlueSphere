@@ -184,6 +184,15 @@ fn commands_come_and_go(test: &Test) {
     assert_eq!(test.calls(), ["ran once, 1 held", "removed true"]);
     assert_eq!(test.commands(), ["switchy"]);
 
+    // A name it does not get: the plugin can tell who has it.
+    assert_eq!(test.chat_calls("taken"), ["[]"]);
+    test.chat("add help");
+    let taken = r#"[TakenCommand { name: "help", owner: None, given: None }]"#;
+    assert_eq!(test.chat_calls("taken"), [taken]);
+    assert_eq!(test.commands(), ["switchy"]);
+    test.chat("remove help");
+    assert_eq!(test.chat_calls("listened switchy:own"), ["false"]);
+
     assert_eq!(test.chat_calls("wrong"), ["wrong Err(InvalidArgument)"; 2]);
     assert_eq!(test.commands(), ["switchy"]);
 
@@ -196,9 +205,9 @@ fn commands_come_and_go(test: &Test) {
     assert_eq!(trees.len(), 1);
     assert_eq!(test.run(&trees[0]), Some(1));
 
-    // It goes away with the plugin, too.
-    test.chat("add extra");
-    assert_eq!(test.commands(), ["switchy", "extra"]);
+    // It goes away with the plugin, too, and so does what its handler holds.
+    test.chat("add last");
+    assert_eq!(test.commands(), ["switchy", "last"]);
 }
 
 #[test]
@@ -243,6 +252,7 @@ fn a_native_plugin_is_turned_off_and_on() {
         data_version: 1,
         development: true,
         required: vec!["Switchy".to_owned()],
+        server_commands: ["help", "minecraft:help"].map(str::to_owned).to_vec(),
         ..Settings::default()
     };
     let mut test = Test {
@@ -279,7 +289,7 @@ fn a_native_plugin_is_turned_off_and_on() {
     let off = test.off("switchy").unwrap();
     test.chat("hi");
     test.tick();
-    assert_eq!(test.calls(), ["chat slow", "disable"]);
+    assert_eq!(test.calls(), ["chat slow", "disable", "dropped last"]);
     assert!(off.try_recv().is_err(), "the handler still runs");
     assert!(test.on("switchy").is_err(), "it has not ended yet");
     assert_eq!(test.commands(), [] as [&str; 0]);
@@ -289,7 +299,8 @@ fn a_native_plugin_is_turned_off_and_on() {
     assert_eq!(off.try_recv().unwrap(), Switched::Off { pack: false });
     test.chat("hi");
     test.tick();
-    assert_eq!(test.calls(), ["chat slow", "disable", "slow ended"]);
+    let calls = ["chat slow", "disable", "dropped last", "slow ended"];
+    assert_eq!(test.calls(), calls);
     assert_eq!(test.off("switchy").unwrap_err(), "it is off already");
     let entry = test.host.list().into_iter().find(|e| e.name == "Switchy");
     assert!(entry.is_some_and(|e| !e.enabled && e.reason.contains("turned off")));

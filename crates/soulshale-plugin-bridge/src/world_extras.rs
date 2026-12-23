@@ -65,11 +65,10 @@ pub(super) fn game_event(
         .and_then(|r| r.id(event))
         .ok_or_else(|| Error::not_found(format!("unknown game event {event}")))?;
     let at = soulshale_base::Vec3::new(pos.x, pos.y, pos.z);
-    if ![at.x, at.y, at.z]
-        .iter()
-        .all(|v| v.is_finite() && v.abs() < 3.0e7)
-    {
-        return Err(Error::invalid("the position is not finite"));
+    if !super::bounds::valid_position([at.x, at.y, at.z]) {
+        return Err(Error::invalid(
+            "the position is not finite or outside the world",
+        ));
     }
     let level = w.0.level_mut();
     let source = match source.to_u128() {
@@ -113,7 +112,8 @@ pub(super) fn locate_structure_in(
     radius: i32,
     skip_known: bool,
 ) -> Result<StructureHit> {
-    if radius < 0 || from.x.unsigned_abs() >= 30_000_000 || from.z.unsigned_abs() >= 30_000_000 {
+    super::bounds::valid_block(from)?;
+    if radius < 0 {
         return Err(Error::invalid("invalid search"));
     }
     let origin = soulshale_base::BlockPos::new(from.x, from.y, from.z);
@@ -147,12 +147,10 @@ pub(crate) fn locate_biome_in(
     search: &BiomeSearch,
 ) -> Result<BiomeHit> {
     let from = search.from;
-    if (search.size as usize) < std::mem::size_of::<BiomeSearch>()
-        || from.x.unsigned_abs() >= 30_000_000
-        || from.z.unsigned_abs() >= 30_000_000
-    {
+    if (search.size as usize) < std::mem::size_of::<BiomeSearch>() {
         return Err(Error::invalid("invalid biome search"));
     }
+    super::bounds::valid_block(from)?;
     // SAFETY: the record comes from the plugin's call, its string valid for it.
     let biomes = unsafe { super::worlds::str_of(search.biomes) }
         .ok_or_else(|| Error::invalid("the biomes are not UTF-8"))?;

@@ -446,14 +446,14 @@ pub fn trade_result_update(
 pub type EnchantOffer = (Option<String>, i32, i32);
 
 /// `PrepareItemEnchantEvent`: the enchanting table at `pos` computed `offers` for `item` with
-/// `bonus` bookshelves. `false` when cancelled (no offers); the offers as plugins changed
-/// them otherwise. The handlers read and write the table's menu `lent` and its world.
+/// `bonus` bookshelves; for an item that is not `allowed` it starts cancelled. `false` when
+/// cancelled (no offers); the offers as plugins changed them otherwise. The handlers read and write the table's menu `lent` and its world.
 pub fn enchant_prepare(
     hooks: &dyn GameHooks,
     player: u128,
     pos: BlockPos,
     item: &ItemStack,
-    bonus: i32,
+    (bonus, allowed): (i32, bool),
     offers: &mut [EnchantOffer; 3],
     lent: &mut dyn crate::hooks::LentMenu,
 ) -> bool {
@@ -474,6 +474,7 @@ pub fn enchant_prepare(
         item: item_snbt(item),
         value: i64::from(bonus),
         text,
+        cancelled: !allowed,
         ..Event::new(EventKind::EnchantPrepare)
     };
     hooks.event_lent(HookWorld::NONE, &mut ev, player, lent);
@@ -552,13 +553,14 @@ pub fn player_trade(
     merchant: u128,
     index: i32,
     offer: &str,
+    reward_exp: bool,
 ) -> Option<(bool, bool)> {
     let mut ev = Event {
         entity: player,
         other: merchant,
         value: i64::from(index),
         text: offer.to_owned(),
-        flags: 3,
+        flags: 2 | u32::from(reward_exp),
         ..Event::new(EventKind::PlayerTrade)
     };
     call(&mut ev);
@@ -653,6 +655,16 @@ pub fn equipment_changed(
     hooks.event(world, &mut ev);
 }
 
+/// The event of [`recipe_discover`].
+pub(crate) fn recipe_discover_event(player: u128, recipe: &str, notify: bool) -> Event {
+    Event {
+        entity: player,
+        key: recipe.to_owned(),
+        flags: u32::from(notify),
+        ..Event::new(EventKind::RecipeDiscover)
+    }
+}
+
 /// `PlayerRecipeDiscoverEvent`: `player` is about to unlock `recipe`. Whether the client shows
 /// a toast, `None` when cancelled (it stays locked).
 pub fn recipe_discover(
@@ -665,12 +677,7 @@ pub fn recipe_discover(
     if !hooks.wants(EventKind::RecipeDiscover) {
         return Some(notify);
     }
-    let mut ev = Event {
-        entity: player,
-        key: recipe.to_owned(),
-        flags: u32::from(notify),
-        ..Event::new(EventKind::RecipeDiscover)
-    };
+    let mut ev = recipe_discover_event(player, recipe, notify);
     hooks.event(world, &mut ev);
     (!ev.cancelled).then_some(ev.flags & 1 != 0)
 }

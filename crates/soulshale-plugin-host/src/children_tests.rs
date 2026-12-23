@@ -16,7 +16,7 @@ use crate::api::commands::CommandsHost as _;
 use crate::api::data::DataHost as _;
 use crate::api::hosting::HostingHost as _;
 use crate::api::route::tests::plugin_named;
-use crate::{Plugin, PluginHost, permissions};
+use crate::{Plugin, PluginHost, Settings, permissions};
 
 fn spec(id: &'static str) -> ChildPlugin {
     ChildPlugin {
@@ -34,21 +34,25 @@ fn spec(id: &'static str) -> ChildPlugin {
 }
 
 /// A host with the plugin `layer`, whose children live in a folder of their own per test.
-struct Hosted {
-    host: PluginHost,
+pub(crate) struct Hosted {
+    pub(crate) host: PluginHost,
     layer: Arc<Plugin>,
     dir: PathBuf,
 }
 
 impl Hosted {
     fn new(name: &str) -> Hosted {
+        Hosted::with(name, Settings::default())
+    }
+
+    pub(crate) fn with(name: &str, settings: Settings) -> Hosted {
         let dir = soulshale_platform::env::temp_dir().join(format!(
             "soulshale-children-{name}-{}",
             soulshale_platform::process::id()
         ));
         let _ = fs::remove_dir_all(&dir);
         assert!(fs::create_dir_all(&dir).is_ok());
-        let host = PluginHost::empty();
+        let host = PluginHost::new(PathBuf::new(), settings);
         let mut layer = plugin_named(&host, "layer", None);
         let mut plugins = host.inner.plugins.write().expect("the plugins");
         plugins.clear();
@@ -68,12 +72,12 @@ impl Hosted {
             .map_err(|e| e.message().to_owned())
     }
 
-    fn child(&self, id: &'static str) -> Arc<Plugin> {
+    pub(crate) fn child(&self, id: &'static str) -> Arc<Plugin> {
         let child = self.add(id).expect("the child is added");
         self.host.inner.plugin(child & 0xffff).expect("the child")
     }
 
-    fn call<'a>(&'a self, plugin: &'a Arc<Plugin>) -> HostCall<'a> {
+    pub(crate) fn call<'a>(&'a self, plugin: &'a Arc<Plugin>) -> HostCall<'a> {
         HostCall {
             inner: &self.host.inner,
             plugin,
@@ -84,6 +88,36 @@ impl Hosted {
         self.call(plugin)
             .register_permission(node, default)
             .map_or_else(|e| e.code, |()| status::OK)
+    }
+
+    /// Adds the command `/<name>` for `plugin`.
+    pub(crate) fn command(&self, plugin: &Plugin, name: &'static str) {
+        let inner = &self.host.inner;
+        let nodes = [cmd::CommandNode {
+            parent: cmd::node_index::ROOT,
+            kind: cmd::node::LITERAL,
+            name: Str::new(name),
+            arg_type: 0,
+            has_min: 0,
+            min: 0.0,
+            has_max: 0,
+            max: 0.0,
+            level: 0,
+            permission: Str::EMPTY,
+            executes: 1,
+            suggests: 0,
+        }];
+        let spec = cmd::CommandSpec {
+            size: size_of::<cmd::CommandSpec>(),
+            nodes: Items::new(&nodes),
+            execute,
+            suggest: None,
+            user: std::ptr::null_mut(),
+            flags: 0,
+            registries: Items::new(&[]),
+        };
+        let added = inner.commands.register(inner, plugin, &spec);
+        added.expect("the command is added");
     }
 
     fn everyone_has(&self, node: &str) -> bool {
@@ -239,33 +273,7 @@ fn a_child_has_a_share_of_the_tables() {
 fn a_child_loaded_while_the_server_runs_adds_its_commands() {
     let hosted = Hosted::new("commands");
     let inner = &hosted.host.inner;
-    let add = |plugin: &Arc<Plugin>, name: &'static str| {
-        let nodes = [cmd::CommandNode {
-            parent: cmd::node_index::ROOT,
-            kind: cmd::node::LITERAL,
-            name: Str::new(name),
-            arg_type: 0,
-            has_min: 0,
-            min: 0.0,
-            has_max: 0,
-            max: 0.0,
-            level: 0,
-            permission: Str::EMPTY,
-            executes: 1,
-            suggests: 0,
-        }];
-        let spec = cmd::CommandSpec {
-            size: size_of::<cmd::CommandSpec>(),
-            nodes: Items::new(&nodes),
-            execute,
-            suggest: None,
-            user: std::ptr::null_mut(),
-            flags: 0,
-            registries: Items::new(&[]),
-        };
-        let added = inner.commands.register(inner, plugin, &spec);
-        added.expect("the command is added");
-    };
+    let add = |plugin: &Arc<Plugin>, name| hosted.command(plugin, name);
     let names = |trees: Vec<crate::CommandTree>| -> Vec<String> {
         trees.into_iter().map(|t| t.root.name).collect()
     };
