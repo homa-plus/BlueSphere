@@ -674,13 +674,15 @@ decl! {
             /// ([`AnvilDamageEvent`](crate::events::AnvilDamageEvent)); cancellable.
             ANVIL_DAMAGE = 0x624,
             /// Since 1.5. A player is about to take the book from a lectern
-            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
+            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable. Also in a menu a
+            /// plugin opened.
             LECTERN_TAKE = 0x625,
             /// Since 1.5. A player is about to put a book on a lectern
             /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
             LECTERN_INSERT = 0x626,
             /// Since 1.5. A player turns a lectern's page
-            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
+            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable. Also in a menu a
+            /// plugin opened.
             LECTERN_PAGE = 0x627,
             /// Since 1.39. A merchant menu computed its result
             /// ([`ResultPrepareEvent`](crate::events::ResultPrepareEvent), `menu_type`

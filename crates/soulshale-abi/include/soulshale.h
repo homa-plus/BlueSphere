@@ -6847,7 +6847,7 @@ struct SoulLecternEvent {
      */
     SoulUuid player;
     /**
-     * The lectern.
+     * The lectern; in a menu a plugin opened over its own container, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -10667,7 +10667,9 @@ struct SoulMenuSpec {
      * The menu type: `minecraft:generic_9x1` to `generic_9x6`, `generic_3x3`,
      * `crafter_3x3`, `hopper`, `shulker_box`; since 1.2 also the workstations
      * `anvil`, `crafting`, `grindstone`, `stonecutter`, `smithing`, `loom` and
-     * `cartography_table`, which work as at their block (without a `container`).
+     * `cartography_table`, which work as at their block. With a `container` they and
+     * `enchantment` and `beacon` are only a screen over its slots: no results, prices
+     * or buttons.
      */
     SoulStr menu_type;
     /**
@@ -10679,8 +10681,8 @@ struct SoulMenuSpec {
      */
     SoulItems_SlotItem items;
     /**
-     * Since 1.1. A container of `create_container` whose slots the menu shows and
-     * changes, shared with every other menu over it; 0: the menu's own `items`.
+     * Since 1.1. A container of `create_container` whose first slots (at least as many
+     * as the menu has) the menu shows and changes, shared with every other menu over it; 0: the menu's own `items`.
      */
     uint64_t container;
     /**

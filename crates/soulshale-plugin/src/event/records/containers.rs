@@ -1030,7 +1030,7 @@ impl<'a> LecternEvent<'a> {
         self.raw.player
     }
 
-    ///  The lectern.
+    ///  The lectern; in a menu a plugin opened over its own container, the player's block.
     pub fn pos(&self) -> abi::BlockPos {
         self.raw.pos
     }
