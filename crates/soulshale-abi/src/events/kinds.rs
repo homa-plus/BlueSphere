@@ -120,6 +120,10 @@ decl! {
             /// player is still where it died, nothing is sent and nobody sees it at the new place
             /// yet; `PLAYER_RESPAWN` reports where it ended up.
             PLAYER_RESPAWN_LOCATION = 0x146,
+            /// Since 1.53. A command that sends a chat message (`say`, `me`, `msg`, `teammsg`) is
+            /// about to send it, also when another command or a function runs it
+            /// ([`CommandMessageEvent`](crate::events::CommandMessageEvent)).
+            COMMAND_MESSAGE = 0x147,
             /// Since 1.3. A player's food level is about to change: eating, exhaustion, the
             /// Saturation effect, cake ([`FoodLevelEvent`](crate::events::FoodLevelEvent)); cancellable.
             PLAYER_FOOD_LEVEL_CHANGE = 0x123,

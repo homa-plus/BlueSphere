@@ -16,6 +16,7 @@ use soulshale_game::entities::Entities;
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
 use soulshale_game::menu::{self, MenuSlots, SharedContainer};
+use soulshale_game::mob::Kind;
 use soulshale_plugin_host::api::{
     Caller, Error, InventoriesGlobal, InventoriesRead, InventoriesWrite, Result, generate,
 };
@@ -99,10 +100,15 @@ fn player(entities: &Entities, uuid: u128) -> Result<EntityId> {
         .ok_or_else(|| Error::not_found("no such player in this world"))
 }
 
-/// The slot of an entity named as `/item` names it (`SlotArgument`: one slot only).
+/// The slot of an entity named as `/item` names it (`SlotArgument`: one slot only). Plugins also
+/// reach the inventory of an allay, which has no slot for commands.
 pub(super) fn entity_slot(entities: &Entities, id: EntityId, name: &str) -> Result<EntitySlot> {
     match soulshale_command::slot_range(name).as_deref() {
         Some(&[index]) => items::entity_slot(entities, id, index)
+            .or_else(|| {
+                let allay = entities.mob(id).is_some_and(|m| m.kind == Kind::Allay);
+                (allay && index == 300).then_some(EntitySlot::MobInventory(0))
+            })
             .ok_or_else(|| Error::invalid(format!("the entity has no slot {name}"))),
         _ => Err(Error::invalid(format!("{name} is no single slot"))),
     }

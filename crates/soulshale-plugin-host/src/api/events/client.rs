@@ -22,6 +22,8 @@
 //!   command block's block or the minecart's place, `entity` the minecart (0 for a block).
 //! - `UNKNOWN_COMMAND`: `entity` the player (0 for the console), `key` the command, `text` the
 //!   message as JSON (a changed one goes back as the text).
+//! - `COMMAND_MESSAGE`: `entity` the player (0 for anything else), `text` the message as JSON (a
+//!   changed one goes back as the text).
 
 use soulshale_abi::events::{self as ev, event};
 use soulshale_abi::{Str, Uuid, Vec3};
@@ -186,6 +188,18 @@ pub(crate) fn fire(
             );
         }
         event::BLOCK_COMMAND => block_command(e, text, c, conv, h),
+        event::COMMAND_MESSAGE => {
+            record!(
+                h,
+                c,
+                event::COMMAND_MESSAGE,
+                ev::CommandMessageEvent {
+                    player,
+                    message: Str::new(e.text),
+                    message_out: text.out()
+                }
+            );
+        }
         event::UNKNOWN_COMMAND => {
             record!(
                 h,

@@ -74,20 +74,23 @@ fn flag_of(m: &MobData, f: u8) -> bool {
 }
 
 fn set_flag(t: &mut Tick<'_, '_>, f: u8, on: bool) {
-    // Paper's `EntityToggleSitEvent` of `Fox.setSitting`.
-    if f == SITTING && flag_of(t.mob_ref(), SITTING) != on {
-        let id = t.id;
-        let world = crate::hooks::HookWorld::split(t.level, t.ents);
-        if !crate::gameplay_events::toggle_of(
-            t.ents,
-            world,
-            id,
-            crate::gameplay_events::toggle_kind::SIT,
-            on,
-        ) {
-            return;
-        }
+    if f == SITTING && flag_of(t.mob_ref(), SITTING) != on && !crate::mob::tame::may_sit(t, on) {
+        return;
     }
+    write_flag(t, f, on);
+}
+
+/// `Fox.isSitting`.
+pub fn is_sitting(m: &MobData) -> bool {
+    flag_of(m, SITTING)
+}
+
+/// `Fox.setSitting` after its event.
+pub fn sit(t: &mut Tick<'_, '_>, on: bool) {
+    write_flag(t, SITTING, on);
+}
+
+fn write_flag(t: &mut Tick<'_, '_>, f: u8, on: bool) {
     let s = st_mut(t.mob());
     let before = s.fox_flags;
     if on {

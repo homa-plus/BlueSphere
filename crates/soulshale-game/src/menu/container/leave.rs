@@ -1,5 +1,5 @@
 //! How the menu of a player that leaves the server or its dead body closes.
-use super::{Drop, Opener, close, give_back, with_player};
+use super::{Drop, Opener, close, close_as, give_back, with_player};
 use crate::inventory::PlayerInventory;
 use crate::level::Level;
 use soulshale_world::entity::EntityId;
@@ -14,6 +14,22 @@ pub fn close_leaving(level: &mut Level, player: EntityId) -> Vec<Drop> {
             ..who
         };
         close(inv, level, who, &mut drops, None);
+    });
+    drops
+}
+
+/// The open menu of a player that just died closes on the server's side (its client hears of it),
+/// with the player readable and writable for the handlers. Returns what drops of it, as when the
+/// dead player respawns.
+pub fn close_dead(level: &mut Level, player: EntityId) -> Vec<Drop> {
+    let mut drops = Vec::new();
+    with_player(level, player, |inv, level, who, _, _, sink| {
+        let who = Opener {
+            disconnected: true,
+            ..who
+        };
+        let why = crate::hooks::codes::menu_flag::UNUSABLE;
+        close_as(inv, level, who, &mut drops, Some(sink), why);
     });
     drops
 }

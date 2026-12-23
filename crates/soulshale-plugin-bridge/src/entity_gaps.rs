@@ -201,6 +201,11 @@ pub(super) fn get(w: &impl ReadWorld, entity: u128, p: u32) -> Option<Result<Val
 fn read(w: &impl ReadWorld, entity: u128, p: u32) -> Result<Value> {
     let ents = w.entities()?;
     let id = any_entity(ents, entity)?;
+    if p == prop::JUMPING
+        && let Some(player) = ents.player(id)
+    {
+        return Ok(flag(player.connection.paper.jumping));
+    }
     if let Some(f) = mob_flag(p) {
         return plugin_state::get(mob(ents, id)?, f)
             .map(flag)
@@ -453,6 +458,12 @@ fn write(ents: &mut Entities, entity: u128, p: u32, v: &Value) -> Result<()> {
     }
     if matches!(p, prop::DANCING | prop::DANCE_TICKS) {
         return allay_dance(ents, id, p, v);
+    }
+    if p == prop::JUMPING
+        && let Some(player) = ents.player_mut(id)
+    {
+        player.connection.paper.jumping = boolean(v)?;
+        return Ok(());
     }
     if let Some(f) = mob_flag(p) {
         let on = boolean(v)?;

@@ -404,6 +404,17 @@ impl EventKind for PlayerRespawnLocation {
     type Event<'a> = RespawnLocationEvent<'a>;
 }
 
+///  Since 1.53. A command that sends a chat message (`say`, `me`, `msg`, `teammsg`) is
+///  about to send it, also when another command or a function runs it
+///  (`CommandMessageEvent`).
+#[derive(Debug)]
+pub enum CommandMessage {}
+
+impl EventKind for CommandMessage {
+    const KIND: u32 = abi::events::event::COMMAND_MESSAGE;
+    type Event<'a> = CommandMessageEvent<'a>;
+}
+
 ///  Since 1.3. A player's food level is about to change: eating, exhaustion, the
 ///  Saturation effect, cake (`FoodLevelEvent`); cancellable.
 #[derive(Debug)]

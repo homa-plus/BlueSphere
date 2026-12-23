@@ -200,6 +200,17 @@ impl CommandFrame for Frame {
         crate::plugins::block_command(self, (&mut view, world), (at, minecart), command)
     }
 
+    fn command_message(
+        &self,
+        (level, world): (&Level, WorldId),
+        player: Option<u128>,
+        message: &Component,
+    ) -> Option<Component> {
+        let hooks = crate::plugins::hooks_of_world(&self.global, world);
+        let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
+        crate::plugins::command_message(self, &mut view, player, message)
+    }
+
     fn player_command(
         &self,
         level: &Level,

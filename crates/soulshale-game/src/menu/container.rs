@@ -32,7 +32,7 @@ use crate::state::advancements::trigger::Event;
 pub mod data;
 mod detached;
 mod leave;
-pub use leave::{close_leaving, close_on_leave};
+pub use leave::{close_dead, close_leaving, close_on_leave};
 mod kind;
 pub mod plugin;
 pub mod remote;

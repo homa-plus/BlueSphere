@@ -310,6 +310,53 @@ impl<'a> RespawnLocationEvent<'a> {
     }
 }
 
+///  `COMMAND_MESSAGE`. Since 1.53.
+///
+/// The record of [`CommandMessage`](super::super::CommandMessage).
+#[derive(Debug)]
+pub struct CommandMessageEvent<'a> {
+    raw: &'a mut abi::events::CommandMessageEvent,
+    lent: crate::event::Lent,
+}
+
+impl<'a> Event<'a> for CommandMessageEvent<'a> {
+    type Raw = abi::events::CommandMessageEvent;
+
+    fn wrap(raw: &'a mut abi::events::CommandMessageEvent, lent: crate::event::Lent) -> Self {
+        Self { raw, lent }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> CommandMessageEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::CommandMessageEvent {
+        self.raw
+    }
+
+    ///  The player the command runs as; nil for anything else.
+    pub fn player(&self) -> abi::Uuid {
+        self.raw.player
+    }
+
+    ///  The message with its selectors resolved, as a JSON text component.
+    pub fn message(&self) -> &'a str {
+        self.lent.str(self.raw.message)
+    }
+
+    ///  Replaces the message.
+    pub fn set_message(&mut self, text: &crate::Text) {
+        self.lent.set_text(self.raw.message_out, text);
+    }
+}
+
 ///  `TAB_COMPLETE`. Since 1.30.
 ///
 /// The record of [`TabComplete`](super::super::TabComplete).

@@ -132,6 +132,14 @@ version shows its section.
 - Plugins are asked before a player or mob loads a crossbow (`ENTITY_LOAD_CROSSBOW`, plugin ABI
   `soulshale.events` 1.52): they can cancel it, or let it cost no arrow or rocket. Bukkit plugins get
   `EntityLoadCrossbowEvent` with the next Open Bukkit Layer.
+- Plugins make camels, pandas, foxes, cats, dogs and parrots sit down and stand up like on Paper, with
+  the event and a camel's sound (`SITTING`), and let a player jump on the server until they stop it
+  (`JUMPING`, plugin ABI `soulshale.entities` 1.26).
+- Plugins can change the message of `/say`, `/me`, `/msg` and `/teammsg` also when another command
+  such as `/execute` runs them (`COMMAND_MESSAGE`, plugin ABI `soulshale.events` 1.53).
+- Plugins hear that a dying player's menu closes before its death counts in the statistics, as on
+  Paper.
+- `/item` no longer reaches the inventory of an allay, as in Vanilla.
 - Plugins can stop players and villagers from filling a composter, and villagers from taking its bone
   meal, like on Paper: `COMPOST_ITEM` and `ENTITY_CHANGE_BLOCK` come for them too, and
   `CompostEvent.levels` has by how many levels the item raises it (`soulshale.events` 1.52).

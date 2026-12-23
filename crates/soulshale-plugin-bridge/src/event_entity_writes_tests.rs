@@ -266,6 +266,18 @@ fn interact_listeners_set_mob_states_of_each_group() {
     assert_eq!(read(prop::CUBE_WANDER, 24).i, 1);
 }
 
+/// `/item` has no slot for an allay's inventory (Vanilla), plugins read and write it.
+#[test]
+fn only_plugins_reach_the_inventory_of_an_allay() {
+    let mut level = crate::test_level::flat_level();
+    load_mob(&mut level, names::entity_type::ALLAY, 21);
+    let id = level.entities.store.by_uuid(21).expect("allay");
+    assert!(soulshale_command_exec::items::entity_slot(&level.entities, id, 300).is_none());
+    let slot = |name: &str| super::inventories::entity_slot(&level.entities, id, name);
+    assert!(slot("mob.inventory.0").is_ok());
+    assert!(slot("mob.inventory.1").is_err());
+}
+
 /// The player whose own action the event is (a `PlayerInteractEntityEvent` of its packets),
 /// with its data out of the level: `setKiller` on it waits for the world's next apply point
 /// (`WRONG_OWNER` queues it) instead of being refused, then applies once.

@@ -51,8 +51,10 @@ pub fn entity_slot(entities: &Entities, id: EntityId, index: i32) -> Option<Enti
         return (index == 0).then_some(EntitySlot::Frame);
     }
     if let Some(m) = entities.mob(id) {
-        // `SimpleContainer.getSlot(slot - 300)` of the inventory carriers.
-        if let Some(i) = index.checked_sub(300).and_then(|i| usize::try_from(i).ok())
+        // `SimpleContainer.getSlot(slot - 300)` of the inventory carriers; an allay's inventory has
+        // no slots (`Allay` does not override `getSlot`).
+        if m.kind != soulshale_game::mob::Kind::Allay
+            && let Some(i) = index.checked_sub(300).and_then(|i| usize::try_from(i).ok())
             && soulshale_game::mob::inventory(m).is_some_and(|inv| i < inv.len())
         {
             return Some(EntitySlot::MobInventory(i));

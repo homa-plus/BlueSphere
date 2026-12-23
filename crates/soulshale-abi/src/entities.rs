@@ -284,7 +284,8 @@ decl! {
             /// the `gravity` attribute), a [`value_tag::FLOAT`]; read only.
             DEFAULT_GRAVITY = 154,
             /// Since 1.8. A living entity jumps (`LivingEntity.jumping`; its next tick may
-            /// change it, as in Vanilla).
+            /// change it, as in Vanilla). Since 1.26 also a player, which then jumps on the server
+            /// about every ten ticks until this is false.
             JUMPING = 155,
             /// Since 1.8. A living entity's riptide spin (living flag 4, `isAutoSpinAttack`):
             /// set as Paper's `setRiptiding` (the flag only, not saved); a player's own spin
@@ -654,6 +655,10 @@ decl! {
             /// Since 1.18. UUID that ignited the creeper. Writing a UUID ignites it, nil for
             /// no source. Writing false extinguishes it and clears the source.
             CREEPER_IGNITER = 289,
+            /// Since 1.26. A tameable animal, fox, camel or panda sits (`isInSittingPose`,
+            /// `isSitting`). Setting it runs the game's setter: `ENTITY_TOGGLE` may keep it from
+            /// that, a camel sits down or stands up with its sound.
+            SITTING = 290,
         }
         /// Since 1.13. Why an experience orb was added ([`prop::XP_ORB_REASON`]; Paper's
         /// `ExperienceOrb.SpawnReason`).
@@ -1061,7 +1066,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (1, 25), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (1, 26), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
