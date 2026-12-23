@@ -516,9 +516,9 @@ impl<'a> InteractEntityEvent<'a> {
     }
 }
 
-///  `PLAYER_DROP_ITEM` and `PLAYER_ITEM_CONSUME`.
+///  `PLAYER_DROP_ITEM`, `PLAYER_ITEM_CONSUME` and `ITEM_CRAFTED`.
 ///
-/// The record of [`PlayerDropItem`](super::super::PlayerDropItem), [`PlayerItemConsume`](super::super::PlayerItemConsume).
+/// The record of [`PlayerDropItem`](super::super::PlayerDropItem), [`PlayerItemConsume`](super::super::PlayerItemConsume), [`ItemCrafted`](super::super::ItemCrafted).
 #[derive(Debug)]
 pub struct PlayerItemEvent<'a> {
     raw: &'a mut abi::events::PlayerItemEvent,

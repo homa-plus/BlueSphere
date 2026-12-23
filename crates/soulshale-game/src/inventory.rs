@@ -5,6 +5,8 @@
 //! 9–35 main inventory, 36–44 hotbar, 45 off hand. Inventory indices: 0–8 hotbar, 9–35 main,
 //! 36–39 armour (feet, legs, chest, head), 40 off hand.
 
+pub(crate) mod crafting;
+
 use soulshale_data::names;
 use soulshale_protocol::packets::play::clientbound::{ContainerSetSlot, SetPlayerInventory};
 use soulshale_protocol::packets::play::serverbound::{ContainerInput, HashedStack};
@@ -88,7 +90,7 @@ impl Default for PlayerInventory {
             result_updates: Vec::new(),
             inventory_updates: Vec::new(),
             crafted: Vec::new(),
-            quick_crafted: false,
+            remove_count: 0,
             bundle_selection: None,
             awards: Vec::new(),
             equips: Vec::new(),
@@ -544,40 +546,6 @@ impl PlayerInventory {
         }
     }
 
-    /// `ResultSlot.onTake`: one of every ingredient is used up; remainders stay in the grid or
-    /// go to the inventory.
-    fn take_crafted(
-        &mut self,
-        game_data: Option<&soulshale_gamedata::GameData>,
-        taken: &ItemStack,
-        ctx: ClickContext,
-        drops: &mut Vec<Drop>,
-    ) {
-        let Some(data) = game_data else {
-            return;
-        };
-        let input = crate::recipe::CraftingInput::of(2, 2, &self.craft);
-        let recipe = data.recipes.crafting_for(&input);
-        let counted = if std::mem::take(&mut self.quick_crafted) {
-            &ItemStack::EMPTY
-        } else {
-            taken
-        };
-        self.crafted
-            .push(crafted(game_data, counted, recipe, self.craft.to_vec()));
-        let remaining = data.recipes.remainders(recipe, &input);
-        for y in 0..input.height {
-            for x in 0..input.width {
-                let slot = x + input.left + (y + input.top) * 2;
-                let replacement = remaining
-                    .get(x + y * input.width)
-                    .cloned()
-                    .unwrap_or_default();
-                take_ingredient(game_data, self, 1 + slot, replacement, ctx, drops);
-            }
-        }
-    }
-
     /// `handleSetCreativeModeSlot` for a valid menu slot (1–45).
     pub fn set_creative_slot(
         &mut self,
@@ -644,64 +612,6 @@ impl PlayerInventory {
     pub fn broadcast_full_state(&mut self, sink: &dyn PacketSink) {
         self.flush_result_updates(sink);
         menu::broadcast_full_state(self, sink);
-    }
-}
-
-/// `ResultSlot.onQuickCraft` → `checkTakeAchievements`: `onCraftedBy` of the shift-clicked
-/// result with the count moved.
-pub(crate) fn quick_crafted(
-    awards: &mut Vec<crate::state::advancements::award::Award>,
-    item: u16,
-    count: i32,
-) {
-    if count > 0 && item != 0 {
-        let stat = crate::stats::Stat::of(crate::stats::StatType::Crafted, item);
-        awards.push(crate::state::advancements::award::Award::Stat(stat, count));
-    }
-}
-
-/// `ResultSlot.checkTakeAchievements` of crafting recipe `recipe` from `grid`.
-pub(crate) fn crafted(
-    data: Option<&soulshale_gamedata::GameData>,
-    taken: &ItemStack,
-    recipe: Option<usize>,
-    grid: Vec<ItemStack>,
-) -> Crafted {
-    let recipe = recipe.and_then(|i| data?.recipes.crafting.get(i).map(|r| r.id.clone()));
-    Crafted {
-        stack: taken.clone(),
-        recipe,
-        ingredients: grid,
-    }
-}
-
-/// One cell of `ResultSlot.onTake`: removes one item from crafting slot `slot` of `s` and puts
-/// the recipe's remainder for it back into the grid, the inventory or the world.
-pub(crate) fn take_ingredient<S: MenuSlots + ?Sized>(
-    data: Option<&soulshale_gamedata::GameData>,
-    s: &mut S,
-    slot: usize,
-    mut replacement: ItemStack,
-    ctx: ClickContext,
-    drops: &mut Vec<Drop>,
-) {
-    if !s.item(slot).is_empty() {
-        s.remove(data, slot, 1);
-    }
-    if replacement.is_empty() {
-        return;
-    }
-    let current = s.item(slot).clone();
-    if current.is_empty() {
-        s.set_item(data, slot, replacement);
-    } else if current.same_item_same_components(&replacement) {
-        replacement.grow(current.count);
-        s.set_item(data, slot, replacement);
-    } else if !s.inventory().add(None, &mut replacement, ctx.infinite) || !replacement.is_empty() {
-        drops.push(Drop {
-            stack: replacement,
-            thrown: false,
-        });
     }
 }
 
@@ -866,6 +776,15 @@ impl MenuSlots for PlayerInventory {
         }
     }
 
+    fn remove(
+        &mut self,
+        data: Option<&soulshale_gamedata::GameData>,
+        slot: usize,
+        amount: i32,
+    ) -> ItemStack {
+        crafting::own_remove(data, self, slot, amount)
+    }
+
     fn on_take(
         &mut self,
         data: Option<&soulshale_gamedata::GameData>,
@@ -875,20 +794,13 @@ impl MenuSlots for PlayerInventory {
         drops: &mut Vec<Drop>,
     ) {
         if slot == 0 {
-            self.take_crafted(data, taken, ctx, drops);
+            crafting::on_take(data, self, taken, ctx, drops);
         }
     }
 
-    /// `ResultSlot.onQuickCraft`: the crafted statistic of what a shift-click moved.
-    fn on_quick_craft(
-        &mut self,
-        _data: Option<&soulshale_gamedata::GameData>,
-        slot: usize,
-        count: i32,
-    ) {
+    fn on_swap_craft(&mut self, slot: usize, count: i32) {
         if slot == 0 {
-            quick_crafted(&mut self.awards, self.craft_result.item, count);
-            self.quick_crafted = true;
+            self.remove_count += count;
         }
     }
 
@@ -899,53 +811,7 @@ impl MenuSlots for PlayerInventory {
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
     ) -> ItemStack {
-        let original = self.item(index).clone();
-        if original.is_empty() {
-            return ItemStack::EMPTY;
-        }
-        let mut stack = original.clone();
-        let eq = item::equipment_slot(&original);
-        let armor_dest = match eq {
-            EquipmentSlot::Head => Some(5),
-            EquipmentSlot::Chest => Some(6),
-            EquipmentSlot::Legs => Some(7),
-            EquipmentSlot::Feet => Some(8),
-            _ => None,
-        };
-        let moved = if index == 0 {
-            let moved = menu::move_to(data, self, &mut stack, 9, 45, true);
-            if moved {
-                self.on_quick_craft(data, index, original.count - stack.count);
-            }
-            moved
-        } else if (1..9).contains(&index) {
-            menu::move_to(data, self, &mut stack, 9, 45, false)
-        } else if let Some(pos) = armor_dest.filter(|&p| self.item(p).is_empty()) {
-            menu::move_to(data, self, &mut stack, pos, pos + 1, false)
-        } else if eq == EquipmentSlot::OffHand && self.item(45).is_empty() {
-            menu::move_to(data, self, &mut stack, 45, 46, false)
-        } else if (9..36).contains(&index) {
-            menu::move_to(data, self, &mut stack, 36, 45, false)
-        } else if (36..45).contains(&index) {
-            menu::move_to(data, self, &mut stack, 9, 36, false)
-        } else {
-            menu::move_to(data, self, &mut stack, 9, 45, false)
-        };
-        if !moved {
-            return ItemStack::EMPTY;
-        }
-        let result =
-            menu::finish_quick_move(data, self, index, stack.clone(), &original, ctx, drops);
-        if index == 0 && !result.is_empty() {
-            // `player.drop(stack, false)`: what did not fit of the crafted stack.
-            if !stack.is_empty() {
-                drops.push(Drop {
-                    stack,
-                    thrown: false,
-                });
-            }
-        }
-        result
+        crafting::own_quick_move(data, self, index, ctx, drops)
     }
 
     fn can_take_for_pick_all(&self, slot: usize) -> bool {

@@ -15,11 +15,10 @@ pub struct Drop {
     pub thrown: bool,
 }
 
-/// A result taken from a crafting grid (`ResultSlot.checkTakeAchievements`): the taken stack,
-/// the recipe and the grid it was crafted from.
+/// A result taken from a crafting grid (`ResultSlot.checkTakeAchievements`): the recipe and the
+/// grid it was crafted from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Crafted {
-    pub stack: ItemStack,
     pub recipe: Option<String>,
     pub ingredients: Vec<ItemStack>,
 }
@@ -58,11 +57,10 @@ pub struct PlayerInventory {
     /// Inventory slots [`Self::place_back`] filled, with their new stack, to send
     /// (`ClientboundSetPlayerInventoryPacket`) before the next menu broadcast.
     pub(crate) inventory_updates: Vec<(usize, ItemStack)>,
-    /// Crafting results taken since the server last took them (statistics and triggers).
+    /// Crafts since the server last took them (triggers and recipes).
     pub crafted: Vec<Crafted>,
-    /// A shift-click on the crafting result counted its statistic already
-    /// (`ResultSlot.onQuickCraft`), so its `onTake` does not.
-    pub(crate) quick_crafted: bool,
+    /// `ResultSlot.removeCount` of the crafting result.
+    pub(crate) remove_count: i32,
     /// The selected item of a bundle: its contents key and index ([`soulshale_item::bundle`]).
     pub bundle_selection: Option<(u64, i32)>,
     /// Statistics and triggers menus awarded since the server last took them.
