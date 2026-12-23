@@ -16,7 +16,8 @@
 //! - `PLAYER_SPAWN_LOCATION`: `entity` the player, `key` its name, `flags` new player, `to`
 //!   the location (in and out).
 //! - `SERVER_COMMAND`: `cause` the sender, `key` the RCON client's address (empty for the
-//!   console), `text` the command (a changed one goes back as the text).
+//!   console), `value` the id of its answer, `text` the command (a changed one goes back as
+//!   the text).
 //! - `BLOCK_COMMAND`: `text` the command (a changed one goes back as the text), `to` the
 //!   command block's block or the minecart's place, `entity` the minecart (0 for a block).
 //! - `UNKNOWN_COMMAND`: `entity` the player (0 for the console), `key` the command, `text` the
@@ -179,7 +180,8 @@ pub(crate) fn fire(
                     sender: e.cause,
                     command: Str::new(e.text),
                     command_out: text.out(),
-                    address: Str::new(e.key)
+                    address: Str::new(e.key),
+                    answer: e.value.cast_unsigned()
                 }
             );
         }

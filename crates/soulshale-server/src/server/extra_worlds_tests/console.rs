@@ -222,9 +222,9 @@ fn rcon_sees_commands_in_other_dimensions() {
         let rcon = |server: &mut Server, line: &str| {
             let out = Arc::new(Mutex::new(None));
             let sink = Arc::clone(&out);
-            server.run_rcon_command(
+            server.run_remote_command(
                 line.to_owned(),
-                "127.0.0.1:25575".to_owned(),
+                crate::commands::RconOutput::new("127.0.0.1:25575".to_owned(), 0),
                 Box::new(move |text| *sink.lock().unwrap() = Some(text)),
             );
             let text = out.lock().unwrap().take();
@@ -275,4 +275,58 @@ fn rcon_sees_commands_in_other_dimensions() {
         server.shutdown();
         let _ = fs::remove_dir_all(&dir);
     }
+}
+
+/// `soulshale.commands` 1.9: a plugin's line for a remote console and its own text join that
+/// client's answer. A plugin built before 1.9 sends the shorter sender record, whose line runs
+/// as the console whatever comes after the record.
+#[test]
+fn plugin_commands_answer_the_remote_console() {
+    use crate::plugins::PluginWorld;
+    use soulshale_abi::commands::{Sender, sender};
+    use soulshale_plugin_host::GlobalWorlds;
+    use soulshale_plugin_host::api::{CommandsGlobal, CommandsWrite};
+
+    let (dir, mut server) = start("plugin-answers", "");
+    let answers = Arc::clone(&server.global.systems.answers);
+    let output = || {
+        let address = "127.0.0.1:25575".to_owned();
+        let out = Arc::new(crate::commands::RconOutput::new(address, answers.new_id()));
+        answers.start(&out);
+        out
+    };
+    let (out, other) = (output(), output());
+    let services = server.services();
+    let frame = server.frame.clone();
+    let mut worlds = lent::LentWorlds::new(&mut server);
+    worlds.lend();
+    let mut world = PluginWorld(worlds.world(0).unwrap(), &*frame);
+    let mut from = Sender {
+        size: std::mem::offset_of!(Sender, answer).try_into().unwrap(),
+        kind: sender::CONSOLE,
+        entity: Uuid::from_u128(0),
+        world: soulshale_abi::WorldHandle::NONE,
+        pos: soulshale_abi::Vec3 {
+            x: 0.,
+            y: 0.,
+            z: 0.,
+        },
+        answer: out.id(),
+    };
+    let line = "time query gametime";
+    let ran = world.run(from.world, &from, line).unwrap();
+    assert_eq!((ran.successes, out.text()), (1, String::new()));
+    from.size = soulshale_abi::size_of::<Sender>();
+    let ran = world.run(from.world, &from, line).unwrap();
+    assert_eq!(ran.successes, 1);
+    assert!(out.text().contains("commands.time.query"), "{}", out.text());
+    let caller = Caller::server();
+    services.answer(&caller, out.id(), "Done\n").unwrap();
+    assert!(out.text().ends_with("Done\n"), "{}", out.text());
+    answers.finish(&out);
+    assert!(services.answer(&caller, out.id(), "late\n").is_err());
+    assert_eq!(other.text(), "");
+    drop(worlds);
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
 }

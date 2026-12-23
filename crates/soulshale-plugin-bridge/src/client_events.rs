@@ -111,17 +111,19 @@ pub fn connection_close(
 }
 
 /// Bukkit's `ServerCommandEvent` and `RemoteServerCommandEvent` (`SERVER_COMMAND`): the
-/// command line that runs, `None` when a plugin cancelled it.
+/// command line that runs, `None` when a plugin cancelled it. `address` and `answer` are the
+/// RCON client's address and the id of its answer.
 pub fn server_command<'a>(
     global: &dyn PluginFrame,
     sender: u32,
-    address: &str,
+    (address, answer): (&str, u64),
     command: &'a str,
 ) -> Option<Cow<'a, str>> {
     let ev = GameEvent {
         kind: event::SERVER_COMMAND,
         cause: sender,
         key: address,
+        value: answer.cast_signed(),
         ..GameEvent::default()
     };
     fire_server_command(global, None, ev, command)

@@ -5,6 +5,7 @@
 //! required level (SEC-12).
 
 pub mod advancement_cmd;
+pub mod answers;
 pub mod bans;
 pub mod block_runner;
 pub mod blocked;
@@ -107,6 +108,8 @@ pub struct Systems {
     pub packs: crate::packs::DataPacks,
     /// The command tree; replaced (append-only) when plugins add commands after the start.
     pub commands: std::sync::RwLock<Arc<crate::CommandDispatcher>>,
+    /// The answers of the remote commands that run now.
+    pub answers: Arc<answers::Answers>,
 }
 
 impl Systems {
@@ -833,12 +836,12 @@ fn server_command_event<'a>(
     command: &'a str,
 ) -> Option<std::borrow::Cow<'a, str>> {
     use soulshale_abi::events::command_sender;
-    let (sender, address) = match kind {
-        SourceKind::Console => (command_sender::CONSOLE, ""),
-        SourceKind::Rcon(out) => (command_sender::RCON, out.address()),
+    let (sender, address, answer) = match kind {
+        SourceKind::Console => (command_sender::CONSOLE, "", 0),
+        SourceKind::Rcon(out) => (command_sender::RCON, out.address(), out.id()),
         _ => return Some(std::borrow::Cow::Borrowed(command)),
     };
-    frame.server_command(sender, address, command)
+    frame.server_command(sender, (address, answer), command)
 }
 
 /// `handleMessageDecodeFailure`: logged and shown to the sender in red.
@@ -1194,7 +1197,8 @@ pub fn run_console_command(
 
 /// An RCON command (`DedicatedServer.runCommand`), run on the overworld with the levels
 /// `others` lends ([`run_console_command`]): its feedback goes to `reply`. A command that answers later (`/soulshale` between
-/// the ticks or from a thread of its own) still holds its source: `reply` waits for it up to
+/// the ticks or from a thread of its own) still holds its source, as a plugin can
+/// ([`answers::Answers::hold`]): `reply` waits for it up to
 /// [`RCON_WAIT`] on a thread; what comes after that goes to the log.
 pub fn run_rcon_command(
     world: &mut dyn WorldPorts,
@@ -1208,8 +1212,11 @@ pub fn run_rcon_command(
     let out = Arc::new(out);
     let pos = global.systems.game.spawn();
     let kind = SourceKind::Rcon(Arc::clone(&out));
+    let answers = Arc::clone(&global.systems.answers);
+    answers.start(&out);
     run_server_command_at(world, others, global, line, kind, pos, None);
     if Arc::strong_count(&out) == 1 {
+        answers.finish(&out);
         reply(out.answer());
         return;
     }
@@ -1229,8 +1236,10 @@ pub fn run_rcon_command(
         while Arc::strong_count(&out) > 1 && soulshale_platform::time::now() < deadline {
             soulshale_platform::thread::sleep(std::time::Duration::from_millis(10));
         }
+        let unfinished = Arc::strong_count(&out) > 1;
+        answers.finish(&out);
         let mut text = out.answer();
-        if Arc::strong_count(&out) > 1 {
+        if unfinished {
             text.push_str("\n(continues in the background; the rest goes to the server log)");
         }
         reply(text);

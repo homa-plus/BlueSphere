@@ -32,6 +32,8 @@ pub struct Sender {
     pub world: Option<u32>,
     /// The sender's position.
     pub pos: [f64; 3],
+    /// Where a remote console's output goes ([`cmd::Sender::answer`]); 0 for none.
+    pub answer: u64,
 }
 
 /// A parsed argument value.
@@ -702,6 +704,7 @@ pub(crate) fn encode_sender(inner: &Inner, sender: &Sender) -> cmd::Sender {
             y: sender.pos[1],
             z: sender.pos[2],
         },
+        answer: sender.answer,
     }
 }
 

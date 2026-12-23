@@ -174,10 +174,10 @@ impl CommandFrame for Frame {
     fn server_command<'a>(
         &self,
         sender: u32,
-        address: &str,
+        from: (&str, u64),
         command: &'a str,
     ) -> Option<Cow<'a, str>> {
-        crate::plugins::server_command(self, sender, address, command)
+        crate::plugins::server_command(self, sender, from, command)
     }
 
     fn block_command<'a>(
