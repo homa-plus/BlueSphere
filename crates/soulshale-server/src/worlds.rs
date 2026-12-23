@@ -133,7 +133,7 @@ impl WorldSpec {
                 .then(|| world.dimension_type.to_owned()),
             // a position inside the world's limits, else searched
             spawn: world.spawn.filter(|(pos, yaw)| {
-                yaw.is_finite() && pos.iter().all(|c| c.is_finite() && c.abs() < 3.0e7)
+                yaw.is_finite() && soulshale_plugin_bridge::valid_position(*pos)
             }),
             base: world.base.to_owned(),
         })

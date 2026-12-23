@@ -154,11 +154,7 @@ pub(super) fn number(v: &Value) -> Result<f64> {
 pub(super) fn block_of(v: &Value) -> Result<Option<BlockPos>> {
     match v.tag {
         value_tag::NONE => Ok(None),
-        value_tag::VEC3
-            if [v.v.x, v.v.y, v.v.z]
-                .iter()
-                .all(|c| c.is_finite() && c.abs() < 3.0e7) =>
-        {
+        value_tag::VEC3 if super::bounds::valid_position([v.v.x, v.v.y, v.v.z]) => {
             Ok(Some(BlockPos::containing(v.v.x, v.v.y, v.v.z)))
         }
         _ => Err(status::INVALID_ARGUMENT),

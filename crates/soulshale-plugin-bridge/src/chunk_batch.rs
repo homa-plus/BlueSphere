@@ -18,7 +18,7 @@ use soulshale_nbt::Tag;
 use soulshale_plugin_host::WorldTask;
 use soulshale_plugin_host::api::chunks::{ChunkRead, ChunkWrite};
 
-use super::chunks::valid_chunk;
+use super::bounds::valid_chunk;
 use super::{PluginWorld, ReadWorld};
 use crate::{PluginFrame, PluginPorts};
 use soulshale_server_state::WorldId;

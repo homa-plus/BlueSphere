@@ -29,6 +29,7 @@ use soulshale_server_state::parts::WorldState;
 use soulshale_server_state::player_list::Uuid;
 use soulshale_server_state::{WorldId, access, dimensions, player_list};
 
+pub use bounds::valid_position;
 pub use frame::{GlobalTask, MobPorts, PluginFrame, PluginParts, PluginPorts, PluginTask};
 
 mod advancements;
@@ -43,6 +44,7 @@ pub mod block_spawn;
 mod blocks;
 mod body_props;
 mod bossbars;
+mod bounds;
 mod builtin_entries;
 mod chunk_batch;
 pub mod chunk_generator;

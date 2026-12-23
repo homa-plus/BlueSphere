@@ -535,9 +535,7 @@ impl PlayersGlobal for Services {
 
     fn move_to(&self, _caller: &Caller<'_>, player: AbiUuid, to: &Location) -> Result<()> {
         let pos = Vec3::new(to.pos.x, to.pos.y, to.pos.z);
-        let finite = [pos.x, pos.y, pos.z]
-            .iter()
-            .all(|v| v.is_finite() && v.abs() < 3.0e7);
+        let finite = [pos.x, pos.y, pos.z].iter().all(|v| v.is_finite());
         if !finite || !to.yaw.is_finite() || !to.pitch.is_finite() {
             return Err(Error::invalid("the location is not finite"));
         }

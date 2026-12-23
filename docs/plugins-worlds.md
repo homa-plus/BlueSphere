@@ -4,8 +4,9 @@
 
 ## Worlds
 
-`World` handles work from any thread: `World::all()`, `World::find("world_nether")`, `time`,
-`set_time`, `weather`, `set_weather`, `game_rule`, `set_game_rule`, `info`. `World::create`
+`World` handles work from any thread: `World::all()`, `World::find("minecraft:the_nether")`,
+`time`, `set_time`, `weather`, `set_weather`, `game_rule`, `set_game_rule`, `info`. `find` takes a
+dimension key or the name of a world's folder (`world`, an extra world's folder). `World::create`
 creates or loads an extra world with its own folder; `unload` unloads it.
 
 On the world's owner, `ctx.world(world)` reaches its blocks, entities and chunks.
@@ -23,7 +24,7 @@ if w.block(pos)? == BlockState::parse("minecraft:dirt")? {
 - `set_block_quietly` sets a block without updating its neighbours.
 - `blocks(area)` and `set_blocks(area, states)` read and write a whole box in one call (x
   fastest, then z, then y); positions outside loaded chunks read as `BlockState::NONE` and are
-  skipped when written. Keep boxes moderate and split large edits into slices.
+  skipped when written. Keep boxes moderate and split [large edits](#large-edits) into slices.
 - `block_entity` and `merge_block_entity` read and change a block entity's data as SNBT.
   Since `soulshale.blocks` 1.10 `entity_nbt_bytes` and `merge_entity_nbt_bytes` do the same with
   binary NBT, without formatting and parsing text.
@@ -59,12 +60,64 @@ if w.block(pos)? == BlockState::parse("minecraft:dirt")? {
 
 `chunk_state`, `is_chunk_loaded`, `load_chunk` (loads or generates a chunk now),
 `set_force_loaded`. Whole chunk sections are read and written in bulk with
-`raw::chunks::read` and `write`, on the owner or queued from the plugin's own threads.
+`raw::chunks::read` and `write` ([Large edits](#large-edits)).
 
 `World::request_chunk(x, z, generate, f)` loads a chunk without waiting, from any thread: the
 world's parallel chunk pipeline loads it (with `generate` also generates and later saves one that
 never was, as Vanilla does) after the chunks its players need, and `f` runs once on the chunk's
 owner while the chunk is held loaded (`chunk_state` tells whether it could be loaded).
+
+### Large edits
+
+Which call fits depends on how many blocks you change. The costs are a rough order, from one
+plugin's measurement with 0.1.0-beta.37; they depend on the hardware and on the blocks.
+
+| Blocks | Read | Write | Cost per block |
+|---|---|---|---|
+| A few | `block` | `set_block`, `set_block_quietly` | One call each |
+| Up to a few thousand | `blocks` (`raw::blocks::get_box`) | `set_blocks`, or `raw::blocks::set_box` with `NO_PHYSICS` | Read: about 10 ns. Write: about 100 ns with `NO_PHYSICS`, several times that with updates |
+| Whole 16×16×16 sections | `raw::chunks::read` | `raw::chunks::write` | Read: a few ns. Write: about half of `set_box` with `NO_PHYSICS` |
+
+`raw::chunks::write` sets the blocks without updates unless `batch_flag::UPDATE` is set. An entry of
+`BlockState::NONE` keeps the block that is there, so it also fits edits that are not whole sections.
+
+**Split a large edit over ticks.** Run a task on the world's owner that works until its time budget
+is used up and goes on in the next tick:
+
+```rust
+const BUDGET: Duration = Duration::from_millis(10); // of the 50 ms of a tick
+
+fn edit(world: World, mut chunks: Vec<ChunkEdit>) -> Result<()> {
+    scheduler::run_on(Owner::World(world.0), 1, move |ctx| {
+        let start = Instant::now();
+        while start.elapsed() < BUDGET {
+            let Some(chunk) = chunks.pop() else {
+                return Ok(());
+            };
+            chunk.write(ctx, world)?; // raw::chunks::write
+        }
+        edit(world, chunks)
+    })?;
+    Ok(())
+}
+```
+
+Prepare the sections before, on a background task.
+
+**From a thread the plugin started itself**, `raw::chunks::read_queued` and `write_queued` do the same
+as `read` and `write`: the call waits until the world's owner has run it between two ticks.
+
+- They work only on such a thread. A callback gets `WRONG_OWNER`, and a task of
+  `scheduler::run_async` counts as a callback.
+- The owner runs queued calls in slices of 20 ms: after that it starts no further one until the
+  world's next tick has run. The 20 ms are fixed and come on top of the tick, so many queued calls
+  can make the ticks of a busy server too long. For large edits use a task with your own budget, as
+  above.
+
+**What players get.** Each changed section goes to the players who see it. When a write replaces most
+of a chunk, you can call `raw::chunks::refresh` right after it, in the same task: players then get the
+chunk once as a whole, which is much less data. You do not have to: a player whose connection falls
+behind gets the changed chunks as a whole anyway.
 
 ### Reading chunks on other threads
 
@@ -76,7 +129,7 @@ completed into Vanilla's chunk NBT (blocks, biomes, block entities, heightmaps, 
 thread:
 
 ```rust
-// On one of the plugin's own threads, never inside a callback:
+// On a thread the plugin started itself, not in a callback or a `run_async` task:
 let captures = world.capture_chunks(&[(0, 0), (0, 1), (1, 0)])?; // one hop to the owner
 for capture in captures {
     let nbt = capture.nbt()?; // reads storage when needed; may run in parallel
