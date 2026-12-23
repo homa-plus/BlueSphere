@@ -197,32 +197,13 @@ pub fn vehicle_entity_collision(
 /// `FurnaceStartSmeltEvent`, `CampfireStartEvent` or `BrewingStartEvent` (`kind`): the block
 /// `state` at `pos` starts on `input` (`recipe` empty for brewing) for `ticks`. The ticks to
 /// take.
-#[allow(clippy::too_many_arguments, reason = "one parameter per field")]
-pub fn cook_start(
-    hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
-    kind: crate::hooks::EventKind,
-    pos: BlockPos,
-    state: BlockState,
-    input: &ItemStack,
-    recipe: &str,
-    ticks: i32,
-) -> i32 {
-    if !hooks.wants(kind) {
-        return ticks;
-    }
-    let mut ev = cook_start_event(kind, pos, state, input, recipe, ticks);
-    hooks.event(world, &mut ev);
-    clamp_i32(ev.value).max(1)
-}
-
-/// [`cook_start`] whose handlers get `level` lent writable: the caller looks its block entity
-/// up again afterwards.
+/// The handlers get `level` lent writable: the caller looks its block entity up again
+/// afterwards.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the event's fields, as `cook_start`"
+    reason = "one parameter per field of the event"
 )]
-pub fn cook_start_in(
+pub fn cook_start(
     hooks: &dyn GameHooks,
     level: &mut Level,
     kind: EventKind,
@@ -260,10 +241,10 @@ fn cook_start_event(
 
 /// `BlockCookEvent` of a campfire: it finishes cooking `input` into `result` (`recipe`, empty
 /// without one). The result to
-/// drop, `None` when cancelled (the item stays).
+/// drop, `None` when cancelled (the item stays). The handlers get `level` lent writable.
 pub fn campfire_cook(
     hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
+    level: &mut Level,
     (pos, state): (BlockPos, BlockState),
     input: &ItemStack,
     recipe: &str,
@@ -280,7 +261,7 @@ pub fn campfire_cook(
         key: recipe.to_owned(),
         ..Event::new(EventKind::CampfireCook)
     };
-    hooks.event(world, &mut ev);
+    hooks.event_level(&mut LentLevel::of(level), &mut ev);
     if ev.cancelled {
         return None;
     }
@@ -333,10 +314,10 @@ pub fn container_pickup(
 
 /// `HopperInventorySearchEvent`: the hopper at `hopper` looks for its source (or `destination`)
 /// container at `search`, `found` telling whether one is there. The block to use and whether
-/// a container is used at all.
+/// a container is used at all. The handlers get `level` lent writable.
 pub fn hopper_search(
     hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
+    level: &mut Level,
     hopper: BlockPos,
     search: BlockPos,
     destination: bool,
@@ -357,7 +338,7 @@ pub fn hopper_search(
         flags,
         ..Event::new(EventKind::HopperSearch)
     };
-    hooks.event(world, &mut ev);
+    hooks.event_level(&mut LentLevel::of(level), &mut ev);
     #[allow(clippy::cast_possible_truncation, reason = "block coordinates")]
     let at = BlockPos::new(
         ev.to.pos[0].floor() as i32,
@@ -368,10 +349,10 @@ pub fn hopper_search(
 }
 
 /// `CrafterCraftEvent`: the crafter at `pos` is about to craft `result` by `recipe`. The result,
-/// `None` when cancelled.
+/// `None` when cancelled. The handlers get `level` lent writable.
 pub fn crafter_craft(
     hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
+    level: &mut Level,
     pos: BlockPos,
     recipe: &str,
     result: ItemStack,
@@ -385,7 +366,7 @@ pub fn crafter_craft(
         item: item_snbt(&result),
         ..Event::new(EventKind::CrafterCraft)
     };
-    hooks.event(world, &mut ev);
+    hooks.event_level(&mut LentLevel::of(level), &mut ev);
     if ev.cancelled {
         return None;
     }

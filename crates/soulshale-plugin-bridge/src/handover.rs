@@ -4,6 +4,7 @@
 //! (`docs/architecture/plugin-world-access.md`).
 
 use soulshale_handover::Refused;
+use soulshale_plugin_host::api::write_behind::WriteBehind;
 use soulshale_plugin_host::api::{Subject, World};
 use soulshale_plugin_host::{Handover, ServerHost};
 use soulshale_server_state::WorldId;
@@ -73,6 +74,12 @@ impl Handover for Services {
         // No index of all entities: the gate asks the worlds themselves in the handover that
         // makes the call.
         self.player_world(entity)
+    }
+
+    fn writes_of(&self, index: u32, f: &mut dyn FnMut(&WriteBehind)) {
+        if let Some(slot) = self.slot(index) {
+            f(&slot.writes);
+        }
     }
 
     fn worlds(&self, out: &mut dyn FnMut(u32)) {

@@ -214,6 +214,9 @@ fn eject_items(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
     let Some(target) = search_event(level, pos, front, true, target) else {
         return false;
     };
+    if !ContainerRef::Block(pos).is_present(level) {
+        return false;
+    }
     let face = facing.opposite();
     // `isFullContainer`.
     let mut full = true;
@@ -341,7 +344,8 @@ pub(super) fn unchanged_by_plugins(
 
 /// Bukkit's `HopperInventorySearchEvent` after the hopper in the block `hopper` looked for its
 /// source (or `destination`) container at `search` and found `found`: the container to use,
-/// as plugins redirect or clear it. `found` when no plugin listens.
+/// as plugins redirect or clear it. `found` when no plugin listens. The level is lent writable
+/// to the handlers: the caller checks that its hopper is still there.
 fn search_event(
     level: &mut Level,
     hopper: BlockPos,
@@ -352,10 +356,9 @@ fn search_event(
     let Some(hooks) = level.hooks_for(EventKind::HopperSearch) else {
         return found;
     };
-    let world = crate::hooks::HookWorld::of(level);
     let (at, keep) = inventory_events::hopper_search(
         &*hooks,
-        world,
+        level,
         hopper,
         search,
         destination,
@@ -364,7 +367,8 @@ fn search_event(
     if !keep {
         return None;
     }
-    if at == search && found.is_some() {
+    // A handler may have replaced the container.
+    if at == search && found.is_some_and(|c| c.is_present(level)) {
         return found;
     }
     ContainerRef::at_point(level, center(at))

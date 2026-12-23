@@ -137,6 +137,12 @@ version shows its section.
 - What a plugin changes in `InventoryPickupItemEvent` (the hopper's or hopper minecart's slots, the
   lying item) applies at once, like on Paper. Before, a slot it wrote could stay unwritten, with
   "an event changed ..." in the console.
+- The same holds for what a plugin changes as a hopper looks for a container
+  (`HopperInventorySearchEvent`), a crafter crafts (`CrafterCraftEvent`) and a campfire starts or
+  finishes food (`CampfireStartEvent`, `BlockCookEvent`).
+- What a plugin changes of a player in the click event of a menu whose block or entity is in another
+  world (food, fire, level and so on) reaches the player. Before, it was lost with "a write made in
+  an event failed ... not found" in the console. This message now names the call that failed.
 - Plugins hear of more: the armour a joining player wears, the lock
   of a container before it opens (also when a plugin opens it), the results of a crafter's menu,
   what hopper minecarts search, every removed beacon, and the cause of entities removed by `/kill`.

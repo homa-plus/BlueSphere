@@ -89,9 +89,9 @@ impl ServerWorld {
         }
     }
 
-    /// Applies the plugin writes that wait here before a player or entity leaves for another
+    /// Applies the plugin writes that wait here now: before a player or entity leaves for another
     /// world: what handlers of the events just before changed of it goes with it, as on Paper.
-    pub(super) fn apply_writes_before_leaving(&mut self, global: &crate::global::Global) {
+    pub(crate) fn apply_waiting_writes(&mut self, global: &crate::global::Global) {
         if let Some(slot) =
             crate::plugins::world_slot(global, self.id).filter(|s| s.writes.is_pending())
         {

@@ -789,10 +789,15 @@ impl LentWorlds<'_> {
             crate::world::idle::with_registered(&others, || {
                 let link = || Self::link_pair(&global, home_id, target_id);
                 let ticked = others.with(target_id, |target| {
-                    entry
-                        .binding
-                        .tick_input(home.level_mut(), target.level_mut(), link)
+                    let ticked =
+                        entry
+                            .binding
+                            .tick_input(home.level_mut(), target.level_mut(), link);
+                    target.apply_waiting_writes(&global);
+                    ticked
                 });
+                // What the click's handlers changed of the viewer.
+                home.apply_waiting_writes(&global);
                 match ticked {
                     Some(Ticked::Open) => return true,
                     Some(Ticked::Close { by_client }) => {

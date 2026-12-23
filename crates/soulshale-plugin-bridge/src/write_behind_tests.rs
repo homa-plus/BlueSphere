@@ -470,7 +470,7 @@ fn block_writes_lose_to_the_step_after_them() {
     let queue = |level: &Level, s: u32| {
         let view = LevelView::new(HookWorld::of(level), 0, 0, &stacks);
         behind
-            .queue(&view, Subject::Block(WORLD, pos), set(s))
+            .queue(&view, Subject::Block(WORLD, pos), "", set(s))
             .expect("queue");
     };
     let apply = |level: &mut Level| {
@@ -532,7 +532,7 @@ fn fire_ticks_writes_lose_to_burning() {
     let burning = fire(&mut level, 50);
     let view = LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
     behind
-        .queue(&view, Subject::Entity(pig), set(burning))
+        .queue(&view, Subject::Entity(pig), "", set(burning))
         .expect("queue");
     assert!(!behind.is_pending());
     // A plugin that writes every number as a float writes the same value.
@@ -542,12 +542,12 @@ fn fire_ticks_writes_lose_to_burning() {
         ..burning
     };
     behind
-        .queue(&view, Subject::Entity(pig), set(float))
+        .queue(&view, Subject::Entity(pig), "", set(float))
         .expect("queue");
     assert!(!behind.is_pending());
     let more = soulshale_abi::Value { i: 100, ..burning };
     behind
-        .queue(&view, Subject::Entity(pig), set(more))
+        .queue(&view, Subject::Entity(pig), "", set(more))
         .expect("queue");
     assert!(behind.is_pending());
     // The entity burns on within the step.
@@ -592,7 +592,7 @@ fn removal_applies_after_the_step_moved_the_entity() {
     for (entity, write) in writes {
         let view = LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
         behind
-            .queue(&view, Subject::Entity(entity), write)
+            .queue(&view, Subject::Entity(entity), "", write)
             .expect("queue");
     }
     for entity in [PIG, 9] {

@@ -312,7 +312,7 @@ impl ServerWorld {
             let why = soulshale_game::hooks::codes::menu_flag::WORLD_LEFT;
             soulshale_game::menu::close_for_as(&mut self.level, rider, why);
         }
-        self.apply_writes_before_leaving(global);
+        self.apply_waiting_writes(global);
         let mut nbt = self.level.save_entity(id)?;
         nbt.remove("Passengers");
         let cooldown = self
@@ -952,7 +952,7 @@ impl ServerWorld {
             seen.into_iter().map(|n| n.0).collect()
         };
         if let Some(global) = global {
-            self.apply_writes_before_leaving(global);
+            self.apply_waiting_writes(global);
             // A menu one of the writes opened stays behind too.
             soulshale_game::menu::close_for_as(&mut self.level, id, why);
         }
