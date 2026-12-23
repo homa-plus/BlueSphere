@@ -196,6 +196,8 @@ version shows its section.
 
 ### Fixes
 
+- `/plugins` shows operators of level 3 and above why a plugin failed. Everyone else sees that it
+  failed.
 - Frostbites no longer spawn on Peaceful, and those already there disappear, as in Vanilla.
 - Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
   client that clicks, digs or picks a block with no open side gets no answer about it. Blocks a
