@@ -656,6 +656,17 @@ impl Executor for Ranked {
     fn spawn(&self, priority: u32, job: Box<dyn FnOnce() + Send>) {
         self.0.lock().unwrap().push((priority, job));
     }
+
+    fn help(&self, jobs: super::Jobs) -> bool {
+        let job = {
+            let mut queue = self.0.lock().unwrap();
+            let next = (0..queue.len())
+                .filter(|&i| jobs.cover(queue[i].0))
+                .min_by_key(|&i| queue[i].0);
+            next.map(|i| queue.remove(i).1)
+        };
+        job.map(|job| job()).is_some()
+    }
 }
 
 impl Ranked {
@@ -709,6 +720,32 @@ fn ranked_world() -> (Chunks, Arc<Ranked>, Arc<MemoryStore>) {
     (Chunks::new(info, settings, slots), pool, store)
 }
 
+/// A synchronous load generates its chunk before the views of the players, also where jobs of a
+/// view already hold chunks it needs: the tick waited for everything the players' views still
+/// missed (seconds on a small server).
+#[test]
+fn a_synchronous_load_goes_before_the_views() {
+    let (mut chunks, pool, _) = ranked_world();
+    let _view = chunks.add_player_ticket(ChunkPos::new(0, 0));
+    for x in [40, 9] {
+        for _ in 0..3 {
+            chunks.tick();
+        }
+        assert!(!pool.0.lock().unwrap().is_empty(), "the view generates");
+        assert!(chunks.load_now(ChunkPos::new(x, 0)));
+        assert!(chunks.is_full(ChunkPos::new(x, 0)), "chunk {x}, 0");
+        assert!(!chunks.is_full(ChunkPos::new(0, 0)), "the view came first");
+    }
+    for _ in 0..20_000 {
+        pool.run_below(u32::MAX);
+        chunks.tick();
+        if chunks.is_full(ChunkPos::new(0, 0)) {
+            return;
+        }
+    }
+    panic!("the view stopped generating");
+}
+
 /// A save round's snapshot of a new chunk (its blocks) waits behind the urgent unload
 /// snapshot that writes only its entities (a pregeneration without players). Until the
 /// round's job submitted the blocks, the store holds entities without terrain: a load must
@@ -737,7 +774,7 @@ fn a_reload_between_two_saves_of_a_chunk_takes_the_newest_snapshot() {
     chunks.set_pregen_hold(Some(0));
     chunks.remove_ticket(ticket);
     for _ in 0..20 {
-        pool.run_below(1);
+        pool.run_below(super::order::SOON + 1);
         chunks.tick();
     }
     assert!(!chunks.is_loaded_full(pos), "unloaded");
