@@ -327,6 +327,8 @@ pub struct Level {
     pub(crate) maps: Option<Arc<crate::state::map::Maps>>,
     /// The references exploration maps added to structure starts.
     pub(crate) structure_refs: Arc<structure_refs::StructureReferences>,
+    /// The structure searches that run beside the tick.
+    pub(crate) searches: searches::LevelSearches,
     /// The server's structure templates (`getStructureTemplateManager`, shared by all worlds).
     pub(crate) templates:
         Option<Arc<soulshale_worldgen::template::manager::StructureTemplateManager>>,
@@ -379,6 +381,7 @@ pub(crate) mod live;
 
 pub(crate) mod neighbors;
 pub(crate) mod redstone_memo;
+pub(crate) mod searches;
 pub(crate) mod settings;
 pub(crate) mod structure_refs;
 pub(crate) mod timings;

@@ -180,7 +180,9 @@ fn transfer_with(
 ) -> bool {
     let mut changed = false;
     // `isEmpty` unpacks the hopper's loot table.
-    super::chest_loot::unpack(level, pos, None);
+    if !super::chest_loot::unpack_when_ready(level, pos) {
+        return false;
+    }
     let empty = hopper_items(level, pos).is_none_or(|items| items.iter().all(ItemStack::is_empty));
     if !empty {
         changed = eject_items(level, pos, state);
@@ -215,7 +217,9 @@ fn eject_items(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
     // `isFullContainer`.
     let mut full = true;
     for slot in target.slots_for_face(level, face) {
-        target.unpack(level, slot);
+        if !target.unpack_when_ready(level, slot) {
+            return false;
+        }
         let s = target.get(level, slot);
         if s.is_empty() || s.count < item::max_stack_size(&s) {
             full = false;
@@ -376,7 +380,9 @@ fn suck(level: &mut Level, me: ContainerRef, point: Vec3, grid_aligned: bool) ->
     }
     if let Some(source) = source {
         for slot in source.slots_for_face(level, Direction::Down) {
-            source.unpack(level, slot);
+            if !source.unpack_when_ready(level, slot) {
+                return false;
+            }
             let stack = source.get(level, slot);
             if stack.is_empty() || !source.can_take(level, slot, &stack, Direction::Down) {
                 continue;
@@ -529,8 +535,7 @@ fn try_move_in_item(
     mut stack: ItemStack,
     slot: usize,
 ) -> ItemStack {
-    into.unpack(level, slot);
-    if !into.can_place(level, slot, &stack) {
+    if !into.unpack_when_ready(level, slot) || !into.can_place(level, slot, &stack) {
         return stack;
     }
     let current = into.get(level, slot);

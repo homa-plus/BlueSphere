@@ -708,6 +708,21 @@ pub fn open(
     open_with(inv, level, request, who, drops, sink, None);
 }
 
+/// Whether the loot of a container can be rolled for `player` now
+/// ([`crate::block::chest_loot::ready`]).
+pub(crate) fn loot_ready(level: &mut Level, storage: Storage, player: Option<EntityId>) -> bool {
+    let mut ready = true;
+    for pos in blocks_of(storage).into_iter().flatten() {
+        ready &= crate::block::chest_loot::ready(level, pos, player);
+    }
+    ready
+}
+
+/// The block entities of `storage` ([`Level::block_entity_identity`]).
+pub(crate) fn identities(level: &Level, storage: Storage) -> [Option<u32>; 2] {
+    blocks_of(storage).map(|pos| pos.and_then(|pos| level.block_entity_identity(pos)))
+}
+
 /// The loot of a container that opens for `player`, `false` for a spectator, who opens none
 /// that still has its loot table (`RandomizableContainerBlockEntity.canOpen`, `createMenu` of
 /// container minecarts and chest boats).

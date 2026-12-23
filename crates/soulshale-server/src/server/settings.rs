@@ -15,6 +15,7 @@ pub(crate) fn structure_searches(
         trade_maps_find_discovered: s.trade_maps_find_discovered,
         loot_maps_find_discovered: s.loot_maps_find_discovered.map(|find| find),
         dolphin_treasure: s.dolphin_treasure,
+        in_background: s.in_background,
     }
 }
 

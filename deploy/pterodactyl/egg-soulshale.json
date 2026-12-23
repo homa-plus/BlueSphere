@@ -844,6 +844,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Structure Searches › In Background",
+      "description": "The searches run beside the world tick, which they can otherwise stop for a moment. Deviation: a container whose loot has a map opens, or gives items to a hopper, once the search is done, and a fed dolphin sets off then. The structures found are Vanilla's. `false` searches in the tick like Vanilla. Applies to every world. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: performance.structure-searches.in-background.",
+      "env_variable": "SOULSHALE_PERFORMANCE__STRUCTURE_SEARCHES__IN_BACKGROUND",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Distances › View Distance",
       "description": "View distance in chunks; \"vanilla\" uses `view-distance` of server.properties. Applies to every world. Range: 2 to 32. Also accepts vanilla. Empty: soulshale.toml decides, else the profile (balanced profile: vanilla). soulshale.toml: performance.distances.view-distance.",
       "env_variable": "SOULSHALE_PERFORMANCE__DISTANCES__VIEW_DISTANCE",
