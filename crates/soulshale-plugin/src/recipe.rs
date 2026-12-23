@@ -271,7 +271,8 @@ impl Recipe {
     /// [`ErrorCode::InvalidArgument`](crate::ErrorCode::InvalidArgument) for a recipe the
     /// server's recipe manager rejects.
     pub fn add(&self) -> Result<bool> {
-        self.with_raw(raw::recipes::add)
+        // SAFETY: the lists of the record live until the closure returns.
+        self.with_raw(|recipe| unsafe { raw::recipes::add(recipe) })
     }
 
     /// Lends the record, whose lists live until `f` returns.

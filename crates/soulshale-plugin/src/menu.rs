@@ -113,7 +113,8 @@ impl Menu {
                 abi::Str::EMPTY
             },
         };
-        let id = raw::inventories::open_menu(ctx, player, &spec)?;
+        // SAFETY: every pointer in the record is borrowed for the call.
+        let id = unsafe { raw::inventories::open_menu(ctx, player, &spec) }?;
         if let Some(offers) = self.offers.as_deref().filter(|o| !o.is_empty()) {
             let set = OpenMenu::new(ctx, player).set_offers(offers);
             if set.is_err() {

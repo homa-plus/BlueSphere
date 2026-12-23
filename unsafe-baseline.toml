@@ -95,7 +95,10 @@
 # the test of a recipe's record reads its lists.
 # 264: + the stand-in for the host in the tests of the chunk calls (`chunk/tests.rs`): it writes
 # through a read's records, reads a write's and calls the byte sink.
-"crates/soulshale-plugin" = 264
+# 362: + the calls of the raw functions that take pointers, which are `unsafe fn` since SDK 2.0: one
+# block per call, where the record is built from borrowed values; `Value::from_raw`; the callbacks of
+# the structure transformers (`event/structures.rs`).
+"crates/soulshale-plugin" = 362
 # 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
 # 29: + the test level that answers a plugin's chunk calls (`chunk_batch/sdk_tests.rs`): the
 # host's `read_batch` and `write_batch`, as `chunks.rs` calls them for a world.

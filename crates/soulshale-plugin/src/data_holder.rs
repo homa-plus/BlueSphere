@@ -191,7 +191,8 @@ impl DataHolder for ItemStack {
             kind,
             bytes: abi::Bytes::new(bytes),
         };
-        raw::items::set_data(self.handle(), key, &value)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::items::set_data(self.handle(), key, &value) }
     }
 
     fn remove_data(&self, key: &str) -> Result<()> {
@@ -248,7 +249,8 @@ impl DataHolder for BlockEntityMut<'_> {
             kind,
             bytes: abi::Bytes::new(bytes),
         };
-        raw::blocks::set_data(self.ctx, self.world, self.pos, key, &value)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::blocks::set_data(self.ctx, self.world, self.pos, key, &value) }
     }
 
     fn remove_data(&self, key: &str) -> Result<()> {
