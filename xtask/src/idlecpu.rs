@@ -112,24 +112,16 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
 
 /// Builds the server like `cargo xtask size` (so CI reuses that build) and the load bot.
 pub(crate) fn build(root: &Path, soulshale: bool, loadbot: bool) -> Result<()> {
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-    let mut steps: Vec<Vec<&str>> = Vec::new();
+    let build =
+        |args: &[&str], name| crate::devenv::build_programs(root, "release-fast", args, &[name]);
     if soulshale {
-        steps.push(vec!["-p", "soulshale", "--features", "release-allocator"]);
+        build(
+            &["-p", "soulshale", "--features", "release-allocator"],
+            "soulshale",
+        )?;
     }
     if loadbot {
-        steps.push(vec!["-p", "loadbot"]);
-    }
-    for step in steps {
-        let status = Command::new(&cargo)
-            .current_dir(root)
-            .args(["build", "--profile", "release-fast", "--locked"])
-            .args(&step)
-            .status()
-            .map_err(|e| format!("cargo build: {e}"))?;
-        if !status.success() {
-            return Err(format!("cargo build {} failed ({status})", step.join(" ")));
-        }
+        build(&["-p", "loadbot"], "loadbot")?;
     }
     Ok(())
 }

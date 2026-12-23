@@ -753,7 +753,7 @@ fn run_all(
 
 /// Whether the test data pack `name` has enchantments of its own.
 fn adds_enchantments(name: &str) -> bool {
-    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    let data = golden::crate_dir()
         .join("datapacks")
         .join(name)
         .join("data");

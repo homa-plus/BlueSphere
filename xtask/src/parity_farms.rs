@@ -7,7 +7,6 @@
 //! regulators at 1 ms, so every level they have is in force).
 
 use std::path::Path;
-use std::process::Command;
 
 use crate::Result;
 use crate::vanilla::{java_tool, run};
@@ -93,20 +92,8 @@ pub fn farms(root: &Path, args: &[&str]) -> Result<()> {
     if overload {
         add(format!("{profile}-overload"), format!("{config}{OVERLOAD}"))?;
     }
-    let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()));
-    cmd.current_dir(root)
-        .args([
-            "run",
-            "-q",
-            "--profile",
-            "release-fast",
-            "-p",
-            "soulshale-test",
-            "--bin",
-            "parity_farms",
-            "--",
-        ])
-        .arg("--java")
+    let mut cmd = crate::devenv::test_program(root, "release-fast", "parity_farms")?;
+    cmd.arg("--java")
         .arg(java_tool("java"))
         .arg("--agent")
         .arg(&p.agent)

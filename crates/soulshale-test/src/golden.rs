@@ -24,12 +24,14 @@ pub const KEYS_FILE: &str = "KEYS.toml";
 
 /// The workspace root.
 pub fn workspace_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    crate_dir().join("../..")
 }
 
-/// This crate's directory (`scenarios/`, `goldens/`).
+/// This crate's directory (`scenarios/`, `goldens/`): `$SOULSHALE_TEST_CRATE` for a program that
+/// was compiled in another checkout than the one it runs for, else where it was compiled.
 pub fn crate_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    std::env::var_os("SOULSHALE_TEST_CRATE")
+        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from)
 }
 
 /// Version of the Java harness (`tools/extractor/harness-version`). Bumped when the shared

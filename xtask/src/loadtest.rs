@@ -39,6 +39,7 @@ use crate::Result;
 pub(crate) use bukkit::Bukkit;
 pub(crate) use load::{load_sample, load_window};
 pub(crate) use lock::{LOCK_HELD, Lock, overview as lock_overview};
+use plugins::{library_file, package_name, stage_plugin};
 use target_run::{prepare_and_ramp, run_settings, stop_target};
 pub(crate) use validity::{BOTS_SATURATED_PERCENT, max_players_under, step_invalid};
 
@@ -50,6 +51,7 @@ mod load;
 mod lock;
 mod monitor;
 mod mspt;
+mod plugins;
 mod target_run;
 mod validity;
 #[allow(
@@ -300,16 +302,14 @@ fn parse(args: &[&str]) -> Result<Options> {
     Ok(o)
 }
 
-/// `cargo xtask loadtest [options]`.
-pub fn run(root: &Path, args: &[&str]) -> Result<()> {
-    if let ["report", files @ ..] = args {
-        return report(files);
-    }
-    let o = parse(args)?;
-    let host = bench_host()?;
-    let mut build = vec!["build", "--locked", "--profile", o.profile, "-p", "loadbot"];
+/// Builds the load bot, the server unless one is given, and the plugins that are crates; returns
+/// where they are.
+fn build_all(root: &Path, o: &Options) -> Result<PathBuf> {
+    let mut build = vec!["-p", "loadbot"];
+    let mut programs = vec!["loadbot".to_owned()];
     if o.deploy && o.binary.is_none() && o.targets.contains(&Target::Soulshale) {
         build.extend(["-p", "soulshale"]);
+        programs.push("soulshale".to_owned());
     }
     let packages = o
         .plugins
@@ -317,8 +317,21 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         .map(|p| package_name(&p.dir))
         .collect::<Result<Vec<_>>>()?;
     build.extend(packages.iter().flatten().flat_map(|p| ["-p", p.as_str()]));
-    crate::devenv::run(crate::devenv::cargo(root).args(&build))?;
-    let bin_dir = crate::target_dir(root).join(o.profile);
+    for (plugin, _) in o.plugins.iter().zip(&packages).filter(|(_, p)| p.is_some()) {
+        programs.push(library_file(&plugin.dir)?);
+    }
+    let programs: Vec<_> = programs.iter().map(String::as_str).collect();
+    crate::devenv::build_programs(root, o.profile, &build, &programs)
+}
+
+/// `cargo xtask loadtest [options]`.
+pub fn run(root: &Path, args: &[&str]) -> Result<()> {
+    if let ["report", files @ ..] = args {
+        return report(files);
+    }
+    let o = parse(args)?;
+    let host = bench_host()?;
+    let bin_dir = build_all(root, &o)?;
     let mut specs = o.movements.clone();
     specs.dedup();
     for spec in &specs {
@@ -517,77 +530,6 @@ impl Collected {
             _ => None,
         })
     }
-}
-
-/// The package of a plugin folder that is a crate (`Cargo.toml` in it), to build its library.
-fn package_name(dir: &Path) -> Result<Option<String>> {
-    let manifest = dir.join("Cargo.toml");
-    if !manifest.is_file() {
-        return Ok(None);
-    }
-    let text =
-        std::fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
-    let value: toml::Table = text
-        .parse()
-        .map_err(|e| format!("{}: {e}", manifest.display()))?;
-    value
-        .get("package")
-        .and_then(|p| p.get("name"))
-        .and_then(toml::Value::as_str)
-        .map(|name| Some(name.to_owned()))
-        .ok_or_else(|| format!("{}: no package name", manifest.display()))
-}
-
-/// Copies a plugin's files into `<out>/<folder name>`: `plugin.toml`, the library it names
-/// (from the folder, else from `bin_dir` where cargo built it) and `config.toml` (if any)
-/// with the `--plugin-set` lines set.
-fn stage_plugin(spec: &PluginSpec, bin_dir: &Path, out: &Path) -> Result<StagedPlugin> {
-    let dir = &spec.dir;
-    let name = dir
-        .canonicalize()
-        .ok()
-        .and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned()))
-        .filter(|n| !n.is_empty() && !n.starts_with('.'))
-        .ok_or_else(|| format!("--plugin {}: not a plugin folder", dir.display()))?;
-    let manifest_path = dir.join("plugin.toml");
-    let manifest = std::fs::read_to_string(&manifest_path)
-        .map_err(|e| format!("{}: {e}", manifest_path.display()))?;
-    let library = manifest
-        .parse::<toml::Table>()
-        .map_err(|e| format!("{}: {e}", manifest_path.display()))?
-        .get("library")
-        .and_then(toml::Value::as_str)
-        .ok_or_else(|| format!("{}: no library", manifest_path.display()))?
-        .to_owned();
-    let file = format!("lib{library}.so");
-    let source = [dir.join(&file), bin_dir.join(&file)]
-        .into_iter()
-        .find(|p| p.is_file())
-        .ok_or_else(|| format!("--plugin {}: no {file} (build the plugin)", dir.display()))?;
-    let staged = out.join(&name);
-    let _ = std::fs::remove_dir_all(&staged);
-    std::fs::create_dir_all(&staged).map_err(|e| format!("{}: {e}", staged.display()))?;
-    let copy = |from: &Path, to: &str| {
-        std::fs::copy(from, staged.join(to))
-            .map(|_| ())
-            .map_err(|e| format!("{}: {e}", from.display()))
-    };
-    copy(&manifest_path, "plugin.toml")?;
-    copy(&source, &file)?;
-    let config = std::fs::read_to_string(dir.join("config.toml")).unwrap_or_default();
-    let config = spec
-        .set
-        .iter()
-        .fold(config, |config, line| set_key(&config, line));
-    if !config.is_empty() {
-        crate::write(&staged.join("config.toml"), &config)?;
-    }
-    println!("plugin {name}: {}", source.display());
-    Ok(StagedPlugin {
-        info: json!({ "name": name, "set": spec.set }),
-        name,
-        dir: staged,
-    })
 }
 
 /// `config` with its first uncommented `key = ...` line replaced by `line` (`key = value`), or

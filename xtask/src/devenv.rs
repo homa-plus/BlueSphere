@@ -85,11 +85,59 @@ pub fn through_gate(args: &[&str]) -> Option<ExitCode> {
     })
 }
 
-/// Builds the `soulshale` binary with `profile` and returns its path.
-fn build(root: &Path, profile: &str) -> Result<PathBuf> {
-    run(cargo(root).args(["build", "--locked", "-p", "soulshale", "--profile", profile]))?;
+/// Builds programs to run on this machine: `cargo build --profile <profile> <args>`, which has to
+/// leave the files `programs` in the returned output directory of the profile. A shared build
+/// machine does the work where the command `buildbox-run` exists: it builds this checkout there,
+/// puts the programs where a build here would, and builds here itself when that machine is not
+/// available. Checks (`SOULSHALE_CHECK=1`) build where they run, in the target directory they
+/// keep warm.
+pub fn build_programs(
+    root: &Path,
+    profile: &str,
+    args: &[&str],
+    programs: &[&str],
+) -> Result<PathBuf> {
     let dir = if profile == "dev" { "debug" } else { profile };
-    Ok(root.join("target").join(dir).join("soulshale"))
+    let args = [&["build", "--locked", "--profile", profile], args].concat();
+    let out = crate::target_dir(root).join(dir);
+    if std::env::var("SOULSHALE_CHECK").is_ok_and(|v| v == "1") {
+        run(cargo(root).args(&args))?;
+        return Ok(out);
+    }
+    let mut remote = cargo(root);
+    let mut boxed = Command::new("buildbox-run");
+    boxed.current_dir(root);
+    for (key, value) in remote.get_envs() {
+        if value.is_none() {
+            boxed.env_remove(key);
+        }
+    }
+    for program in programs {
+        boxed.args(["--fetch", &format!("target/{dir}/{program}")]);
+    }
+    match boxed.arg("cargo").args(&args).status() {
+        Ok(status) if status.success() => {}
+        Ok(status) => return Err(format!("{boxed:?} failed: {status}")),
+        Err(_) => run(remote.args(&args))?,
+    }
+    Ok(out)
+}
+
+/// Runs a program of `soulshale-test` built by [`build_programs`]: it finds its scenarios and
+/// goldens in this checkout, wherever it was compiled.
+pub fn test_program(root: &Path, profile: &str, name: &str) -> Result<Command> {
+    let dir = build_programs(
+        root,
+        profile,
+        &["-q", "-p", "soulshale-test", "--bin", name],
+        &[name],
+    )?;
+    let mut cmd = Command::new(dir.join(name));
+    cmd.current_dir(root).env(
+        "SOULSHALE_TEST_CRATE",
+        root.join("crates").join("soulshale-test"),
+    );
+    Ok(cmd)
 }
 
 /// `cargo xtask dev [--release] [-- <server args>]`: builds and runs the server in `./run`.
@@ -103,7 +151,8 @@ pub fn dev(root: &Path, args: &[&str]) -> Result<()> {
         ["--release"] => "release-fast",
         _ => return Err(crate::USAGE.to_owned()),
     };
-    let binary = build(root, profile)?;
+    let binary =
+        build_programs(root, profile, &["-p", "soulshale"], &["soulshale"])?.join("soulshale");
     let run_dir = root.join("run");
     std::fs::create_dir_all(&run_dir).map_err(|e| format!("{}: {e}", run_dir.display()))?;
     run(Command::new(binary).current_dir(run_dir).args(server_args))

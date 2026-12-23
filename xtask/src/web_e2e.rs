@@ -71,17 +71,9 @@ impl Drop for Guard {
 }
 
 fn build_loadbot(root: &Path) -> Result<PathBuf> {
-    let status = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
-        .current_dir(root)
-        .args(["build", "--locked", "-p", "loadbot"])
-        .status()
-        .map_err(|e| format!("cargo: {e}"))?;
-    if !status.success() {
-        return Err(format!("e2e: building loadbot failed ({status})"));
-    }
-    let target =
-        std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
-    Ok(target.join("debug/loadbot"))
+    crate::devenv::build_programs(root, "dev", &["-p", "loadbot"], &["loadbot"])
+        .map(|dir| dir.join("loadbot"))
+        .map_err(|e| format!("e2e: {e}"))
 }
 
 fn free_port() -> Result<u16> {

@@ -227,19 +227,7 @@ pub fn soak(root: &Path, args: &[&str]) -> Result<()> {
     let out = root.join("target/parity-soak");
     remove_dir(&out)?;
     run(
-        Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
-            .current_dir(root)
-            .args([
-                "run",
-                "-q",
-                "--profile",
-                "release-fast",
-                "-p",
-                "soulshale-test",
-                "--bin",
-                "parity_soak",
-                "--",
-            ])
+        crate::devenv::test_program(root, "release-fast", "parity_soak")?
             .arg("--java")
             .arg(java_tool("java"))
             .arg("--agent")
@@ -420,23 +408,11 @@ pub(crate) fn driver_to(
     let out = root.join("target").join(out);
     remove_dir(&out)?;
     let profile = std::env::var("SOULSHALE_PARITY_PROFILE").unwrap_or_else(|_| "dev".to_owned());
-    let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()));
+    let mut cmd = crate::devenv::test_program(root, &profile, "parity_fuzz")?;
     if let Some((k, v)) = env {
         cmd.env(k, v);
     }
     run(cmd
-        .current_dir(root)
-        .args([
-            "run",
-            "-q",
-            "--profile",
-            &profile,
-            "-p",
-            "soulshale-test",
-            "--bin",
-            "parity_fuzz",
-            "--",
-        ])
         .arg("--java")
         .arg(java_tool("java"))
         .arg("--agent")

@@ -679,7 +679,7 @@ fn side(
         Target::Micro(m) => (m.dir(&commit), "bench"),
     };
     let binary = root.join("target/ab/bin").join(dir).join(file);
-    if !binary.is_file() {
+    if !binary.is_file() && !kept(root, &commit, &binary, target) {
         build(root, &commit, &binary, target)?;
     }
     Ok(Side {
@@ -689,6 +689,24 @@ fn side(
         rules,
         layer: None,
     })
+}
+
+/// Takes the server of `commit` from the machine's store of finished programs, where the command
+/// `soulshale-bin` offers one: it builds each commit once for every checkout, with the same cargo
+/// arguments as [`build_args`]. False without it, or when it has none to give.
+fn kept(root: &Path, commit: &str, dest: &Path, target: Target) -> bool {
+    let Target::Server(profile) = target else {
+        return false;
+    };
+    let mut cmd = Command::new("soulshale-bin");
+    cmd.current_dir(root)
+        .args(["get", commit, "soulshale", "--profile", profile, "--to"])
+        .arg(dest)
+        .stdin(Stdio::null());
+    if profile != "release" {
+        cmd.arg("--plain");
+    }
+    cmd.status().is_ok_and(|status| status.success()) && dest.is_file()
 }
 
 /// Builds `commit` in the reused worktree target/ab/tree and copies the binary to `dest`: on the
