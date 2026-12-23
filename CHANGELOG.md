@@ -158,6 +158,9 @@ version shows its section.
 
 ### Fixes
 
+- A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone
+  when the connection of one player cannot be taken over. Only that player has to join again, and
+  the console says who it was and why.
 - Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
   client that clicks, digs or picks a block with no open side gets no answer about it. Blocks a
   player can see, and those around a mined block, are sent as before.
