@@ -913,12 +913,16 @@ impl MaterialSystem {
                     && y > jcast::d2i(extension_bottom)
                     && y < sea_level
                     && random.next_double() > 0.15);
-            if place && !carved(y) {
-                if snow_depth <= max_snow_depth && y > min_snow_height {
-                    set_column_block(chunk, block_x, y, block_z, self.snow_block);
+            if place {
+                let state = if snow_depth <= max_snow_depth && y > min_snow_height {
+                    // Snow in carved blocks counts, although Vanilla's column drops it.
                     snow_depth += 1;
+                    self.snow_block
                 } else {
-                    set_column_block(chunk, block_x, y, block_z, self.packed_ice);
+                    self.packed_ice
+                };
+                if !carved(y) {
+                    set_column_block(chunk, block_x, y, block_z, state);
                 }
             }
         }
