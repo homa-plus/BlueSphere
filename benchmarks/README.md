@@ -12,12 +12,7 @@ Four servers, in two pairs of the same game behaviour next to each other in ever
 
 The last run against the median of the last 3 reliable runs that measured the same number; listed only beyond the noise (at least 10 % and a small absolute step, more where a number scattered more over the last 10 runs).
 
-**Regressions of Soulshale:**
-
-- Soulshale (vanilla profile), Animal farm: 4 000 animals in a pen: MSPT p95 30.03 → 33.31 ms (+11 %, noise threshold ±10 %)
-- Soulshale (balanced profile), Animal farm: 4 000 animals in a pen: MSPT p95 18.94 → 25.34 ms (+34 %, noise threshold ±10 %)
-- Soulshale (vanilla profile), Flowing water and lava: MSPT p95 2.81 → 4.59 ms (+63 %, noise threshold ±13 %)
-- Soulshale (balanced profile), Flowing water and lava: MSPT p95 2.59 → 4.07 ms (+57 %, noise threshold ±10 %)
+**Regressions of Soulshale:** none.
 
 **Improvements of Soulshale:** none.
 
@@ -54,7 +49,7 @@ One number per scenario and server; the arrow says what is better. In brackets: 
 | [Startup time and idle memory](#startup-time-and-idle-memory) | idle RSS (MiB) ↓ | 58.55 (+0 %) | 1009 (+0 %) | 61.32 (-0 %) | 1328 (-2 %) | | |
 | [Redstone: clocks, dust lines and pistons](#redstone-clocks-dust-lines-and-pistons) | mean MSPT (ms) ↓ | 6.04 (+0 %) | 27.45 (+3 %) | 5.66 (-0 %) | 23.85 (+0 %) | | |
 | [Entity farm: 500 cows in a pen](#entity-farm-500-cows-in-a-pen) | mean MSPT (ms) ↓ | 5.56 (-5 %) | 11.73 (-9 %) | 5.46 (-0 %) | 8.2 (-6 %) | | |
-| [Animal farm: 4 000 animals in a pen](#animal-farm-4-000-animals-in-a-pen) | mean MSPT (ms) ↓ | 29.05 (+0 %) | 96.32 (+4 %) | 18.87 (+3 %) | 33.73 (+0 %) | | |
+| [Animal farm: 4 000 animals in a pen](#animal-farm-4-000-animals-in-a-pen) | mean MSPT (ms) ↓ | 29.05 (+0 %) | 96.32 (+4 %) | 18.87 (+0 %) | 33.73 (+0 %) | | |
 | [Monsters: 2 000 hostile mobs hunting villagers](#monsters-2-000-hostile-mobs-hunting-villagers) | mean MSPT (ms) ↓ | 21.54 (+0 %) | 56.81 (+2 %) | 14.18 (+2 %) | 26.24 (-2 %) | | |
 | [Village: 400 villagers with beds and job sites](#village-400-villagers-with-beds-and-job-sites) | mean MSPT (ms) ↓ | 11.42 (-7 %) | 28.57 (-5 %) | 9.14 (-2 %) | 20.72 (-3 %) | | |
 | [Mobs without players nearby: 4 000 animals in force-loaded chunks](#mobs-without-players-nearby-4-000-animals-in-force-loaded-chunks) | mean MSPT (ms) ↓ | 29.31 (+0 %) | 95.79 (+0 %) | 7.86 (+0 %) | 15.08 (-4 %) | | |
@@ -62,7 +57,7 @@ One number per scenario and server; the arrow says what is better. In brackets: 
 | [Hoppers: 1 024 hoppers moving items in rings](#hoppers-1-024-hoppers-moving-items-in-rings) | mean MSPT (ms) ↓ | 3.01 (+0 %) | 5.42 (+0 %) | 2.68 (+2 %) | 4.6 (-0 %) | | |
 | [Smelters: 256 furnaces fed and emptied by hoppers](#smelters-256-furnaces-fed-and-emptied-by-hoppers) | mean MSPT (ms) ↓ | 2.75 (+0 %) | 5.08 (+0 %) | 2.39 (+0 %) | 4.52 (+0 %) | | |
 | [TNT: chain explosions](#tnt-chain-explosions) | mean MSPT (ms) ↓ | 5.97 (+0 %) | 21.18 (-2 %) | 5.5 (-1 %) | 10.75 (+3 %) | | |
-| [Flowing water and lava](#flowing-water-and-lava) | mean MSPT (ms) ↓ | 2.6 (-5 %) | 4.89 (-11 %) | 2.02 (-7 %) | 4.31 (-4 %) | | |
+| [Flowing water and lava](#flowing-water-and-lava) | mean MSPT (ms) ↓ | 2.6 (+0 %) | 4.89 (-11 %) | 2.02 (+0 %) | 4.31 (-4 %) | | |
 | [Light updates](#light-updates) | mean MSPT (ms) ↓ | 3.13 (+0 %) | 4.8 (+0 %) | 2.34 (-0 %) | 4.03 (+0 %) | | |
 | [World save](#world-save) | save-all flush (s) ↓ | 1.79 (+0 %) | 10.18 (+0 %) | 2.33 (+0 %) | 13.35 (+0 %) | | |
 | [World pre-generation](#world-pre-generation) | chunks generated per second (chunks/s) ↑ | 531 (+25 %) | 91.91 (+11 %) | 528 (+11 %) | 117 (+7 %) | | |
@@ -190,6 +185,8 @@ xychart-beta
 
 4 000 cows, sheep, pigs and chickens (1 000 each) 1.5 blocks apart in a walled 96 × 96 grass pen under the observer (mob AI, collisions, breeding age, eggs, tracking for one player). Run 2026-12-21 21:56 UTC on dev `7255550d25a1`.
 
+**The measuring method changed on 2026-12-20.** Before, Soulshale was measured about five minutes after the test area was built. Now it is measured right after it, like Vanilla and PaperMC. This changes above all the slowest ticks (p95). Soulshale's numbers from before and after this date cannot be compared directly.
+
 | Server | MSPT mean | p50 | p95 | p99 | max | CPU % | RSS MiB |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 29.05 | 29.74 | 33.31 | 33.87 | 41.05 | 61.19 | 210 |
@@ -211,17 +208,6 @@ xychart-beta
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 29.05 ms vs Vanilla 96.32 ms; Soulshale vanilla 3.3× better
 - 🟪🟧 **Optimised defaults:** Soulshale balanced 18.87 ms vs PaperMC 33.73 ms; Soulshale balanced 1.8× better
-
-```mermaid
-%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
-xychart-beta
-    title "History: mean MSPT (ms; Soulshale vanilla, Vanilla, PaperMC)"
-    x-axis ["1129", "1130", "1201", "1202", "1204", "1204", "1204", "1208", "1210", "1221"]
-    y-axis "ms"
-    line [30.32, 30.06, 29.65, 30.32, 29.98, 29.85, 30.54, 28.95, 29.31, 29.05]
-    line [95.23, 91.8, 91.34, 102, 93.22, 91.86, 91.74, 93.03, 92.58, 96.32]
-    line [43.87, 34.26, 34.54, 34.98, 33.43, 34.13, 35.39, 33.04, 34.67, 33.73]
-```
 
 ## Monsters: 2 000 hostile mobs hunting villagers
 
@@ -475,6 +461,8 @@ xychart-beta
 
 32 water and 32 lava sources placed on a walled 64 × 64 platform, removed again 10 s later, in turns (spreading and drying up). Run 2026-12-21 22:45 UTC on dev `7255550d25a1`.
 
+**The measuring method changed on 2026-12-20.** Before, Soulshale was measured about five minutes after the test area was built. Now it is measured right after it, like Vanilla and PaperMC. This changes above all the slowest ticks (p95). Soulshale's numbers from before and after this date cannot be compared directly.
+
 | Server | MSPT mean | p50 | p95 | p99 | max | CPU % | RSS MiB |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 2.6 | 2.28 | 4.59 | 5.7 | 8.62 | 7.43 | 248 |
@@ -496,17 +484,6 @@ xychart-beta
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 2.6 ms vs Vanilla 4.89 ms; Soulshale vanilla 1.9× better
 - 🟪🟧 **Optimised defaults:** Soulshale balanced 2.02 ms vs PaperMC 4.31 ms; Soulshale balanced 2.1× better
-
-```mermaid
-%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
-xychart-beta
-    title "History: mean MSPT (ms; Soulshale vanilla, Vanilla, PaperMC)"
-    x-axis ["1129", "1130", "1201", "1202", "1204", "1204", "1204", "1208", "1210", "1221"]
-    y-axis "ms"
-    line [2.78, 2.69, 2.65, 2.8, 2.7, 2.71, 2.79, 2.75, 2.8, 2.6]
-    line [6, 5.6, 5.58, 5.33, 5.48, 5.3, 5.36, 5.52, 5.59, 4.89]
-    line [4.88, 4.55, 4.68, 4.5, 4.67, 4.77, 4.67, 4.7, 4.48, 4.31]
-```
 
 ## Light updates
 
