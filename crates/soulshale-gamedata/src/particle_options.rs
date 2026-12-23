@@ -173,14 +173,19 @@ fn block_state(tag: &Tag) -> Result<u16, OptionsError> {
             .map(|b| b.default_state().0)
             .ok_or_else(|| unknown(name)),
         Tag::Compound(c) => {
+            // `id` and `properties`, or the `Name` and `Properties` of before 26.4.
+            let old = c.get("id").is_none();
             let name = c
-                .get("Name")
+                .get(if old { "Name" } else { "id" })
                 .and_then(Tag::as_str)
-                .ok_or_else(|| invalid("No key Name in MapLike".to_owned()))?;
+                .ok_or_else(|| invalid("No key id in MapLike".to_owned()))?;
             if BlockId::by_name(name).is_none() {
                 return Err(unknown(name));
             }
             let mut fixed = c.clone();
+            if let Some(properties) = c.get("properties").filter(|_| !old) {
+                fixed.insert("Properties", properties.clone());
+            }
             fixed.insert("Name", Tag::String(qualify(name).into_owned()));
             Ok(soulshale_block::read_block_state(&fixed).0)
         }
@@ -359,5 +364,29 @@ pub fn packet(particle: Particle, pos: Vec3, count: i32, dist: Vec3, speed: f64)
         z_max_speed: speed,
         count,
         randomization: 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `BlockState.CODEC`: an id, `{id, properties}`, or `{Name, Properties}` as before 26.4.
+    #[test]
+    fn block_states_in_both_forms() {
+        let log = soulshale_data::block::ids::OAK_LOG;
+        let sideways = log.default_state().with_by_name("axis", "x").unwrap().0;
+        for (id, properties) in [("id", "properties"), ("Name", "Properties")] {
+            let mut axis = Compound::new();
+            axis.insert("axis", "x");
+            let mut state = Compound::new();
+            state.insert(id, "minecraft:oak_log");
+            assert_eq!(
+                block_state(&Tag::Compound(state.clone())).ok(),
+                Some(log.default_state().0)
+            );
+            state.insert(properties, axis);
+            assert_eq!(block_state(&Tag::Compound(state)).ok(), Some(sideways));
+        }
     }
 }
