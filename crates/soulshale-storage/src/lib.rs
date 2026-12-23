@@ -12,7 +12,8 @@
 //! - [`datafix`] (the crate `soulshale-datafix`) upgrades chunks, entity chunks and player data
 //!   of older Minecraft versions (since 1.20) when they load, like Vanilla's data fixers.
 //! - [`level_dat`] reads and writes `level.dat`, [`saved_data`] the files below `data/`.
-//! - [`writer`] writes small files in the background, [`files`] makes every write atomic.
+//! - [`writer`] writes small files in the background, [`files`] makes every write atomic;
+//!   [`new_world`] creates a world without waiting for the disk.
 //! - [`health`] tells when writes fail (a full disk or quota) and when they work again.
 //! - [`backup`] archives a running world; [`trim`] removes barely visited chunks with an undo
 //!   store.
@@ -36,6 +37,7 @@ pub mod health;
 pub mod journal;
 pub mod layout;
 pub mod level_dat;
+pub mod new_world;
 pub mod old_world;
 pub mod own_codec;
 pub mod player_data;

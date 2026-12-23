@@ -710,6 +710,8 @@ pub(crate) struct WorldFolder {
     /// The folder itself holds the dimension. A complete save can also live inside
     /// the default world's dimensions tree, with its own dimensions below it.
     pub(crate) direct: bool,
+    /// Its files may not be on the disk yet ([`soulshale_storage::new_world`]).
+    pub(crate) unfinished: bool,
 }
 
 impl WorldFolder {
@@ -720,6 +722,51 @@ impl WorldFolder {
         } else {
             soulshale_storage::dimension_dir(&self.path, files)
         }
+    }
+
+    /// Marks the world as one that is created now, before its first file. Without the journal
+    /// its chunks could reach the disk ahead of its files, so these are synced at once then.
+    pub(crate) fn begin(&mut self, writer: &FileWriter) -> Result<(), StartError> {
+        if self.direct && writer.journal().is_some() {
+            soulshale_storage::new_world::begin(&self.path)
+                .map_err(|e| StartError::io(&self.path, &e))?;
+            self.unfinished = true;
+        }
+        Ok(())
+    }
+
+    /// Runs `f`, which writes files of the world; those of an unfinished one are synced by
+    /// [`WorldFolder::settle`].
+    pub(crate) fn write<T>(&self, f: impl FnOnce() -> T) -> T {
+        if self.unfinished {
+            soulshale_storage::new_world::write(&self.path, f)
+        } else {
+            f()
+        }
+    }
+
+    /// Has `writer` sync what [`WorldFolder::write`] wrote, ahead of every later save of the
+    /// world; `last` once all its files are written.
+    pub(crate) fn settle(
+        &self,
+        writes: &soulshale_storage::writer::WriteGroup,
+        writer: &FileWriter,
+        last: bool,
+    ) {
+        if !self.unfinished {
+            return;
+        }
+        let folder = self.path.clone();
+        let mut again = false;
+        writes.submit(
+            writer,
+            format!("new world {}", folder.display()),
+            move || {
+                let settled = soulshale_storage::new_world::settle(&folder, last, again);
+                again = true;
+                settled
+            },
+        );
     }
 
     /// The folder relative to the server folder (for the format plan and the log).
@@ -767,6 +814,8 @@ pub(crate) fn world_folder(
     key: &str,
 ) -> Result<WorldFolder, StartError> {
     let dimension = soulshale_storage::dimension_dir(&server_dir.join(level_name), key);
+    soulshale_storage::new_world::recover(&dimension)
+        .map_err(|e| StartError::io(&dimension, &e))?;
     let own = server_dir.join(name);
     let separate = key.starts_with("minecraft:")
         && (own.join("level.dat").is_file() || holds_world_settings(&own));
@@ -791,7 +840,12 @@ pub(crate) fn world_folder(
                 .join("dimensions")
                 .try_exists()
                 .map_err(|e| StartError::io(&path, &e))?);
-    Ok(WorldFolder { path, direct })
+    let unfinished = soulshale_storage::new_world::unfinished(&path);
+    Ok(WorldFolder {
+        path,
+        direct,
+        unfinished,
+    })
 }
 
 fn conflicting_worlds(first: &Path, second: &Path) -> StartError {

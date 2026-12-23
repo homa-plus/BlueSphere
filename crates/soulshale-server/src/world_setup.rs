@@ -279,6 +279,7 @@ impl WorldGen {
             crate::worlds::adopt_old_plugin_world(server_dir, level_dir, &stem.id)
                 .map_err(StartError::Io)?;
             let dir = soulshale_storage::dimension_dir(level_dir, &stem.id);
+            soulshale_storage::new_world::recover(&dir).map_err(|e| StartError::io(&dir, &e))?;
             let data = soulshale_storage::read_saved_data(&dir, WORLD_GEN_SETTINGS)
                 .map_err(|e| StartError::io(&dir, &e))?;
             stem.seed = data.map(|d| Self::from_nbt(&d).seed);
