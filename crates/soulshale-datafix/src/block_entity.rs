@@ -5,6 +5,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use std::sync::LazyLock;
+
 use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, Tag};
 
@@ -445,21 +447,24 @@ fn trial_spawner_registry(c: &mut Compound) {
     let (Some(normal), Some(ominous)) = (c.get("normal_config"), c.get("ominous_config")) else {
         return;
     };
-    for (key, normal_snbt, ominous_snbt) in TRIAL_CHAMBER_CONFIGS {
-        let (Ok(normal_tag), Ok(ominous_tag)) = (
-            soulshale_nbt::snbt::parse(normal_snbt),
-            soulshale_nbt::snbt::parse(ominous_snbt),
-        ) else {
-            continue;
-        };
-        if !tag_eq(normal, &normal_tag) {
-            continue;
-        }
-        let merged = merge(&normal_tag, &ominous_tag);
-        let without_defaults = remove_defaults(&merged);
-        if [ominous_tag, merged, without_defaults]
+    // Parsed once, with the first trial spawner: it costs far more than a comparison.
+    static CONFIGS: LazyLock<Vec<(&str, Tag, [Tag; 3])>> = LazyLock::new(|| {
+        TRIAL_CHAMBER_CONFIGS
             .iter()
-            .any(|candidate| tag_eq(ominous, candidate))
+            .filter_map(|(key, normal, ominous)| {
+                let normal = soulshale_nbt::snbt::parse(normal).ok()?;
+                let ominous = soulshale_nbt::snbt::parse(ominous).ok()?;
+                let merged = merge(&normal, &ominous);
+                let without_defaults = remove_defaults(&merged);
+                Some((*key, normal, [ominous, merged, without_defaults]))
+            })
+            .collect()
+    });
+    for (key, normal_tag, candidates) in CONFIGS.iter() {
+        if tag_eq(normal, normal_tag)
+            && candidates
+                .iter()
+                .any(|candidate| tag_eq(ominous, candidate))
         {
             c.insert("normal_config", format!("{key}/normal"));
             c.insert("ominous_config", format!("{key}/ominous"));

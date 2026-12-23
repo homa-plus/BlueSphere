@@ -44,6 +44,7 @@ mod tables;
 mod text;
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use soulshale_data::registry::qualify;
 use soulshale_data::version::DATA_VERSION;
@@ -511,17 +512,13 @@ fn tag_eq(a: &Tag, b: &Tag) -> bool {
 }
 
 fn compound_eq(a: &Compound, b: &Compound) -> bool {
-    let distinct = |c: &Compound| {
-        let mut names: Vec<&str> = c.iter().map(|(n, _)| n).collect();
-        names.sort_unstable();
-        names.dedup();
-        names.len()
-    };
-    distinct(a) == distinct(b)
-        && a.iter().all(|(name, value)| {
-            b.get(name)
-                .is_some_and(|other| tag_eq(a.get(name).unwrap_or(value), other))
-        })
+    // The last value of a name counts, as in a lookup.
+    let a: BTreeMap<&str, &Tag> = a.iter().collect();
+    let b: BTreeMap<&str, &Tag> = b.iter().collect();
+    a.len() == b.len()
+        && a.iter()
+            .zip(&b)
+            .all(|((a, x), (b, y))| a == b && tag_eq(x, y))
 }
 
 /// An empty compound value.
