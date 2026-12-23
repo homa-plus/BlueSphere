@@ -403,3 +403,112 @@ fn a_changed_slot_dispenses_no_stack_read_before_the_event() {
     assert_eq!(contents(&level), []);
     assert_eq!(items_on_ground(&level), 0);
 }
+
+/// Runs `.1` on every event of the kind `.0`, as a plugin's handler.
+struct OnEvent(crate::hooks::EventKind, fn(&mut crate::hooks::Event));
+
+impl crate::hooks::GameHooks for OnEvent {
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+        kind == self.0
+    }
+
+    fn event(&self, _: crate::hooks::HookWorld<'_>, ev: &mut crate::hooks::Event) {
+        (self.1)(ev);
+    }
+
+    fn event_level(&self, _: &mut crate::hooks::LentLevel<'_>, ev: &mut crate::hooks::Event) {
+        (self.1)(ev);
+    }
+}
+
+/// A level as [`level_with`] whose dispenses `handler` changes.
+fn level_changing(contents: &[ItemStack], handler: fn(&mut crate::hooks::Event)) -> Level {
+    let mut level = level_with(contents);
+    let kind = crate::hooks::EventKind::BlockDispense;
+    level.set_hooks(std::sync::Arc::new(OnEvent(kind, handler)));
+    level
+}
+
+#[test]
+fn an_empty_dispenser_is_silent_when_a_plugin_says_so() {
+    let mut level = level_with(&[]);
+    fire(&mut level);
+    assert_eq!(events(&mut level), vec![1001]);
+
+    let mut level = level_with(&[]);
+    let kind = crate::hooks::EventKind::BlockFailedDispense;
+    level.set_hooks(std::sync::Arc::new(OnEvent(kind, |ev| ev.cancelled = true)));
+    fire(&mut level);
+    assert_eq!(events(&mut level), Vec::<i32>::new());
+}
+
+/// The velocity of the event is the movement of an item and the place of TNT.
+#[test]
+fn plugins_choose_the_velocity_of_a_dispense() {
+    let mut level = level_changing(&[stack(items::STONE, 2)], |ev| {
+        assert_ne!(ev.to.pos, [0.0; 3], "the movement drawn before the event");
+        ev.to.pos = [0.0, 0.5, 0.25];
+    });
+    fire(&mut level);
+    let id = level.entities.all_items().next().expect("an item").0;
+    let item = level.entities.store.get(id).expect("the item's entity");
+    assert_eq!(item.velocity(), soulshale_base::Vec3::new(0.0, 0.5, 0.25));
+
+    let mut level = level_changing(&[stack(items::TNT, 1)], |ev| {
+        assert_eq!(ev.to.pos, [1.5, -60.0, 0.5]);
+        ev.to.pos = [4.5, -58.0, 3.5];
+    });
+    fire(&mut level);
+    let mut found = Vec::new();
+    let around = soulshale_base::Aabb::of_block(BlockPos::new(4, -58, 3));
+    let store = &level.entities.store;
+    store.for_each_in(&around, false, |id| found.push(id));
+    let at = found.first().and_then(|&id| store.get(id)).map(|e| e.pos());
+    assert_eq!(at, Some(soulshale_base::Vec3::new(4.5, -58.0, 3.5)));
+    assert_eq!(contents(&level), Vec::new());
+}
+
+/// Another item of the same behaviour drops for one of the slot, one of another behaviour goes out
+/// in its own way and the slot keeps its stack: neither copies an item of the dispenser.
+#[test]
+fn a_replaced_drop_uses_up_one_item() {
+    let mut level = level_changing(&[stack(items::STONE, 3)], |ev| {
+        ev.item_out = Some(crate::hooks::item_snbt(&stack(items::EMERALD, 2)));
+    });
+    fire(&mut level);
+    assert_eq!(contents(&level), vec![stack(items::STONE, 2)]);
+    assert_eq!(items_on_ground(&level), 1);
+
+    let mut level = level_changing(&[stack(items::STONE, 3)], |ev| {
+        ev.item_out = Some(crate::hooks::item_snbt(&stack(items::WATER_BUCKET, 2)));
+    });
+    fire(&mut level);
+    assert!(level.block(TARGET).is(ids::WATER));
+    assert_eq!(contents(&level), vec![stack(items::STONE, 3)]);
+    assert_eq!(items_on_ground(&level), 0);
+}
+
+/// What finds nothing to act on in front drops: the event has the movement of the item then, not
+/// the place of the block (a plugin that doubles it does not shoot the item away).
+#[test]
+fn the_event_of_a_fallback_has_the_movement_of_the_drop() {
+    for item in [
+        items::GLASS_BOTTLE,
+        items::BUCKET,
+        items::HONEYCOMB,
+        items::CHEST,
+        items::IRON_HELMET,
+        items::MINECART,
+        items::OAK_BOAT,
+    ] {
+        let mut level = level_changing(&[stack(item, 1)], |ev| {
+            assert!(ev.to.pos[1].abs() < 1.0, "a movement, not a place");
+            ev.to.pos = [0.0, 0.5, 0.25];
+        });
+        fire(&mut level);
+        let id = level.entities.all_items().next().expect("an item").0;
+        let dropped = level.entities.store.get(id).expect("the item's entity");
+        let expected = soulshale_base::Vec3::new(0.0, 0.5, 0.25);
+        assert_eq!(dropped.velocity(), expected, "{}", item.name());
+    }
+}

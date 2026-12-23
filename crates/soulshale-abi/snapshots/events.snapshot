@@ -1332,12 +1332,13 @@ struct SignChangeEvent size=80 align=8
   front: Bool @52
   lines: Items<Str> @56
   lines_out: *constTextOut @72
-struct DispenseEvent size=48 align=8
+struct DispenseEvent size=72 align=8
   header: EventHeader @0
   world: WorldHandle @12
   pos: BlockPos @20
   state: BlockState @32
   item: ItemStack @40
+  velocity: Vec3 @48
 struct RedstoneEvent size=44 align=4
   header: EventHeader @0
   world: WorldHandle @12

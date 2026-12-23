@@ -513,7 +513,8 @@ impl EventKind for BlockBreakProgress {
 }
 
 ///  Since 1.7. A dispenser or dropper found nothing to dispense
-///  (`PlayerBlockEvent`, no player).
+///  (`PlayerBlockEvent`, no player). Since 1.67
+///  cancellable: its click does not play.
 #[derive(Debug)]
 pub enum BlockFailedDispense {}
 

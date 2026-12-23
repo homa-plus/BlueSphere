@@ -214,6 +214,11 @@ version shows its section.
   `BlockExpEvent` with the next Open Bukkit Layer.
 - Plugins see which fire burns a block (`BLOCK_BURN`, plugin ABI `soulshale.events` 1.66). Bukkit
   plugins get it from `BlockBurnEvent.getIgnitingBlock()` with the next Open Bukkit Layer.
+- Plugins decide more about dispensers, as on Paper (plugin ABI `soulshale.events` 1.67): the click of
+  an empty one (`BLOCK_FAILED_DISPENSE` can be cancelled), where a dispensed item or projectile flies
+  and where TNT, a boat or a minecart appears (`velocity` of `BLOCK_DISPENSE`), and which armor is
+  put on (`BLOCK_DISPENSE_ARMOR`). Bukkit plugins get this with the next Open Bukkit Layer.
+- When a plugin lets a dispenser drop another item, one of its own is used up. Before, it kept all.
 - While a crafter is open, plugins can read and change the player and all others when its result is
   prepared. Before, `Player.getFoodLevel()` and `getHealth()` failed there.
 - Items a plugin drops in the event of an explosion are in the world at once instead of after the event.

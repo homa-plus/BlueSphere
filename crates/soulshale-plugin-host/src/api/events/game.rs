@@ -812,9 +812,14 @@ fn block_more(
                     world,
                     pos: at,
                     state,
-                    item
+                    item,
+                    velocity: v3(e.to.pos)
                 }
             );
+            let velocity = [r.velocity.x, r.velocity.y, r.velocity.z];
+            if velocity.iter().all(|v| v.is_finite()) {
+                e.to.pos = velocity;
+            }
             take_item(e, conv, before.as_deref(), r.item);
         }
         _ => return false,
