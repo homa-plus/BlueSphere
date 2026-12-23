@@ -17,7 +17,7 @@ func FileCreationTime(info os.FileInfo) time.Time {
 	return time.Unix(0, data.CreationTime.Nanoseconds())
 }
 
-func setFileCreationTime(path string, value time.Time) error {
+func SetFileCreationTime(path string, value time.Time) error {
 	name, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
 		return err
