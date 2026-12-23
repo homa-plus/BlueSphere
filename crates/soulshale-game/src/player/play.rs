@@ -1013,6 +1013,7 @@ fn open_menu(
         spectator: ctx.actor.game_mode == GameMode::Spectator,
         infinite: ctx.actor.creative(),
         disconnected: false,
+        enchantment_seed: ctx.survival.as_deref().map_or(0, |s| s.xp.seed),
     };
     // Spectators open menus without using the block, so without its statistic.
     let stat = open_stat(request.block).filter(|_| !who.spectator);

@@ -605,6 +605,8 @@ pub struct Opener {
     pub infinite: bool,
     /// The player left: what the menu holds drops instead of going back into the inventory.
     pub disconnected: bool,
+    /// The player's `enchantmentSeed`, which an enchanting table's menu starts with.
+    pub enchantment_seed: i32,
 }
 
 /// `ServerPlayer.openMenu`: closes the open menu, opens the requested one and sends it.
@@ -746,12 +748,12 @@ enum PluginSlots<'a> {
     Shared(&'a std::sync::Arc<SharedContainer>),
 }
 
-/// The new menu of `request` with the window id `id`; `plugin_slots` makes it a plugin menu
-/// with these container slots.
+/// The new menu of `request` with the window id `id` for a player with this
+/// `enchantment_seed`; `plugin_slots` makes it a plugin menu with these container slots.
 fn built_menu(
     level: &Level,
     request: &MenuRequest,
-    id: i32,
+    (id, enchantment_seed): (i32, i32),
     plugin_slots: Option<PluginSlots<'_>>,
 ) -> ContainerMenu {
     let kind = request.menu;
@@ -769,7 +771,7 @@ fn built_menu(
     let data = match kind {
         // `DataSlot.standalone()` starts at 0; a changed input sets -1.
         MenuKind::Stonecutter | MenuKind::Loom | MenuKind::Anvil | MenuKind::Smithing => vec![0],
-        MenuKind::Enchantment => vec![0, 0, 0, 0, -1, -1, -1, -1, -1, -1],
+        MenuKind::Enchantment => vec![0, 0, 0, enchantment_seed, -1, -1, -1, -1, -1, -1],
         _ if plugin => vec![0; kind.data_count()],
         _ => Vec::new(),
     };
@@ -828,7 +830,7 @@ fn open_with(
     inv.container_counter = inv.container_counter % 100 + 1;
     let id = inv.container_counter;
     let prepared = inv.prepared.take().filter(|p| p.storage == request.storage);
-    let mut menu = built_menu(level, &request, id, plugin_slots);
+    let mut menu = built_menu(level, &request, (id, who.enchantment_seed), plugin_slots);
     // The handlers of its first events have the container's stacks before them.
     plugin::pull(&mut menu);
     menu.state.hashes = std::sync::Arc::clone(&inv.menu.hashes);
@@ -946,6 +948,7 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
             spectator: p.game_mode == soulshale_config::GameMode::Spectator,
             infinite: p.game_mode == soulshale_config::GameMode::Creative,
             disconnected: false,
+            enchantment_seed: p.survival.xp.seed,
         };
         let sink = std::sync::Arc::clone(&p.connection.sink);
         let mut out = Vec::new();
@@ -995,6 +998,7 @@ fn with_player<R>(
         spectator: p.game_mode == soulshale_config::GameMode::Spectator,
         infinite: p.game_mode == soulshale_config::GameMode::Creative,
         disconnected: false,
+        enchantment_seed: p.survival.xp.seed,
     };
     let sink = std::sync::Arc::clone(&p.connection.sink);
     let result = p.acting(level, player, |p, level| {

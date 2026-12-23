@@ -135,7 +135,7 @@ pub(super) fn prepare_with(
 ) -> bool {
     let (title, storage) = (request.title.clone(), request.storage);
     // No window id: it never shows.
-    let menu = built_menu(level, request, 0, None);
+    let menu = built_menu(level, request, (0, 0), None);
     let mut open = inv.container.replace(Box::new(menu));
     let mut unlocked = unlock(inv, level, &title, who.spectator, sink);
     // Without a session [`open_with`] follows at once and turns a spectator away.

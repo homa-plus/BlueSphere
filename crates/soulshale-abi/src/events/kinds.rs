@@ -593,7 +593,8 @@ decl! {
             FURNACE_EXTRACT = 0x60A,
             /// A hopper or hopper minecart moves an item ([`ItemMoveEvent`](crate::events::ItemMoveEvent)); cancellable.
             INVENTORY_MOVE_ITEM = 0x60B,
-            /// A player enchants an item at an enchanting table ([`EnchantEvent`](crate::events::EnchantEvent)); cancellable.
+            /// A player enchants an item at an enchanting table ([`EnchantEvent`](crate::events::EnchantEvent)); cancellable:
+            /// no level or lapis lazuli is taken. Also in a menu a plugin opened.
             ENCHANT_ITEM = 0x60C,
             /// A brewing stand finishes brewing ([`BrewEvent`](crate::events::BrewEvent)); cancellable.
             BREW = 0x60D,
@@ -602,7 +603,8 @@ decl! {
             PREPARE_RESULT = 0x60E,
             /// Since 1.5. An enchanting table computed its offers for an item
             /// ([`EnchantPrepareEvent`](crate::events::EnchantPrepareEvent)); cancellable: no
-            /// offers.
+            /// offers. Also in a menu a plugin opened, and already cancelled for an item that
+            /// cannot be enchanted (again).
             ENCHANT_PREPARE = 0x60F,
             /// Since 1.5. A furnace, smoker or blast furnace starts cooking an item
             /// ([`CookStartEvent`](crate::events::CookStartEvent)).
@@ -634,8 +636,8 @@ decl! {
             /// Since 1.5. A player selects a trade in a merchant menu
             /// ([`TradeSelectEvent`](crate::events::TradeSelectEvent)); cancellable.
             TRADE_SELECT = 0x619,
-            /// Since 1.5. A player is about to trade with a villager or wandering trader
-            /// ([`PlayerTradeEvent`](crate::events::PlayerTradeEvent)); cancellable.
+            /// Since 1.5. A player is about to trade with a villager, a wandering trader or a
+            /// plugin's merchant ([`PlayerTradeEvent`](crate::events::PlayerTradeEvent)); cancellable.
             PLAYER_TRADE = 0x61A,
             /// Since 1.5. A merchant is about to get a new trade
             /// ([`TradeEvent`](crate::events::TradeEvent)); cancellable.

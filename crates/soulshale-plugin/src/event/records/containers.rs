@@ -91,7 +91,7 @@ impl<'a> EnchantPrepareEvent<'a> {
         self.raw.player
     }
 
-    ///  The enchanting table.
+    ///  The enchanting table; in a menu a plugin opened without one, the player's block.
     pub fn pos(&self) -> abi::BlockPos {
         self.raw.pos
     }
@@ -542,7 +542,7 @@ impl<'a> PlayerTradeEvent<'a> {
         self.raw.player
     }
 
-    ///  The merchant.
+    ///  The merchant (`Uuid::NIL` for a plugin's merchant).
     pub fn merchant(&self) -> abi::Uuid {
         self.raw.merchant
     }
@@ -558,7 +558,8 @@ impl<'a> PlayerTradeEvent<'a> {
         self.lent.str(self.raw.trade)
     }
 
-    ///  Whether the trade gives experience; changeable.
+    ///  Whether the trade gives experience (at first not with a plugin's merchant);
+    ///  changeable.
     pub fn reward_exp(&self) -> bool {
         self.raw.reward_exp != 0
     }
@@ -841,7 +842,7 @@ impl<'a> BeaconEffectEvent<'a> {
         self.raw.player
     }
 
-    ///  The beacon.
+    ///  The beacon; in a menu a plugin opened without one, the player's block.
     pub fn pos(&self) -> abi::BlockPos {
         self.raw.pos
     }

@@ -1391,6 +1391,7 @@ fn tick_inventory(
                 infinite: player.game_mode == GameMode::Creative,
                 // What a dead player's menu holds drops, as when it respawns.
                 disconnected: dead,
+                enchantment_seed: 0,
             };
             let sink = std::sync::Arc::clone(sink);
             // The handlers of its events read the player.

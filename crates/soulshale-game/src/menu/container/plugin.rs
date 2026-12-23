@@ -274,12 +274,15 @@ fn open_plugin_menu(
     title: Component,
     slots: PluginSlots<'_>,
 ) -> Option<i32> {
+    // Where Paper's menu types without a location work: the bookshelves, sounds and experience
+    // of a workstation are those of the player's block.
+    let pos = level.entities.store.get(player)?.pos();
     let request = MenuRequest {
         player: Some(player),
         menu: kind,
         storage: Storage::Local,
         title,
-        pos: BlockPos::default(),
+        pos: BlockPos::containing(pos.x, pos.y, pos.z),
         block: soulshale_data::block::ids::AIR,
     };
     with_player(level, player, |inv, level, who, _, drops, sink| {

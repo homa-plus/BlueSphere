@@ -46,6 +46,7 @@ pub fn close_on_leave(
         spectator,
         infinite: false,
         disconnected: true,
+        enchantment_seed: 0,
     };
     close(inv, level, who, drops, None);
     let carried = std::mem::take(&mut inv.menu.carried);
