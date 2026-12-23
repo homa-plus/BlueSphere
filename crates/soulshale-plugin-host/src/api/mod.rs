@@ -23,6 +23,7 @@ pub(crate) use route::{on_owner, on_owner_or_queue};
 
 pub mod advancements;
 pub mod ai;
+mod at_load;
 pub mod audio;
 pub mod bedrock;
 pub mod blocks;
@@ -462,16 +463,21 @@ fn note_change(plugin: &Plugin, changes: bool) {
 }
 
 /// Runs a `[global]` function on the server; `changes`: it may change what a session replay
-/// compares ([`effects::changes`]).
+/// compares ([`effects::changes`]); `at_load`: the server's constants answer it in every phase
+/// ([`at_load::at_load`]).
 pub(crate) fn global(
     id: PluginId,
     changes: bool,
+    at_load: bool,
     f: impl FnOnce(&dyn Server, &Caller<'_>) -> Result<()>,
 ) -> Result<()> {
     let (inner, plugin) = resolve(id)?;
     note_change(&plugin, changes);
-    let server = inner.server().ok_or_else(Error::wrong_phase)?;
-    f(server.api(), &Caller::new(&plugin))
+    let server = match &inner.settings.constants {
+        Some(constants) if at_load => &*constants.0,
+        _ => inner.server().ok_or_else(Error::wrong_phase)?.api(),
+    };
+    f(server, &Caller::new(&plugin))
 }
 
 /// Runs a `[host]` function; `changes` as for [`global`].

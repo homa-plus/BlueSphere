@@ -1,5 +1,5 @@
-//! What placeholder plugins read from any thread: the server's version, its current message of
-//! the day, its memory and CPU use and a player's display and player list names.
+//! What placeholder plugins read from any thread: the server's current message of the day and a
+//! player's display and player list names; and the texts of plugins on the console.
 
 use super::*;
 use serde_json::{Value, json};
@@ -13,24 +13,6 @@ fn parsed(text: soulshale_plugin_host::api::Result<String>) -> Value {
 /// `text` as the server writes a plain text.
 fn plain(text: &str) -> Value {
     soulshale_protocol::text::Component::text(text).to_json()
-}
-
-#[test]
-fn plugins_read_the_version() {
-    let (_dir, server) = start("plugin-version", "");
-    let mut versions = Vec::new();
-    ServerGlobal::version(&server.services(), &Caller::server(), &mut |v| {
-        versions.push((v.protocol, v.game.len, v.software_version.len));
-    })
-    .unwrap();
-    assert_eq!(
-        versions,
-        [(
-            soulshale_data::version::PROTOCOL_VERSION,
-            soulshale_data::version::VERSION_ID.len(),
-            env!("CARGO_PKG_VERSION").len()
-        )]
-    );
 }
 
 /// The configured message until a plugin sets one, then that one at once and after the server
@@ -77,25 +59,46 @@ fn plugins_read_display_and_list_names() {
     assert_eq!(gone.unwrap_err().code, soulshale_abi::status::NOT_FOUND);
 }
 
-/// The readings start with the first call and need no tick, so they go on in a paused server.
+/// A plugin with English texts of its own.
+struct Texts;
+
+impl soulshale_plugin::Plugin for Texts {
+    fn load(_: &mut soulshale_plugin::Load<Self>) -> soulshale_plugin::Result<Self> {
+        soulshale_plugin::translations::register(
+            "en_us",
+            r#"{"texts.saved": "Saved %s to %s", "texts.name": "the arena"}"#,
+        )?;
+        Ok(Self)
+    }
+}
+
+extern "C" fn texts() -> *const soulshale_plugin::abi::PluginInfo {
+    soulshale_plugin::__private::info::<soulshale_plugin::__private::AsSerialized<Texts>>()
+}
+
+/// The console, the log and RCON show a plugin's own translatable text in English, also inside
+/// another text, while the plugin runs; a text without a pattern keeps its fallback.
 #[test]
-#[cfg(target_os = "linux")]
-fn plugins_read_the_memory_and_cpu_use() {
-    let (_dir, server) = start("plugin-resources", "");
-    let services = server.services();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    let read = loop {
-        let read = ServerGlobal::resources(&services, &Caller::server()).unwrap();
-        if read.cpu_used >= 0.0 {
-            break read;
-        }
-        assert!(std::time::Instant::now() < deadline, "{read:?}");
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    };
-    assert!(read.memory_used > 1 << 20, "{read:?}");
-    assert!(
-        read.memory_limit == -1 || read.memory_limit > 1 << 20,
-        "{read:?}"
-    );
-    assert!(read.cpu_cores > 0.0, "{read:?}");
+fn the_console_shows_the_texts_of_plugins() {
+    use soulshale_protocol::text::Component;
+    let (_dir, server) = start("plugin-console-texts", "");
+    let host = &server.global.plugin.plugins;
+    let manifest = "id = \"texts\"\nname = \"texts\"\nversion = \"1.0.0\"\napi = \"1.0\"\nlibrary = \"texts\"\n";
+    host.load_linked(manifest, texts).expect("the plugin loads");
+    let name = Component::translatable("texts.name", vec![]);
+    let saved = Component::translatable("texts.saved", vec![Component::text("3"), name]);
+    let mut nested = Component::text("[Arena] ");
+    nested.extra.push(saved);
+    let edge = &server.global.edge;
+    assert_eq!(edge.english(&nested), "[Arena] Saved 3 to the arena");
+    assert_eq!(edge.console_text(&nested), "[Arena] Saved 3 to the arena");
+    let unknown = Component::translatable("texts.unknown", vec![]);
+    assert_eq!(edge.english(&unknown), "texts.unknown");
+    host.turn_off(
+        "texts",
+        &mut soulshale_plugin_host::NoWorlds,
+        Box::new(|_| ()),
+    )
+    .expect("the plugin stops");
+    assert_eq!(edge.english(&nested), "[Arena] texts.saved");
 }

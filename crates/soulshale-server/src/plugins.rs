@@ -25,7 +25,6 @@ pub(crate) fn services(
         &(Arc::clone(frame) as Arc<dyn PluginFrame>),
         Arc::new(move |job| compute.spawn_plugin(BACKGROUND_PRIORITY, job)),
         config,
-        crate::server::VANILLA_DIMENSIONS[0],
         dir,
         player_store,
     )

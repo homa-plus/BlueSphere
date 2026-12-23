@@ -19,8 +19,8 @@ use soulshale_plugin_host::api::{
 };
 
 use super::{
-    LevelView, LevelWrite, PluginWorld, ReadWorld, Services, biomes_light, block_data, block_spawn,
-    parse_state, state_text,
+    Constants, LevelView, LevelWrite, PluginWorld, ReadWorld, Services, biomes_light, block_data,
+    block_spawn, parse_state, state_text,
 };
 
 /// A block state id from a plugin, if it is one.
@@ -157,7 +157,9 @@ fn transform_states(
     Ok(())
 }
 
-impl BlocksGlobal for Services {
+impl BlocksGlobal for Services {}
+
+impl BlocksGlobal for Constants {
     fn parse_state(&self, _caller: &Caller<'_>, text: &str) -> Result<BlockState> {
         parse_state(text)
             .map(|s| u32::from(s.0))
