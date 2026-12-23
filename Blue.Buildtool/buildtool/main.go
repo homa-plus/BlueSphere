@@ -170,13 +170,32 @@ func run() error {
 // build пытается открыть пакеты через WinFsp/cgofuse. При любой ошибке
 // инициализации или монтирования возвращается к прежней физической распаковке.
 func build(r *bt.Runner, prof bt.Profile, buildDir, distDir string, pkgs, order []*bt.Package, info []byte, say bt.Printer) (resultErr error) {
-	mounted, err := mountPQFS(buildDir, pkgs)
+	stamps := bt.LoadStamps(buildDir)
+	times, err := stamps.Packages(pkgs)
+	if err != nil {
+		return err
+	}
+	mounted, err := mountPQFS(buildDir, pkgs, times)
 	if err != nil {
 		say(-1, "virtual filesystem unavailable: %v; falling back to package extraction", err)
 		if err := unpackTree(buildDir); err != nil {
 			return fmt.Errorf("unpacking build cache: %w", err)
 		}
-		return buildInDir(r, prof, buildDir, distDir, pkgs, order, info, say, true)
+		settle := func() error {
+			patched, err := stamps.Patched(buildDir, order)
+			if err != nil {
+				return err
+			}
+			// Сначала всё из архива, поверх — изменённое патчами.
+			if err := bt.SetTimes(buildDir, times); err != nil {
+				return err
+			}
+			if err := bt.SetTimes(buildDir, patched); err != nil {
+				return err
+			}
+			return stamps.Save()
+		}
+		return buildInDir(r, prof, buildDir, distDir, pkgs, order, info, say, true, settle)
 	}
 	defer func() {
 		if err := mounted.Close(); err != nil && resultErr == nil {
@@ -191,7 +210,15 @@ func build(r *bt.Runner, prof bt.Profile, buildDir, distDir string, pkgs, order 
 		r.Env = previousEnv
 	}()
 	say(3, "package filesystem mounted: %s", workDir)
-	return buildInDir(r, prof, workDir, distDir, pkgs, order, info, say, false)
+	settle := func() error {
+		patched, err := stamps.Patched(workDir, order)
+		if err != nil {
+			return err
+		}
+		mounted.filesystem.pin(patched)
+		return stamps.Save()
+	}
+	return buildInDir(r, prof, workDir, distDir, pkgs, order, info, say, false, settle)
 }
 
 func setBuildDirEnv(env []string, buildDir string) []string {
@@ -216,7 +243,7 @@ func setBuildDirEnv(env []string, buildDir string) []string {
 // buildInDir содержит общий pipeline для виртуального и legacy-режимов.
 // В виртуальном режиме записи в mountpoint сохраняются в обычном buildDir,
 // а при последующем чтении имеют приоритет над данными .pq.
-func buildInDir(r *bt.Runner, prof bt.Profile, workDir, distDir string, pkgs, order []*bt.Package, info []byte, say bt.Printer, extract bool) error {
+func buildInDir(r *bt.Runner, prof bt.Profile, workDir, distDir string, pkgs, order []*bt.Package, info []byte, say bt.Printer, extract bool, settle func() error) error {
 	if extract {
 		if err := bt.WritePackages(workDir, pkgs, say); err != nil {
 			return err
@@ -233,6 +260,10 @@ func buildInDir(r *bt.Runner, prof bt.Profile, workDir, distDir string, pkgs, or
 	}
 	if err := bt.RunTools(r, workDir, order, bt.PhaseGenerate, say); err != nil {
 		return err
+	}
+	// Времена изменения фиксируются после всех правок и до запуска cargo.
+	if err := settle(); err != nil {
+		return fmt.Errorf("restoring file times: %w", err)
 	}
 	say(3, "build: %s", prof.Build.Command)
 	if err := r.Shell(prof.Build.Command, workDir); err != nil {

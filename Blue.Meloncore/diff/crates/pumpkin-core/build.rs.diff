@@ -1,0 +1,21 @@
+diff --git a/crates/pumpkin-core/build.rs b/crates/pumpkin-core/build.rs
+index 134fa78..ae5308a 100644
+--- a/crates/pumpkin-core/build.rs
++++ b/crates/pumpkin-core/build.rs
+@@ -33,8 +33,14 @@ fn main() {
+         _ => "unknown".to_string(),
+     };
+ 
+-    println!("cargo::rerun-if-changed=../../.git/HEAD");
+-    println!("cargo::rerun-if-changed=../../.git/refs/heads/");
++    // A missing path makes cargo rerun this script on every build, and packaged
++    // sources have no .git, so only watch what exists.
++    println!("cargo::rerun-if-changed=build.rs");
++    for path in ["../../.git/HEAD", "../../.git/refs/heads/"] {
++        if std::path::Path::new(path).exists() {
++            println!("cargo::rerun-if-changed={path}");
++        }
++    }
+     println!("cargo::rustc-env=GIT_HASH={git_hash_short}");
+     println!("cargo::rustc-env=GIT_HASH_FULL={git_hash_full}");
+     println!("cargo::rustc-env=RUSTC_VERSION={rustc_version}");

@@ -55,6 +55,9 @@ type pqFS struct {
 
 	sizeMu sync.Mutex
 	sizes  map[string]pqSize
+
+	born   time.Time            // время для путей без отметки
+	pinned map[string]time.Time // под mu; mtime, который видит сборка
 }
 
 func cleanPQPath(name string) (string, error) {
@@ -88,6 +91,9 @@ func newPQFS(root string, pkgs []*bt.Package) (*pqFS, error) {
 		nodes:    make(map[string]*pqNode),
 		memFiles: make(map[string]*pqMemFile),
 		sizes:    make(map[string]pqSize),
+
+		born:   time.Now(),
+		pinned: make(map[string]time.Time),
 	}
 
 	for _, pkg := range pkgs {
@@ -242,6 +248,36 @@ func fillPQStat(stat *fuse.Stat_t, mode uint32, size int64, modified time.Time) 
 	}
 }
 
+// pin задаёт mtime путей. Оно отдаётся вместо времени из overlay, пока файл
+// не изменят: так отложенные закрытие и сжатие не могут его сдвинуть.
+func (p *pqFS) pin(times map[string]time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for rel, t := range times {
+		p.pinned[rel] = t
+	}
+}
+
+func (p *pqFS) unpin(rels ...string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, rel := range rels {
+		delete(p.pinned, rel)
+	}
+}
+
+// unpinEntry — имя появилось или исчезло: меняются и путь, и его каталог.
+func (p *pqFS) unpinEntry(rel string) {
+	p.unpin(rel, path.Dir(rel))
+}
+
+func (p *pqFS) pinnedTime(rel string) (time.Time, bool) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	t, ok := p.pinned[rel]
+	return t, ok
+}
+
 func statFromInfo(info fs.FileInfo, stat *fuse.Stat_t) {
 	mode := uint32(info.Mode().Perm())
 	switch {
@@ -267,6 +303,17 @@ func pqMode(name string) uint32 {
 }
 
 func (p *pqFS) getattr(rel string, stat *fuse.Stat_t, fh uint64) int {
+	rc := p.rawAttr(rel, stat, fh)
+	if rc == 0 {
+		if t, ok := p.pinnedTime(rel); ok {
+			tm := fuse.NewTimespec(t)
+			stat.Mtim, stat.Ctim, stat.Birthtim = tm, tm, tm
+		}
+	}
+	return rc
+}
+
+func (p *pqFS) rawAttr(rel string, stat *fuse.Stat_t, fh uint64) int {
 	if h := p.getHandle(fh); h != nil {
 		switch {
 		case h.node != nil:
@@ -322,11 +369,11 @@ func (p *pqFS) getattr(rel string, stat *fuse.Stat_t, fh uint64) int {
 		if entry.Size > uint64(^uint64(0)>>1) {
 			size = int64(^uint64(0) >> 1)
 		}
-		fillPQStat(stat, pqMode(rel), size, time.Time{})
+		fillPQStat(stat, pqMode(rel), size, p.born)
 		return 0
 	}
 	if _, ok := p.dirs[rel]; ok {
-		fillPQStat(stat, fuse.S_IFDIR|0o755, 0, time.Time{})
+		fillPQStat(stat, fuse.S_IFDIR|0o755, 0, p.born)
 		stat.Nlink = 2
 		return 0
 	}
@@ -407,6 +454,7 @@ func (p *pqFS) openBacking(rel string, flags int) (int, uint64) {
 	}
 	h := &pqHandle{node: n, append: flags&fuse.O_APPEND != 0}
 	if flags&fuse.O_TRUNC != 0 {
+		p.unpin(rel)
 		n.mu.Lock()
 		err := n.truncate(p, 0)
 		n.mu.Unlock()
@@ -439,6 +487,7 @@ func (p *pqFS) Open(name string, flags int) (int, uint64) {
 	}
 	if m := p.mem(rel); m != nil {
 		if flags&fuse.O_TRUNC != 0 {
+			p.unpin(rel)
 			p.memMu.Lock()
 			m.resize(0)
 			p.memMu.Unlock()
@@ -475,7 +524,7 @@ func (p *pqFS) Open(name string, flags int) (int, uint64) {
 	if err != nil {
 		return -fuse.EIO, 0
 	}
-	return 0, p.putHandle(&pqHandle{data: data, mode: pqMode(rel)})
+	return 0, p.putHandle(&pqHandle{data: data, mode: pqMode(rel), modTime: p.born})
 }
 
 func (p *pqFS) Create(name string, flags int, mode uint32) (int, uint64) {
@@ -491,6 +540,7 @@ func (p *pqFS) Create(name string, flags int, mode uint32) (int, uint64) {
 		return pqErr(err), 0
 	}
 	p.setDeleted(rel, false)
+	p.unpinEntry(rel)
 	if storeKindOf(rel) == storeMemory {
 		m := &pqMemFile{mode: mode & 0o777, mtime: time.Now()}
 		p.memMu.Lock()
@@ -568,6 +618,10 @@ func (p *pqFS) Write(name string, buff []byte, offset int64, fh uint64) int {
 		return -fuse.EINVAL
 	}
 
+	if rel, err := cleanPQPath(name); err == nil {
+		p.unpin(rel)
+	}
+
 	if m := h.mem; m != nil {
 		p.memMu.Lock()
 		defer p.memMu.Unlock()
@@ -610,6 +664,7 @@ func (p *pqFS) Truncate(name string, size int64, fh uint64) int {
 	if err != nil {
 		return -fuse.EINVAL
 	}
+	p.unpin(rel)
 	h := p.getHandle(fh)
 	m := p.mem(rel)
 	if h != nil && h.mem != nil {
@@ -817,6 +872,7 @@ func (p *pqFS) Unlink(name string) int {
 	}
 	p.detach(rel)
 	p.setDeleted(rel, true)
+	p.unpinEntry(rel)
 	return 0
 }
 
@@ -837,6 +893,7 @@ func (p *pqFS) Rmdir(name string) int {
 		return pqErr(err)
 	}
 	p.setDeleted(rel, true)
+	p.unpinEntry(rel)
 	return 0
 }
 
@@ -939,6 +996,8 @@ func (p *pqFS) Rename(oldName, newName string) int {
 	}
 	p.setDeleted(oldRel, true)
 	p.setDeleted(newRel, false)
+	p.unpinEntry(oldRel)
+	p.unpinEntry(newRel)
 	return 0
 }
 
@@ -1146,6 +1205,7 @@ type pqMountResult struct {
 }
 
 type mountedPQFS struct {
+	filesystem *pqFS
 	host       *fuse.FileSystemHost
 	mountpoint string
 	done       chan pqMountResult
@@ -1153,7 +1213,7 @@ type mountedPQFS struct {
 	closeErr   error
 }
 
-func mountPQFS(buildDir string, pkgs []*bt.Package) (*mountedPQFS, error) {
+func mountPQFS(buildDir string, pkgs []*bt.Package, times map[string]time.Time) (*mountedPQFS, error) {
 	if err := cleanupArchiveBacking(buildDir); err != nil {
 		return nil, fmt.Errorf("preparing archive overlay: %w", err)
 	}
@@ -1169,8 +1229,10 @@ func mountPQFS(buildDir string, pkgs []*bt.Package) (*mountedPQFS, error) {
 		_ = os.RemoveAll(mountpoint)
 		return nil, err
 	}
+	filesystem.pin(times)
 	host := fuse.NewFileSystemHost(filesystem)
 	mounted := &mountedPQFS{
+		filesystem: filesystem,
 		host:       host,
 		mountpoint: mountpoint,
 		done:       make(chan pqMountResult, 1),
