@@ -665,11 +665,7 @@ fn block(
         | k::LEAVES_DECAY
         | k::BLOCK_BURN => {
             let kind = e.kind;
-            let source = if kind == k::BLOCK_BURN {
-                block_of(e.from.pos)
-            } else {
-                at
-            };
+            let burnt = (kind == k::BLOCK_BURN).then(|| block_of(e.from.pos));
             let (old_state, new_state) = (
                 conv.state_or(e.key_state, e.key),
                 conv.state_or(e.block_state, e.state),
@@ -683,7 +679,7 @@ fn block(
                     pos: at,
                     old_state,
                     new_state,
-                    source
+                    source: burnt.unwrap_or(at)
                 }
             );
         }
