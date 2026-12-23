@@ -22,11 +22,22 @@ const BINARY: &str = env!("CARGO_BIN_EXE_soulshale");
 const DIMENSIONS: [&str; 3] = ["overworld", "the_nether", "the_end"];
 /// The chunks the old release generated and both servers load: -4 to 3 on both axes.
 const AREA: std::ops::Range<i32> = -4..4;
-/// Blocks below Y 0 that may differ without a finding: two runs of Vanilla differ in 2.
-const VANILLA_SPREAD_BELOW: u32 = 16;
-/// The known difference to Vanilla below Y 0 (`world-upgrade.toml`) was 34 to 1481 blocks of the
-/// 1048576 in the area. More than this is a new one.
-const KNOWN_DIFFERENT_BELOW: u32 = 3000;
+/// Blocks of features below Y 0 that may differ from Vanilla, of the 1048576 in the area. Features
+/// write into the neighbouring chunks, so where two overlap the order of the chunks decides, and
+/// Vanilla's follows the timing of its threads: its own runs differ in 2 to 123 blocks when the
+/// area loads at once (in up to 1201 when it loads chunk by chunk). This server, in the order of
+/// `vanilla-feature-order`, differs in 85 to 239, and in none in the order a run of Vanilla had.
+const MAX_FEATURES_BELOW: u32 = 500;
+/// What the features of the area place below Y 0 (and every `*_ore`, `sculk*`). A difference
+/// without one of them is one of the terrain, which no order changes.
+const FEATURE_BLOCKS: [&str; 6] = [
+    "andesite",
+    "diorite",
+    "glow_lichen",
+    "granite",
+    "gravel",
+    "tuff",
+];
 
 #[test]
 #[ignore = "needs SOULSHALE_DATAFIX_REFERENCE (scripts/reference-worlds.sh)"]
@@ -77,6 +88,11 @@ fn release(version: &str) {
                  view-distance=2\nsimulation-distance=2\nmax-tick-time=-1\n",
                 free_port()
             ),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("soulshale.toml"),
+            "[performance.chunks]\nvanilla-feature-order = true\n",
         )
         .unwrap();
         if own_format {
@@ -172,8 +188,7 @@ fn compare(before: &World, vanilla: &World, ours: &World, found: &mut Vec<String
                     below += 1;
                     different_below += u32::from(a != b);
                 }
-                // The lowest layer is bedrock or open, the same in every run.
-                if a != b && (y >= 0 || (y == -4 && i < 256)) {
+                if a != b && (y >= 0 || !(of_feature(a) || of_feature(b))) {
                     let i = i32::try_from(i).unwrap();
                     found.push(format!(
                         "{at:?} at {} {} {}: {a}, Vanilla has {b}",
@@ -205,12 +220,10 @@ fn compare(before: &World, vanilla: &World, ours: &World, found: &mut Vec<String
         ));
     }
     eprintln!("{different_below} of {below} blocks below Y 0 differ from Vanilla");
-    if different_below > KNOWN_DIFFERENT_BELOW {
+    if different_below > MAX_FEATURES_BELOW {
         found.push(format!(
-            "depth: {different_below} blocks differ, more than the known {KNOWN_DIFFERENT_BELOW}"
+            "depth: {different_below} blocks differ, more than {MAX_FEATURES_BELOW}"
         ));
-    } else if different_below > VANILLA_SPREAD_BELOW {
-        found.push(format!("depth: {different_below} blocks differ"));
     }
     for (uuid, (at, entity)) in &before.entities {
         if !in_area(at.1) {
@@ -238,6 +251,12 @@ fn compare(before: &World, vanilla: &World, ours: &World, found: &mut Vec<String
         }
     }
     found.extend(ours.twice.iter().map(|e| format!("twice: {e}")));
+}
+
+fn of_feature(state: &str) -> bool {
+    let name = state.split(',').next().unwrap_or(state);
+    let name = name.strip_prefix("minecraft:").unwrap_or(name);
+    name.ends_with("_ore") || name.starts_with("sculk") || FEATURE_BLOCKS.contains(&name)
 }
 
 fn in_area(pos: ChunkPos) -> bool {

@@ -320,7 +320,9 @@ decl! {
             pub source_state: BlockState,
             /// The centre.
             pub center: Vec3,
-            /// The radius; changeable.
+            /// The radius; changeable. Since 1.67 0 for the blocks an ender dragon flies
+            /// through: they drop nothing but what is in them. With a radius set here each drops
+            /// with a chance of 1 / radius; more blocks do not go.
             pub radius: f32,
             /// Flags from [`worlds::explode_flag`]; changeable.
             pub flags: u32,

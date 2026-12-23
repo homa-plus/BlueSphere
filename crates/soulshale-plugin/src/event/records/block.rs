@@ -375,12 +375,13 @@ impl<'a> PistonEvent<'a> {
         self.raw.facing
     }
 
-    ///  The blocks it moves.
+    ///  The blocks it moves: those it pushes, or those a retracting sticky piston pulls
+    ///  (since 1.67; empty when it leaves the block in front of it).
     pub fn moved(&self) -> &'a [abi::BlockPos] {
         self.lent.items(self.raw.moved)
     }
 
-    ///  The blocks it breaks.
+    ///  The blocks it breaks, on their way.
     pub fn broken(&self) -> &'a [abi::BlockPos] {
         self.lent.items(self.raw.broken)
     }

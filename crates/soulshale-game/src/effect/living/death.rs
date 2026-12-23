@@ -109,6 +109,9 @@ pub fn player_death_effects(level: &mut Level, id: EntityId, cramming: i32) {
                 }
                 let cobweb = soulshale_data::block::ids::COBWEB.default_state();
                 for at in chosen {
+                    if !crate::hook_events::change_block_in(level, id, at, cobweb) {
+                        continue;
+                    }
                     level.set_block(at, cobweb, 3);
                     level.level_event(None, 3018, at, 0);
                 }

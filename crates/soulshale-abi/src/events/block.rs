@@ -171,9 +171,10 @@ decl! {
             pub extending: Bool,
             /// Its facing, one of [`face`].
             pub facing: u32,
-            /// The blocks it moves.
+            /// The blocks it moves: those it pushes, or those a retracting sticky piston pulls
+            /// (since 1.67; empty when it leaves the block in front of it).
             pub moved: Items<BlockPos>,
-            /// The blocks it breaks.
+            /// The blocks it breaks, on their way.
             pub broken: Items<BlockPos>,
         }
         /// `SIGN_CHANGE`.

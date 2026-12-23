@@ -1,8 +1,9 @@
 //! A template placed in parts against the same template placed in one go.
 
-use soulshale_base::{BlockPos, Vec3};
+use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_block::StateExt;
-use soulshale_data::block::property::{EAST, WATERLOGGED};
+use soulshale_data::block::property::{EAST, FACING, STAIRS_SHAPE, WATERLOGGED};
+use soulshale_data::block::values::StairsShape;
 use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_worldgen::template::structure::{
@@ -201,4 +202,29 @@ fn blocks_taken_between_two_parts_stay_away() {
     assert_eq!(level.block(fence), BlockState::AIR);
     let nbt = level.block_entity_nbt(chest).expect("chest");
     assert!(!matches!(nbt.get("Items"), Some(Tag::List(List(l))) if !l.is_empty()));
+}
+
+/// Stairs beside a template take their shape from the block behind them, two blocks away from
+/// the template and here in the next chunk.
+#[test]
+fn stairs_beside_a_template_look_into_the_next_chunk() {
+    let mut level = flat_level();
+    let stairs = BlockPos::new(15, -60, 8);
+    let east = ids::OAK_STAIRS.default_state().set(FACING, Direction::East);
+    level.set_block(stairs, east, update::CLIENTS);
+    let behind = ids::OAK_STAIRS
+        .default_state()
+        .set(FACING, Direction::North);
+    level.set_block(stairs.offset(1, 0, 0), behind, update::CLIENTS);
+    let stone = StructureBlockInfo {
+        pos: BlockPos::ZERO,
+        state: ids::STONE.default_state(),
+        nbt: None,
+    };
+    let template = StructureTemplate::filled(BlockPos::new(1, 1, 1), vec![stone], Vec::new());
+    assert!(level.place_structure(&template, stairs.offset(-1, 0, 0), &settings(false)));
+    assert_eq!(
+        level.block(stairs).get(STAIRS_SHAPE),
+        Some(StairsShape::OuterLeft)
+    );
 }

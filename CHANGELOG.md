@@ -59,6 +59,13 @@ version shows its section.
 
 ### Plugins
 
+- **Protection plugins see every block a sticky piston pulls.** The event of a retracting piston
+  named no blocks. Now it names exactly those that move or break.
+- **Plugins can keep an ender dragon from destroying blocks.** The blocks it flies through come as
+  an explosion event of the dragon (`EntityExplodeEvent` for Java plugins): cancel it, or keep
+  single blocks. The same goes for changes that had no event yet: crops a ravager tramples, a
+  copper golem that becomes a statue, frogspawn, cobwebs of the Weaving effect and the rose of a
+  wither's victim.
 - **Rust SDK 2.0: safe plugin code can no longer damage the server's memory.** Functions of
   `soulshale_plugin::raw` that take pointers are now `unsafe`, and nearly all of them have a safe
   call. Plugins that are already built keep running without a change. Who rebuilds a plugin with the
@@ -109,6 +116,9 @@ version shows its section.
 - `soulshale plugin reload <id>` (development) leaves nothing of the old build behind: its recipes,
   granted permissions, chunk tickets, boss bars and structure templates go before the new build
   loads. Before, they stayed until a restart, and the new build could not register its recipes.
+- A plugin's `chunks::set_ticket` works from every callback: called in a command or an event it
+  answered success, but the chunk was never kept loaded. A position outside the world is refused at
+  once.
 - A native plugin that is turned off no longer keeps an empty server from pausing or joining players
   in the configuration phase, and its recipes go whatever namespace they are in.
 - Plugins can tell whether another plugin listens to one of their own events (`has_handlers`) and

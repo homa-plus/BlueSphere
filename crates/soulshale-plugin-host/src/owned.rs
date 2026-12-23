@@ -78,6 +78,9 @@ impl Inner {
         self.remove_children(local);
         self.drop_interop(local);
         if let Some(plugin) = self.plugin(local) {
+            // Before the server drops its part: a queued write that applies meanwhile either sees
+            // it or registers what the server drops then.
+            plugin.tag.stop();
             hang_report::remove_plugin(plugin.abi_id);
             plugin.keeps_awake.store(false, Ordering::Relaxed);
             if let Some(server) = self.server() {
