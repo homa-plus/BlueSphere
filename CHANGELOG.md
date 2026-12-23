@@ -95,6 +95,11 @@ version shows its section.
   Linux, Windows and macOS. More in
   [Tick times, memory and CPU use](docs/plugins-items.md#tick-times-memory-and-cpu-use). Plugin ABI
   `soulshale.server` 1.12.
+- Plugins can tell whether a permission was allowed or denied to a player on purpose or is just not
+  set (`Player::permission_state`, plugin ABI `soulshale.commands` 1.10). More in
+  [Permissions](docs/plugins-commands.md#permissions).
+- Plugins can rotate and mirror single block states or whole palettes the way structures are placed
+  (`BlockState::transformed`, `transform_states`, plugin ABI `soulshale.blocks` 1.17).
 - What a plugin changes in `InventoryPickupItemEvent` (the hopper's or hopper minecart's slots, the
   lying item) applies at once, like on Paper. Before, a slot it wrote could stay unwritten, with
   "an event changed ..." in the console.

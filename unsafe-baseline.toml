@@ -109,7 +109,9 @@
 # (`api/audio.rs`, `audio.rs`), and the fake provider of their test (`api/audio_tests.rs`).
 # 233: + `ResourcePacksOut::add` and its reads of the plugin's texts (`events/packs.rs`);
 # `enable` and `disable` are called in one place each (`switch.rs`).
-"crates/soulshale-plugin-host" = 233
+# 235: + the permission provider of `permissions_tests.rs`: a provider is an
+# `unsafe extern "C" fn` by the plugin interface and reads the node and output it gets.
+"crates/soulshale-plugin-host" = 235
 # 23: + reading the configuration event and its call of `ResourcePacksOut::add`.
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 23
 # 3: the allocator setting jemalloc reads by symbol name and the two steps of taking over an

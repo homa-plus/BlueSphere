@@ -131,6 +131,32 @@ fn snbt(text: &str) -> Result<soulshale_nbt::Compound> {
     super::items::snbt_compound(text)
 }
 
+/// Mirrors and then rotates states as a placed template does; checks everything before it
+/// writes.
+fn transform_states(
+    states: &[BlockState],
+    rotation: u32,
+    mirror: u32,
+    out: &mut [BlockState],
+) -> Result<()> {
+    use soulshale_worldgen::template::transform::{mirror_state, rotate_state};
+    let rotation = super::structures::rotation_of(rotation)?;
+    let mirror = super::structures::mirror_of(mirror)?;
+    if out.len() != states.len() {
+        return Err(Error::invalid("the output has another length"));
+    }
+    let known = |&id: &BlockState| id == block_state::NONE || plugin_state(id).is_some();
+    if !states.iter().all(known) {
+        return Err(Error::invalid("unknown block state id"));
+    }
+    for (out, &id) in out.iter_mut().zip(states) {
+        *out = plugin_state(id).map_or(id, |state| {
+            u32::from(rotate_state(mirror_state(state, mirror), rotation).0)
+        });
+    }
+    Ok(())
+}
+
 impl BlocksGlobal for Services {
     fn parse_state(&self, _caller: &Caller<'_>, text: &str) -> Result<BlockState> {
         parse_state(text)
@@ -196,6 +222,17 @@ impl BlocksGlobal for Services {
         );
         shape_out(state.outline_shape(), offset, out);
         Ok(())
+    }
+
+    fn transform_states(
+        &self,
+        _caller: &Caller<'_>,
+        states: &[BlockState],
+        rotation: u32,
+        mirror: u32,
+        out: &mut [BlockState],
+    ) -> Result<()> {
+        transform_states(states, rotation, mirror, out)
     }
 }
 
@@ -883,6 +920,187 @@ blocks_write!(LevelView<'_> {});
 #[cfg(test)]
 mod tests {
     use super::*;
+    use soulshale_abi::structures::{mirror, rotation};
+
+    fn turned(states: &[BlockState], rotation: u32, mirror: u32) -> Vec<BlockState> {
+        let mut out = vec![0; states.len()];
+        transform_states(states, rotation, mirror, &mut out).expect("known states");
+        out
+    }
+
+    /// Every state of every block: four quarter turns and two mirrorings give the state back,
+    /// a half turn is two quarter turns, and the block stays the same.
+    #[test]
+    fn all_states_turn_back() {
+        let all: Vec<BlockState> = (0..=u32::from(u16::MAX))
+            .take_while(|&id| plugin_state(id).is_some())
+            .collect();
+        assert!(all.len() > 20_000);
+        let quarter = |s: &[BlockState]| turned(s, rotation::CLOCKWISE_90, mirror::NONE);
+        let once = quarter(&all);
+        let half = quarter(&once);
+        let back = quarter(&half);
+        assert_eq!(half, turned(&all, rotation::CLOCKWISE_180, mirror::NONE));
+        assert_eq!(
+            back,
+            turned(&all, rotation::COUNTERCLOCKWISE_90, mirror::NONE)
+        );
+        assert_eq!(quarter(&back), all);
+        let block = |id: &BlockState| plugin_state(*id).expect("a state").block();
+        for mirrored in [mirror::LEFT_RIGHT, mirror::FRONT_BACK] {
+            let flipped = turned(&all, rotation::NONE, mirrored);
+            assert_eq!(turned(&flipped, rotation::NONE, mirrored), all);
+            assert!(flipped.iter().map(block).eq(all.iter().map(block)));
+        }
+        assert!(once.iter().map(block).eq(all.iter().map(block)));
+    }
+
+    #[test]
+    fn states_turn_as_in_vanilla() {
+        let quarter = (rotation::CLOCKWISE_90, mirror::NONE);
+        let left_right = (rotation::NONE, mirror::LEFT_RIGHT);
+        let front_back = (rotation::NONE, mirror::FRONT_BACK);
+        // Mirrored first: the other order would face east.
+        let both = (rotation::CLOCKWISE_90, mirror::LEFT_RIGHT);
+        for (from, (rotation, mirror), to) in [
+            (
+                "oak_stairs[facing=north,shape=outer_left]",
+                quarter,
+                "oak_stairs[facing=east,shape=outer_left]",
+            ),
+            (
+                "oak_stairs[facing=north,shape=outer_left]",
+                left_right,
+                "oak_stairs[facing=south,shape=outer_right]",
+            ),
+            ("oak_stairs[facing=north]", both, "oak_stairs[facing=west]"),
+            ("rail[shape=north_east]", quarter, "rail[shape=south_east]"),
+            (
+                "rail[shape=north_east]",
+                front_back,
+                "rail[shape=north_west]",
+            ),
+            (
+                "powered_rail[shape=ascending_north]",
+                quarter,
+                "powered_rail[shape=ascending_east]",
+            ),
+            (
+                "oak_door[facing=north,hinge=left]",
+                quarter,
+                "oak_door[facing=east,hinge=left]",
+            ),
+            (
+                "oak_door[facing=north,hinge=left]",
+                left_right,
+                "oak_door[facing=south,hinge=right]",
+            ),
+            ("oak_sign[rotation=3]", quarter, "oak_sign[rotation=7]"),
+            ("oak_sign[rotation=3]", front_back, "oak_sign[rotation=13]"),
+            (
+                "oak_wall_sign[facing=west]",
+                quarter,
+                "oak_wall_sign[facing=north]",
+            ),
+            ("oak_log[axis=x]", quarter, "oak_log[axis=z]"),
+            ("oak_log[axis=y]", quarter, "oak_log[axis=y]"),
+            (
+                "chest[facing=north,type=left]",
+                quarter,
+                "chest[facing=east,type=left]",
+            ),
+        ] {
+            let id = |text| u32::from(parse_state(text).expect("a state").0);
+            assert_eq!(turned(&[id(from)], rotation, mirror), [id(to)], "{from}");
+        }
+    }
+
+    #[test]
+    fn a_refused_turn_writes_nothing() {
+        let stone = u32::from(parse_state("stone").expect("stone").0);
+        let states = [stone, block_state::NONE];
+        assert_eq!(
+            turned(&states, rotation::CLOCKWISE_90, mirror::FRONT_BACK),
+            states
+        );
+        let unknown = [stone, u32::MAX - 1];
+        for (states, rotation, mirror, len) in [
+            (&unknown, rotation::NONE, mirror::NONE, 2),
+            (&states, 4, mirror::NONE, 2),
+            (&states, rotation::NONE, 3, 2),
+            (&states, rotation::NONE, mirror::NONE, 1),
+            (&states, rotation::NONE, mirror::NONE, 3),
+        ] {
+            let mut out = vec![7; len];
+            let refused = transform_states(states, rotation, mirror, &mut out);
+            assert_eq!(refused.map_err(|e| e.code), Err(status::INVALID_ARGUMENT));
+            assert_eq!(out, vec![7; len]);
+        }
+    }
+
+    /// The states are those a template placed with the same rotation and mirror leaves.
+    #[test]
+    fn states_turn_as_a_placed_template() {
+        use soulshale_worldgen::template::structure::StructureTemplate;
+        use soulshale_worldgen::template::transform::transform;
+        let blocks = [
+            "oak_stairs[facing=west,shape=inner_left]",
+            "rail[shape=south_west]",
+            "oak_sign[rotation=5]",
+            "oak_log[axis=x]",
+            "chest[facing=south,type=right]",
+            "vine[north=true,up=true]",
+            "glow_lichen[east=true,down=true]",
+            "cobblestone_wall[north=tall,east=low]",
+            "crafter[orientation=north_up]",
+        ];
+        let states: Vec<_> = blocks.map(|b| parse_state(b).expect("a state")).into();
+        let start = soulshale_base::BlockPos::new(0, -50, 0);
+        let mut level = crate::test_level::flat_level();
+        for (x, &state) in (0..).zip(&states) {
+            // Every second block: none touches another.
+            level.set_block(
+                start.offset(2 * x, 0, 0),
+                state,
+                update::CLIENTS | update::KNOWN_SHAPE,
+            );
+        }
+        let size = soulshale_base::BlockPos::new(2 * 9, 1, 1);
+        let template: StructureTemplate = level.capture_structure(start, size, false, &[]);
+        let ids: Vec<BlockState> = states.iter().map(|s| u32::from(s.0)).collect();
+        for rotation in 0..4 {
+            for mirror in 0..3 {
+                let mut level = crate::test_level::flat_level();
+                let settings = soulshale_game::block::PlaceSettings {
+                    mirror: super::super::structures::mirror_of(mirror).expect("a mirror"),
+                    rotation: super::super::structures::rotation_of(rotation).expect("a rotation"),
+                    ignore_entities: true,
+                    integrity: 1.0,
+                    seed: 1,
+                    strict: true,
+                    palette: None,
+                };
+                assert!(level.place_structure(&template, start, &settings));
+                let placed: Vec<BlockState> = (0..)
+                    .zip(&states)
+                    .map(|(x, _)| {
+                        let at = transform(
+                            soulshale_base::BlockPos::new(2 * x, 0, 0),
+                            settings.mirror,
+                            settings.rotation,
+                            soulshale_base::BlockPos::ZERO,
+                        );
+                        u32::from(level.block(start.offset(at.x, at.y, at.z)).0)
+                    })
+                    .collect();
+                assert_eq!(
+                    turned(&ids, rotation, mirror),
+                    placed,
+                    "{rotation} {mirror}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn block_state_and_inventory_commit_together() {

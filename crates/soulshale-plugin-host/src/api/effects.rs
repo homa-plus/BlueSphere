@@ -174,6 +174,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "face_sturdy",
             "state_shape",
             "state_outline",
+            "transform_states",
         ],
     ),
     (
@@ -253,6 +254,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "answer",
             "hold_answer",
             "release_answer",
+            "permission_state",
         ],
     ),
     (
