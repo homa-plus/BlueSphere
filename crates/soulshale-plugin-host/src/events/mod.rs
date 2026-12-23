@@ -727,15 +727,6 @@ pub struct LoginOutcome {
     pub profile: Option<String>,
 }
 
-/// What the plugins changed of a player's death.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlayerDeath {
-    /// The death message a plugin set (an empty one shows none); `None` keeps the server's.
-    pub message: Option<NewText>,
-    /// Whether the player keeps its inventory and experience.
-    pub keep_inventory: bool,
-}
-
 /// The block of an interaction on a block.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InteractTarget<'a> {
@@ -749,7 +740,10 @@ pub struct InteractTarget<'a> {
     pub cursor: Option<[f64; 3]>,
 }
 
+mod death;
 mod player;
+
+pub use death::{DeathSound, EntityDying, PlayerDeath, Victim};
 
 impl Inner {
     /// Fires a plugin event (`index` of its name) to every plugin except the firing plugin

@@ -631,9 +631,12 @@ impl Connection {
             ))));
         }
         if chat.settings.keys.is_empty() {
-            log::warn!(
-                "Ignoring chat session from {} due to missing Services public key",
-                chat.name
+            self.movement.warnings.warn(
+                "Ignoring chat sessions due to missing Services public key",
+                format_args!(
+                    "Ignoring chat session from {} due to missing Services public key",
+                    chat.name
+                ),
             );
             return Ok(());
         }

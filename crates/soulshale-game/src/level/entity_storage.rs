@@ -606,8 +606,14 @@ impl Level {
                 continue;
             };
             let mut bytes = Vec::new();
-            if soulshale_nbt::write::write_stored_compound(&nbt, &mut bytes).is_ok() {
-                list.push(bytes.into());
+            match soulshale_nbt::write::write_stored_compound(&nbt, &mut bytes) {
+                Ok(()) => list.push(bytes.into()),
+                Err(e) => log::error!(
+                    "Cannot save the entity {:?} {:?} at {:?}: {e}",
+                    nbt.get("id"),
+                    nbt.get("UUID"),
+                    nbt.get("Pos")
+                ),
             }
         }
         (list, written)
@@ -953,17 +959,11 @@ impl Level {
     /// Removes the entities of a chunk that unloaded (they were written back before):
     /// `processChunkUnload` unloads each root vehicle with all its passengers
     /// (`getPassengersAndSelf`), also those sitting in another chunk, as they were saved with
-    /// it. A passenger of a vehicle in another chunk stays: it is saved with that vehicle.
+    /// it. A passenger of a vehicle in another chunk stays: it is saved with that vehicle. So
+    /// does a vehicle with exactly one player aboard, which goes with that player's data.
     pub(super) fn remove_entities(&mut self, chunk: ChunkPos) {
         let store = &self.entities.store;
-        let roots: Vec<EntityId> = store
-            .sections()
-            .in_chunk(chunk.x, chunk.z)
-            .filter(|&id| {
-                store.get(id).is_some_and(|e| e.kind() != ids::PLAYER)
-                    && self.entities.vehicle_of(id).is_none()
-            })
-            .collect();
+        let roots: Vec<EntityId> = self.unloading_roots(chunk).collect();
         let mut ids = Vec::with_capacity(roots.len());
         for root in roots {
             let start = ids.len();
@@ -986,6 +986,18 @@ impl Level {
         self.parked_entities.remove(&chunk);
         self.entity_chunks.remove(&chunk);
         self.entities.cut_written(chunk, &[]);
+    }
+
+    /// The root vehicles of `chunk` that unload with it (`shouldBeSaved`, as in
+    /// [`Level::entity_records`]).
+    fn unloading_roots(&self, chunk: ChunkPos) -> impl Iterator<Item = EntityId> + '_ {
+        let store = &self.entities.store;
+        let ids = store.sections().in_chunk(chunk.x, chunk.z);
+        ids.filter(move |&id| {
+            store.get(id).is_some_and(|e| e.kind() != ids::PLAYER)
+                && self.entities.vehicle_of(id).is_none()
+                && self.player_passengers(id) != 1
+        })
     }
 
     /// Loads the POI of a chunk that became live and checks them against its blocks
@@ -1071,12 +1083,7 @@ impl Level {
     /// loaded loads here (Vanilla reads only its entity record); one that cannot load keeps
     /// them live.
     pub(crate) fn unload_hidden_entities(&mut self, chunk: ChunkPos) {
-        let store = &self.entities.store;
-        let any = store
-            .sections()
-            .in_chunk(chunk.x, chunk.z)
-            .any(|id| store.get(id).is_some_and(|e| e.kind() != ids::PLAYER));
-        if !any {
+        if self.unloading_roots(chunk).next().is_none() {
             return;
         }
         if !self.chunks.is_loaded_full(chunk) {

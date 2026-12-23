@@ -376,9 +376,12 @@ impl Session {
             let severity = r.vari32().unwrap_or(-1);
             let packet = r.vari32().unwrap_or(-1);
             let context = r.string("context", 1024).unwrap_or_default();
-            log::warn!(
-                "Bedrock client {who} rejected packet {packet} (violation {kind}, severity {severity}): {context:?}; last sent {}",
-                self.sent_ids
+            self.warnings.warn(
+                "A Bedrock client rejected packets",
+                format_args!(
+                    "Bedrock client {who} rejected packet {packet} (violation {kind}, severity {severity}): {context:?}; last sent {}",
+                    self.sent_ids
+                ),
             );
         }
     }

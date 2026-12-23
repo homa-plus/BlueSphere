@@ -14,6 +14,26 @@ version shows its section.
 - If something cannot be saved, everything else is. The console says what is missing, since when
   and what you can do, and repeats it at growing intervals. `stop` lists what is not saved and ends
   with exit code 1 then. More in [Worlds](docs/worlds.md#saving).
+- What does not fit into a saved chunk or player any more (above 1 GiB) still goes to a file in
+  `set-aside/`, and now it is back in its place when the chunk or player is loaded again. Keep that
+  folder with the world. Files written there by earlier versions are not read on their own.
+- Restoring a backup reads and checks the whole backup and the free disk space first. If something
+  is wrong with it, nothing is changed. A restore that was interrupted is noticed at the next
+  start: the server does not open the half restored world and says what to do.
+- A backup that is scheduled for a restore is no longer deleted by `backup.keep`.
+- Backups keep extra worlds apart whose folders have the same name, and they include extra worlds
+  that were unloaded since the start.
+- After a crash, a world that was in the middle of a tick is no longer saved: it keeps its last
+  save, together with all other worlds and the players. Before, with `parallel-dimensions = false`
+  its animals, item frames and dropped items could be missing. The console names what is not saved.
+- A world copied to another server with an unfinished `soulshale/transfer.redo` no longer changes
+  the other worlds of that server: the start stops with an explanation. The same happens once for
+  a server with extra worlds that was killed on an older version: the message names the file to
+  copy.
+- A world folder with symbolic links is refused before anything is written into it.
+- Broken data packs are reported instead of stopping the server: very long chains of density
+  functions or advancements, and flat worlds with layers above the height limit.
+- A chest boat or mount whose chunk unloads while exactly one player rides it no longer disappears.
 - Each world can have its own game rules, weather, time and difficulty, like on Paper. The new
   option `separate-values` under `[worlds]` in `soulshale.toml` decides: with `"auto"` (default)
   all worlds share them as in Vanilla, and as soon as there are Java plugins in `plugins/` each
@@ -29,6 +49,9 @@ version shows its section.
 
 ### Plugins
 
+- The commands of a WebAssembly plugin work as soon as it is loaded with `/wasm grant`,
+  `/wasm approve` or `/wasm reload`, also in the suggestions of players who are online, without a
+  restart.
 - Choose plugins your server must not run without, for example your land protection:
   `required = ["WorldGuard"]` under `[plugins]` in `soulshale.toml`, for native, WebAssembly and Java
   plugins. While one of them is missing, crashed or disabled, only operators can join; the console
@@ -99,6 +122,15 @@ version shows its section.
 - `ShootBowEvent.consumable` of a player's bow is the one arrow that is shot, not the whole stack.
 - `VehicleDamageEvent.damage` has the damage of the hit also when the vehicle breaks
   (`VEHICLE_DESTROY`); it was 0 (`soulshale.events` 1.48).
+- Plugins can cancel a death, like on Paper: `PLAYER_DEATH` is cancellable, and the new
+  `ENTITY_DYING` asks about mobs, armor stands and the ender dragon before anything of the death
+  happens. Who lives on keeps every item, the level and the experience, with the health the plugin
+  sets. Both events have the drops, the experience and the death sound to change; a player's also
+  the level and experience after the respawn, apart from the inventory, and the text of the death
+  screen (plugin ABI `soulshale.events` 1.50). Bukkit plugins get this with the next Open Bukkit
+  Layer.
+- What a plugin writes into the inventory of a dying piglin or allay in the death event no longer
+  ends in an error line in the console.
 - Plugins can read, change and replace the projectile of a bow or crossbow while it is shot: it is
   there during `ShootBowEvent`, what they write flies, and another entity's UUID in
   `ShootBowEvent.projectile` takes its place (`soulshale.events` 1.49). A projectile removed there,
@@ -156,11 +188,30 @@ version shows its section.
 - `bedrock.lan-discovery`: players whose connection offer names no Xbox Live identity always get
   the offline UUID of their name, as the option describes. Off by default.
 
+### Tunnel
+
+- The address of a player who comes through the tunnel cannot be forged on the way: the relay signs
+  it, and the server refuses a connection whose signature is missing or wrong. This works by itself
+  as soon as the relay is up to date too. With an older relay everything stays as it was.
+
+### Logs and names
+
+- A warning that a player's client causes again and again, for example "Player moved too quickly!",
+  is in the log at most once per second and player; the next line says how often it came.
+- Old logs can be deleted by themselves: `keep-days` under `[logging]` in `soulshale.toml` is the
+  number of days `logs/<date>-<n>.log.gz` are kept. Without it all of them stay, as before.
+- With `online-mode=false`, nobody can join under the name of a player who is online, whatever the
+  case: `steve` is refused while `Steve` plays. `security.unique-offline-names = false` turns this
+  off; the `vanilla` and `spigot` profiles let both play, like Vanilla and Paper.
+
 ### Fixes
 
 - A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone
   when the connection of one player cannot be taken over. Only that player has to join again, and
   the console says who it was and why.
+- `/plugins` shows operators of level 3 and above why a plugin failed. Everyone else sees that it
+  failed.
+- Frostbites no longer spawn on Peaceful, and those already there disappear, as in Vanilla.
 - Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
   client that clicks, digs or picks a block with no open side gets no answer about it. Blocks a
   player can see, and those around a mined block, are sent as before.

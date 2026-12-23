@@ -492,6 +492,14 @@ impl PlayerList {
             .cloned()
     }
 
+    /// Whether another online player has `name`, ignoring ASCII case. Players a plugin placed do
+    /// not count: they may carry the name of a real one.
+    pub fn has_other_named(&self, name: &str, uuid: Uuid) -> bool {
+        self.lock()
+            .iter()
+            .any(|p| !p.fake && p.uuid != uuid && p.name.eq_ignore_ascii_case(name))
+    }
+
     /// The tab list entries of all players, with current latencies.
     pub fn info_entries(&self) -> Vec<InfoEntry> {
         self.lock().iter().map(PlayerEntry::current_info).collect()

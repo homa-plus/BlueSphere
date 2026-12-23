@@ -88,9 +88,6 @@ const CLIENT_TICK: Duration = Duration::from_millis(50);
 /// (`forceSendPlayerSupportBlocks`).
 const SUPPORT_BLOCKS_INTERVAL: i32 = 200;
 
-/// Ticks between two "moved wrongly" warnings of one player.
-const WRONGLY_LOG_INTERVAL: i32 = 20;
-
 /// `Mth.wrapDegrees`.
 pub fn wrap_degrees(angle: f32) -> f32 {
     let mut a = angle % 360.0;
@@ -227,26 +224,14 @@ impl Movement {
             stuck: Vec3::ZERO,
             lag_allowance: LAG_BURST_PACKETS,
             lag_clock: None,
-            wrongly_logged: None,
-            wrongly_held: 0,
+            warnings: soulshale_base::log_limit::LogLimit::default(),
             floating: super::floating::Floating::default(),
         }
     }
 
-    /// Logs "moved wrongly" (Vanilla logs every one): at most once per second and player,
-    /// the rest as a count, so one client cannot flood the log.
     fn warn_moved_wrongly(&mut self) {
-        if self.wrongly_log_due() {
-            log::warn!("Player moved wrongly!");
-            self.wrongly_logged = Some(self.tick_count);
-        } else {
-            self.wrongly_held = self.wrongly_held.saturating_add(1);
-        }
-    }
-
-    fn wrongly_log_due(&self) -> bool {
-        self.wrongly_logged
-            .is_none_or(|at| self.tick_count.wrapping_sub(at) >= WRONGLY_LOG_INTERVAL)
+        let what = "Player moved wrongly!";
+        self.warnings.warn(what, format_args!("{what}"));
     }
 
     /// A teleport waits for the client's confirmation (moves are ignored meanwhile).
@@ -375,11 +360,7 @@ impl Movement {
         self.path.clear();
         self.tick_count = self.tick_count.wrapping_add(1);
         self.known_move_packets = self.received_move_packets;
-        if self.wrongly_held > 0 && self.wrongly_log_due() {
-            let held = std::mem::take(&mut self.wrongly_held);
-            log::warn!("Player moved wrongly {held} more times in the last second");
-            self.wrongly_logged = Some(self.tick_count);
-        }
+        self.warnings.flush();
         // TODO(milestone 3): the "floating too long" kick needs `noBlocksAround`, i.e. block
         // collision.
     }
@@ -789,7 +770,9 @@ impl Movement {
                         target.y - self.first_good.y,
                         target.z - self.first_good.z,
                     );
-                    log::warn!("Player moved too quickly! {},{},{}", d.x, d.y, d.z);
+                    let what = "Player moved too quickly!";
+                    self.warnings
+                        .warn(what, format_args!("{what} {},{},{}", d.x, d.y, d.z));
                 }
                 let (pos, y, x) = (body.pos, body.y_rot, body.x_rot);
                 self.teleport(body, pos, y, x, sink);

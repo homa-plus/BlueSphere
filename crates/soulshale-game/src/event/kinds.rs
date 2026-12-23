@@ -125,6 +125,9 @@ event_kinds! {
     /// An entity died and is about to drop its loot; players too,
     /// before their inventory drops.
     EntityDrops = 0x204,
+    /// Since 1.50. A mob or armor stand is about to die ([`Dying`](super::Dying)); cancellable:
+    /// it lives on.
+    EntityDying = 0x22C,
     /// A mob is about to change its target; cancellable.
     EntityTarget = 0x205,
     /// An explosion is about to happen; cancellable.

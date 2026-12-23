@@ -72,7 +72,8 @@ impl Digging {
             && (hit.y - center.y).abs() < limit
             && (hit.z - center.z).abs() < limit)
         {
-            log::warn!("Rejecting UseItemOnPacket: location too far away from hit block {pos:?}");
+            let what = "Rejecting UseItemOnPacket: location too far away from hit block";
+            self.warnings.warn(what, format_args!("{what} {pos:?}"));
             return;
         }
         let (min_y, max_y) = (ctx.level.min_y(), ctx.level.max_y());

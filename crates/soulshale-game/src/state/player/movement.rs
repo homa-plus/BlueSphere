@@ -60,10 +60,8 @@ pub struct Movement {
     /// found it in slows the next `Entity.move`, of a move packet or of the server's own
     /// travel ([`Self::take_stuck`]).
     pub stuck: Vec3,
-    /// The tick of the last "moved wrongly" warning and the warnings held back since: the
-    /// log shows one per second and player, with a count of the rest.
-    pub(crate) wrongly_logged: Option<i32>,
-    pub(crate) wrongly_held: u32,
+    /// The warnings the player's packets cause (Vanilla logs every one).
+    pub(crate) warnings: soulshale_base::log_limit::LogLimit,
     /// Move packets the client may still send in real time (`movement.too-fast-lag-compensation`):
     /// one per 50 ms since `lag_clock`, at most [`LAG_BURST_PACKETS`].
     pub(crate) lag_allowance: u32,
