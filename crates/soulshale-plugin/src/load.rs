@@ -124,7 +124,8 @@ impl<P: Send + 'static, M: Mode<P>> Load<P, M> {
             drop: Some(drop_box::<Box<ModifyEntry>>),
             user: user.user(),
         };
-        user.settle(raw::data::modify_registry(&spec))
+        // SAFETY: the functions match `user`, which stays valid until the host drops it.
+        user.settle(unsafe { raw::data::modify_registry(&spec) })
     }
 
     /// The key of a name, resolved once: `load.key("minecraft:gold_nugget")`.
@@ -247,7 +248,9 @@ impl<P: Send + 'static, M: Mode<P>, E: EventKind> On<'_, P, M, E> {
             drop: Some(drop_box::<F>),
             user: user.user(),
         };
-        user.settle(raw::events::subscribe(&spec)).map(Subscription)
+        // SAFETY: the functions match `user`, which stays valid until the host drops it.
+        user.settle(unsafe { raw::events::subscribe(&spec) })
+            .map(Subscription)
     }
 }
 

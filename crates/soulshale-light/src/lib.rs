@@ -260,6 +260,25 @@ impl LightEngine for BfsLightEngine {
     }
 
     fn relight(&self, changes: &[BlockPos], area: &Neighbours<'_>) -> Vec<(ChunkPos, ChunkLight)> {
+        self.update(changes, area, false)
+    }
+
+    fn relight_part(
+        &self,
+        changes: &[BlockPos],
+        area: &Neighbours<'_>,
+    ) -> Vec<(ChunkPos, ChunkLight)> {
+        self.update(changes, area, true)
+    }
+}
+
+impl BfsLightEngine {
+    fn update(
+        &self,
+        changes: &[BlockPos],
+        area: &Neighbours<'_>,
+        part: bool,
+    ) -> Vec<(ChunkPos, ChunkLight)> {
         let lowest = if self.has_sky {
             let lit = area
                 .iter()
@@ -268,11 +287,9 @@ impl LightEngine for BfsLightEngine {
         } else {
             i32::MAX
         };
-        update::update(self.has_sky, lowest <= -1, changes, area)
+        update::update(self.has_sky, lowest <= -1, part, changes, area)
     }
-}
 
-impl BfsLightEngine {
     /// Recomputes the light of the chunks within 1 of `center` from all light sources of the
     /// chunks within 2 (`area`), whatever light they hold. The reference [`LightEngine::relight`]
     /// is checked against, and the way to light chunks whose stored light is not trusted.

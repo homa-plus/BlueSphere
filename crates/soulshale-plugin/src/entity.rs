@@ -76,12 +76,26 @@ impl<'c> EntityMut<'c> {
 
     /// A property ([`abi::entities::prop`]).
     pub fn get(&self, prop: u32) -> Result<Value> {
-        raw::entities::get(self.ctx, self.uuid, prop).map(|v| Value::from_raw(&v))
+        // SAFETY: the host has just written the value.
+        raw::entities::get(self.ctx, self.uuid, prop).map(|v| unsafe { Value::from_raw(&v) })
+    }
+
+    /// Several properties in one call: a value per entry of `props`, [`Value::None`] for one the
+    /// entity does not have.
+    pub fn get_many(&self, props: &[u32]) -> Result<Vec<Value>> {
+        let mut values = vec![Value::None.to_raw(); props.len()];
+        raw::entities::get_many(self.ctx, self.uuid, props, &mut values)?;
+        // SAFETY: the host has just written the values.
+        Ok(values
+            .iter()
+            .map(|v| unsafe { Value::from_raw(v) })
+            .collect())
     }
 
     /// Sets a property ([`abi::entities::prop`]).
     pub fn set(&self, prop: u32, value: &Value) -> Result<()> {
-        raw::entities::set(self.ctx, self.uuid, prop, &value.to_raw())
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::entities::set(self.ctx, self.uuid, prop, &value.to_raw()) }
     }
 
     /// Its custom name as JSON text; [`ErrorCode::NotFound`] without one.
@@ -138,7 +152,8 @@ impl<'c> EntityMut<'c> {
             amount,
             operation,
         };
-        raw::entities::add_modifier(self.ctx, self.uuid, attribute.raw(), &modifier)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::entities::add_modifier(self.ctx, self.uuid, attribute.raw(), &modifier) }
     }
 
     /// Removes a modifier of an attribute.
@@ -200,7 +215,8 @@ impl<'c> EntityMut<'c> {
             kind,
             bytes: abi::Bytes::new(bytes),
         };
-        raw::entities::set_data(self.ctx, self.uuid, key, &value)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::entities::set_data(self.ctx, self.uuid, key, &value) }
     }
 
     /// Sets an `int` of its persistent data.
@@ -271,12 +287,16 @@ impl<'c> EntityMut<'c> {
 
     /// Does an action ([`Action`]); what it writes, as its documentation says.
     pub fn act(&self, action: &Action) -> Result<Value> {
-        raw::entities::act(self.ctx, self.uuid, &action.to_raw()).map(|v| Value::from_raw(&v))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::entities::act(self.ctx, self.uuid, &action.to_raw()) }
+            // SAFETY: the host has just written the value.
+            .map(|v| unsafe { Value::from_raw(&v) })
     }
 
     /// Does an action that writes a text (those marked "for `act_text`").
     pub fn act_text(&self, action: &Action) -> Result<String> {
-        raw::entities::act_text(self.ctx, self.uuid, &action.to_raw())
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::entities::act_text(self.ctx, self.uuid, &action.to_raw()) }
     }
 
     /// Hurts it as any damage does (armour, effects, invulnerability, the hurt events;
@@ -433,7 +453,8 @@ impl Goal {
             drop: Some(drop_box::<GoalFns>),
             user: user.user(),
         };
-        user.settle(raw::ai::add_goal(ctx, mob, &spec))
+        // SAFETY: the functions match `user`, which stays valid until the host drops it.
+        user.settle(unsafe { raw::ai::add_goal(ctx, mob, &spec) })
     }
 }
 

@@ -208,12 +208,14 @@ fn broadcast(range: f64, except: Uuid) -> Broadcast {
 impl Player {
     /// Plays a sound at a position for this player only.
     pub fn play_sound(&self, sound: &Sound<'_>, pos: Vec3) -> Result<()> {
-        raw::players::play_sound(self.uuid(), &sound.raw(pos))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::players::play_sound(self.uuid(), &sound.raw(pos)) }
     }
 
     /// Shows particles at a position to this player only.
     pub fn show_particles(&self, particles: &Particles<'_>, pos: Vec3) -> Result<()> {
-        raw::players::spawn_particle(self.uuid(), &particles.raw(pos))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::players::spawn_particle(self.uuid(), &particles.raw(pos)) }
     }
 }
 
@@ -223,13 +225,15 @@ impl World {
     /// tick.
     pub fn play_sound(&self, sound: &Sound<'_>, pos: Vec3) -> Result<()> {
         let to = broadcast(sound.range, sound.except);
-        raw::worlds::play_sound(self.0, &sound.raw(pos), &to)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::worlds::play_sound(self.0, &sound.raw(pos), &to) }
     }
 
     /// Shows particles at a position to the players of the world in range, in one call
     /// (Bukkit's `World.spawnParticle`), placed as for [`World::play_sound`].
     pub fn show_particles(&self, particles: &Particles<'_>, pos: Vec3) -> Result<()> {
         let to = broadcast(particles.range, particles.except);
-        raw::worlds::particles(self.0, &particles.raw(pos), &to)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::worlds::particles(self.0, &particles.raw(pos), &to) }
     }
 }

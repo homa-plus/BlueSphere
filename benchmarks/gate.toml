@@ -41,6 +41,19 @@ chunks_short_lived_percent = 1.0
 "chunk_work.wasted_percent" = 2.0
 "chunk_work.reloaded_percent" = 2.0
 
+# Step metrics that scatter so much between unchanged nights that one published run is no base:
+# the share of reloaded chunks moved by up to ten times on the same commit. They are judged
+# against the last `runs` earlier runs of the series, published or not, with the same measuring
+# method. A value may exceed the highest of them by the distance between their highest and their
+# median (at most `max_margin`) plus `slack`, in percentage points. A run outside the span never
+# widens it. With fewer than `min_runs` runs the published run and `chunk_delivery_slack` count.
+[span]
+metrics = ["chunk_work.reloaded_percent"]
+runs = 15
+min_runs = 5
+max_margin = 25
+slack = 5
+
 # Soulshale's chunk throughput and teleport arrival (scenario `chunks`, every night), per metric:
 # worse than the median of its last 3 published runs by more than this many percent makes the
 # run red. Bands from 4 runs of one commit per profile on the nightly machine (12/2026), about

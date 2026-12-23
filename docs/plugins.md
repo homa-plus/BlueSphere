@@ -28,6 +28,7 @@ Paper and Spigot plugins run too: see [Paper and Spigot plugins](#paper-and-spig
 | [Providers and services](plugins-providers.md) | Chunk generators, populators, the permission provider, the standard contracts (placeholders, economy, groups, protection), services between plugins. |
 | [C plugins](plugins-c.md) | Writing a plugin in C (or any language with a C interface). |
 | [Coming from Paper](plugins-paper.md) | Paper's API and its counterparts here. |
+| [Moving to SDK 2.0](plugins-sdk-2.md) | What to change when a Rust plugin is rebuilt with version 2.0 of the SDK. |
 | [Building plugins with an AI agent](plugins-agents.md) | For AI agents and the people who guide them: how plugins and the server fit together, where to look things up, rules with good and bad examples, recipes, a checklist and an `AGENTS.md` template for plugin repositories. |
 | [Build a host](plugins-host.md) | Running Soulshale plugins (and the Open Bukkit Layer) on another server: the host crate and its snapshot, the contract, tiers, the events to fire first, a JVM in your process, the conformance kit. |
 
@@ -91,7 +92,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The SDK of the server version you build for (a release tag, or a path to a checkout).
-soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.37+mc26.4.1" }
+soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.38+mc26.4.1" }
 ```
 
 `src/lib.rs`:

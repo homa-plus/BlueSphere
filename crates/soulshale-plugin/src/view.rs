@@ -121,7 +121,8 @@ impl<'a> PlayerView<'a> {
             color: abi::Str::new(&sign.color),
             flags: sign.flags(),
         };
-        self.each(|viewer| raw::players::send_sign(viewer, pos, &spec))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        self.each(|viewer| unsafe { raw::players::send_sign(viewer, pos, &spec) })
     }
 
     /// Shows the data of a block entity (a banner's patterns, a skull's profile, ...): `kind`
@@ -297,7 +298,8 @@ impl<'a> PlayerView<'a> {
     /// until removed.
     pub fn tab_entry(&self, entry: &TabEntry) -> Result<()> {
         let raw = entry.raw();
-        self.with_viewers(|v| raw::client::tab_entry(&raw, v))
+        // SAFETY: every pointer in the record is borrowed for the call.
+        self.with_viewers(|v| unsafe { raw::client::tab_entry(&raw, v) })
     }
 
     /// Removes a tab list entry of the plugin from the viewers.
@@ -758,7 +760,8 @@ impl<'n> FakeSpawn<'n> {
             nbt: abi::Bytes::new(self.nbt),
             range: self.range,
         };
-        raw::client::fake_spawn(&spec).map(|id| FakeEntity { id })
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::fake_spawn(&spec) }.map(|id| FakeEntity { id })
     }
 }
 
@@ -858,7 +861,8 @@ impl TabEntry {
 
     /// Shows it to every player, also to those that join later.
     pub fn show_everyone(&self) -> Result<()> {
-        raw::client::tab_entry(&self.raw(), &[])
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::client::tab_entry(&self.raw(), &[]) }
     }
 
     /// Removes the entry with a UUID from every player and frees it.

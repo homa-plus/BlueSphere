@@ -450,7 +450,7 @@ fn stored_ticks_survive_light_updates_before_promotion() {
             saved: super::system::SaveState::default(),
         },
     );
-    chunks.relight.entry(pos).or_default().push(block.pos);
+    chunks.relight.push(pos, block.pos);
     chunks.end_tick();
     pool.run(usize::MAX);
     assert_eq!(chunks.relights().computed, 0);
@@ -604,7 +604,7 @@ fn a_save_with_light_waits_for_it_without_blocking() {
     let second = std::time::Duration::from_secs(1);
     let change = |chunks: &mut Chunks| {
         let block = BlockPos::new(1, 1, 1);
-        chunks.relight.entry(pos).or_default().push(block);
+        chunks.relight.push(pos, block);
     };
     // One update runs, another change of the same chunk waits for it.
     change(&mut chunks);

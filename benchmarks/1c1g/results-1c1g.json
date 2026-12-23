@@ -1,8 +1,8 @@
 {
   "suite": 1,
-  "date": "20261221T213659Z",
-  "commit": "7255550d25a1",
-  "code_commit": "7255550d25a1",
+  "date": "20261223T020005Z",
+  "commit": "4f52337d8381",
+  "code_commit": "4f52337d8381",
   "dirty": false,
   "hardware": {
     "cpu_model": "AMD Ryzen 5 5560U with Radeon Graphics",
@@ -874,8 +874,8 @@
         "unit": "ms",
         "better": "lower"
       },
-      "date": "20261222T011708Z",
-      "commit": "7255550d25a1",
+      "date": "20261223T050208Z",
+      "commit": "4f52337d8381",
       "results": {
         "paper": {
           "status": "failed",
@@ -890,10 +890,10 @@
             "java_heap": "-Xms256M -Xmx640M"
           },
           "load": {
-            "seconds": 108.11,
-            "host_load": 2.05,
-            "host_load_per_cpu": 0.17,
-            "cpu_pressure_percent": 83.31,
+            "seconds": 104.51,
+            "host_load": 1.59,
+            "host_load_per_cpu": 0.13,
+            "cpu_pressure_percent": 82.88,
             "steal_percent": 0,
             "unreliable": false
           },
@@ -907,15 +907,15 @@
           "mspt": {
             "source": "tick log",
             "ticks": 1200,
-            "mean": 18.72,
-            "p50": 17.92,
-            "p95": 24.09,
-            "p99": 24.66,
-            "max": 31.86,
-            "stddev": 2.16
+            "mean": 18.6,
+            "p50": 18.27,
+            "p95": 24.21,
+            "p99": 25.5,
+            "max": 25.91,
+            "stddev": 2.19
           },
           "rss_mib": 188.43,
-          "cpu_percent": 39.95,
+          "cpu_percent": 39.28,
           "observer_online": 1,
           "status": "ok",
           "profile": "balanced",
@@ -928,29 +928,29 @@
             "swap": false
           },
           "load": {
-            "seconds": 296.26,
-            "host_load": 1.35,
-            "host_load_per_cpu": 0.11,
-            "cpu_pressure_percent": 6.49,
+            "seconds": 295.24,
+            "host_load": 1.13,
+            "host_load_per_cpu": 0.09,
+            "cpu_pressure_percent": 7.29,
             "steal_percent": 0,
             "unreliable": false
           },
-          "headline": 18.72
+          "headline": 18.6
         },
         "soulshale": {
           "commands": 4005,
           "mspt": {
             "source": "tick log",
             "ticks": 1200,
-            "mean": 29.39,
-            "p50": 29.98,
-            "p95": 34.01,
-            "p99": 36.08,
-            "max": 41.33,
-            "stddev": 2.68
+            "mean": 28.9,
+            "p50": 29.03,
+            "p95": 31.75,
+            "p99": 32.49,
+            "max": 39.16,
+            "stddev": 1.88
           },
-          "rss_mib": 191.25,
-          "cpu_percent": 60.99,
+          "rss_mib": 187.59,
+          "cpu_percent": 59.68,
           "observer_online": 1,
           "status": "ok",
           "profile": "vanilla",
@@ -963,28 +963,28 @@
             "swap": false
           },
           "load": {
-            "seconds": 296.34,
-            "host_load": 1.31,
-            "host_load_per_cpu": 0.11,
-            "cpu_pressure_percent": 5.61,
+            "seconds": 295.22,
+            "host_load": 1.6,
+            "host_load_per_cpu": 0.13,
+            "cpu_pressure_percent": 6.96,
             "steal_percent": 0,
             "unreliable": false
           },
-          "headline": 29.39
+          "headline": 28.9
         },
         "vanilla": {
           "commands": 4005,
           "mspt": {
             "source": "/tick query, mean of 100-tick windows",
-            "windows": 12,
-            "mean": 98.98,
-            "p50": 95.51,
-            "p95": 110.61,
-            "p99": 163.04,
-            "max": 204
+            "windows": 11,
+            "mean": 100.3,
+            "p50": 97.7,
+            "p95": 115.35,
+            "p99": 156.56,
+            "max": 200.8
           },
-          "rss_mib": 826.07,
-          "cpu_percent": 99.97,
+          "rss_mib": 922.88,
+          "cpu_percent": 99.78,
           "observer_online": 1,
           "status": "ok",
           "limits": {
@@ -997,14 +997,14 @@
             "java_heap": "-Xms256M -Xmx640M"
           },
           "load": {
-            "seconds": 259.07,
-            "host_load": 1.36,
-            "host_load_per_cpu": 0.11,
-            "cpu_pressure_percent": 49.32,
+            "seconds": 271.55,
+            "host_load": 1.61,
+            "host_load_per_cpu": 0.13,
+            "cpu_pressure_percent": 50.11,
             "steal_percent": 0,
             "unreliable": false
           },
-          "headline": 98.98
+          "headline": 100.3
         }
       }
     },

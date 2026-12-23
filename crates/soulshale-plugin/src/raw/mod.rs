@@ -5,6 +5,18 @@
 //!
 //! The rest of the SDK is built on these functions. Use them directly for what the views do
 //! not cover: `soulshale_plugin::raw::scoreboard::team_add("red")`.
+//!
+//! A function is `unsafe` when a parameter is a record with pointers or functions in it: the
+//! server trusts them, so a wrong one would break the whole server. The documentation of each
+//! says what must hold. The views have a safe call for nearly all of them, which builds the
+//! record from Rust values. All other raw functions are safe with any argument:
+//!
+//! ```compile_fail,E0133
+//! use soulshale_plugin::abi::{self, chunks::ChunkData};
+//! fn read(ctx: &soulshale_plugin::Ctx<'_>, world: abi::WorldHandle, data: &mut ChunkData) {
+//!     let _ = soulshale_plugin::raw::chunks::read(ctx, world, data);
+//! }
+//! ```
 
 use std::cell::Cell;
 use std::ffi::c_void;
@@ -19,6 +31,8 @@ use crate::error::{Error, ErrorCode, Result, check};
 pub(crate) mod generate;
 
 mod areas;
+#[cfg(test)]
+mod tests;
 pub use areas::*;
 
 macro_rules! tables {
@@ -224,8 +238,8 @@ pub(crate) fn read_string(mut call: impl FnMut(*mut StrBuf) -> Status) -> Result
     }
 }
 
-/// Reads bytes through a function that writes them into a [`ByteSink`].
-pub(crate) fn read_bytes(call: impl FnOnce(*const ByteSink) -> Status) -> Result<Vec<u8>> {
+/// Calls `call` with a [`ByteSink`] that appends to `out`.
+pub(crate) fn with_sink<R>(out: &mut Vec<u8>, call: impl FnOnce(*const ByteSink) -> R) -> R {
     unsafe extern "C" fn write(state: *mut c_void, bytes: Bytes) {
         // SAFETY: `state` is the vector below; the bytes are valid for the call.
         unsafe {
@@ -233,13 +247,18 @@ pub(crate) fn read_bytes(call: impl FnOnce(*const ByteSink) -> Status) -> Result
             out.extend_from_slice(bytes.as_slice());
         }
     }
-    let mut out = Vec::new();
     let sink = ByteSink {
         size: soulshale_abi::size_of::<ByteSink>(),
-        state: (&raw mut out).cast(),
+        state: core::ptr::from_mut(out).cast(),
         write,
     };
-    check(call(&raw const sink))?;
+    call(&raw const sink)
+}
+
+/// Reads bytes through a function that writes them into a [`ByteSink`].
+pub(crate) fn read_bytes(call: impl FnOnce(*const ByteSink) -> Status) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    check(with_sink(&mut out, call))?;
     Ok(out)
 }
 
@@ -291,11 +310,36 @@ pub(crate) fn each<T>(
     check(code)
 }
 
-/// Collects a list of strings.
-pub fn strings(call: impl FnOnce(&mut dyn FnMut(&abi::Str)) -> Result<()>) -> Result<Vec<String>> {
-    let mut out = Vec::new();
+/// [`each`] for strings: hands out what the host lends for each push.
+pub(crate) fn each_str(
+    out: &mut dyn FnMut(&str),
+    call: impl FnOnce(*const ListSink<abi::Str>) -> Status,
+) -> Result<()> {
     // SAFETY: the host's strings are valid during each push.
-    call(&mut |s| out.push(unsafe { crate::text::str(*s) }.to_owned()))?;
+    each(&mut |s| out(unsafe { crate::text::str(*s) }), call)
+}
+
+/// A record of the ABI without pointers that begins with its size.
+pub(crate) trait Record {
+    /// The size it claims to have.
+    fn size(&self) -> u32;
+}
+
+/// Refuses a record that claims to be longer than it is: the host would read past it.
+pub(crate) fn covered<'a, T: Record + 'a>(record: impl Into<Option<&'a T>>) -> Result<()> {
+    match record.into() {
+        Some(record) if record.size() > abi::size_of::<T>() => Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "the size of the record is larger than the record",
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Collects a list of strings: `raw::strings(raw::recipes::list)`.
+pub fn strings(call: impl FnOnce(&mut dyn FnMut(&str)) -> Result<()>) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    call(&mut |s| out.push(s.to_owned()))?;
     Ok(out)
 }
 

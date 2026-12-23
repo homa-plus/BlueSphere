@@ -50,7 +50,9 @@ fn schedule<T>(
         retired: None,
         flags: 0,
     };
-    user.settle(raw::scheduler::schedule(&spec)).map(TaskId)
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    user.settle(unsafe { raw::scheduler::schedule(&spec) })
+        .map(TaskId)
 }
 
 type Once = Mutex<Option<Box<dyn FnOnce(&Ctx<'_>) -> Result<()> + Send>>>;
@@ -107,7 +109,8 @@ pub(crate) fn request_chunk(
         drop: Some(drop_box::<Once>),
         user: user.user(),
     };
-    user.settle(raw::chunks::request(world, x, z, flags, &spec))
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    user.settle(unsafe { raw::chunks::request(world, x, z, flags, &spec) })
         .map(drop)
 }
 
@@ -125,7 +128,7 @@ pub fn every(
 
 /// Runs `f` on a background thread (slow work: files, databases, the network). It may not
 /// touch the game; it schedules on owners for that. The task counts as a callback, so the calls
-/// for a plugin's own threads (`raw::chunks::write_queued`) fail in it.
+/// for a plugin's own threads ([`crate::World::write_chunk_queued`]) fail in it.
 pub fn run_async(f: impl FnOnce() + Send + 'static) -> Result<TaskId> {
     run_on(Owner::Background, 0, move |_| {
         f();

@@ -15,6 +15,7 @@ use crate::nbt::Compound;
 use crate::new_world::NewWorld;
 use crate::props::Props;
 use crate::raw;
+use crate::text::str;
 use crate::value::Value;
 
 /// A loaded world, usable from any thread. A handle of an unloaded world answers `NotFound`.
@@ -62,6 +63,23 @@ impl World {
             .environment(environment)
             .generator(generator);
         seed.map_or(world, |seed| world.seed(seed)).create()
+    }
+
+    /// Its dimension key, e.g. `minecraft:the_nether`.
+    pub fn dimension(&self) -> Result<String> {
+        self.text(|info| info.dimension)
+    }
+
+    /// Its folder name (the default world's for its dimensions).
+    pub fn folder(&self) -> Result<String> {
+        self.text(|info| info.folder)
+    }
+
+    fn text(self, field: impl Fn(&WorldInfo) -> abi::Str) -> Result<String> {
+        let mut text = String::new();
+        // SAFETY: the host's strings are valid during the push.
+        self.info(|info| unsafe { str(field(info)) }.clone_into(&mut text))?;
+        Ok(text)
     }
 
     /// Its dimension, folder, seed and height.
@@ -112,6 +130,7 @@ impl World {
 
 /// A block state as a number of this server run (`blocks.parse_state`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(transparent)]
 pub struct BlockState(pub abi::BlockState);
 
 impl BlockState {
@@ -202,17 +221,31 @@ fn split_state(text: &str) -> (&str, impl Iterator<Item = (&str, &str)>) {
 /// A world on the owner of the context.
 #[derive(Clone, Copy, Debug)]
 pub struct WorldMut<'c> {
-    ctx: &'c Ctx<'c>,
-    world: WorldHandle,
+    pub(crate) ctx: &'c Ctx<'c>,
+    pub(crate) world: WorldHandle,
 }
 
 impl Props for WorldMut<'_> {
     fn prop(&self, prop: u32) -> Result<Value> {
-        raw::worlds::prop(self.ctx, self.world, prop).map(|v| Value::from_raw(&v))
+        // SAFETY: the host has just written the value.
+        raw::worlds::prop(self.ctx, self.world, prop).map(|v| unsafe { Value::from_raw(&v) })
     }
 
     fn set_prop(&self, prop: u32, value: &Value) -> Result<()> {
-        raw::worlds::set_prop(self.ctx, self.world, prop, &value.to_raw())
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::worlds::set_prop(self.ctx, self.world, prop, &value.to_raw()) }
+    }
+}
+
+/// The record of an entity to spawn, which borrows the SNBT.
+pub(crate) fn spawn_spec(kind: Key, at: Vec3, (yaw, pitch): (f32, f32), nbt: &str) -> SpawnSpec {
+    SpawnSpec {
+        size: abi::size_of::<SpawnSpec>(),
+        kind: kind.raw(),
+        pos: at,
+        yaw,
+        pitch,
+        nbt: abi::Str::new(nbt),
     }
 }
 
@@ -276,7 +309,8 @@ impl<'c> WorldMut<'c> {
             nbt: abi::Bytes::new(&nbt),
             remove: abi::Items::EMPTY,
         };
-        raw::blocks::update_state(self.ctx, self.world, pos, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::blocks::update_state(self.ctx, self.world, pos, &spec) }
     }
 
     /// Runs a command line (without `/`) now on this world as `sender` (the console: on the
@@ -390,15 +424,32 @@ impl<'c> WorldMut<'c> {
 
     /// Spawns an entity of a type with optional SNBT; its UUID.
     pub fn spawn(&self, kind: Key, at: Vec3, yaw: f32, pitch: f32, nbt: &str) -> Result<Uuid> {
-        let spec = SpawnSpec {
-            size: soulshale_abi::size_of::<SpawnSpec>(),
-            kind: kind.raw(),
-            pos: at,
-            yaw,
-            pitch,
-            nbt: abi::Str::new(nbt),
-        };
-        raw::entities::spawn(self.ctx, self.world, &spec)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe {
+            raw::entities::spawn(
+                self.ctx,
+                self.world,
+                &spawn_spec(kind, at, (yaw, pitch), nbt),
+            )
+        }
+    }
+
+    /// Spawns the mob of a `draft` made with
+    /// [`raw::entities::prepare_mob`](crate::raw::entities::prepare_mob), which ends the draft.
+    /// `kind` is the draft's, and the SNBT names the mob's UUID (`{UUID:[I;1,2,3,4]}`) and may
+    /// hold more data but no passengers.
+    pub fn spawn_prepared(
+        &self,
+        draft: u64,
+        kind: Key,
+        at: Vec3,
+        yaw: f32,
+        pitch: f32,
+        nbt: &str,
+    ) -> Result<Uuid> {
+        let spec = spawn_spec(kind, at, (yaw, pitch), nbt);
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::entities::spawn_prepared(self.ctx, self.world, draft, &spec) }
     }
 
     /// Entities within a radius (`kind` [`Key::NONE`] for every type).

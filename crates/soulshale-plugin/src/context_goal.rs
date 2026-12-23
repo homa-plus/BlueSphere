@@ -153,5 +153,6 @@ fn add<G: MobGoal>(ctx: &Ctx<'_>, mob: Uuid, goal: ContextGoal<G>) -> Result<u64
         drop: Some(drop_box::<G>),
         user: user.user(),
     };
-    user.settle(raw::ai::add_context_goal(ctx, mob, &spec))
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    user.settle(unsafe { raw::ai::add_context_goal(ctx, mob, &spec) })
 }

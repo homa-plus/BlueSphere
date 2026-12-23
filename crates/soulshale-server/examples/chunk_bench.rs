@@ -224,6 +224,14 @@ impl LightEngine for TimedLight {
         self.0.relight(changes, area)
     }
 
+    fn relight_part(
+        &self,
+        changes: &[BlockPos],
+        area: &Neighbours<'_>,
+    ) -> Vec<(ChunkPos, ChunkLight)> {
+        self.0.relight_part(changes, area)
+    }
+
     fn changes_light(&self, old: u16, new: u16) -> bool {
         self.0.changes_light(old, new)
     }
