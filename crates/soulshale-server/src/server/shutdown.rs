@@ -192,6 +192,8 @@ impl Server {
         if let Some(watchdog) = self.watchdog.take() {
             watchdog.stop();
         }
+        // Before the world's lock goes: the next server may open it at once.
+        self.global.world.level.writer().close();
         (package, saved)
     }
 
