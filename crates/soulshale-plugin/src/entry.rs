@@ -1,7 +1,7 @@
 //! The plugin side of the entry point: the plugin info, the lifecycle functions, the plugin's
 //! state and the panic guard around every function the host calls.
 
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::cell::UnsafeCell;
 use std::ffi::c_void;
 use std::marker::PhantomData;
@@ -114,6 +114,15 @@ impl Drop for Release<'_> {
     fn drop(&mut self) {
         self.0.store(READY, Ordering::Release);
     }
+}
+
+/// The type and mode of the loaded plugin.
+static KIND: OnceLock<TypeId> = OnceLock::new();
+
+/// Whether handlers for `P` and `M` see this plugin's state: a wrong mode would hand out
+/// `&mut P` next to `&P`.
+pub(crate) fn is_plugin<P: 'static, M: Mode<P>>() -> bool {
+    KIND.get() == Some(&TypeId::of::<(P, M)>())
 }
 
 /// Runs `f`, turning a panic into [`status::PANICKED`].
@@ -328,6 +337,7 @@ unsafe extern "C" fn load<L: Lifecycle>(root: *const abi::HostRoot, id: abi::Plu
         panic::set_hook(Box::new(|info| {
             crate::raw::log(abi::log_level::ERROR, &format!("panic: {info}"));
         }));
+        KIND.get_or_init(TypeId::of::<(L::Plugin, L::Mode)>);
         let mut load = Load::new();
         match L::create(&mut load) {
             Ok(plugin) => {
@@ -355,10 +365,12 @@ unsafe extern "C" fn enable<L: Lifecycle>(ctx: abi::Ctx) -> Status {
 unsafe extern "C" fn disable<L: Lifecycle>(ctx: abi::Ctx) -> Status {
     guard(|| {
         let ctx = Ctx::new(ctx);
-        report(
+        let status = report(
             "disable",
             <L::Mode as Mode<L::Plugin>>::with(|this| L::stop(this, &ctx)),
-        )
+        );
+        crate::command::clear();
+        status
     })
 }
 

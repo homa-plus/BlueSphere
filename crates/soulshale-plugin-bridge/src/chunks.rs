@@ -8,20 +8,8 @@ use soulshale_plugin_host::api::{
     Caller, ChunksGlobal, ChunksRead, ChunksWrite, Error, Result, chunks as host_chunks,
 };
 
+use super::bounds::valid_chunk;
 use super::{LevelView, PluginWorld, ReadWorld, Services, chunk_batch, chunk_state};
-
-/// The chunks of the blocks inside the world's coordinate limits, -30,000,000 to 29,999,999
-/// (Vanilla's `Level.isInWorldBounds`, as `/forceload` takes them).
-const WORLD_CHUNKS: std::ops::Range<i32> = -1_875_000..1_875_000;
-
-/// Whether chunk coordinates are inside the world's coordinate limits.
-pub(super) fn valid_chunk(x: i32, z: i32) -> Result<()> {
-    if WORLD_CHUNKS.contains(&x) && WORLD_CHUNKS.contains(&z) {
-        Ok(())
-    } else {
-        Err(Error::invalid("the chunk is outside the world"))
-    }
-}
 
 /// A loaded chunk of a level; [`status::NOT_LOADED`] otherwise.
 fn loaded_chunk(
@@ -121,23 +109,6 @@ fn packet_data(level: &soulshale_game::level::Level, x: i32, z: i32) -> Result<V
 mod tests {
     use super::*;
     use soulshale_base::{BlockPos, ChunkPos};
-
-    /// The first and last chunk of the world are valid, those beyond and the integer limits not.
-    #[test]
-    fn valid_chunks_are_those_of_the_world() {
-        for c in [-1_875_000, 0, 1_874_999] {
-            assert!(
-                valid_chunk(c, 0).is_ok() && valid_chunk(0, c).is_ok(),
-                "{c}"
-            );
-        }
-        for c in [i32::MIN, -1_875_001, 1_875_000, i32::MAX] {
-            for (x, z) in [(c, 0), (0, c)] {
-                let refused = valid_chunk(x, z).map_err(|e| e.code);
-                assert_eq!(refused, Err(status::INVALID_ARGUMENT), "{x} {z}");
-            }
-        }
-    }
 
     /// The layers hold what [`Level::light`](soulshale_game::level::Level::light) reads.
     #[test]

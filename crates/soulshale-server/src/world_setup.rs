@@ -17,6 +17,7 @@ use soulshale_chunk::slots::{
     BuiltInChanges, ChunkGenerator, ChunkGeneratorProvider, FlatGenerator, WorldInfo,
 };
 use soulshale_datapack::LoadedPacks;
+use soulshale_storage::OldChunks;
 use soulshale_worldgen::settings::NoiseGeneratorSettings;
 use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
 
@@ -380,6 +381,28 @@ impl WorldGen {
             .find(|s| s.id == dimension)?
             .generator
             .as_ref()
+    }
+
+    /// What storage does with the chunks from before 1.20 of `dimensions`
+    /// (`storage.upgrade-old-worlds`), with the generator types their fixes need.
+    pub(crate) fn old_chunks<'a>(
+        &self,
+        config: &soulshale_config::Config,
+        dimensions: impl IntoIterator<Item = &'a str>,
+    ) -> OldChunks {
+        if !config.server.storage.upgrade_old_worlds {
+            return OldChunks::default();
+        }
+        OldChunks::upgraded(dimensions.into_iter().map(|dimension| {
+            let generator = self
+                .generator(dimension)
+                .and_then(|g| g.get("type")?.as_str())
+                .unwrap_or(names::worldgen::chunk_generator::FLAT);
+            (
+                dimension.to_owned(),
+                soulshale_data::registry::qualify(generator).into_owned(),
+            )
+        }))
     }
 
     /// The total height of the overworld's flat layers (`FlatLevelSource.getSpawnHeight` takes

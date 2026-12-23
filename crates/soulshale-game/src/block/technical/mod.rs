@@ -5,11 +5,14 @@
 
 pub mod command_block;
 pub mod jigsaw;
+pub mod placement;
 pub mod structure_block;
 pub mod templates;
 pub mod test_block;
 pub mod test_instance;
 
+#[cfg(test)]
+mod placement_tests;
 #[cfg(test)]
 mod structure_tests;
 

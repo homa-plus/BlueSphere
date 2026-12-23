@@ -16,13 +16,15 @@
     reason = "tests may unwrap, index and do unchecked arithmetic on the values they build"
 )]
 
+mod memory_stream;
+
 use std::collections::HashSet;
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 use soulshale_protocol::client::TestClient;
-use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::codec::Reader;
 use soulshale_protocol::ids::play::clientbound as ids;
 use soulshale_protocol::packets::common::ClientInfo;
 use soulshale_protocol::packets::handshake::Intent;
@@ -32,7 +34,9 @@ use soulshale_protocol::packets::play::serverbound::{
 };
 use soulshale_protocol::sets::ClientboundPlay;
 use soulshale_protocol::types::{GameProfile, Uuid, Vec3};
-use soulshale_server::{ServerBuilder, VirtualConnection};
+use soulshale_server::ServerBuilder;
+
+use memory_stream::Mem;
 
 const NAME: &str = "Lighter";
 
@@ -54,75 +58,6 @@ const VANILLA: [(&str, usize); 4] = [("join", 0), ("platform", 18), ("walk", 0),
 /// The platform's x and top (players stand on it).
 const X: i32 = 40;
 const Y: i32 = 150;
-
-/// A virtual connection as a byte stream with uncompressed length-prefixed frames; a read
-/// without data for `wait` ends with `TimedOut`, like a socket with a read timeout.
-struct Mem {
-    conn: VirtualConnection,
-    wait: Duration,
-    input: Vec<u8>,
-    pos: usize,
-    output: Vec<u8>,
-}
-
-impl Read for Mem {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.pos >= self.input.len() {
-            let deadline = Instant::now() + self.wait;
-            let body = loop {
-                match self.conn.from_server.try_recv() {
-                    Ok(body) => break body,
-                    Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => return Ok(0),
-                    Err(tokio::sync::mpsc::error::TryRecvError::Empty) => {
-                        if Instant::now() > deadline {
-                            return Err(io::ErrorKind::TimedOut.into());
-                        }
-                        std::thread::sleep(Duration::from_millis(1));
-                    }
-                }
-            };
-            self.input.clear();
-            self.pos = 0;
-            write_varint(&mut self.input, i32::try_from(body.len()).unwrap());
-            self.input.extend_from_slice(&body);
-        }
-        let n = buf.len().min(self.input.len() - self.pos);
-        buf[..n].copy_from_slice(&self.input[self.pos..self.pos + n]);
-        self.pos += n;
-        Ok(n)
-    }
-}
-
-impl Write for Mem {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.output.extend_from_slice(buf);
-        loop {
-            let (mut len, mut shift, mut header, mut complete) = (0usize, 0, 0, false);
-            for &b in self.output.iter().take(5) {
-                len |= usize::from(b & 0x7F) << shift;
-                shift += 7;
-                header += 1;
-                if b & 0x80 == 0 {
-                    complete = true;
-                    break;
-                }
-            }
-            if !complete || self.output.len() < header + len {
-                return Ok(buf.len());
-            }
-            let body = self.output[header..header + len].to_vec();
-            self.output.drain(..header + len);
-            self.conn
-                .to_server
-                .blocking_send(body)
-                .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))?;
-        }
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
 
 /// The client: answers what a client must answer, keeps the chunks it has and counts the
 /// light updates.
@@ -360,13 +295,7 @@ fn light_updates_match_vanilla() {
         },
         ([127, 0, 0, 1], 0).into(),
     );
-    let mut client = Client::new(TestClient::new(Mem {
-        conn,
-        wait: Duration::from_secs(20),
-        input: Vec::new(),
-        pos: 0,
-        output: Vec::new(),
-    }));
+    let mut client = Client::new(TestClient::new(Mem::new(conn)));
     client.conn.stream_mut().wait = POLL;
     let steps = client.session();
     drop(client);

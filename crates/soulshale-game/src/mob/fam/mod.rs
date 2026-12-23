@@ -528,8 +528,7 @@ pub trait FamilyHooks {
     fn encode_data(_w: &mut DataWriter<'_>, _m: &MobData) {}
     /// `Mob.aiStep`'s looting (`canPickUpLoot`, `wantsToPickUp`, `pickUpItem`).
     fn pick_up_items(t: &mut Tick<'_, '_>) {
-        let rules = super::equipment::PickupRules::default();
-        super::equipment::pick_up_items(t, &rules, None, (1.0, 0.0, 1.0));
+        super::equipment::pick_up_any(t);
     }
     /// `wantsToPickUp(stack)` (the item sensor of brain mobs).
     fn wants_to_pick_up(_t: &Tick<'_, '_>, _stack: &ItemStack) -> bool {

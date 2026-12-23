@@ -3,6 +3,7 @@
 use std::ffi::c_void;
 use std::marker::PhantomData;
 
+use soulshale_abi::data::RegistryModifierSpec;
 use soulshale_abi::{self as abi, EventHeader, Status, priority, status};
 
 use crate::ctx::Ctx;
@@ -10,6 +11,40 @@ use crate::entry::{Handover, Mode, Serialized, drop_box, guard, report};
 use crate::error::Result;
 use crate::event::{Custom, Event, EventKind};
 use crate::raw;
+use crate::text::str;
+
+type ModifyEntry = dyn Fn(&str, &str) -> Result<Option<String>> + Send + Sync;
+
+unsafe extern "C" fn modify_entry(
+    user: *mut c_void,
+    _registry: abi::Str,
+    entry: abi::Str,
+    json: abi::Str,
+    out: *const abi::TextOut,
+) -> Status {
+    guard(|| {
+        // SAFETY: `user` is the function's box; the strings and the out record are valid for
+        // the call.
+        let (f, entry, json, out) = unsafe {
+            (
+                &*user.cast::<Box<ModifyEntry>>(),
+                str(entry),
+                str(json),
+                out.as_ref(),
+            )
+        };
+        let Some(out) = out else {
+            return status::INVALID_ARGUMENT;
+        };
+        let changed = f(entry, json).map(|json| {
+            if let Some(json) = json {
+                // SAFETY: the host's function takes its own state and the text for the call.
+                unsafe { (out.set)(out.state, abi::Str::new(&json), abi::text_format::JSON) };
+            }
+        });
+        report("a registry change", Some(changed))
+    })
+}
 
 /// What a plugin registers in `load`: event handlers, commands, permissions, its config,
 /// providers and services. `M` is the plugin's [`Mode`]: [`Serialized`] handlers get `&mut P`,
@@ -69,6 +104,29 @@ impl<P: Send + 'static, M: Mode<P>> Load<P, M> {
         Ok(crate::Config::new())
     }
 
+    /// Changes entries of a data-driven registry (`minecraft:enchantment`) while the server
+    /// starts, after the data packs are merged (Paper's `RegistryEntryAddEvent`): `f` gets the
+    /// id and the JSON of `entry`, or of every entry with `None`, and returns the JSON that
+    /// replaces it, or `None` to keep it. It runs once per entry and server start, without the
+    /// plugin's state. Broken JSON and an error keep the entry.
+    pub fn modify_registry(
+        &mut self,
+        registry: &str,
+        entry: Option<&str>,
+        f: impl Fn(&str, &str) -> Result<Option<String>> + Send + Sync + 'static,
+    ) -> Result<()> {
+        let user: Handover<Box<ModifyEntry>> = Handover::new(Box::new(f));
+        let spec = RegistryModifierSpec {
+            size: abi::size_of::<RegistryModifierSpec>(),
+            registry: abi::Str::new(registry),
+            entry: abi::Str::new(entry.unwrap_or_default()),
+            run: modify_entry,
+            drop: Some(drop_box::<Box<ModifyEntry>>),
+            user: user.user(),
+        };
+        user.settle(raw::data::modify_registry(&spec))
+    }
+
     /// The key of a name, resolved once: `load.key("minecraft:gold_nugget")`.
     pub fn key(&mut self, name: &str) -> Result<crate::Key> {
         crate::Key::of(name)
@@ -113,7 +171,21 @@ impl Priority {
     pub const MONITOR: i32 = priority::MONITOR;
 }
 
-/// A registered handler, to unsubscribe it.
+/// Whether another plugin has an armed handler for a plugin event
+/// ([`Load::event_kind`]): prepare a costly event only then. Cheap, from any thread. The plugin's
+/// own handlers do not count. [`event::HandlersChanged`](crate::event::HandlersChanged) tells of
+/// changes.
+///
+/// # Errors
+/// [`ErrorCode::InvalidArgument`](crate::ErrorCode::InvalidArgument) for a kind of the server;
+/// [`ErrorCode::Denied`](crate::ErrorCode::Denied) in a WebAssembly plugin for an event whose name
+/// does not begin with the plugin's id;
+/// [`ErrorCode::Unsupported`](crate::ErrorCode::Unsupported) on a server before events 1.66.
+pub fn has_handlers(kind: u32) -> Result<bool> {
+    raw::events::has_handlers(kind)
+}
+
+/// A registered handler, to unsubscribe or rest it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Subscription(pub u64);
 
@@ -121,6 +193,13 @@ impl Subscription {
     /// Removes the handler.
     pub fn cancel(self) -> Result<()> {
         raw::events::unsubscribe(self.0)
+    }
+
+    /// Rests the handler (`false`) or arms it again, at any time and from any thread. While
+    /// every handler of a kind rests, the server builds no such event, as if nobody listened.
+    /// A resting handler still runs when another one of the kind is armed.
+    pub fn set_armed(self, armed: bool) -> Result<()> {
+        raw::events::set_armed(self.0, armed)
     }
 }
 

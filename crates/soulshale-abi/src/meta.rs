@@ -74,6 +74,11 @@ pub const HANDLE_KINDS: &[HandleKind] = &[
         none: None,
         release: ("soulshale.structures", "release"),
     },
+    HandleKind {
+        name: "structure-placement",
+        none: None,
+        release: ("soulshale.structures", "place_release"),
+    },
 ];
 
 /// Every place a handle of a kind other than item stacks appears.
@@ -181,6 +186,30 @@ pub const HANDLE_SITES: &[HandleSite] = &[
         "soulshale.structures",
         "release",
         "template",
+    )),
+    site(
+        "structure-template",
+        "soulshale.structures",
+        "place_begin",
+        "template",
+    ),
+    site(
+        "structure-placement",
+        "soulshale.structures",
+        "place_begin",
+        RESULT,
+    ),
+    site(
+        "structure-placement",
+        "soulshale.structures",
+        "place_part",
+        "placement",
+    ),
+    consumed(site(
+        "structure-placement",
+        "soulshale.structures",
+        "place_release",
+        "placement",
     )),
 ];
 
@@ -409,6 +438,7 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::TRADE_RESULT_UPDATE, "ResultPrepareEvent"),
     record(event::MENU_LOCK, "MenuLockEvent"),
     record(event::ITEM_CRAFTED, "PlayerItemEvent"),
+    record(event::BLOCK_EXP, "BlockExpEvent"),
     record(event::ENCHANT_PREPARE, "EnchantPrepareEvent"),
     record(event::FURNACE_START_SMELT, "CookStartEvent"),
     record(event::CAMPFIRE_START, "CookStartEvent"),
@@ -475,6 +505,7 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::PERMISSIONS_CHANGED, "PermissionsEvent"),
     record(event::PLAYER_PICK_BLOCK, "PickItemEvent"),
     record(event::PLAYER_PICK_ENTITY, "PickItemEvent"),
+    record(event::PLAYER_PICKUP_ATTEMPT, "PickupAttemptEvent"),
     record(event::PLAYER_TRACK_ENTITY, "TrackEntityEvent"),
     record(event::PLAYER_UNTRACK_ENTITY, "TrackEntityEvent"),
     record(event::ENTITIES_LOAD, "ChunkEntitiesEvent"),
@@ -484,7 +515,10 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::TICK_END, "TickEvent"),
     record(event::PLUGIN_ENABLE, "PluginStateEvent"),
     record(event::PLUGIN_DISABLE, "PluginStateEvent"),
+    record(event::HANDLERS_CHANGED, "HandlersEvent"),
     record(event::RESOURCES_RELOADED, "ReloadEvent"),
+    record(event::PLUGIN_API_ADDED, "PluginApiEvent"),
+    record(event::PLUGIN_API_REMOVED, "PluginApiEvent"),
 ];
 
 const fn record(kind: u32, record: &'static str) -> EventRecord {

@@ -1001,6 +1001,18 @@ impl EventKind for ItemCrafted {
     type Event<'a> = PlayerItemEvent<'a>;
 }
 
+///  Since 1.65. A furnace or grindstone is about to drop experience no
+///  `FURNACE_EXTRACT` tells about: a furnace that is broken or whose result a number
+///  key takes, a grindstone whose result a player takes
+///  (`BlockExpEvent`).
+#[derive(Debug)]
+pub enum BlockExp {}
+
+impl EventKind for BlockExp {
+    const KIND: u32 = abi::events::event::BLOCK_EXP;
+    type Event<'a> = BlockExpEvent<'a>;
+}
+
 ///  A chunk was loaded (`ChunkEvent`).
 #[derive(Debug)]
 pub enum ChunkLoad {}
@@ -1425,4 +1437,43 @@ pub enum ResourcesReloaded {}
 impl EventKind for ResourcesReloaded {
     const KIND: u32 = abi::events::event::RESOURCES_RELOADED;
     type Event<'a> = ReloadEvent<'a>;
+}
+
+///  Since 1.65. Plugins can call an API another plugin offers
+///  (`PluginApiEvent`, `soulshale.interop`): it was
+///  offered while its plugin runs, or its plugin was enabled; not to that plugin
+///  itself. Runs on the thread of the call that caused it, on no owner.
+#[derive(Debug)]
+pub enum PluginApiAdded {}
+
+impl EventKind for PluginApiAdded {
+    const KIND: u32 = abi::events::event::PLUGIN_API_ADDED;
+    type Event<'a> = PluginApiEvent<'a>;
+}
+
+///  Since 1.65. An API is gone (`PluginApiEvent`):
+///  withdrawn, or its plugin was disabled or is loaded anew; as
+///  `event::PLUGIN_API_ADDED`.
+#[derive(Debug)]
+pub enum PluginApiRemoved {}
+
+impl EventKind for PluginApiRemoved {
+    const KIND: u32 = abi::events::event::PLUGIN_API_REMOVED;
+    type Event<'a> = PluginApiEvent<'a>;
+}
+
+///  Since 1.66. The first armed handler of another plugin came for a plugin event
+///  (`kind_of`), or the last one went or rests
+///  (`HandlersEvent`). Told once per tick, before the
+///  global tasks: what comes and goes within a tick is not told. Each plugin hears
+///  it as `Events::has_handlers` answers it,
+///  so its own handlers do not count. The handlers added while the server starts are
+///  told in the first tick; a handler added later asks `has_handlers` once for the
+///  state so far. Runs on the global owner.
+#[derive(Debug)]
+pub enum HandlersChanged {}
+
+impl EventKind for HandlersChanged {
+    const KIND: u32 = abi::events::event::HANDLERS_CHANGED;
+    type Event<'a> = HandlersEvent<'a>;
 }

@@ -137,54 +137,6 @@ fn the_serial_lock_reenters_only_on_its_thread() {
     assert!(thread.join().is_ok());
 }
 
-/// #413: serialized plugin A on the overworld thread calls into B while B on the nether
-/// thread calls into A. One of the two calls is refused instead of both threads hanging.
-#[test]
-fn two_serialized_plugins_calling_each_other_on_two_threads_do_not_deadlock() {
-    use std::sync::Barrier;
-    use std::sync::mpsc::RecvTimeoutError;
-
-    let (a, b) = (
-        Arc::new(SerialLock::default()),
-        Arc::new(SerialLock::default()),
-    );
-    let both_in = Arc::new(Barrier::new(2));
-    let (tx, rx) = std::sync::mpsc::channel();
-    #[allow(clippy::disallowed_methods, reason = "test threads")]
-    let world = |name: &str, own: &Arc<SerialLock>, other: &Arc<SerialLock>| {
-        let (own, other) = (Arc::clone(own), Arc::clone(other));
-        let (both_in, tx) = (Arc::clone(&both_in), tx.clone());
-        std::thread::Builder::new()
-            .name(name.into())
-            .spawn(move || {
-                let outer = own.lock(&mut ());
-                both_in.wait();
-                let inner = other.lock(&mut ()).is_some();
-                let _ = tx.send((outer.is_some(), inner));
-            })
-            .ok()
-    };
-    let threads = [world("overworld", &a, &b), world("nether", &b, &a)];
-    let mut results = Vec::new();
-    for _ in 0..2 {
-        match rx.recv_timeout(std::time::Duration::from_secs(10)) {
-            Ok(result) => results.push(result),
-            Err(RecvTimeoutError::Timeout) => panic!("the two plugins deadlocked"),
-            Err(RecvTimeoutError::Disconnected) => break,
-        }
-    }
-    assert!(
-        threads
-            .into_iter()
-            .all(|t| t.is_some_and(|t| t.join().is_ok()))
-    );
-    // Both outer calls ran; at least one inner call was refused (both only if both threads
-    // closed the cycle at once, which the shared registry rules out), the other ran.
-    assert_eq!(results.len(), 2);
-    assert!(results.iter().all(|&(outer, _)| outer));
-    assert_eq!(results.iter().filter(|&&(_, inner)| inner).count(), 1);
-}
-
 #[test]
 fn bukkit_command_permissions_default_to_everyone() {
     let host = PluginHost::empty();

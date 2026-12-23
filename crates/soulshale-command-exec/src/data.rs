@@ -257,17 +257,16 @@ pub fn write(
         }
         DataTarget::Entity { uuid, id, world } => {
             let global = env.global;
-            let mut level = env
-                .level_of(*world)
-                .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))?;
-            let level = &mut *level;
-            apply_entity_nbt(
-                &level.seeds,
-                level_data.as_deref(),
-                &mut level.entities,
-                *id,
-                &data,
-            )?;
+            env.in_level(*world, |level| {
+                apply_entity_nbt(
+                    &level.seeds,
+                    level_data.as_deref(),
+                    &mut level.entities,
+                    *id,
+                    &data,
+                )
+            })
+            .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))??;
             join_team(global, *uuid, &data);
             Ok(())
         }
@@ -420,18 +419,14 @@ pub fn apply_entity_nbt(
     {
         // `getShortOr`: `NumericTag.shortValue()`, the low 16 bits.
         let short = |key: &str| soulshale_game::mob::nbt_get_int(data, key).map(|v| v as i16);
-        if let Some(age) = short("Age") {
-            item.age = age;
-        }
-        if let Some(delay) = short("PickupDelay") {
-            item.pickup_delay = delay;
-        }
-        if let Some(health) = short("Health") {
-            item.health = health;
-        }
-        if let Some(Tag::Compound(c)) = data.get("Item") {
-            *item.stack = soulshale_game::inventory::stack_from_nbt(c);
-        }
+        item.age = short("Age").unwrap_or(0);
+        item.pickup_delay = short("PickupDelay").unwrap_or(0);
+        item.health = short("Health").unwrap_or(5);
+        // Without an item it goes with its next tick.
+        *item.stack = match data.get("Item") {
+            Some(Tag::Compound(c)) => soulshale_game::inventory::stack_from_nbt(c),
+            _ => soulshale_game::item::ItemStack::EMPTY,
+        };
         // `ItemEntity.readAdditionalSaveData`: who may pick it up and who threw it.
         item.target = data.get_uuid("Owner");
         item.thrower = data.get_uuid("Thrower");

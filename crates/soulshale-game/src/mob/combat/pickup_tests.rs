@@ -145,6 +145,8 @@ fn pick_up(t: &mut Tick<'_, '_>) {
     let kind = t.mob_ref().kind;
     if kind == Kind::Skeleton {
         fam::undead::skeletons::pick_up_items(t);
+    } else if kind == Kind::Zombie {
+        fam::undead::zombies::pick_up_items(t);
     } else if kind.family() == Family::Classic {
         equipment::pick_up_items(t, &PickupRules::default(), None, (1.0, 0.0, 1.0));
     } else {
@@ -315,5 +317,150 @@ fn a_pickup_listener_keeps_the_count() {
                 assert_eq!(case.on_ground(&level), case.count, "{name}");
             }
         }
+    }
+}
+
+/// An item the mob does not want starts cancelled; a plugin that allows it makes the mob take it,
+/// and what it held there is on the ground once.
+#[test]
+fn an_unwanted_item_starts_cancelled_and_a_plugin_may_allow_it() {
+    struct Allow(bool, std::sync::atomic::AtomicU32);
+    impl GameHooks for Allow {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::EntityPickupItem
+        }
+
+        fn event_entities(&self, _: Option<&Level>, _: &mut Entities, event: &mut Event) {
+            assert!(event.cancelled, "{}", event.entity_type);
+            event.cancelled = !self.0;
+            self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    const SURE: &str = "drop_chances:{mainhand:2.0f,head:2.0f}";
+    // The mob, the item, how many of it stay on the ground when it is allowed, what it held.
+    let cases = [
+        (
+            "zombie",
+            "mainhand:{id:diamond_sword}",
+            "iron_sword",
+            1,
+            0,
+            "diamond_sword",
+        ),
+        (
+            "zombie",
+            "mainhand:{id:diamond_sword}",
+            "stone",
+            5,
+            0,
+            "diamond_sword",
+        ),
+        (
+            "zombie",
+            "mainhand:{id:diamond_sword},head:{id:diamond_helmet}",
+            "leather_helmet",
+            1,
+            0,
+            "diamond_sword",
+        ),
+        (
+            "wither_skeleton",
+            "mainhand:{id:stone_sword}",
+            "stone",
+            5,
+            0,
+            "stone_sword",
+        ),
+        (
+            "vindicator",
+            "mainhand:{id:iron_axe}",
+            "stone",
+            5,
+            0,
+            "iron_axe",
+        ),
+        (
+            "piglin_brute",
+            "mainhand:{id:golden_axe}",
+            "golden_axe",
+            1,
+            1,
+            "golden_axe",
+        ),
+        (
+            "panda",
+            "mainhand:{id:bamboo,count:3}",
+            "stone",
+            5,
+            0,
+            "bamboo",
+        ),
+    ];
+    for (mob, held, item, count, left, drops) in cases {
+        for allow in [false, true] {
+            let case = Case::new(mob, item, count, left);
+            let mut level = flat_level();
+            level.set_game_data(Some(soulshale_gamedata::test_support::vanilla_data()));
+            let id = load(
+                &mut level,
+                &format!(
+                    "{{id:{mob},Pos:[4.5d,-60d,4.5d],CanPickUpLoot:1b,\
+                     IsImmuneToZombification:1b,equipment:{{{held}}},{SURE}}}"
+                ),
+            );
+            load(
+                &mut level,
+                &format!(
+                    "{{id:item,Pos:[4.5d,-60d,4.5d],PickupDelay:0s,\
+                     Item:{{id:{item},count:{count}}}}}"
+                ),
+            );
+            let total = case.counted(&level);
+            let other = Case::new(mob, drops, 0, 0);
+            let had = other.counted(&level);
+            // Nobody listens: the mob leaves it.
+            run(&mut level, &[(id, false)]);
+            assert_eq!(case.on_ground(&level), count, "{mob} {item}");
+            let hooks = std::sync::Arc::new(Allow(allow, 0.into()));
+            level.set_hooks(hooks.clone());
+            run(&mut level, &[(id, false)]);
+            let name = format!("{mob} {item} allowed {allow}");
+            assert_eq!(
+                hooks.1.load(std::sync::atomic::Ordering::Relaxed),
+                1,
+                "{name}"
+            );
+            assert_eq!(case.counted(&level), total, "{name}");
+            assert_eq!(other.counted(&level), had, "{name}");
+            let lies = if allow { left } else { count };
+            assert_eq!(case.on_ground(&level), lies, "{name}");
+        }
+    }
+}
+
+/// What each mob takes without a plugin: a zombie no glow ink, a young panda bamboo, and any mob
+/// that may pick up loot what it can hold.
+#[test]
+fn each_mob_takes_what_vanilla_lets_it() {
+    for case in [
+        Case::new("zombie", "glow_ink_sac", 1, 1),
+        Case::new("husk", "glow_ink_sac", 1, 1),
+        Case::new("panda\",Age:-9000,x:\"", "bamboo", 5, 0),
+        Case::new("panda", "stone", 5, 5),
+        Case::new("cow", "iron_sword", 1, 0),
+        Case::new("horse", "iron_sword", 1, 0),
+        Case::new("slime", "iron_sword", 1, 0),
+        Case::new("wandering_trader", "iron_sword", 1, 0),
+    ] {
+        let (mut level, mob, _) = case.level();
+        run(&mut level, &[(mob, false)]);
+        assert_eq!(
+            case.on_ground(&level),
+            case.left,
+            "{} {}",
+            case.mob,
+            case.item
+        );
+        assert_eq!(case.counted(&level), case.total, "{}", case.mob);
     }
 }

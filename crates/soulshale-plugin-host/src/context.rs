@@ -90,6 +90,15 @@ impl<'w, 'p> CallCtx<'w, 'p> {
         ctx
     }
 
+    /// The context of a function of `plugin` called from the callback of this one: it owns what
+    /// this one owns, which is borrowed meanwhile.
+    pub(crate) fn nested<'s>(&'s mut self, plugin: &'s Plugin) -> CallCtx<'s, 's> {
+        match self.worlds.as_deref_mut() {
+            Some(worlds) => CallCtx::event(worlds, plugin),
+            None => CallCtx::new(reborrow(&mut self.world), plugin),
+        }
+    }
+
     pub(crate) fn exclusive(&mut self) -> crate::api::Result<&mut (dyn GlobalWorlds + 'w)> {
         if !self.exclusive || self.world.is_some() || IN_USE.with_borrow(|held| held.len() != 1) {
             return Err(crate::api::Error::wrong_owner());
@@ -162,6 +171,27 @@ pub(crate) fn forget_live(addr: Option<usize>) {
             live.swap_remove(i);
         }
     });
+}
+
+/// Runs `f`, a call another thread handed to this one, with that thread's context at `raw`
+/// (null for none), whose callback has `world`: it is this thread's meanwhile.
+pub(crate) fn live_here<R>(
+    raw: *mut abi::Context,
+    world: Option<abi::WorldHandle>,
+    f: impl FnOnce() -> R,
+) -> R {
+    struct Forget(Option<usize>);
+    impl Drop for Forget {
+        fn drop(&mut self) {
+            forget_live(self.0);
+        }
+    }
+    let addr = (!raw.is_null()).then(|| raw.addr());
+    if let Some(addr) = addr {
+        LIVE.with_borrow_mut(|live| live.push((addr, world)));
+    }
+    let _forget = Forget(addr);
+    f()
 }
 
 impl Held for () {

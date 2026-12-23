@@ -256,12 +256,15 @@ interface! {
     /// Blocks on their owner. States are numeric ([`BlockState`]); `parse_state` and
     /// `state_text` convert them from and to text. Block arrays over a [`BlockBox`] are indexed
     /// `((y - min.y) * size_z + (z - min.z)) * size_x + (x - min.x)`.
-    pub interface Blocks = "soulshale.blocks" (1, 16), export soulshale_blocks {
+    pub interface Blocks = "soulshale.blocks" (1, 17), export soulshale_blocks {
         /// The state of a text (`minecraft:stone`, `minecraft:oak_log[axis=x]`).
+        /// Also in `load`.
         fn parse_state(plugin: PluginId, text: Str) -> BlockState [global];
         /// The text of a state, e.g. `minecraft:oak_log[axis=y]`.
+        /// Also in `load`.
         fn state_text(plugin: PluginId, state: BlockState) -> Str [global];
         /// The block type of a state.
+        /// Also in `load`.
         fn state_type(plugin: PluginId, state: BlockState) -> Key [global];
         /// The state at a position; [`status::NOT_LOADED`] outside loaded chunks.
         fn get(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> BlockState [read(world, pos)];
@@ -329,10 +332,12 @@ interface! {
         fn add_bee(ctx: Ctx, world: WorldHandle, pos: BlockPos, bee: Uuid) -> Bool [write(world, pos)];
         /// Since 1.4. Whether a face of a state gives a support (`isFaceSturdy` on an empty
         /// level; `face` from [`face`], `support` from [`support_type`]).
+        /// Also in `load`.
         fn face_sturdy(plugin: PluginId, state: BlockState, face: u32, support: u32) -> Bool [global];
         /// Since 1.4. The collision boxes of a state at `pos` without an entity
         /// (`getCollisionShape`), relative to the block's corner: the random offset of bamboo
         /// and pointed dripstone at `pos` included.
+        /// Also in `load`.
         fn state_shape(plugin: PluginId, state: BlockState, pos: BlockPos) -> Each<Aabb> [global];
         /// Since 1.5. A dispenser or dropper dispenses once as on a redstone pulse
         /// (`dispenseFrom`, Bukkit's `Dispenser.dispense` and `Dropper.drop`); false for
@@ -394,7 +399,16 @@ interface! {
         /// Since 1.14. The outline (selection) boxes of a state at `pos` without an entity
         /// (`getShape`, Bukkit's `Block.getBoundingBox`), relative to the block's corner: the
         /// random offset of flowers and other offset outlines at `pos` included.
+        /// Also in `load`.
         fn state_outline(plugin: PluginId, state: BlockState, pos: BlockPos) -> Each<Aabb> [global];
+        /// Since 1.17. Mirrors and then rotates block states, as placing a structure template
+        /// does (`state.mirror(mirror).rotate(rotation)`): `out[i]` is `states[i]` turned;
+        /// `rotation` and `mirror` as in a `PlaceSpec` of `soulshale.structures`.
+        /// [`block_state::NONE`] stays, and so does a state without a direction. `out` has the length of `states` and does not overlap it.
+        /// [`status::INVALID_ARGUMENT`] for another length, an unknown state, rotation or mirror;
+        /// nothing is written then. Reads no world. It turns only the states: positions, block
+        /// entity data (e.g. the text of a sign, a jigsaw's joint) and entities are the caller's.
+        fn transform_states(plugin: PluginId, states: Items<BlockState>, rotation: u32, mirror: u32, out: ItemsMut<BlockState>) [global];
     }
 }
 

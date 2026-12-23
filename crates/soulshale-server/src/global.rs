@@ -33,6 +33,9 @@ pub struct Global {
     /// The entities on their way back from a portal without a landing. Owner: the entities'
     /// ways themselves, by their drop guard.
     pub(crate) returning: crate::world::travel::Returning,
+    /// The respawns whose menus in other worlds still show the player that died. Owner: the
+    /// server's common phase ([`crate::server`]), which empties it.
+    pub(crate) respawns: crate::world::travel::Respawns,
     /// The server tick running now ([`crate::server::Server::tick_count`]), for what is due
     /// in a later tick wherever it happens. Owner: the server loop.
     pub(crate) server_tick: std::sync::atomic::AtomicU64,
@@ -117,6 +120,8 @@ pub struct Edge {
     pub(crate) server_icon: Option<Vec<u8>>,
     /// Vanilla's English translations, for texts of the console and RCON.
     pub(crate) language: Arc<soulshale_protocol::text::Language>,
+    /// The plugins, whose English translations those texts use too.
+    pub(crate) plugins: soulshale_plugin_host::PluginHost,
     /// `broadcast-console-to-ops`.
     pub(crate) broadcast_console_to_ops: bool,
     /// `broadcast-rcon-to-ops`.
@@ -124,15 +129,24 @@ pub struct Edge {
 }
 
 impl Edge {
+    /// The English template of a translation key: Vanilla's, else a plugin's (Paper's order on
+    /// the console).
+    fn template(&self, key: &str) -> Option<String> {
+        self.language
+            .get(key)
+            .map(str::to_owned)
+            .or_else(|| self.plugins.english_pattern(key))
+    }
+
     /// `Component.getString` in English, as the console and RCON show texts.
     pub(crate) fn english(&self, text: &soulshale_protocol::text::Component) -> String {
-        text.to_string_in(&|key| self.language.get(key).map(str::to_owned))
+        text.to_string_in(&|key| self.template(key))
     }
 
     /// [`Self::english`] with colours as `§` codes, for the server console (the logger shows
     /// them as terminal colours or strips them).
     pub(crate) fn console_text(&self, text: &soulshale_protocol::text::Component) -> String {
-        text.to_legacy_in(&|key| self.language.get(key).map(str::to_owned))
+        text.to_legacy_in(&|key| self.template(key))
     }
 }
 

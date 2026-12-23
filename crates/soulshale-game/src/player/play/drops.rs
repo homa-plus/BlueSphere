@@ -160,13 +160,15 @@ pub fn throw_item(
 }
 
 /// [`throw_item`] while a plugin listens to `PLAYER_DROP_ITEM` ([`super::super::dropping`]). A
-/// cancelled drop goes back into the inventory. `Ok` is the stack that fell (empty for none),
-/// `Err` the drop when there is no level to make the item in.
+/// cancelled drop goes back into the inventory. `Ok` is the stack that fell (empty for none,
+/// `None` when it was cancelled), `Err` the drop when there is no level to make the item in.
+/// `in_click`: the handlers get the open menu lent ([`PlayContext::lend_menu_event`]).
 pub fn throw_item_event(
     play: &mut PlayContext<'_>,
     actor: &Actor,
     drop: Drop,
-) -> Result<ItemStack, Drop> {
+    in_click: bool,
+) -> Result<Option<ItemStack>, Drop> {
     use crate::player::dropping::{self, Dropped};
     let (Some(level), Some(survival)) = (play.level.level_mut(), play.survival.as_deref_mut())
     else {
@@ -182,20 +184,24 @@ pub fn throw_item_event(
     let thrower = drop.thrown.then_some(actor.uuid);
     let (id, uuid) = dropping::make_item(level, from, velocity, drop.stack.clone(), thrower);
     let mut ev = dropping::drop_event(actor.uuid, uuid, &drop.stack);
-    play.lend_event(&mut ev);
+    if in_click {
+        play.lend_menu_event(&mut ev);
+    } else {
+        play.lend_event(&mut ev);
+    }
     let Some(level) = play.level.level_mut() else {
-        return Ok(ItemStack::EMPTY);
+        return Ok(Some(ItemStack::EMPTY));
     };
     match dropping::after_drop_event(&mut level.entities, id, uuid, ev.cancelled) {
         Dropped::Falls(stack) => {
             level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0);
-            Ok(stack)
+            Ok(Some(stack))
         }
         Dropped::Back(stack) => {
             dropping::take_back_drop(play.inventory, stack, drop.thrown);
-            Ok(ItemStack::EMPTY)
+            Ok(None)
         }
-        Dropped::Gone => Ok(ItemStack::EMPTY),
+        Dropped::Gone => Ok(Some(ItemStack::EMPTY)),
     }
 }
 

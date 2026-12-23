@@ -320,6 +320,14 @@ impl Chunks {
                 index += 1;
                 continue;
             }
+            // `UpgradeData` joins chests with those of the neighbours: their contents must be
+            // live, or a half would keep the wrong ones.
+            if self.meta(pos).is_some_and(|c| c.upgrade_pending)
+                && (0..9).any(|i| !self.is_promoted(at(i)) || self.awaits_block_entities(at(i)))
+            {
+                index += 1;
+                continue;
+            }
             self.post_process.swap_remove(index);
             out.push((pos, self.take_marks(pos)));
         }
@@ -382,6 +390,14 @@ impl Chunks {
         self.light_changes
             .get(&pos)
             .map_or(0, |change| change.stamp)
+    }
+
+    /// Whether a light update still to be computed or applied may change the light of the chunk
+    /// at `pos`.
+    pub fn relight_reaches(&self, pos: ChunkPos) -> bool {
+        self.system
+            .as_ref()
+            .is_some_and(|system| system.relight_reaches(pos, &self.relight))
     }
 
     /// Recomputes the light around changed chunks now and applies the results that are done:

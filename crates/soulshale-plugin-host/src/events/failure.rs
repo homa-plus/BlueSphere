@@ -10,6 +10,14 @@ use soulshale_platform::time::{self, Duration, Instant};
 
 use crate::Plugin;
 
+/// What a handler answered that could not run, though its event needs an answer: the lock's
+/// holder should have run it nested in the plugin's own call, but the plugin's state is in use
+/// there (the SDK's `Serialized`). Only within the host.
+pub(crate) const UNDECIDED: abi::Status = abi::Status::MAX;
+
+/// The kind of [`Panics`] for functions other plugins call.
+const FUNCTION: u32 = u32::MAX;
+
 /// How often the console tells of a handler that keeps panicking.
 const REPEAT: Duration = Duration::from_secs(60);
 
@@ -71,23 +79,9 @@ impl Plugin {
     /// Tells the console of a panic in its handler of `kind`: the first at once, then once a
     /// minute with their number.
     pub(crate) fn handler_panicked(&self, kind: u32) {
-        let now = time::now();
-        let mut panics = self.panics.lock().unwrap_or_else(PoisonError::into_inner);
-        let count = match panics.iter_mut().find(|(k, ..)| *k == kind) {
-            None => {
-                panics.push((kind, now, 0));
-                1
-            }
-            Some((_, told, since)) => {
-                *since = since.saturating_add(1);
-                if now.duration_since(*told) < REPEAT {
-                    return;
-                }
-                *told = now;
-                std::mem::take(since)
-            }
+        let Some(count) = self.count_panic(kind) else {
+            return;
         };
-        drop(panics);
         let cancelled = if cancels(kind) {
             "; what the event was about is cancelled if it can be"
         } else {
@@ -101,9 +95,41 @@ impl Plugin {
         );
     }
 
+    /// [`Plugin::handler_panicked`] for a function other plugins call.
+    pub(crate) fn panicked_for_others(&self) {
+        if let Some(count) = self.count_panic(FUNCTION) {
+            log::error!(
+                "Plugin {} panicked in a function another plugin called ({count}x); the caller \
+                 got an error. The plugin stays enabled; report this to its author",
+                self.id()
+            );
+        }
+    }
+
+    /// Counts a panic of `kind`; the number to tell the console now, `None` when it was told
+    /// within [`REPEAT`].
+    fn count_panic(&self, kind: u32) -> Option<u32> {
+        let now = time::now();
+        let mut panics = self.panics.lock().unwrap_or_else(PoisonError::into_inner);
+        match panics.iter_mut().find(|(k, ..)| *k == kind) {
+            None => {
+                panics.push((kind, now, 0));
+                Some(1)
+            }
+            Some((_, told, since)) => {
+                *since = since.saturating_add(1);
+                if now.duration_since(*told) < REPEAT {
+                    return None;
+                }
+                *told = now;
+                Some(std::mem::take(since))
+            }
+        }
+    }
+
     /// Whether the event of `kind` must end cancelled after a handler of the plugin answered
     /// `result`.
     pub(crate) fn fails_closed(&self, result: abi::Status, kind: u32) -> bool {
-        result == status::PANICKED && self.survives_events() && cancels(kind)
+        matches!(result, status::PANICKED | UNDECIDED) && self.survives_events() && cancels(kind)
     }
 }

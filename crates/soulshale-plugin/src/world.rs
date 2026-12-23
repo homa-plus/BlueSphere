@@ -4,15 +4,15 @@
 use soulshale_abi::blocks::Light;
 use soulshale_abi::chunks::chunk_state;
 use soulshale_abi::entities::{EntityInfo, SpawnSpec};
-use soulshale_abi::worlds::{
-    BorderInfo, ExplosionSpec, RayHit, RaySpec, WeatherInfo, WorldCreate, WorldInfo,
-};
+use soulshale_abi::worlds::{BorderInfo, ExplosionSpec, RayHit, RaySpec, WeatherInfo, WorldInfo};
 use soulshale_abi::{self as abi, Aabb, BlockBox, BlockPos, Location, Uuid, Vec3, WorldHandle};
 
 use crate::ctx::Ctx;
 use crate::data_holder::{BlockEntityMut, PluginData};
 use crate::error::Result;
 use crate::key::Key;
+use crate::nbt::Compound;
+use crate::new_world::NewWorld;
 use crate::props::Props;
 use crate::raw;
 use crate::value::Value;
@@ -44,39 +44,24 @@ impl World {
             .collect())
     }
 
-    /// The loaded world with a name (`world`, `world_nether`, an extra world's folder).
+    /// The loaded world with a dimension key (`minecraft:the_nether`) or a folder name (`world`,
+    /// an extra world's folder).
     pub fn find(name: &str) -> Result<World> {
         raw::worlds::find(name).map(World)
     }
 
     /// Creates or loads an extra world (`environment` from [`abi::worlds::environment`]);
-    /// it is ready in the next tick.
+    /// it is ready in the next tick. [`NewWorld`] has further settings.
     pub fn create(
         name: &str,
         environment: u32,
         generator: &str,
         seed: Option<i64>,
     ) -> Result<World> {
-        let spec = WorldCreate {
-            size: soulshale_abi::size_of::<WorldCreate>(),
-            name: abi::Str::new(name),
-            environment,
-            generator: abi::Str::new(generator),
-            seed: seed.unwrap_or(0),
-            flags: if seed.is_some() {
-                abi::worlds::world_create_flag::SEED
-            } else {
-                0
-            },
-            dimension_type: abi::Str::new(""),
-            spawn: abi::Vec3 {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            spawn_yaw: 0.0,
-        };
-        raw::worlds::create(&spec).map(World)
+        let world = NewWorld::new(name)
+            .environment(environment)
+            .generator(generator);
+        seed.map_or(world, |seed| world.seed(seed)).create()
     }
 
     /// Its dimension, folder, seed and height.
@@ -193,6 +178,16 @@ impl BlockState {
         }
         BlockState::parse(&format!("{block}[{}]", props.join(",")))
     }
+
+    /// The state mirrored and then rotated, as in a placed structure template: `rotation` from
+    /// [`abi::structures::rotation`], `mirror` from [`abi::structures::mirror`]. Block entity
+    /// data is not part of a state. [`raw::blocks::transform_states`] turns a whole palette in
+    /// one call.
+    pub fn transformed(self, rotation: u32, mirror: u32) -> Result<BlockState> {
+        let mut out = [self.0];
+        raw::blocks::transform_states(&[self.0], rotation, mirror, &mut out)?;
+        Ok(BlockState(out[0]))
+    }
 }
 
 /// The block and the properties of a state's text (`minecraft:oak_log[axis=y]`).
@@ -227,6 +222,10 @@ impl<'c> WorldMut<'c> {
         WorldMut { ctx, world }
     }
 
+    pub(crate) fn ctx(&self) -> &'c Ctx<'c> {
+        self.ctx
+    }
+
     /// The world for calls from any thread.
     pub fn world(&self) -> World {
         World(self.world)
@@ -257,6 +256,28 @@ impl<'c> WorldMut<'c> {
             state.0,
             abi::blocks::set_mode::NO_PHYSICS,
         )
+    }
+
+    /// Sets a block together with the data of its block entity (a chest with its items, a sign
+    /// with its text) before neighbours are updated; whether it did. `data` replaces the entries
+    /// it names. A container that stood there does not drop its contents.
+    pub fn set_block_with_data(
+        &self,
+        pos: BlockPos,
+        state: BlockState,
+        data: &Compound,
+    ) -> Result<bool> {
+        let nbt = data.to_bytes();
+        let spec = abi::blocks::BlockUpdate {
+            size: abi::size_of::<abi::blocks::BlockUpdate>(),
+            state: state.0,
+            mode: abi::blocks::set_mode::UPDATE,
+            force: 1,
+            identity: 0,
+            nbt: abi::Bytes::new(&nbt),
+            remove: abi::Items::EMPTY,
+        };
+        raw::blocks::update_state(self.ctx, self.world, pos, &spec)
     }
 
     /// Runs a command line (without `/`) now on this world as `sender` (the console: on the
@@ -466,8 +487,9 @@ impl<'c> WorldMut<'c> {
 }
 
 impl World {
-    /// [`WorldMut::capture_chunk`] of many chunks from one of the plugin's own threads (never
-    /// from a callback): one task on the world's owner captures them all between its ticks
+    /// [`WorldMut::capture_chunk`] of many chunks from a thread the plugin started itself (never
+    /// from a callback or a [`scheduler::run_async`](crate::scheduler::run_async) task, where it
+    /// fails with [`ErrorCode::WrongOwner`](crate::ErrorCode::WrongOwner)): one task on the world's owner captures them all between its ticks
     /// while this call waits. At most [`abi::chunks::chunk_limits::MAX_CAPTURE_BATCH`] chunks.
     pub fn capture_chunks(&self, chunks: &[(i32, i32)]) -> Result<Vec<ChunkCapture>> {
         let packed: Vec<i64> = chunks

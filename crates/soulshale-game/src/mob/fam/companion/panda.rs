@@ -20,7 +20,6 @@ use crate::entity_data::DataWriter;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::animal::Interaction;
 use crate::mob::common::{CommonGoal, TargetFilter};
-use crate::mob::equipment::PickupRules;
 use crate::mob::fam::Hurt;
 use crate::mob::goals::{flag, reduced};
 use crate::mob::kinds::Kind;
@@ -658,27 +657,21 @@ fn eats_from_ground(
     in_tag(data, s, soulshale_data::tags::item::PANDA_EATS_FROM_GROUND)
 }
 
-/// The panda's pickup rules.
-pub fn pickup_rules() -> PickupRules {
-    PickupRules {
-        wants: eats_from_ground,
-        preferred_weapon: None,
-    }
-}
-
-/// `Panda.pickUpItem`: the whole stack into the empty hand.
+/// `Panda.pickUpItem`: the whole stack into the empty hand. What it holds when a plugin allows
+/// another item falls down (Paper loses it).
 pub fn pick_up(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
-    if !t
-        .mob_ref()
-        .equipment
-        .get(EquipmentSlot::MainHand)
-        .is_empty()
-    {
+    use crate::mob::equipment::{PickupAnswer, pickup_event, spawn_at_location};
+    let (data, m) = (t.level.game_data(), t.mob_ref());
+    let wanted = m.equipment.get(EquipmentSlot::MainHand).is_empty()
+        && (t.ents.item(item)).is_some_and(|d| eats_from_ground(data, m, &d.stack));
+    if pickup_event(t, item, wanted) != PickupAnswer::Take {
         return false;
     }
     let Some(stack) = t.ents.item(item).map(|d| d.stack.clone()) else {
         return false;
     };
+    let held = t.mob_ref().equipment.get(EquipmentSlot::MainHand).clone();
+    spawn_at_location(t, held, 0.0);
     let count = stack.count;
     crate::equip::tick_set_item_slot(t, EquipmentSlot::MainHand, stack);
     t.mob()

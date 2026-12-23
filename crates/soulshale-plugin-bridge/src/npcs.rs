@@ -15,6 +15,8 @@ use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::{EntityId, Pose, Rotation};
 use soulshale_world::tracking::{EntityUpdate, TrackerOutput};
 
+use soulshale_plugin_host::api;
+
 use super::PluginWorld;
 use super::entity_ops::spawn_entity;
 use super::player_props::{any_entity, float, position, whole};
@@ -111,7 +113,7 @@ fn profile_tag(profile: &GameProfile) -> Tag {
 
 /// `npc_spawn`: a mob (its kind's behaviour, AI per [`npc_flag::AI`]) or a player NPC (a
 /// mannequin with a player's movement speed and attack damage that clients see as a player).
-pub(super) fn spawn_npc(w: &mut PluginWorld<'_>, npc: &NpcSpawn<'_>) -> Result<u128> {
+pub(super) fn spawn_npc(w: &mut PluginWorld<'_>, npc: &NpcSpawn<'_>) -> api::Result<u128> {
     let name = qualify(npc.kind);
     let player = name == names::entity_type::PLAYER;
     let kind = if player {
@@ -120,7 +122,7 @@ pub(super) fn spawn_npc(w: &mut PluginWorld<'_>, npc: &NpcSpawn<'_>) -> Result<u
         Kind::by_name(&name).ok_or(status::INVALID_ARGUMENT)?
     };
     if kind == Kind::ArmorStand || EntityTypeId::by_name(kind.name()).is_none() {
-        return Err(status::INVALID_ARGUMENT);
+        return Err(status::INVALID_ARGUMENT.into());
     }
     let profile = if player {
         Some(GameProfile {
@@ -133,7 +135,7 @@ pub(super) fn spawn_npc(w: &mut PluginWorld<'_>, npc: &NpcSpawn<'_>) -> Result<u
     if let Some(uuid) = npc.uuid
         && any_entity(w.0.entities(), uuid).is_ok()
     {
-        return Err(status::INVALID_ARGUMENT);
+        return Err(status::INVALID_ARGUMENT.into());
     }
     let yaw = npc.yaw;
     let pitch = npc.pitch.clamp(-90.0, 90.0);

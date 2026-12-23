@@ -102,6 +102,12 @@ fn short(tag: &Tag) -> String {
 /// region, entity and POI record is compared value by value; differences registered in
 /// `crates/soulshale-test/scenarios/divergences/world-upgrade.toml` (with cause and owner) are
 /// left out. Writes the differences to `diff.txt` in each folder.
+///
+/// The records of 1.12 to 1.19 are also upgraded one by one, as when they load in a world a
+/// newer version has opened ([`crate::old_chunks`]; differences in `diff-load.txt`). Vanilla's
+/// side is the same, but for 1.12: its world upgrade also moves the structure files into the
+/// chunks, which a load does not, so its records are upgraded in a current world
+/// (`load/world/`).
 #[test]
 #[ignore = "needs SOULSHALE_DATAFIX_REFERENCE (scripts/reference-worlds.sh)"]
 fn matches_vanilla_force_upgrade() {
@@ -123,6 +129,30 @@ fn matches_vanilla_force_upgrade() {
             failures.push(format!(
                 "{differences} differences, see {}",
                 reference.join("diff.txt").display()
+            ));
+        }
+        if !reference.join("ours").exists() {
+            continue;
+        }
+        let load = reference.join("load/world");
+        let load = if load.exists() {
+            load
+        } else {
+            reference.join("run/world")
+        };
+        let (loaded, differences) = compare_records(
+            &reference,
+            (&reference.join("original"), &load),
+            &known,
+            "diff-load.txt",
+            upgrade_on_load,
+        );
+        eprintln!("{}: {loaded} records loaded", reference.display());
+        assert!(loaded > 0, "{}: no record loaded", reference.display());
+        if differences > 0 {
+            failures.push(format!(
+                "{differences} differences when loaded, see {}",
+                reference.join("diff-load.txt").display()
             ));
         }
     }
@@ -219,12 +249,63 @@ fn copy_dir(from: &Path, to: &Path) {
 /// Compares one reference folder of [`matches_vanilla_force_upgrade`]; returns the records
 /// compared and the differences found that are not registered, or why our upgrade failed.
 fn compare_force_upgrade(reference: &Path, known: &[Gap]) -> Result<(usize, usize), String> {
+    let ours = our_world(reference)?;
+    let upgrade = |_: ChunkPos, kind: &str, dimension: &str, root: &mut Compound| {
+        if data_version(root) < i64::from(OLDEST_DATA_VERSION) {
+            return Ok(false);
+        }
+        match kind {
+            "entities" => upgrade_entity_chunk(root),
+            "region" => upgrade_chunk(root, dimension),
+            // No POI fix from 1.20 on changes data.
+            _ => {
+                root.insert("DataVersion", DATA_VERSION);
+            }
+        }
+        Ok(true)
+    };
+    Ok(compare_records(
+        reference,
+        (&ours, &reference.join("run/world")),
+        known,
+        "diff.txt",
+        upgrade,
+    ))
+}
+
+/// Upgrades a record from before 1.20 like the codec when it loads.
+fn upgrade_on_load(
+    pos: ChunkPos,
+    kind: &str,
+    dimension: &str,
+    root: &mut Compound,
+) -> std::io::Result<bool> {
+    match kind {
+        "entities" => crate::old_chunks::upgrade_entities(pos, root)?,
+        "region" => crate::OldChunks::upgraded([]).upgrade(pos, root, dimension)?,
+        _ => {
+            crate::old_chunks::upgrade_poi(pos, root)?;
+            root.insert("DataVersion", DATA_VERSION);
+        }
+    }
+    Ok(true)
+}
+
+/// Compares the records of the world `ours`, each through `upgrade` (`false` leaves it out),
+/// with `theirs`, Vanilla's upgrade; returns the records compared and the differences that are
+/// not registered, which are written to `out_file` in `reference`.
+fn compare_records(
+    reference: &Path,
+    (ours_dir, theirs_dir): (&Path, &Path),
+    known: &[Gap],
+    out_file: &str,
+    upgrade: impl Fn(ChunkPos, &str, &str, &mut Compound) -> std::io::Result<bool>,
+) -> (usize, usize) {
     let release = reference
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("")
         .to_owned();
-    let ours_dir = our_world(reference)?;
     let mut lines = Vec::new();
     let mut compared = 0;
     for (old, new, dimension) in [
@@ -238,22 +319,20 @@ fn compare_force_upgrade(reference: &Path, known: &[Gap]) -> Result<(usize, usiz
     ] {
         for kind in ["entities", "region", "poi"] {
             let ours = records(&ours_dir.join(old).join(kind));
-            let theirs = records(&reference.join("run/world").join(new).join(kind));
+            let theirs = records(&theirs_dir.join(new).join(kind));
             for (pos, mut root) in ours {
                 let Some((_, vanilla)) = theirs.iter().find(|(p, _)| *p == pos) else {
                     continue;
                 };
-                if data_version(vanilla) != i64::from(DATA_VERSION)
-                    || data_version(&root) < i64::from(OLDEST_DATA_VERSION)
-                {
+                if data_version(vanilla) != i64::from(DATA_VERSION) {
                     continue;
                 }
-                match kind {
-                    "entities" => upgrade_entity_chunk(&mut root),
-                    "region" => upgrade_chunk(&mut root, dimension),
-                    // No POI fix from 1.20 on changes data.
-                    _ => {
-                        root.insert("DataVersion", DATA_VERSION);
+                match upgrade(pos, kind, dimension, &mut root) {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(e) => {
+                        lines.push(format!("{dimension} {kind} {pos:?}: refused: {e}"));
+                        continue;
                     }
                 }
                 compared += 1;
@@ -276,8 +355,8 @@ fn compare_force_upgrade(reference: &Path, known: &[Gap]) -> Result<(usize, usiz
             }
         }
     }
-    soulshale_platform::fs::write(reference.join("diff.txt"), lines.join("\n")).unwrap();
-    Ok((compared, lines.len()))
+    soulshale_platform::fs::write(reference.join(out_file), lines.join("\n")).unwrap();
+    (compared, lines.len())
 }
 
 /// A chunk of 1.21.1 decodes through the data fixers.

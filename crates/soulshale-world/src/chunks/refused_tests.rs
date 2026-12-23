@@ -1,22 +1,23 @@
-//! A stored chunk too old to upgrade (before 1.20) inside a newer world: it is refused, never
-//! generated again and never saved over its record.
+//! A stored chunk from before 1.20 that is not upgraded inside a newer world: it is refused,
+//! never generated again and never saved over its record.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use soulshale_base::ChunkPos;
 use soulshale_chunk::slots::{ChunkCodec, ChunkStatus, RecordMeta, TooOldRecord, WorldInfo};
-use soulshale_nbt::Compound;
+use soulshale_nbt::{Compound, List, Tag};
 use soulshale_storage::region::RegionFile;
 use soulshale_storage::{
-    AnvilCodec, Compression, IoPool, KeepUnreadable, RegionStore, StoreSettings, WorldFormat,
+    AnvilCodec, Compression, IoPool, KeepUnreadable, OldChunks, RegionStore, StoreSettings,
+    WorldFormat,
 };
 
 use super::step_tests::{Blank, NoLight};
 use crate::chunks::{ChunkSettings, ChunkSlots, Chunks, FULL_LEVEL, InlineExecutor};
 
-/// A 1.19.4 chunk (data version 3337) as Vanilla stored it: a region record.
-fn old_record() -> Vec<u8> {
+/// A 1.19.4 chunk (data version 3337) with `block` in it: a region record.
+fn old_record(block: &str) -> Vec<u8> {
     let mut root = Compound::new();
     root.insert("DataVersion", 3337_i32);
     root.insert("xPos", 0_i32);
@@ -24,6 +25,11 @@ fn old_record() -> Vec<u8> {
     root.insert("zPos", 0_i32);
     root.insert("Status", "minecraft:full");
     root.insert("InhabitedTime", 1234_i64);
+    let palette = List(vec![Tag::Compound(Compound::new().with("Name", block))]);
+    let section = Compound::new()
+        .with("Y", 0_i32)
+        .with("block_states", Compound::new().with("palette", palette));
+    root.insert("sections", List(vec![Tag::Compound(section)]));
     let mut nbt = Vec::new();
     soulshale_nbt::write::write_named("", &root, &mut nbt).expect("nbt");
     let mut record = vec![Compression::Deflate.id()];
@@ -33,13 +39,26 @@ fn old_record() -> Vec<u8> {
 
 #[test]
 fn chunks_older_than_1_20_are_never_generated_or_saved() {
+    refused("minecraft:stone", OldChunks::default());
+}
+
+#[test]
+fn old_chunks_with_blocks_of_a_mod_are_never_generated_or_saved() {
+    refused("mod:ore", OldChunks::upgraded([]));
+}
+
+fn refused(block: &str, old_chunks: OldChunks) {
     soulshale_chunk::facts::install_vanilla(&[], &[], 1);
-    let dir = std::env::temp_dir().join(format!("soulshale-refused-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "soulshale-refused-{}-{}",
+        std::process::id(),
+        block.replace(':', "-")
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("region")).expect("dir");
     let pos = ChunkPos::new(0, 0);
     let file = dir.join("region/r.0.0.mca");
-    let record = old_record();
+    let record = old_record(block);
     let mut region = RegionFile::open(&file, true).expect("open").expect("file");
     region.write_record(pos, &record).expect("write");
     region.sync().expect("sync");
@@ -57,7 +76,7 @@ fn chunks_older_than_1_20_are_never_generated_or_saved() {
         air: 0,
     };
     let codec = Arc::new(KeepUnreadable::new(
-        AnvilCodec::new(&info, Compression::Deflate),
+        AnvilCodec::new(&info, Compression::Deflate).with_old_chunks(old_chunks),
         dir.join("unreadable"),
     ));
     // The codec names the refused record.

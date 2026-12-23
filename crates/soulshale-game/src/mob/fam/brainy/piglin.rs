@@ -979,6 +979,9 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
 fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
     brain::brain(t).erase(M::WalkTarget);
     t.nav().stop();
+    if equipment::pickup_event(t, item, true) != equipment::PickupAnswer::Take {
+        return false;
+    }
     let Some(stack) = t.ents.item(item).map(|d| d.stack.clone()) else {
         return false;
     };

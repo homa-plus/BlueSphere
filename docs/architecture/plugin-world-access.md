@@ -198,15 +198,29 @@ flowchart TD
   - *Nothing is left*: it hit something or exploded, a projectile went otherwise than by a pickup,
     the landing was cancelled, or a plugin removed it. All later writes of the callback apply.
   - *Something is elsewhere*: it was picked up, merged, landed, broke into its drops, or went for
-    any other reason. The later writes apply, except those that hand out an item, block or entity
-    the entity was or carried when the plugin removed it (`Owned::carried`, containers included).
-    `Owned::hands_out` finds them: it runs the write on a world that takes none and only notes what
-    it is asked to write. Each dropped write logs an error line naming the plugin. Paper has both
-    then; here it exists once.
+    any other reason. The later writes apply without copies of what the entity was or carried when
+    the plugin removed it (`Owned::carried`, containers included). An item is a copy when its data
+    is the same, and only as often as the entity had it; a block, a vehicle or its item counts by
+    name. `Owned::copies` finds them: it runs the write on a world that takes none and only notes
+    what it is asked to write. A spawn goes on with what is left of it (more items than the entity
+    had, a box without the copied stack), any other write with a copy is dropped whole. Each copy
+    logs an error line naming the plugin. Paper has both then; here it exists once.
+  - *The entity stayed, but the game took a part of it* (an almost full hopper): the removal
+    applies, and the part counts as elsewhere (`Taken::settle`).
+  - *Removed at once, but taken all the same*: `EntityPickupItemEvent` lends the entities writable,
+    and as on Paper the player still gets the stack of an item its handlers removed. The removal
+    leaves a note in the queue (`WriteBehind::note_removed`), and the pickup notes how many the
+    player got (`Entities::note_picked_up`): that many are copies.
   - *Not known*: the entity lives on (its chunk unloaded, it is in another world), or it is a mob,
     whose loot is not known. The callback's remaining writes are dropped, as for every other take.
 
-  Every callback that removed the entity is checked, also at a later apply point.
+  Every callback that removed the entity is checked, also at a later apply point. Where an event
+  lends its level writable (`InventoryPickupItemEvent`), a removal waits but a drop could apply at
+  once. A write that would copy what a waiting removal of the same callback took waits as well
+  (`WriteBehind::holds_back`); every other write still applies at once. While the removal waits,
+  no hopper and no player picks the entity up and no pickup event fires for it again
+  (`GameHooks::removal_waits`): on Paper it is gone. Not covered: a drop made
+  before the removal, and writes to the acting player's own inventory, which the game reads next.
 - **Known limits.** A write that needs the mob's tick (a piglin's dance, a sniffer's state) or a
   player's connection (view and simulation distance) waits for the phase boundary. Made in an
   event of the entity phase, it lands after the mob may have ticked once more; Paper applies it
@@ -348,9 +362,35 @@ flowchart TD
   the owner's step goes on and serves the holder's call at its next safe point. The handler's
   event state (taking the rest of the dispatch, its changes) goes along and back. A thread that
   would decline a request through such a lock wait, or through a thread running a handed call,
-  waits instead and wakes the lock waiter. Running the call on the holder rather than lending
+  waits instead and wakes the lock waiter. While a thread runs a handed call inside a wait for a
+  world, nobody lends that world to the wait, which could not take it before the call ends. A
+  thread that handed its own call over and is handed another one meanwhile takes its call back if
+  nobody runs it yet, and its worlds as soon as it ended. Running the call on the holder rather than lending
   the lock to the owner keeps the plugin's own monitors reentrant, as on Paper. Only with
   contention: an uncontended lock runs no new code.
+  The same way out ends every other cycle through a plugin's lock: two threads that each hold
+  the lock the other waits for, and a thread that uses a world the lock's holder lent and enters
+  the plugin there (the holder cannot go on before it has its world back). A call is refused only
+  once every thread of the cycle has checked its wait again and still waits, so a thread that is
+  about to go on never costs another one its call.
+  A serialized plugin of the Rust SDK has its state borrowed by the call that waits, so it cannot
+  run nested; its event is cancelled then (`events::failure::UNDECIDED`), never let through.
+- **Locks of hosting plugins.** A plugin that hosts plugins has locks of its own around their
+  calls (the WebAssembly layer: one for all shared plugins). It takes a free one itself, with the
+  server's thread id as the holder (`soulshale.hosting` 1.4 `lock_token`), and waits for a held
+  one in the server (`wait_lock`, `hosted_lock.rs`), which treats it like the lock of a
+  serialized plugin. The hosted plugin may be unable to run nested in itself (a WebAssembly
+  instance): then the wait ends as refused when nothing else can end the cycle
+  (`owner_wait_or_refuse`), and the layer cancels the event instead of skipping its handler. A
+  layer from before 1.4 waits on its own, unseen by the server: it can still hang.
+- **Calls between plugins.** A function of another plugin (`soulshale.interop` `call`) runs on the
+  caller's thread with what the caller's context owns, under the provider's lock when the provider
+  is serialized. The wait for that lock lends the caller's world like every other one. A function
+  that can run nested in its plugin (`NESTED`) is handed to the lock's holder as an event handler
+  is; any other ends with `BUSY` when the wait would close a cycle (`owner_wait_or_refuse`), and
+  so may other calls that are in the cycle at that moment. A call that ended with `BUSY` did not
+  run. `call_later` waits for nobody: it runs as a task of the provider, and its answer comes as
+  a task of the caller.
 - **Watchdog.** A wait over 1 ms is logged at debug level; a wait over 1 s logs the whole
   chain of waiting threads and the worlds they wait for, at debug level (a slow tick, which
   "Can't keep up!" shows, as on Paper) or as a warning if the chain is a cycle; a wait over

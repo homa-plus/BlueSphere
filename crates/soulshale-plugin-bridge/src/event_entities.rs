@@ -37,6 +37,14 @@ impl LevelView<'_> {
             return Err(Error::wrong_owner());
         }
         let uuid = entity.to_u128();
+        // `Item.setItemStack` with no item, at once as a load of another item.
+        if nbt.get("Item").is_some()
+            && let Ok(entities) = self.event_entities()
+            && let Some(id) = entities.store.by_uuid(uuid)
+            && entity_ops::empties_item(entities, id, nbt)
+        {
+            return Ok(());
+        }
         if let Some(tag) = nbt.get("respawn") {
             let respawn = entity_ops::respawn_config(tag).map_err(Error::code)?;
             let survival = if self.lent_play(uuid).is_some() {
@@ -52,6 +60,15 @@ impl LevelView<'_> {
                     .survival
             };
             survival.respawn = respawn;
+            return Ok(());
+        }
+        // The pickup of an item goes on, or not, with the delay its handlers set.
+        if let Some(delay) = soulshale_game::mob::nbt_get_int(nbt, "PickupDelay") {
+            let entities = self.event_entities()?;
+            let id = entities.store.by_uuid(uuid);
+            let item = id.and_then(|id| entities.item_mut(id));
+            // `getShortOr`: the low 16 bits.
+            item.ok_or_else(Error::wrong_owner)?.pickup_delay = delay as i16;
             return Ok(());
         }
         let Some(Tag::List(tags)) = nbt.get("Tags") else {

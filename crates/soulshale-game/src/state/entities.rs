@@ -173,9 +173,9 @@ pub struct Entities {
     /// The UUIDs of the entities (not players) destroyed since [`Entities::take_destroyed`]
     /// (`EntityCallbacks.onDestroyed`): their scores and team go (`Scoreboard.entityRemoved`).
     pub(crate) destroyed: Vec<u128>,
-    /// The entities destroyed since [`Entities::forget_remains`], and whether something of them is
-    /// elsewhere now ([`Entities::remains`]). Kept only with plugins.
-    pub(crate) remains: Vec<(u128, bool)>,
+    /// The entities destroyed since [`Entities::forget_remains`], and how much of them is elsewhere
+    /// now ([`Entities::remains`]). Kept only with plugins.
+    pub(crate) remains: Vec<(u128, i32)>,
     /// The network ids of the entities that left the world for good since
     /// [`Entities::drain_gone_network_ids`] (destroyed, unloaded, moved to another world as a
     /// new entity, players that left the server): what plugins showed of them goes.

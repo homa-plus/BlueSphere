@@ -1030,7 +1030,7 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
     // `Zombie.canHoldItem`: a baby riding something takes no eggs.
     let riding_baby = t.mob_ref().baby && t.ents.vehicle_of(t.id).is_some();
     let rules = match (t.mob_ref().kind, riding_baby) {
-        (Kind::Giant, _) => return,
+        (Kind::Giant, _) => return equipment::pick_up_any(t),
         (Kind::Drowned, false) => PickupRules {
             wants: |d, _, s| {
                 zombie_wants(d, false, s) && !in_tag(d, s, soulshale_data::tags::item::SPEARS)

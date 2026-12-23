@@ -9,21 +9,22 @@ use soulshale_nbt::{Compound, Tag};
 use super::level::{update_list, uuid_from_longs};
 use crate::{Ctx, compound_mut, int_or};
 
-/// A saved data file's root (`{data, DataVersion}`, `SAVED_DATA_*` by `id`).
+/// A saved data file's root (`{data, DataVersion}`, `SAVED_DATA_*` by `id`: the file name, or
+/// the id since 26.1 that file has now).
 pub(super) fn saved_data(id: &str, root: &mut Compound, cx: Ctx) {
-    match id {
-        "idcounts" => {
+    match id.strip_prefix("minecraft:").unwrap_or(id) {
+        "idcounts" | "maps/last_id" => {
             if cx.runs(1925_0) {
                 map_index(root);
             }
         }
         "scoreboard" => scoreboard::scoreboard(root, cx),
-        _ if id.starts_with("raids") => {
+        id if id.starts_with("raids") => {
             if cx.runs(2514_0) {
                 raids(root);
             }
         }
-        _ if is_map(id) => {
+        id if is_map(id) => {
             if cx.runs(2537_0)
                 && let Some(data) = compound_mut(root, "data")
             {
@@ -34,9 +35,10 @@ pub(super) fn saved_data(id: &str, root: &mut Compound, cx: Ctx) {
     }
 }
 
-/// Whether `id` is a map (`map_<n>`).
+/// Whether `id` is a map (`map_<n>`, since 26.1 `maps/<n>`).
 fn is_map(id: &str) -> bool {
     id.strip_prefix("map_")
+        .or_else(|| id.strip_prefix("maps/"))
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 

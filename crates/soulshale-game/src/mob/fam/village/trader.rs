@@ -363,7 +363,9 @@ impl FamilyHooks for Hooks {
         s.trader.despawn_delay = int("DespawnDelay");
         s.trader.wander_target = uuid_tag(tag, "wander_target");
     }
-    fn pick_up_items(_t: &mut Tick<'_, '_>) {}
+    fn pick_up_items(t: &mut Tick<'_, '_>) {
+        crate::mob::equipment::pick_up_any(t);
+    }
 
     fn goal_flags(g: &Goal) -> u8 {
         match g {

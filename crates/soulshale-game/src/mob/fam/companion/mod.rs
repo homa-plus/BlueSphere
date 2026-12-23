@@ -769,11 +769,11 @@ impl FamilyHooks for Hooks {
                 };
                 crate::mob::equipment::pick_up_items(t, &rules, Some(fox::pick_up), reach);
             }
-            Kind::Panda if !t.mob_ref().baby => {
-                let rules = panda::pickup_rules();
+            Kind::Panda => {
+                let rules = crate::mob::equipment::PickupRules::default();
                 crate::mob::equipment::pick_up_items(t, &rules, Some(panda::pick_up), reach);
             }
-            _ => {}
+            _ => crate::mob::equipment::pick_up_any(t),
         }
     }
 

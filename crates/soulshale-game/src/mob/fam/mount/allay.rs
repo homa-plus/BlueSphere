@@ -413,6 +413,11 @@ pub fn wants_to_pick_up(m: &MobData, rules: bool, stack: &ItemStack) -> bool {
         || (inv.same_item_same_components(stack) && inv.count < crate::item::max_stack_size(inv))
 }
 
+/// How many items of `stack` fit into the allay's inventory.
+pub fn fits(m: &MobData, stack: &ItemStack) -> i32 {
+    room_for(&allay(m).inventory, stack)
+}
+
 /// How many items of `stack` an allay's inventory takes (`SimpleContainer.addItem`).
 fn room_for(inventory: &ItemStack, stack: &ItemStack) -> i32 {
     let max = crate::item::max_stack_size(stack);
@@ -458,8 +463,7 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
         if !wants_to_pick_up(t.mob_ref(), griefing, &data.stack) {
             continue;
         }
-        let fits = room_for(&allay(t.mob_ref()).inventory, &data.stack);
-        match pickup_event(t, id, fits) {
+        match pickup_event(t, id, true) {
             PickupAnswer::Take => {}
             PickupAnswer::Leave => continue,
             PickupAnswer::Gone => break,

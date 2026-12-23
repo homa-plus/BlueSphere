@@ -40,6 +40,24 @@ pub struct Settings {
     /// The built-in event kinds the server fires (`events.fired_kinds`); `None` for every
     /// kind of the definition. Subscribing to another one answers `UNSUPPORTED`.
     pub fired_events: Option<Vec<u32>>,
+    /// The names of the server's own top-level commands (`tp`, `minecraft:tp`), as its command
+    /// tree has them without plugins: they decide which names the plugins' commands get.
+    pub server_commands: Vec<String>,
+    /// Answers the functions that need no running server, also in `load`: the server's version,
+    /// memory and CPU use, its rules and the static facts of blocks, items, entity types and
+    /// attributes. `None`: the server answers them once it runs
+    /// ([`PluginHost::set_server`](crate::PluginHost::set_server)), `load` gets `WRONG_PHASE`.
+    pub constants: Option<Constants>,
+}
+
+/// The part of the plugin API that answers without a running server ([`Settings::constants`]).
+#[derive(Clone)]
+pub struct Constants(pub Arc<dyn crate::api::Server>);
+
+impl std::fmt::Debug for Constants {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Constants")
+    }
 }
 
 /// What the server is, for plugins (`data.game`); the data version is

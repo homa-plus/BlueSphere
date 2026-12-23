@@ -635,9 +635,10 @@ impl WorldMut<'_> {
     ///
     /// [`ErrorCode::NotLoaded`] for a chunk that is not loaded (without [`ChunkWrite::load`]),
     /// [`ErrorCode::InvalidArgument`] for a block state or biome this server does not have, an
-    /// index outside its palette or a section outside the world's height; nothing is written
-    /// then. Block entity data that cannot be merged ends the call after the blocks were
-    /// written.
+    /// index outside its palette, a section outside the world's height or, with
+    /// [`ChunkWrite::replace_block_entities`], data without a position inside the chunk; nothing
+    /// is written then. Block entity data that cannot be merged ends the call after the blocks
+    /// were written.
     pub fn write_chunk(
         &self,
         x: i32,

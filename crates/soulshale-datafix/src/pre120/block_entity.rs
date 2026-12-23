@@ -8,7 +8,7 @@
 use soulshale_nbt::{Compound, Tag};
 
 use super::entity::{self, namespace_id, namespaced};
-use super::{block, item, steps, text};
+use super::{block, early, item, steps, text};
 use crate::{Ctx, compound_mut, get_str, id_of, int_or, list_mut};
 
 /// The block entities whose `Items` are typed in 1.20 (`registerInventory` of the schemas).
@@ -50,6 +50,7 @@ pub(super) fn block_entity(c: &mut Compound, cx: Ctx) {
     if get_str(c, "id").is_none() {
         return;
     }
+    early::block_entity_id(c, cx);
     namespace_id(c);
     // `BlockEntityJukeboxFix` replaces `RecordItem` by a new stack made of `Record`.
     let new_record = cx.runs(1451_6)
@@ -72,6 +73,10 @@ pub(super) fn step(c: &mut Compound, key: i32) {
     namespace_id(c);
     let id = id_of(c, "id");
     match key {
+        // `BlockEntityShulkerBoxColorFix`.
+        813_0 if id == "minecraft:shulker_box" => {
+            c.remove("Color");
+        }
         1451_2 if id == "minecraft:piston" => piston(c),
         // `BlockEntityBannerColorFix`.
         1451_5 if id == "minecraft:banner" => {

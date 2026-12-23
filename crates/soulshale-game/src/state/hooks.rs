@@ -398,8 +398,8 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         self.event(world, event);
     }
 
-    /// Fires the `BLOCK_PHYSICS` events of one block change's neighbours (`entries`, in the
-    /// order of their single events; `source` the state of the block that changed) in one
+    /// Fires the `BLOCK_PHYSICS` events of one block change's neighbours (`entries`, at most
+    /// [`crate::event::MAX_PHYSICS_BATCH`], in the order of their single events; `source` the state of the block that changed) in one
     /// call when the plugins take them as a batch, writing each outcome to its `cancelled`.
     /// How many of them were fired: fewer than all when a handler wrote the level, which is
     /// lent writable unless `read_only` (the caller fires the rest anew). `None` when the
@@ -450,6 +450,12 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// Whether writes of plugins to `player` wait for the end of its packets: a packet that
     /// changes its stacks or menu waits for them, so it does not act on what they replace.
     fn writes_wait(&self, _player: u128) -> bool {
+        false
+    }
+
+    /// Whether a plugin removed `entity` in an event and the removal still waits: nothing picks
+    /// it up any more, and no event fires for it.
+    fn removal_waits(&self, _entity: u128) -> bool {
         false
     }
 

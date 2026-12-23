@@ -22,6 +22,7 @@ use std::sync::Arc;
 use soulshale_chunk::slots::{
     ChunkGeneratorProvider, ChunkStoreProvider, DimensionId, LightEngineProvider,
 };
+use soulshale_chunk::store::{ChunkCodec, ChunkStore};
 use soulshale_config::{Config, WorldRules};
 use soulshale_datapack::LoadedPacks;
 use soulshale_game::level::Level;
@@ -51,6 +52,9 @@ pub(crate) mod world_uid;
 
 pub(crate) use hidden_folders::uncover_own_folder_worlds;
 pub(crate) use old_plugin_folders::adopt_old_plugin_world;
+
+/// The store of a world's chunk records and what reads and writes them.
+type ChunkStorage = (Arc<dyn ChunkStore>, Arc<dyn ChunkCodec>);
 
 /// `performance.chunks.max-jobs` at most on scarce hardware ([`crate::budget::Budget::scarce`]).
 const SCARCE_MAX_JOBS: usize = 16;
@@ -133,7 +137,7 @@ impl WorldSpec {
                 .then(|| world.dimension_type.to_owned()),
             // a position inside the world's limits, else searched
             spawn: world.spawn.filter(|(pos, yaw)| {
-                yaw.is_finite() && pos.iter().all(|c| c.is_finite() && c.abs() < 3.0e7)
+                yaw.is_finite() && soulshale_plugin_bridge::valid_position(*pos)
             }),
             base: world.base.to_owned(),
         })
@@ -367,6 +371,52 @@ impl WorldFactory {
         mobs
     }
 
+    /// The chunk store and codec of a world.
+    fn chunk_storage(
+        &self,
+        global: &Global,
+        config: &Config,
+        id: WorldId,
+        place: &WorldPlace<'_>,
+        info: &soulshale_chunk::slots::WorldInfo,
+    ) -> Result<ChunkStorage, StartError> {
+        let old_chunks = place
+            .world_gen
+            .old_chunks(config, [info.dimension.as_str()]);
+        if let Some((pool, settings)) = &self.built_in_storage {
+            RegionStoreProvider {
+                format: place.format,
+                pool: pool.clone(),
+                settings: *settings,
+            }
+            .paired_with_writer(
+                info,
+                self.compression,
+                self.own_level,
+                Arc::clone(&place.upgrades),
+                old_chunks,
+                Some(global.world.level.writer()),
+            )
+            .map_err(|e| StartError::io(&info.dir, &e))
+        } else {
+            let store = self
+                .storage
+                .create(info, DimensionId(id.0))
+                .map_err(|e| StartError::io(&info.dir, &e))?;
+            let codec: Arc<dyn ChunkCodec> = match place.format {
+                WorldFormat::Anvil => Arc::new(KeepUnreadable::new(
+                    AnvilCodec::new(info, self.compression).with_old_chunks(old_chunks),
+                    info.dir.join("unreadable"),
+                )),
+                WorldFormat::Soulshale => Arc::new(KeepUnreadable::new(
+                    OwnCodec::new(info, self.own_level).with_upgrades(Arc::clone(&place.upgrades)),
+                    info.dir.join("unreadable"),
+                )),
+            };
+            Ok((store, codec))
+        }
+    }
+
     #[allow(
         clippy::too_many_arguments,
         reason = "shared state and frame are separate parameters"
@@ -397,37 +447,7 @@ impl WorldFactory {
         let tracker = self.tracker.create(&tracker_settings);
         let info = crate::world_setup::world_info(packs, place.dir.clone(), dimension, kind, seed)?;
         place.record(&global.world.dimensions, id, dimension);
-        let (store, codec) = if let Some((pool, settings)) = &self.built_in_storage {
-            RegionStoreProvider {
-                format: place.format,
-                pool: pool.clone(),
-                settings: *settings,
-            }
-            .paired_with_writer(
-                &info,
-                self.compression,
-                self.own_level,
-                Arc::clone(&place.upgrades),
-                Some(global.world.level.writer()),
-            )
-            .map_err(|e| StartError::io(&info.dir, &e))?
-        } else {
-            let store = self
-                .storage
-                .create(&info, DimensionId(id.0))
-                .map_err(|e| StartError::io(&info.dir, &e))?;
-            let codec: Arc<dyn soulshale_chunk::store::ChunkCodec> = match place.format {
-                WorldFormat::Anvil => Arc::new(KeepUnreadable::new(
-                    AnvilCodec::new(&info, self.compression),
-                    info.dir.join("unreadable"),
-                )),
-                WorldFormat::Soulshale => Arc::new(KeepUnreadable::new(
-                    OwnCodec::new(&info, self.own_level).with_upgrades(Arc::clone(&place.upgrades)),
-                    info.dir.join("unreadable"),
-                )),
-            };
-            (store, codec)
-        };
+        let (store, codec) = self.chunk_storage(global, config, id, place, &info)?;
         // Trims (#715) watch what the world writes while they work.
         let (store, watch) = soulshale_storage::trim::WatchedStore::wrap(store);
         frame.operator.trim.register(id, watch);

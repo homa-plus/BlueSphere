@@ -8,7 +8,7 @@ use soulshale_abi::slots::{
     GenFeatureRule, GenStepMask, GenWorld, GeneratorSpec, PlayerDataSpec, PlayerDataWorld,
     PopulatorSpec, density_axis, density_flag, generator_flag, player_record,
 };
-use soulshale_abi::{self as abi, BlockPos, Status, Uuid, status};
+use soulshale_abi::{self as abi, BlockPos, Location, Status, Uuid, status};
 
 use crate::entry::guard;
 use crate::error::Result;
@@ -1053,6 +1053,16 @@ pub enum Permission {
     Undefined,
 }
 
+impl Permission {
+    fn raw(self) -> u32 {
+        match self {
+            Permission::Allow => abi::commands::permission::ALLOW,
+            Permission::Deny => abi::commands::permission::DENY,
+            Permission::Undefined => abi::commands::permission::UNDEFINED,
+        }
+    }
+}
+
 type Provider = dyn Fn(Uuid, &str) -> Permission + Send + Sync;
 
 /// Becomes the server's permission provider.
@@ -1072,11 +1082,7 @@ pub fn permission_provider(
             let Some(out) = out else {
                 return status::INVALID_ARGUMENT;
             };
-            *out = match f(player, node) {
-                Permission::Allow => abi::commands::permission::ALLOW,
-                Permission::Deny => abi::commands::permission::DENY,
-                Permission::Undefined => abi::commands::permission::UNDEFINED,
-            };
+            *out = f(player, node).raw();
             status::OK
         })
     }
@@ -1084,6 +1090,44 @@ pub fn permission_provider(
     // SAFETY: the provider box is never freed: providers live as long as the process.
     let user = unsafe { raw::RawPtr::new(user.cast_const().cast()) };
     raw::slots::permissions(provide, user)
+}
+
+type LocatedProvider = dyn Fn(Uuid, &str, Option<&Location>) -> Permission + Send + Sync;
+
+/// [`permission_provider`] that also gets where the player runs the checked command, for
+/// permissions that depend on the world or place; `None` for other checks.
+pub fn permission_provider_at(
+    f: impl Fn(Uuid, &str, Option<&Location>) -> Permission + Send + Sync + 'static,
+) -> Result<()> {
+    unsafe extern "C" fn provide(
+        user: *mut c_void,
+        player: Uuid,
+        node: abi::Str,
+        location: *const Location,
+        out: *mut u32,
+    ) -> Status {
+        guard(|| {
+            // SAFETY: `user` is the provider; the node, the location (or null) and `out` are
+            // valid for the call.
+            let (f, node, location, out) = unsafe {
+                (
+                    &*user.cast::<Box<LocatedProvider>>(),
+                    str(node),
+                    location.as_ref(),
+                    out.as_mut(),
+                )
+            };
+            let Some(out) = out else {
+                return status::INVALID_ARGUMENT;
+            };
+            *out = f(player, node, location).raw();
+            status::OK
+        })
+    }
+    let user: *mut Box<LocatedProvider> = Box::into_raw(Box::new(Box::new(f)));
+    // SAFETY: the provider box is never freed: providers live as long as the process.
+    let user = unsafe { raw::RawPtr::new(user.cast_const().cast()) };
+    raw::slots::permissions_with_location(provide, user)
 }
 
 /// The records of a player in a player data store.

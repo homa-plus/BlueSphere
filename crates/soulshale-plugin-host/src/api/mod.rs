@@ -23,6 +23,7 @@ pub(crate) use route::{on_owner, on_owner_or_queue};
 
 pub mod advancements;
 pub mod ai;
+mod at_load;
 pub mod audio;
 pub mod bedrock;
 pub mod blocks;
@@ -35,6 +36,7 @@ pub mod entities;
 pub mod events;
 pub mod fakeplayers;
 pub mod hosting;
+pub mod interop;
 pub mod inventories;
 pub mod items;
 pub mod keys;
@@ -96,6 +98,8 @@ pub struct Error {
     /// One of [`status`].
     pub code: Status,
     message: Cow<'static, str>,
+    /// Whether a listener refused the call ([`Error::cancelled`]).
+    cancelled: bool,
 }
 
 impl Error {
@@ -104,7 +108,22 @@ impl Error {
         Error {
             code,
             message: message.into(),
+            cancelled: false,
         }
+    }
+
+    /// A listener cancelled the event of the call: the plugins wanted it so, nothing failed.
+    pub const fn cancelled(why: &'static str) -> Error {
+        Error {
+            code: status::INVALID_ARGUMENT,
+            message: Cow::Borrowed(why),
+            cancelled: true,
+        }
+    }
+
+    /// Whether a listener refused the call.
+    pub const fn is_cancelled(&self) -> bool {
+        self.cancelled
     }
 
     /// An error with only a code.
@@ -112,6 +131,7 @@ impl Error {
         Error {
             code,
             message: Cow::Borrowed(""),
+            cancelled: false,
         }
     }
 
@@ -313,9 +333,9 @@ pub trait Owned {
     fn stack_stamp(&self, _stack: abi::ItemStack) -> Option<u64> {
         None
     }
-    /// The names of the items, blocks and the entity type `entity` is or carries now, which the game
-    /// may turn it into; `None` when this world cannot tell (a mob: its loot is not known).
-    fn carried(&self, _entity: Uuid) -> Option<Vec<String>> {
+    /// The items, blocks and the entity type `entity` is or carries now, which the game may turn it
+    /// into; `None` when this world cannot tell (a mob: its loot is not known).
+    fn carried(&self, _entity: Uuid) -> Option<Vec<write_behind::Carried>> {
         None
     }
     /// What the game left of `entity`, which it took out of this world since the last phase of the
@@ -323,10 +343,21 @@ pub trait Owned {
     fn remains(&self, _entity: Uuid) -> Option<write_behind::Remains> {
         None
     }
-    /// Whether `write` hands out something of `carried` ([`Self::carried`]): it runs on a view that
-    /// takes no write. A world that cannot tell answers that it does.
-    fn hands_out(&self, _write: &mut write_behind::QueuedWrite, _carried: &[String]) -> bool {
-        true
+    /// What `write` hands out of `carried` ([`Self::carried`]), which loses it: the write runs on a
+    /// view that takes none. A world that cannot tell answers that all of it is a copy.
+    fn copies(
+        &self,
+        _write: &mut write_behind::WriteCall<'_>,
+        carried: &mut [write_behind::Carried],
+    ) -> write_behind::Copies {
+        write_behind::Copies {
+            names: carried.iter().map(|c| c.name.clone()).collect(),
+            rest: None,
+        }
+    }
+    /// Whether this view has the inventory of `player`, whose packets are handled now.
+    fn lends_player(&self, _player: Uuid) -> bool {
+        false
     }
     /// The UUID of an entity a queued spawn adds, drawn now as the world draws a new entity's;
     /// `None` when this world queues no spawn.
@@ -451,16 +482,21 @@ fn note_change(plugin: &Plugin, changes: bool) {
 }
 
 /// Runs a `[global]` function on the server; `changes`: it may change what a session replay
-/// compares ([`effects::changes`]).
+/// compares ([`effects::changes`]); `at_load`: the server's constants answer it in every phase
+/// ([`at_load::at_load`]).
 pub(crate) fn global(
     id: PluginId,
     changes: bool,
+    at_load: bool,
     f: impl FnOnce(&dyn Server, &Caller<'_>) -> Result<()>,
 ) -> Result<()> {
     let (inner, plugin) = resolve(id)?;
     note_change(&plugin, changes);
-    let server = inner.server().ok_or_else(Error::wrong_phase)?;
-    f(server.api(), &Caller::new(&plugin))
+    let server = match &inner.settings.constants {
+        Some(constants) if at_load => &*constants.0,
+        _ => inner.server().ok_or_else(Error::wrong_phase)?.api(),
+    };
+    f(server, &Caller::new(&plugin))
 }
 
 /// Runs a `[host]` function; `changes` as for [`global`].

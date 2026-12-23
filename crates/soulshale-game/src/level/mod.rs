@@ -53,6 +53,7 @@ pub use crate::random_sequences::RandomSequences;
 mod block_changes;
 mod block_level;
 mod travelled;
+mod upgrade_data;
 
 /// The loot random sequences the levels of a server share.
 pub type SharedRandomSequences = Arc<std::sync::Mutex<RandomSequences>>;
@@ -67,6 +68,8 @@ mod load_tests;
 mod physics_batch_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod upgrade_data_tests;
 
 use std::sync::Arc;
 
@@ -340,6 +343,15 @@ impl Level {
     #[inline]
     pub fn wants_hook(&self, kind: crate::hooks::EventKind) -> bool {
         self.hooks.as_ref().is_some_and(|h| h.wants(kind))
+    }
+
+    /// Whether a plugin removed the entity in an event and the removal still waits
+    /// ([`crate::hooks::GameHooks::removal_waits`]).
+    pub(crate) fn removal_waits(&self, id: soulshale_world::entity::EntityId) -> bool {
+        self.hooks.as_ref().is_some_and(|hooks| {
+            let entity = self.entities.store.get(id);
+            entity.is_some_and(|e| hooks.removal_waits(e.uuid()))
+        })
     }
 
     /// Installs the server's access to the full predicates of data pack loot conditions.

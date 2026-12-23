@@ -345,6 +345,23 @@ decl! {
             /// Since 1.61. One of [`pickup_animation`]; changeable, read for a player only.
             pub animation: u32,
         }
+        /// `PLAYER_PICKUP_ATTEMPT`. Since 1.64.
+        pub struct PickupAttemptEvent {
+            /// Header; cancellable.
+            pub header: EventHeader,
+            /// The player.
+            pub player: Uuid,
+            /// The item entity (its stack: `entities.item`).
+            pub item_entity: Uuid,
+            /// How many items the stack has.
+            pub amount: u32,
+            /// How many of them fit into the inventory: 0, or more where the item belongs to
+            /// somebody else.
+            pub fits: u32,
+            /// One of [`pickup_animation`]; changeable: `ALWAYS` shows the item flying to the
+            /// player when the event is cancelled.
+            pub animation: u32,
+        }
         /// `ENTITY_TAME`.
         pub struct TameEvent {
             /// Header; cancellable: the attempt fails.

@@ -26,14 +26,17 @@
     reason = "bounds of 64-bit integer arguments travel as f64, as in Brigadier"
 )]
 
+use std::any::Any;
+use std::cell::Cell;
 use std::ffi::c_void;
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use soulshale_abi::commands::{self as cmd, arg, node};
 use soulshale_abi::{self as abi, BlockPos, ListSink, Status, Uuid, Vec3, WorldHandle, status};
 
 use crate::ctx::Ctx;
-use crate::entry::{Handover, Mode, Serialized, guard};
-use crate::error::{Error, Result};
+use crate::entry::{Mode, Serialized, guard, is_plugin};
+use crate::error::{Error, ErrorCode, Result};
 use crate::raw;
 use crate::text::{Text, str};
 
@@ -234,6 +237,7 @@ where
     permission: Option<String>,
     executes: Option<Box<Exec<P, M>>>,
     suggests: Option<Box<Suggest<P, M>>>,
+    async_suggestions: bool,
     children: Vec<Command<P, M>>,
 }
 
@@ -257,6 +261,7 @@ impl<P: Send + 'static, M: Mode<P>> Command<P, M> {
             permission: None,
             executes: None,
             suggests: None,
+            async_suggestions: false,
             children: Vec::new(),
         }
     }
@@ -303,7 +308,12 @@ impl<P: Send + 'static, M: Mode<P>> Command<P, M> {
         self
     }
 
-    /// Suggests values for this argument.
+    /// Suggests values for this argument. They replace what is typed of the argument from its
+    /// start, or from where [`SuggestRequest::set_start`] says; those that do not continue the
+    /// text typed there are left out. An error gives no suggestions.
+    ///
+    /// The context owns no world: calls on blocks and entities fail with
+    /// [`ErrorCode::WrongOwner`], so a provider answers from the plugin's state and the request.
     #[must_use]
     pub fn suggests<F>(mut self, f: F) -> Self
     where
@@ -315,6 +325,30 @@ impl<P: Send + 'static, M: Mode<P>> Command<P, M> {
         self.suggests = Some(Box::new(f));
         self
     }
+
+    /// [`Command::suggests`] off the tick, for a provider that takes long or waits (a file, a
+    /// database): the command gets [`Command::async_suggestions`]. The provider gets no
+    /// context, so it cannot reach a world.
+    #[must_use]
+    pub fn suggests_async<F>(self, f: F) -> Self
+    where
+        F: Fn(M::This<'_>, &SuggestRequest<'_>) -> Result<Vec<String>> + Send + Sync + 'static,
+    {
+        self.suggests(move |this, _, request| f(this, request))
+            .async_suggestions()
+    }
+
+    /// Runs the suggestion providers of the whole command off the tick, on a thread of the
+    /// server, so that a slow one holds up no world. Call it on the command's first literal.
+    ///
+    /// A serialized plugin ([`Plugin`](crate::Plugin)) runs one callback at a time: while its
+    /// provider runs, its other callbacks wait, and the worlds that call them too. Providers
+    /// that wait belong into a [`ConcurrentPlugin`](crate::ConcurrentPlugin).
+    #[must_use]
+    pub fn async_suggestions(mut self) -> Self {
+        self.async_suggestions = true;
+        self
+    }
 }
 
 /// The callbacks of one registered tree, numbered from 1 in the nodes.
@@ -323,8 +357,123 @@ struct Tree<P: 'static, M: Mode<P>> {
     suggests: Vec<Box<Suggest<P, M>>>,
 }
 
+/// What `user` of a registered tree points to. The host may still use that pointer after the
+/// command is removed, so a slot is never freed: it is emptied and used again by the next
+/// command.
+#[derive(Default)]
+struct Slot(RwLock<Filled>);
+
+/// The tree in a slot.
+#[derive(Default)]
+struct Filled {
+    /// Its callbacks have the numbers after this one. A tree that uses the slot again gets
+    /// others than the one before, so a late call of a removed command finds nothing.
+    base: u32,
+    /// How many numbers it has.
+    len: u32,
+    /// The [`Tree`]; `None` in a free slot.
+    tree: Option<Arc<dyn Any + Send + Sync>>,
+}
+
+/// The highest number of a callback.
+const MAX_NUMBER: u32 = 0xffff;
+
+impl Slot {
+    /// Puts a tree with `len` numbers in; the number before its first one.
+    fn fill(&self, tree: Arc<dyn Any + Send + Sync>, len: u32) -> u32 {
+        let mut filled = self.0.write().unwrap_or_else(PoisonError::into_inner);
+        let next = filled.base + filled.len;
+        let base = if next + len > MAX_NUMBER { 0 } else { next };
+        *filled = Filled {
+            base,
+            len,
+            tree: Some(tree),
+        };
+        base
+    }
+
+    /// Takes the tree out, to drop it once no lock is held (a plugin's values may do anything
+    /// when they are dropped).
+    fn clear(&self) -> Option<Arc<dyn Any + Send + Sync>> {
+        let mut filled = self.0.write().unwrap_or_else(PoisonError::into_inner);
+        filled.tree.take()
+    }
+
+    /// The tree and the place of callback `number` in it.
+    fn find<T: Any + Send + Sync>(&self, number: u32) -> Option<(Arc<T>, usize)> {
+        let filled = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        let place = number.checked_sub(filled.base + 1)?;
+        let tree = Arc::clone(filled.tree.as_ref()?).downcast().ok()?;
+        Some((tree, usize::try_from(place).ok()?))
+    }
+}
+
+/// The slots of the plugin's commands.
+struct Slots {
+    /// Those in use, with the names of their commands.
+    used: Vec<(String, &'static Slot)>,
+    free: Vec<&'static Slot>,
+}
+
+static SLOTS: Mutex<Slots> = Mutex::new(Slots {
+    used: Vec::new(),
+    free: Vec::new(),
+});
+
+/// Registers a tree of the running plugin ([`Ctx::command`]).
+pub(crate) fn add<P: Send + 'static, M: Mode<P>>(command: Command<P, M>) -> Result<()> {
+    if !is_plugin::<P, M>() {
+        return Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "the command is not one of this plugin's type: name it, `Command::<Self>::literal(..)`, \
+             in a concurrent plugin `Command::<Self, Concurrent>::literal(..)`",
+        ));
+    }
+    let Kind::Literal(name) = &command.kind else {
+        return Err(Error::new(
+            ErrorCode::InvalidArgument,
+            "a command starts with a literal",
+        ));
+    };
+    remove(name)?;
+    register(command)
+}
+
+/// Removes the plugin's commands of a name ([`Ctx::remove_command`]).
+pub(crate) fn remove(name: &str) -> Result<bool> {
+    let mut trees = Vec::new();
+    let mut slots = SLOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let removed = raw::commands::remove(name)?;
+    let Slots { used, free } = &mut *slots;
+    used.retain(|(n, slot)| {
+        let keep = n != name;
+        if !keep {
+            trees.extend(slot.clear());
+            free.push(slot);
+        }
+        keep
+    });
+    drop(slots);
+    drop(trees);
+    Ok(removed)
+}
+
+/// Drops the handlers of all commands when the plugin is disabled: the host calls none of them
+/// any more, and the library with its slots stays in memory. One that runs is dropped when it ends.
+pub(crate) fn clear() {
+    let mut slots = SLOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let used = std::mem::take(&mut slots.used);
+    let trees: Vec<_> = used.iter().filter_map(|(_, slot)| slot.clear()).collect();
+    slots.free.extend(used.into_iter().map(|(_, slot)| slot));
+    drop(slots);
+    drop(trees);
+}
+
 /// Registers a tree.
 pub(crate) fn register<P: Send + 'static, M: Mode<P>>(command: Command<P, M>) -> Result<()> {
+    let (Kind::Literal(name) | Kind::Argument(name, _)) = &command.kind;
+    let root = name.clone();
+    let mut flags = 0;
     let mut names: Vec<(String, Option<String>)> = Vec::new();
     let mut registries: Vec<abi::Str> = Vec::new();
     let mut nodes = Vec::new();
@@ -334,6 +483,9 @@ pub(crate) fn register<P: Send + 'static, M: Mode<P>>(command: Command<P, M>) ->
     };
     let mut queue = vec![(cmd::node_index::ROOT, command)];
     while let Some((parent, c)) = queue.pop() {
+        if c.async_suggestions {
+            flags |= cmd::command_flag::ASYNC_SUGGEST;
+        }
         let index = u32::try_from(nodes.len()).map_err(|_| Error::msg("command tree too large"))?;
         let (kind, name, ty) = match c.kind {
             Kind::Literal(name) => (node::LITERAL, name, (arg::BOOL, None, None)),
@@ -376,18 +528,42 @@ pub(crate) fn register<P: Send + 'static, M: Mode<P>>(command: Command<P, M>) ->
         node.name = abi::Str::new(name);
         node.permission = permission.as_deref().map_or(abi::Str::EMPTY, abi::Str::new);
     }
-    // Kept by the host for good once accepted: command trees are never removed.
-    let user = Handover::new(tree);
+    let len = tree.execs.len().max(tree.suggests.len());
+    let len = u32::try_from(len)
+        .ok()
+        .filter(|&len| len <= MAX_NUMBER)
+        .ok_or_else(|| Error::msg("command tree too large"))?;
+    let mut slots = SLOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let slot = slots.free.pop();
+    let slot = slot.unwrap_or_else(|| Box::leak(Box::default()));
+    let base = slot.fill(Arc::new(tree), len);
+    for node in &mut nodes {
+        for number in [&mut node.executes, &mut node.suggests] {
+            if *number != 0 {
+                *number += base;
+            }
+        }
+    }
     let spec = cmd::CommandSpec {
         size: soulshale_abi::size_of::<cmd::CommandSpec>(),
         nodes: abi::Items::new(&nodes),
         execute: execute::<P, M>,
         suggest: Some(suggest::<P, M>),
-        user: user.user(),
-        flags: 0,
+        user: std::ptr::from_ref(slot).cast_mut().cast(),
+        flags,
         registries: abi::Items::new(&registries),
     };
-    user.settle(raw::commands::add(&spec))
+    let added = raw::commands::add(&spec);
+    let refused = if added.is_ok() {
+        slots.used.push((root, slot));
+        None
+    } else {
+        slots.free.push(slot);
+        slot.clear()
+    };
+    drop(slots);
+    drop(refused);
+    added
 }
 
 unsafe extern "C" fn execute<P: Send + 'static, M: Mode<P>>(
@@ -397,21 +573,19 @@ unsafe extern "C" fn execute<P: Send + 'static, M: Mode<P>>(
     result: *mut i32,
 ) -> Status {
     guard(|| {
-        // SAFETY: the host passes records valid for the call; `user` is this tree.
-        let (tree, raw, result) = unsafe {
-            (
-                &*user.cast::<Tree<P, M>>(),
-                invocation.as_ref(),
-                result.as_mut(),
-            )
-        };
+        // SAFETY: the host passes records valid for the call; `user` is the slot of the tree,
+        // which is never freed.
+        let (slot, raw, result) =
+            unsafe { (&*user.cast::<Slot>(), invocation.as_ref(), result.as_mut()) };
         let (Some(raw), Some(result)) = (raw, result) else {
             return status::INVALID_ARGUMENT;
         };
         let invocation = Invocation { raw };
         let ctx = Ctx::new(ctx);
-        let index = usize::try_from(raw.command).unwrap_or(0);
-        let Some(f) = index.checked_sub(1).and_then(|i| tree.execs.get(i)) else {
+        let Some((tree, index)) = slot.find::<Tree<P, M>>(raw.command) else {
+            return status::NOT_FOUND;
+        };
+        let Some(f) = tree.execs.get(index) else {
             return status::NOT_FOUND;
         };
         match M::with(|this| f(this, &ctx, &invocation)) {
@@ -437,13 +611,13 @@ unsafe extern "C" fn suggest<P: Send + 'static, M: Mode<P>>(
     sink: *const ListSink<abi::Str>,
 ) -> Status {
     guard(|| {
-        // SAFETY: the host passes records valid for the call; `user` is this tree.
-        let (tree, Some(sink)) = (unsafe { (&*user.cast::<Tree<P, M>>(), sink.as_ref()) }) else {
+        // SAFETY: as in `execute`.
+        let (slot, Some(sink)) = (unsafe { (&*user.cast::<Slot>(), sink.as_ref()) }) else {
             return status::INVALID_ARGUMENT;
         };
         // SAFETY: the first field is the record size. Only borrow fields within that
         // size, never the extended record itself on hosts before 1.6.
-        let (index, request) = unsafe {
+        let (number, request, start) = unsafe {
             let raw = request;
             let size = raw.cast::<u32>().as_ref().copied().unwrap_or(0) as usize;
             if size < std::mem::offset_of!(cmd::SuggestRequest, has_rotation) {
@@ -452,21 +626,36 @@ unsafe extern "C" fn suggest<P: Send + 'static, M: Mode<P>>(
             let rotation = (size >= std::mem::offset_of!(cmd::SuggestRequest, start)
                 && (*raw).has_rotation != 0)
                 .then(|| ((*raw).yaw, (*raw).pitch));
+            let start = if size
+                >= std::mem::offset_of!(cmd::SuggestRequest, start) + size_of::<*mut u32>()
+            {
+                (*raw).start.as_mut()
+            } else {
+                None
+            };
             (
-                usize::try_from((*raw).provider).unwrap_or(0),
+                (*raw).provider,
                 SuggestRequest {
                     sender: (*raw).sender,
                     remaining: str((*raw).remaining),
                     args: (*raw).args,
                     rotation,
+                    start: start.is_some().then(Cell::default),
                 },
+                start,
             )
         };
         let ctx = Ctx::new(ctx);
-        let Some(f) = index.checked_sub(1).and_then(|i| tree.suggests.get(i)) else {
+        let Some((tree, index)) = slot.find::<Tree<P, M>>(number) else {
+            return status::NOT_FOUND;
+        };
+        let Some(f) = tree.suggests.get(index) else {
             return status::NOT_FOUND;
         };
         let list = M::with(|this| f(this, &ctx, &request));
+        if let (Some(start), Some(offset)) = (start, &request.start) {
+            *start = offset.get();
+        }
         for s in list.and_then(Result::ok).unwrap_or_default() {
             let s = abi::Str::new(&s);
             // SAFETY: the host's sink is valid for the call and copies the string.
@@ -699,6 +888,8 @@ pub struct SuggestRequest<'a> {
     remaining: &'a str,
     args: abi::Items<cmd::CommandArg>,
     rotation: Option<(f32, f32)>,
+    /// Where the suggestions begin; `None` on a server without it.
+    start: Option<Cell<u32>>,
 }
 
 impl Args for SuggestRequest<'_> {
@@ -723,6 +914,35 @@ impl SuggestRequest<'_> {
     pub fn rotation(&self) -> Option<(f32, f32)> {
         self.rotation
     }
+
+    /// Lets the suggestions begin `offset` bytes into [`SuggestRequest::remaining`]: they
+    /// replace the text from there and leave what is before it, e.g. to complete the last word
+    /// of a [`ArgType::GreedyString`]. The latest call counts, for all suggestions of this
+    /// answer. When other arguments at the same place have suggestions too, each keeps its own
+    /// start.
+    ///
+    /// # Errors
+    /// [`ErrorCode::InvalidArgument`] for an offset behind the text or inside a character,
+    /// [`ErrorCode::Unsupported`] on a server before commands 1.7. The start stays as it was.
+    pub fn set_start(&self, offset: usize) -> Result<()> {
+        let start = self.start.as_ref().ok_or_else(|| {
+            Error::new(
+                ErrorCode::Unsupported,
+                "this server knows no start of suggestions",
+            )
+        })?;
+        let offset = u32::try_from(offset)
+            .ok()
+            .filter(|_| self.remaining.is_char_boundary(offset))
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorCode::InvalidArgument,
+                    format!("{offset} is not the start of a character in the typed text"),
+                )
+            })?;
+        start.set(offset);
+        Ok(())
+    }
 }
 
 /// Runs a command line as the console.
@@ -730,7 +950,125 @@ pub fn run_console(line: &str) -> Result<()> {
     raw::commands::run_console(line)
 }
 
+/// A top-level command of the server ([`server_commands`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ServerCommand {
+    /// Its name, e.g. `tp` or `minecraft:version`.
+    pub name: String,
+    /// The permission node that decides who may use it, if any.
+    pub permission: Option<String>,
+    /// The operator level it needs when nobody decides the node (0: everyone, 4: owners).
+    pub level: u32,
+    /// Whether it is another name of a command (`tp` of `teleport`).
+    pub alias: bool,
+    /// The id of the plugin that added it: `openbukkit` for the commands of Java plugins.
+    /// `None` for the server's own ones, and for all on a server before commands 1.11.
+    pub owner: Option<String>,
+}
+
+/// A command name this plugin asked for and does not have ([`taken_commands`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TakenCommand {
+    /// The name the plugin asked for.
+    pub name: String,
+    /// The id of the plugin that has it (`openbukkit` for a Java plugin's command); `None` for
+    /// the server.
+    pub owner: Option<String>,
+    /// The name the plugin's command has instead, `<plugin id>:<name>`; `None` when nobody can
+    /// run it.
+    pub given: Option<String>,
+}
+
+/// The commands of the server and of all plugins with who added them, by their first word. A
+/// command added in this tick is there from the next one on.
+///
+/// # Errors
+/// [`ErrorCode::WrongPhase`](crate::ErrorCode::WrongPhase) in `load`: the server has no commands
+/// yet.
+pub fn server_commands() -> Result<Vec<ServerCommand>> {
+    let mut out = Vec::new();
+    let texts = raw::strings(|text| {
+        raw::commands::server_commands(&mut |c| {
+            let with_owner =
+                std::mem::offset_of!(cmd::ServerCommand, owner) + size_of::<abi::Str>();
+            text(&c.name);
+            text(&c.permission);
+            text(if c.size as usize >= with_owner {
+                &c.owner
+            } else {
+                &abi::Str::EMPTY
+            });
+            out.push(ServerCommand {
+                name: String::new(),
+                permission: None,
+                level: c.level,
+                alias: c.alias != 0,
+                owner: None,
+            });
+        })
+    })?;
+    let mut texts = texts.into_iter();
+    for command in &mut out {
+        command.name = texts.next().unwrap_or_default();
+        command.permission = texts.next().filter(|t| !t.is_empty());
+        command.owner = texts.next().filter(|t| !t.is_empty());
+    }
+    Ok(out)
+}
+
+/// The names of this plugin's own commands that somebody else has; empty when it got them all.
+/// Works everywhere, also in `load`, where it knows the server's commands and those of the
+/// plugins loaded before: ask again in `enable` to hear of all.
+///
+/// # Errors
+/// [`ErrorCode::Unsupported`](crate::ErrorCode::Unsupported) on a server before commands 1.11.
+pub fn taken_commands() -> Result<Vec<TakenCommand>> {
+    let texts = raw::strings(|text| {
+        raw::commands::taken_commands(&mut |c| {
+            text(&c.name);
+            text(&c.owner);
+            text(&c.given);
+        })
+    })?;
+    let mut texts = texts.into_iter();
+    let mut out = Vec::new();
+    while let Some(name) = texts.next() {
+        out.push(TakenCommand {
+            name,
+            owner: texts.next().filter(|t| !t.is_empty()),
+            given: texts.next().filter(|t| !t.is_empty()),
+        });
+    }
+    Ok(out)
+}
+
 /// Sends a player its command tree again (after its permissions changed).
 pub fn update(player: Uuid) -> Result<()> {
     raw::commands::update(player)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A call of a removed command that comes late does not reach the next one in its slot.
+    #[test]
+    fn a_slot_used_again_has_other_numbers() {
+        let slot = Slot::default();
+        assert_eq!(slot.fill(Arc::new("first"), 2), 0);
+        assert_eq!(slot.find::<&str>(2), Some((Arc::new("first"), 1)));
+        assert_eq!(slot.find::<u8>(2), None, "a tree of another type");
+        assert_eq!(slot.find::<&str>(0), None);
+        assert!(slot.clear().is_some());
+        assert_eq!(slot.find::<&str>(2), None);
+
+        assert_eq!(slot.fill(Arc::new("second"), 3), 2);
+        assert_eq!(slot.find::<&str>(1), None);
+        assert_eq!(slot.find::<&str>(3), Some((Arc::new("second"), 0)));
+
+        assert_eq!(slot.fill(Arc::new("large"), MAX_NUMBER), 0);
+        assert_eq!(slot.fill(Arc::new("next"), 1), 0);
+    }
 }

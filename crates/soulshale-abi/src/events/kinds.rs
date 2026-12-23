@@ -209,6 +209,8 @@ decl! {
             /// An explosion is about to happen ([`ExplodeEvent`](crate::events::ExplodeEvent)); cancellable.
             ENTITY_EXPLODE = 0x206,
             /// An entity picks up an item, arrow or trident ([`PickupEvent`](crate::events::PickupEvent)); cancellable.
+            /// Since 1.64 also for a mob that does not want the item: then it arrives cancelled, and
+            /// uncancelled the mob takes it all the same, in place of what it holds or wears.
             ENTITY_PICKUP_ITEM = 0x207,
             /// An animal is about to be tamed ([`TameEvent`](crate::events::TameEvent)); cancellable.
             ENTITY_TAME = 0x208,
@@ -390,7 +392,7 @@ decl! {
             /// the water hurts, extinguishes or rehydrates, none for most potions; `intensities`
             /// 1 for those it hurts, else 0; `water` what else it does). Cancellable: the water
             /// does nothing and puts out no fire. `POTION_SPLASH` or
-            /// [`LINGERING_SPLASH`](crate::events::gameplay_action::LINGERING_SPLASH) follows;
+            /// the action `LINGERING_SPLASH` follows;
             /// with both cancelled the potion breaks without particles and sound.
             POTION_WATER_SPLASH = 0x305,
             /// An entity is about to mount a vehicle ([`VehicleEvent`](crate::events::VehicleEvent)); cancellable.
@@ -686,6 +688,11 @@ decl! {
             /// the click `CRAFT_ITEM` asked about, once per craft of a shift-click, once more
             /// for the part of a stack that found no room.
             ITEM_CRAFTED = 0x62A,
+            /// Since 1.65. A furnace or grindstone is about to drop experience no
+            /// `FURNACE_EXTRACT` tells about: a furnace that is broken or whose result a number
+            /// key takes, a grindstone whose result a player takes
+            /// ([`BlockExpEvent`](crate::events::BlockExpEvent)).
+            BLOCK_EXP = 0x62B,
             /// A chunk was loaded ([`ChunkEvent`](crate::events::ChunkEvent)).
             CHUNK_LOAD = 0x701,
             /// A chunk is about to be unloaded ([`ChunkEvent`](crate::events::ChunkEvent)).
@@ -818,6 +825,13 @@ decl! {
             /// Since 1.32. A player picks an entity (middle click)
             /// ([`PickItemEvent`](crate::events::PickItemEvent)); cancellable.
             PLAYER_PICK_ENTITY = 0x13F,
+            /// Since 1.64. A player touches an item it cannot take: nothing of it fits, or it
+            /// belongs to somebody else
+            /// ([`PickupAttemptEvent`](crate::events::PickupAttemptEvent)). Every tick while it
+            /// touches the item. Cancelling changes nothing but the animation: the item stays
+            /// either way, and one that can be taken after the handlers comes as
+            /// `ENTITY_PICKUP_ITEM` in the next tick.
+            PLAYER_PICKUP_ATTEMPT = 0x148,
             /// Since 1.30. The entities of a chunk were loaded
             /// ([`ChunkEntitiesEvent`](crate::events::ChunkEntitiesEvent)).
             ENTITIES_LOAD = 0x718,
@@ -845,6 +859,24 @@ decl! {
             /// Since 1.30. The server's data packs were reloaded
             /// ([`ReloadEvent`](crate::events::ReloadEvent)). Runs on the global owner.
             RESOURCES_RELOADED = 0xA0B,
+            /// Since 1.65. Plugins can call an API another plugin offers
+            /// ([`PluginApiEvent`](crate::events::PluginApiEvent), `soulshale.interop`): it was
+            /// offered while its plugin runs, or its plugin was enabled; not to that plugin
+            /// itself. Runs on the thread of the call that caused it, on no owner.
+            PLUGIN_API_ADDED = 0xA0C,
+            /// Since 1.65. An API is gone ([`PluginApiEvent`](crate::events::PluginApiEvent)):
+            /// withdrawn, or its plugin was disabled or is loaded anew; as
+            /// [`event::PLUGIN_API_ADDED`].
+            PLUGIN_API_REMOVED = 0xA0D,
+            /// Since 1.66. The first armed handler of another plugin came for a plugin event
+            /// (`kind_of`), or the last one went or rests
+            /// ([`HandlersEvent`](crate::events::HandlersEvent)). Told once per tick, before the
+            /// global tasks: what comes and goes within a tick is not told. Each plugin hears
+            /// it as [`Events::has_handlers`](crate::events::Events::has_handlers) answers it,
+            /// so its own handlers do not count. The handlers added while the server starts are
+            /// told in the first tick; a handler added later asks `has_handlers` once for the
+            /// state so far. Runs on the global owner.
+            HANDLERS_CHANGED = 0xA0E,
             /// The first kind `kind_of` hands out to plugin events ([`CustomEvent`](crate::events::CustomEvent)).
             FIRST_CUSTOM = 0x10000,
         }
@@ -894,6 +926,10 @@ decl! {
             /// with this flag may write the world inside a batch; for others such writes wait, as
             /// in every event that lends its world read-only.
             BATCH_STOPS = 128,
+            /// Since 1.65. On a plugin event ([`CustomEvent`]) whose name is
+            /// `<plugin id>:<name>`: only events that plugin fired reach the handler, not those
+            /// another one fired under its name. No effect on other kinds.
+            GENUINE = 256,
         }
     }
     structs {

@@ -39,6 +39,7 @@ mod chat_state;
 mod guard;
 mod handlers;
 mod order;
+mod throws;
 
 pub use chat_state::{AdminRequest, ChatContext, ChatRequest, PlayerChatState, SignedCommand};
 pub use guard::InteractionGuard;
@@ -953,6 +954,7 @@ impl Connection {
                 // `handleSignUpdate`: the editing player sets one side of a loaded sign.
                 let pos = p.pos;
                 let uuid = play.actor.uuid;
+                self.play.sign_editor = None;
                 if let Some(level) = play.level.level_mut()
                     && level.is_loaded(pos)
                     && !crate::block::sign::update_text(level, pos, uuid, p.front, &p.lines)

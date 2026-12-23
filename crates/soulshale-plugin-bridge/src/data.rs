@@ -12,7 +12,7 @@ use soulshale_data::item::{ItemId, Rarity};
 use soulshale_plugin_host::PluginHost;
 use soulshale_plugin_host::api::{Caller, DataGlobal, Error, Result, keys};
 
-use super::Services;
+use super::{Constants, Services};
 
 /// The size of a record as its `size` field.
 fn size_of_record<T>() -> u32 {
@@ -95,19 +95,6 @@ fn is_secret(rule: &str) -> bool {
 }
 
 impl DataGlobal for Services {
-    fn server_rule(&self, caller: &Caller<'_>, name: &str) -> Result<String> {
-        if caller.sandboxed() && is_secret(name) {
-            return Err(Error::new(
-                status::DENIED,
-                format!("{name} is a secret: a sandboxed plugin does not read it"),
-            ));
-        }
-        self.rules
-            .get(name)
-            .cloned()
-            .ok_or_else(|| Error::not_found(format!("no rule {name}")))
-    }
-
     fn registry_entries(
         &self,
         _caller: &Caller<'_>,
@@ -195,6 +182,21 @@ impl DataGlobal for Services {
             out(&Str::new(p));
         }
         Ok(())
+    }
+}
+
+impl DataGlobal for Constants {
+    fn server_rule(&self, caller: &Caller<'_>, name: &str) -> Result<String> {
+        if caller.sandboxed() && is_secret(name) {
+            return Err(Error::new(
+                status::DENIED,
+                format!("{name} is a secret: a sandboxed plugin does not read it"),
+            ));
+        }
+        self.rules
+            .get(name)
+            .cloned()
+            .ok_or_else(|| Error::not_found(format!("no rule {name}")))
     }
 
     fn block_type(&self, _caller: &Caller<'_>, block: Key) -> Result<BlockTypeInfo> {

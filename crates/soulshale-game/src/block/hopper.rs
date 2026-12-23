@@ -499,6 +499,9 @@ pub fn add_item_entity(
     let Some(mut stack) = held(level) else {
         return false;
     };
+    if level.removal_waits(id) {
+        return false;
+    }
     if let Some(hooks) = level.hooks_for(EventKind::InventoryPickupItem) {
         if !pickup_allowed(level, &*hooks, into, id, &stack) {
             return false;

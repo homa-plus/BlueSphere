@@ -224,7 +224,7 @@ pub(super) fn step(c: &mut Compound, key: i32) {
         5002_0 if id == "minecraft:sign" || id == "minecraft:hanging_sign" => {
             c.insert("allow_op_features", true);
         }
-        _ => super::legacy::block_entity(c, key),
+        _ => {}
     }
 }
 

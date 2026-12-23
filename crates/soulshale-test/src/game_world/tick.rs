@@ -598,7 +598,7 @@ impl GameWorld {
                         // `ItemEntity.playerTouch`, as for the client players.
                         if let Some(item) = ents.item_mut(p) {
                             let target_ok = item.target.is_none_or(|t| Some(t) == uuid);
-                            if item.pickup_delay != 0 || !target_ok || item.stack.is_empty() {
+                            if item.pickup_delay > 0 || !target_ok || item.stack.is_empty() {
                                 continue;
                             }
                             if let Some(pickup) =

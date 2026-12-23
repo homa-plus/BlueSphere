@@ -30,13 +30,7 @@ fn workspace_root() -> PathBuf {
 pub fn packs() -> &'static LoadedPacks {
     static PACKS: OnceLock<LoadedPacks> = OnceLock::new();
     PACKS.get_or_init(|| {
-        let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
-            || workspace_root().join("target/vanilla-cache"),
-            PathBuf::from,
-        );
-        let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
-        let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
-            .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
+        let (pack, cache) = vanilla_pack();
         let packs = match std::env::var_os("SOULSHALE_SWEEP_PACKS") {
             Some(folder) => world_packs(&pack, PathBuf::from(folder), &cache),
             None => soulshale_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack"),
@@ -44,6 +38,25 @@ pub fn packs() -> &'static LoadedPacks {
         install_facts(&packs);
         packs
     })
+}
+
+/// The Vanilla pack with the data pack in `folder` on top.
+pub fn packs_with(folder: &std::path::Path) -> LoadedPacks {
+    let packs = soulshale_datapack::load(&[&vanilla_pack().0, folder]).expect("load data packs");
+    install_facts(&packs);
+    packs
+}
+
+/// The extracted Vanilla data pack and the cache folder it is in.
+fn vanilla_pack() -> (PathBuf, PathBuf) {
+    let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
+        || workspace_root().join("target/vanilla-cache"),
+        PathBuf::from,
+    );
+    let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
+    let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
+        .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
+    (pack, cache)
 }
 
 /// The Vanilla pack and every pack of a `datapacks` `folder`, selected like a new world's

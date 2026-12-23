@@ -174,6 +174,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "face_sturdy",
             "state_shape",
             "state_outline",
+            "transform_states",
         ],
     ),
     (
@@ -253,6 +254,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "answer",
             "hold_answer",
             "release_answer",
+            "permission_state",
+            "taken_commands",
         ],
     ),
     (
@@ -294,6 +297,9 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "take_stages",
             "fire_voice",
             "set_armed",
+            // What the handlers write counts itself.
+            "publish",
+            "has_handlers",
         ],
     ),
     (
@@ -306,6 +312,25 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "remove_child",
             "set_child_state",
             "set_hang_report",
+            "lock_token",
+            "wait_lock",
+            "wake_lock",
+            "open_identity",
+            "close_identity",
+            "set_child_rights",
+        ],
+    ),
+    // What the called function writes counts itself.
+    (
+        "Interop",
+        &[
+            "offer",
+            "withdraw",
+            "find",
+            "call",
+            "call_later",
+            "answer",
+            "apis",
         ],
     ),
     (
@@ -483,7 +508,10 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
         "Slots",
         &["permissions", "player_data", "permissions_with_location"],
     ),
-    ("Structures", &["load", "save", "find", "info", "release"]),
+    (
+        "Structures",
+        &["load", "save", "find", "info", "release", "place_release"],
+    ),
     (
         "Trim",
         &[
@@ -534,7 +562,7 @@ pub(crate) const fn changes(table: &str, function: &str) -> bool {
     !listed(NO_CHANGE, table, function) || listed(CHANGES, table, function)
 }
 
-const fn listed(list: &[(&str, &[&str])], table: &str, function: &str) -> bool {
+pub(super) const fn listed(list: &[(&str, &[&str])], table: &str, function: &str) -> bool {
     let mut i = 0;
     while i < list.len() {
         if same(list[i].0, table) {

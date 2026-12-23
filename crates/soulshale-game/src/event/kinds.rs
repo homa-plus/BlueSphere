@@ -519,6 +519,8 @@ event_kinds! {
     MenuLock = 0x629,
     /// Since 1.63. A player crafted a stack in a crafting table or its own grid.
     ItemCrafted = 0x62A,
+    /// Since 1.65. A furnace or grindstone is about to drop experience.
+    BlockExp = 0x62B,
     /// A chunk was loaded.
     ChunkLoad = 0x701,
     /// A chunk is about to be unloaded.
@@ -588,6 +590,9 @@ event_kinds! {
     PlayerPickBlock = 0x13E,
     /// Since 1.32. A player picks an entity (middle click); cancellable.
     PlayerPickEntity = 0x13F,
+    /// Since 1.64. A player touches an item it cannot take (nothing fits, or it belongs to
+    /// somebody else), every tick; cancellable, the item stays either way.
+    PlayerPickupAttempt = 0x148,
     /// Since 1.30. The entities of a chunk were loaded.
     EntitiesLoad = 0x718,
     /// Since 1.30. The entities of a chunk are about to be unloaded.

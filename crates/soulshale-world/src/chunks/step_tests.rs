@@ -801,6 +801,63 @@ fn a_synchronous_load_goes_before_the_views() {
     panic!("the view stopped generating");
 }
 
+/// What the worlds of [`Lent`] are lent as: how many calls they answered.
+struct Calls;
+
+impl soulshale_handover::Lend for Calls {
+    type World<'a> = u32;
+}
+
+/// Chunks whose waits lend their world to generator code, as a level with plugins does.
+struct Lent<'a> {
+    chunks: &'a mut Chunks,
+    slot: &'a soulshale_handover::Slot<Calls>,
+    calls: u32,
+}
+
+impl super::LoadWait for Lent<'_> {
+    fn chunks(&mut self) -> &mut Chunks {
+        self.chunks
+    }
+
+    fn lend(&mut self, run: &mut dyn FnMut()) {
+        self.slot.hold_for_generators(&mut self.calls, false, run);
+    }
+}
+
+/// A load whose thread runs every chunk job itself (the workers get no core) answers the
+/// generator code that asks its world: it never sleeps, and answered only before a sleep.
+#[test]
+fn a_load_that_runs_all_its_jobs_answers_generator_code() {
+    use soulshale_handover::{Slot, as_generator, end_leases};
+
+    let (mut chunks, _pool, _) = ranked_world();
+    let slot = Slot::<Calls>::new("loading");
+    std::thread::scope(|scope| {
+        let asking = scope.spawn(|| {
+            as_generator(|| {
+                let answer = slot.call(false, |calls, _| *calls += 1);
+                end_leases();
+                answer
+            })
+        });
+        while !slot.pending() {
+            std::thread::yield_now();
+        }
+        let mut lent = Lent {
+            chunks: &mut chunks,
+            slot: &slot,
+            calls: 0,
+        };
+        assert!(super::load_now(&mut lent, ChunkPos::new(0, 0)));
+        let calls = lent.calls;
+        // A call without an answer ends, so the test does.
+        slot.close();
+        assert_eq!(asking.join().expect("the generator"), Ok(()));
+        assert_eq!(calls, 1);
+    });
+}
+
 /// A synchronous load needs no job but the wanted ones, whatever the views left queued,
 /// running or half done before it: one missed would leave the tick waiting.
 #[test]

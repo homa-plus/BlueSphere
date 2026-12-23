@@ -420,6 +420,8 @@ fn a_loading_world_answers_generator_code() {
         })
     };
     let answers = CALLS.map(|_| std::sync::OnceLock::new());
+    let slots = [WorldId(0), WorldId(1)]
+        .map(|world| crate::plugins::world_slot(&global, world).expect("a slot"));
     let Worlds::Sequential(worlds) = &mut server.worlds else {
         unreachable!("sequential test server")
     };
@@ -428,40 +430,36 @@ fn a_loading_world_answers_generator_code() {
     let current = current.as_mut().expect("the overworld is loaded");
     let others = crate::world::idle::IdleWorlds::new(&mut [], after);
     crate::world::idle::with_registered(&others, || {
+        let level = current.level_mut();
+        level.set_hooks(hooks[0].clone());
         std::thread::scope(|scope| {
             for (answer, (index, whole)) in answers.iter().zip(CALLS) {
                 let reads = &reads;
                 scope.spawn(move || answer.set(reads(index, whole)));
             }
-            let level = current.level_mut();
-            level.set_hooks(hooks[0].clone());
-            // Each load takes a few turns; the calls may come at any of them.
-            let mut far = 100;
-            while far < 1000 && answers.iter().any(|answer| answer.get().is_none()) {
-                level.load_chunk(ChunkPos::new(far, 0));
-                far += 10;
+            // Both threads wait for their world before the load starts, so it must answer them
+            // whichever thread runs its chunk jobs.
+            while !slots.iter().all(|slot| slot.handover.pending()) {
+                std::thread::yield_now();
             }
-            if far >= 1000 {
-                // Failed: the calls that still wait end, so the test does.
-                for i in 0..2 {
-                    if let Some(slot) = crate::plugins::world_slot(&global, WorldId(i)) {
-                        slot.handover.close();
-                    }
-                }
+            level.load_chunk(ChunkPos::new(100, 0));
+            // Failed: the calls that still wait end, so the test does.
+            for slot in slots.iter().filter(|slot| slot.handover.pending()) {
+                slot.handover.close();
             }
-            let answers = answers.each_ref().map(std::sync::OnceLock::get);
-            assert_eq!(answers, [Some(&Ok(Some(true))), Some(&Ok(Some(false)))]);
-            // A chunk job the loading thread runs itself.
-            let mut answers = Vec::new();
-            soulshale_game::hooks::GameHooks::while_loading(&*hooks[0], level, &mut || {
-                answers.extend(CALLS.map(|(index, whole)| reads(index, whole)));
-                answers.push(reads(0, true));
-            });
-            assert_eq!(
-                answers,
-                [Ok(Some(true)), Ok(Some(false)), Err(Refused::Reentrant)]
-            );
         });
+        let answers = answers.each_ref().map(std::sync::OnceLock::get);
+        assert_eq!(answers, [Some(&Ok(Some(true))), Some(&Ok(Some(false)))]);
+        // A chunk job the loading thread runs itself.
+        let mut answers = Vec::new();
+        soulshale_game::hooks::GameHooks::while_loading(&*hooks[0], level, &mut || {
+            answers.extend(CALLS.map(|(index, whole)| reads(index, whole)));
+            answers.push(reads(0, true));
+        });
+        assert_eq!(
+            answers,
+            [Ok(Some(true)), Ok(Some(false)), Err(Refused::Reentrant)]
+        );
     });
     drop(owned);
     server.step_once();

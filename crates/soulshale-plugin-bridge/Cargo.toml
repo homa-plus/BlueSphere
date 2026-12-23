@@ -44,7 +44,7 @@ tar.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
-# The plugin of the generator heightmap test.
+# The plugins linked into the tests, one per test binary: the SDK connects one per process.
 soulshale-plugin.workspace = true
 
 [lints]

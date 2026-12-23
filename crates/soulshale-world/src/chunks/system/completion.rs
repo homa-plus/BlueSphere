@@ -237,6 +237,9 @@ impl ChunkSystem {
             // before it was stored is gone, its light step gathers it.
             chunk.chunk.light_mut().set_gathers_lit_neighbours(true);
             dirty = true;
+        } else if chunk.retrogen.is_some() {
+            // Its light is made from scratch once its depth is there.
+            chunk.chunk.light_mut().set_gathers_lit_neighbours(true);
         }
         let lit = chunk.status >= ChunkStatus::InitializeLight;
         if lit && self.info.has_sky_light {
@@ -279,16 +282,15 @@ impl ChunkSystem {
             if let Some(old) = TooOldRecord::of(error) {
                 log::error!(
                     "Chunk {}, {} of the world {} ({}) was last saved by a Minecraft version older \
-                 than 1.20 (data version {}); this server upgrades chunks from 1.20 on. The \
-                 chunk stays unloaded and is neither generated again nor saved. Stop the \
-                 server, open the world once with Vanilla {} (`java -jar server.jar \
-                 --forceUpgrade`) and start again.",
+                     than 1.20 (data version {}), and its {stream} cannot be upgraded: {}. The \
+                     chunk stays unloaded and is neither generated again nor saved; its data on \
+                     disk stays as it is.",
                     pos.x,
                     pos.z,
                     self.info.dir.display(),
                     self.info.dimension,
                     old.data_version,
-                    soulshale_data::version::VERSION_ID
+                    old.reason
                 );
             } else {
                 log::error!(
@@ -358,7 +360,7 @@ impl ChunkSystem {
                 self.step_jobs -= 1;
                 self.patch_finished(patches, port);
                 for mut target in targets {
-                    target.status = status;
+                    target.reach(status);
                     let pos = target.pos;
                     self.count_unneeded(pos);
                     self.put_back(pos, Arc::new(target), port);
