@@ -58,6 +58,20 @@ pub struct NewEntity {
     pub finalize: bool,
 }
 
+/// A successful `setBlock` of a region whose writes are recorded
+/// ([`WorldGenRegion::take_writes`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Write {
+    /// The block.
+    pub pos: BlockPos,
+    /// Its state from now on.
+    pub state: BlockState,
+    /// Its state before.
+    pub old: BlockState,
+    /// The update flags.
+    pub flags: i32,
+}
+
 /// The chunks beyond the region a features step may still read: Vanilla's step requires the
 /// chunks up to [`FAR_RADIUS`] away at `structure_starts` and reads their blocks as they are,
 /// e.g. a structure piece whose processors look at the whole piece (#607).
@@ -94,8 +108,10 @@ pub struct WorldGenRegion<'a> {
     mobs: Option<(&'a dyn StructureMobs, &'a StructureRegistry)>,
     /// The structure whose pieces are being placed.
     placing: Option<StructureId>,
-    /// Every successful `setBlock` in call order (position, state, flags), when recorded.
-    journal: Option<Vec<(BlockPos, BlockState, i32)>>,
+    /// Every successful `setBlock` in call order, when recorded.
+    journal: Option<Vec<Write>>,
+    /// How many of them placed a template's own blocks ([`Self::end_template_blocks`]).
+    template_writes: usize,
     /// The entities added while the writes are recorded, in call order.
     entity_journal: Vec<NewEntity>,
     /// Live mode: the world the writes go to; the chunks mirror its blocks.
@@ -149,6 +165,7 @@ impl<'a> WorldGenRegion<'a> {
             mobs: None,
             placing: None,
             journal: None,
+            template_writes: 0,
             entity_journal: Vec::new(),
             live: None,
             live_changes: Vec::new(),
@@ -205,9 +222,20 @@ impl<'a> WorldGenRegion<'a> {
         self.journal = Some(Vec::new());
     }
 
-    /// The recorded writes in call order: position, state and update flags.
-    pub fn take_writes(&mut self) -> Vec<(BlockPos, BlockState, i32)> {
+    /// The recorded writes in call order.
+    pub fn take_writes(&mut self) -> Vec<Write> {
         self.journal.take().unwrap_or_default()
+    }
+
+    /// Every block of a template is written; what follows fills them with fluids and updates
+    /// their shapes and those of their neighbours.
+    pub(crate) fn end_template_blocks(&mut self) {
+        self.template_writes = self.journal.as_ref().map_or(0, Vec::len);
+    }
+
+    /// How many of the recorded writes placed the template's own blocks, the first ones.
+    pub fn template_writes(&self) -> usize {
+        self.template_writes
     }
 
     /// The entities added while the writes were recorded, in call order.
@@ -611,7 +639,12 @@ impl<'a> WorldGenRegion<'a> {
             self.mark_post_processing(post);
         }
         if let Some(journal) = &mut self.journal {
-            journal.push((pos, state, update_flags));
+            journal.push(Write {
+                pos,
+                state,
+                old,
+                flags: update_flags,
+            });
         }
         true
     }

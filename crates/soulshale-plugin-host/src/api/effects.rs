@@ -483,7 +483,10 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
         "Slots",
         &["permissions", "player_data", "permissions_with_location"],
     ),
-    ("Structures", &["load", "save", "find", "info", "release"]),
+    (
+        "Structures",
+        &["load", "save", "find", "info", "release", "place_release"],
+    ),
     (
         "Trim",
         &[

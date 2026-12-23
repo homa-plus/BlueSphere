@@ -7,14 +7,11 @@ use std::sync::Arc;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockId;
 use soulshale_nbt::{Compound, Tag};
-use soulshale_worldgen::template::StructureProcessor;
-use soulshale_worldgen::template::settings::StructurePlaceSettings;
 use soulshale_worldgen::template::structure::{
     StructureBlockInfo, StructureEntityInfo, StructureTemplate,
 };
 use soulshale_worldgen::template::transform::{Mirror, Rotation};
 
-use crate::place_area::PlaceArea;
 use crate::state::Level;
 
 /// The `StructurePlaceSettings` structure and test instance blocks place with.
@@ -210,34 +207,8 @@ impl Level {
         pos: BlockPos,
         settings: &PlaceSettings,
     ) -> bool {
-        let mut place = StructurePlaceSettings::new()
-            .with_mirror(settings.mirror)
-            .with_rotation(settings.rotation);
-        place.ignore_entities = settings.ignore_entities;
-        place.known_shape = settings.strict;
-        place.palette = settings.palette;
-        let rot = [StructureProcessor::BlockRot {
-            rottable_blocks: None,
-            integrity: settings.integrity.clamp(0.0, 1.0),
-        }];
-        if settings.integrity < 1.0 {
-            place.clear_processors();
-            place.add_processors(&rot);
-            place = place.with_placement_random();
-        }
-        let mut random = soulshale_base::random::LegacyRandom::new(random_seed(settings.seed));
-        let flags = 2 | if settings.strict { 816 } else { 0 };
-        let bounds =
-            template.bounding_box_with(pos, settings.rotation, BlockPos::ZERO, settings.mirror);
-        // One block around the box: the placed blocks update their neighbours.
-        let min = BlockPos::new(bounds.min_x() - 1, bounds.min_y(), bounds.min_z() - 1).chunk();
-        let max = BlockPos::new(bounds.max_x() + 1, bounds.max_y(), bounds.max_z() + 1).chunk();
-        let mut area = PlaceArea::copy_plain(self, min, max);
-        let seed = self.seed();
-        let placed = area.run_plain(seed, |region| {
-            template.place_in_world(region, pos, pos, &place, &mut random, flags)
-        });
-        area.apply(self);
-        placed
+        let mut placement = self.draft_placement(template, pos, settings).plan(template);
+        placement.place_all(self);
+        placement.placed()
     }
 }

@@ -16660,7 +16660,7 @@ struct SoulClient {
 /* Tier: common. */
 #define SOUL_STRUCTURES_NAME "soulshale.structures"
 #define SOUL_STRUCTURES_MAJOR 1
-#define SOUL_STRUCTURES_MINOR 0
+#define SOUL_STRUCTURES_MINOR 1
 struct SoulStructures {
     uint32_t size;
     uint16_t major;
@@ -16687,7 +16687,8 @@ struct SoulStructures {
      * A template of the blocks (with their block entities' data) of an area of a world,
      * structure voids left out, and with `capture_flag::ENTITIES` of the entities in it
      * (players excepted), as a structure block saves it; writes its handle. The world is
-     * not changed.
+     * not changed, but it waits for the whole call, roughly 0.2 µs per block of the area:
+     * `soulshale.chunks` reads large areas chunk by chunk.
      */
     SoulStatus (*capture)(SoulContext *ctx, SoulWorldHandle world, SoulBlockBox area, uint32_t flags, uint64_t *out);
     /**
@@ -16695,7 +16696,9 @@ struct SoulStructures {
      * entities' data (what a block there held before is cleared, not dropped), entities
      * with new UUIDs, neighbours updated. Only loaded chunks change. Writes whether
      * anything was placed. `status::INVALID` for an unknown rotation, mirror or
-     * palette, or an integrity outside 0 to 1.
+     * palette, or an integrity outside 0 to 1. The world waits for the whole call, roughly
+     * 0.3 to 0.6 µs per block: `Structures::place_begin` places a large template in
+     * parts.
      */
     SoulStatus (*place)(SoulContext *ctx, SoulWorldHandle world, uint64_t template, const SoulPlaceSpec *spec, SoulBool *out);
     /**
@@ -16718,6 +16721,32 @@ struct SoulStructures {
      * with `forget_flag::DELETE` also deletes its file in `generated/`.
      */
     SoulStatus (*forget)(SoulPluginId plugin, SoulStr key, uint32_t flags);
+    /**
+     * Since 1.1. Begins to place a template in parts, so that the world does not wait for
+     * all of it: copies the loaded chunks it goes to and plans the placement on a thread
+     * of the server; writes the placement's handle for `Structures::place_part`, to be freed with
+     * `Structures::place_release`. The
+     * world does not change yet. Fails as `Structures::place` does, and with
+     * `status::LIMIT` while too many placements are held.
+     */
+    SoulStatus (*place_begin)(SoulContext *ctx, SoulWorldHandle world, uint64_t template, const SoulPlaceSpec *spec, uint64_t *out);
+    /**
+     * Since 1.1. Places the next part of a placement in its world: about `max_blocks`
+     * blocks, or entities once the blocks are done. Writes whether the placement is
+     * complete; otherwise call it again, e.g. in the next tick. Changes nothing while the placement is still being planned. All parts together
+     * do what one `Structures::place` does, in the same order (full blocks from the
+     * bottom up, then the others, then fluids and connections, entities last), however
+     * they are cut. The world goes on between two parts: fluids and falling blocks move
+     * (`place_flag::STRICT` keeps them still), and a block changed meanwhile that the
+     * placement would only connect or fill with water is not put back.
+     * `status::INVALID` for no blocks or another world.
+     */
+    SoulStatus (*place_part)(SoulContext *ctx, SoulWorldHandle world, uint64_t placement, uint32_t max_blocks, SoulBool *out);
+    /**
+     * Since 1.1. Frees a placement's handle, complete or not: what it placed stays, the
+     * rest is not placed.
+     */
+    SoulStatus (*place_release)(SoulPluginId plugin, uint64_t placement);
 };
 
 /**

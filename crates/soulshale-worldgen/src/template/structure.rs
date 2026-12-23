@@ -996,6 +996,8 @@ impl StructureTemplate {
             }
         }
 
+        level.end_template_blocks();
+
         let mut filled = true;
         while filled && !to_fill.is_empty() {
             filled = false;
