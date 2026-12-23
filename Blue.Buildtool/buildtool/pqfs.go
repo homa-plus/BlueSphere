@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -995,7 +996,14 @@ func mountPQFS(buildDir string, pkgs []*bt.Package) (*mountedPQFS, error) {
 			}
 			mounted.done <- result
 		}()
-		result.ok = host.Mount(mountpoint, nil)
+		// WinFsp-FUSE derives a Windows security descriptor from POSIX
+		// uid/gid/mode. The default uid=0 does not identify the mounting user,
+		// which can make otherwise readable archive files inaccessible.
+		var mountOpts []string
+		if runtime.GOOS == "windows" {
+			mountOpts = []string{"-o", "uid=-1"}
+		}
+		result.ok = host.Mount(mountpoint, mountOpts)
 	}()
 
 	ticker := time.NewTicker(25 * time.Millisecond)
