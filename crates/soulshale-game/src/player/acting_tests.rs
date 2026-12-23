@@ -1,0 +1,185 @@
+//! The handlers of events around an acting player read every player of its world, also the ones
+//! that act: their data is never missing from the level.
+
+use std::sync::{Arc, Mutex};
+
+use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::GameMode;
+use soulshale_data::block::ids as blocks;
+use soulshale_world::entity::{EntityId, Rotation};
+
+use super::tests::{TestLevel, actor};
+use super::{GameData, PlayContext};
+use crate::hooks::{Event, EventKind, GameHooks, HookWorld, LentConnection, LentMenu, LentPlay};
+use crate::item::ItemStack;
+use crate::level::Level;
+use crate::menu::container::{MenuKind, MenuRequest, Opener, Storage};
+use crate::player::PlayerData;
+use crate::state::Entities;
+
+const PLAYERS: [u128; 2] = [1, 2];
+const OWN: BlockPos = BlockPos::new(1, -60, 0);
+const OTHER: BlockPos = BlockPos::new(2, -60, 0);
+
+/// Notes the events whose handlers miss a player's data; player 1's break of [`OWN`] makes
+/// player 2 break [`OTHER`].
+#[derive(Default)]
+struct Reads {
+    seen: Mutex<Vec<EventKind>>,
+    missing: Mutex<Vec<(EventKind, u128, &'static str)>>,
+}
+
+impl Reads {
+    fn read(&self, kind: EventKind, entities: &Entities) {
+        self.seen.lock().unwrap().push(kind);
+        for uuid in PLAYERS {
+            let player = entities
+                .player_by_uuid(uuid)
+                .and_then(|id| entities.player(id));
+            let mut missing = self.missing.lock().unwrap();
+            if player.is_none() && entities.acting_attributes(uuid).is_none() {
+                missing.push((kind, uuid, "health"));
+            }
+            if player.is_none() && entities.acting_inventory(uuid).is_none() {
+                missing.push((kind, uuid, "inventory"));
+            }
+        }
+    }
+
+    fn seen(&self, kind: EventKind) -> usize {
+        let seen = self.seen.lock().unwrap();
+        seen.iter().filter(|&&k| k == kind).count()
+    }
+}
+
+impl GameHooks for Reads {
+    fn wants(&self, kind: EventKind) -> bool {
+        matches!(
+            kind,
+            EventKind::GenericGameEvent
+                | EventKind::EntitySpawn
+                | EventKind::BlockBreak
+                | EventKind::BlockDrop
+                | EventKind::InventoryOpen
+        )
+    }
+
+    fn event(&self, world: HookWorld<'_>, event: &mut Event) {
+        self.read(event.kind, world.entities.expect("the level's entities"));
+    }
+
+    fn event_play(&self, play: &mut dyn LentPlay, event: &mut Event) {
+        if event.kind == EventKind::BlockBreak && event.player == 1 {
+            assert_eq!(play.break_block(2, OTHER), Some(true));
+        }
+    }
+
+    // The open menu's own player comes with the menu.
+    fn event_lent(&self, _: HookWorld<'_>, ev: &mut Event, _: u128, lent: &mut dyn LentMenu) {
+        let entities = &lent.level().expect("the menu's level").entities;
+        assert!(entities.acting_attributes(1).is_some());
+        let other = entities.player_by_uuid(2).expect("the other player");
+        assert!(entities.player(other).is_some(), "{:?}", ev.kind);
+        self.seen.lock().unwrap().push(ev.kind);
+    }
+}
+
+fn world() -> (Level, Arc<Reads>, [EntityId; 2]) {
+    let mut level = crate::level::tests::flat_level();
+    let ids = Arc::clone(level.network_ids_arc());
+    let players = PLAYERS.map(|uuid| {
+        let data = PlayerData::placeholder();
+        let at = Vec3::new(4.5, -59.0, 4.5);
+        (level.entities).spawn_player(&ids, uuid, at, Rotation::default(), data)
+    });
+    let hooks = Arc::new(Reads::default());
+    level.set_hooks(hooks.clone());
+    (level, hooks, players)
+}
+
+#[test]
+fn nested_breaks_leave_both_players_readable() {
+    let (mut level, hooks, [me, other]) = world();
+    for (pos, item) in [
+        (OWN, soulshale_data::item::ids::DIAMOND),
+        (OTHER, soulshale_data::item::ids::EMERALD),
+    ] {
+        level.set_block_and_update(pos, blocks::BARREL.default_state());
+        let slots = crate::block::container::items_mut(&mut level, pos).expect("barrel");
+        *slots.first_mut().expect("first slot") = ItemStack::new(item.0, 5);
+    }
+    let mut taken = level.entities.take_player(me).expect("the player");
+    let connection = LentConnection::new(&taken.data.connection, false);
+    let player = &mut taken.data;
+    player.survival.health = 13.0;
+    let mut level = TestLevel::of(level);
+    let data = GameData::default();
+    let mut ctx = PlayContext {
+        hooks: &*hooks,
+        survival: Some(&mut player.survival),
+        recipe_book: Some(&mut player.recipe_book),
+        level: &mut level,
+        inventory: &mut player.inventory,
+        actor: super::Actor {
+            entity: Some(me),
+            ..actor(None, GameMode::Survival)
+        },
+        data: &data,
+        spawn_protected: &|_| false,
+        drops: &mut Vec::new(),
+        swings: &mut Vec::new(),
+        stats: Some(std::cell::RefCell::new(&mut player.stats)),
+        advancements: None,
+        connection: Some(connection),
+        moved: Vec::new(),
+    };
+    assert!(ctx.destroy_block(OWN, None));
+    assert!(ctx.survival.is_some());
+    let mut level = *level.world.expect("world");
+    assert!(level.entities.acting.is_none());
+    assert_eq!(taken.data.survival.health.to_bits(), 13.0_f32.to_bits());
+    level.entities.return_player(taken);
+    assert!(level.entities.player(other).is_some());
+    assert!(level.block(OWN).is_air() && level.block(OTHER).is_air());
+    // Each barrel's stack falls once.
+    let mut fell: Vec<i32> = (level.entities.all_items())
+        .map(|(_, item)| item.stack.count)
+        .collect();
+    fell.sort_unstable();
+    assert_eq!(fell, [5, 5]);
+    assert_eq!(*hooks.missing.lock().unwrap(), []);
+    assert_eq!(hooks.seen(EventKind::EntitySpawn), 2);
+}
+
+#[test]
+fn the_menu_of_a_chest_minecart_leaves_the_players_readable() {
+    let (mut level, hooks, [me, _]) = world();
+    let cart = soulshale_nbt::snbt::parse_compound(
+        "{id:\"minecraft:chest_minecart\",Pos:[1.5d,-59.0d,1.5d],UUID:[I;0,0,0,9]}",
+    );
+    assert!(level.load_entity(cart.expect("snbt")));
+    let cart = level.entities.store.by_uuid(9).expect("the minecart");
+    let request = MenuRequest {
+        player: Some(me),
+        menu: MenuKind::Generic { rows: 3 },
+        storage: Storage::Entity(cart),
+        title: soulshale_protocol::text::Component::text("cart"),
+        pos: BlockPos::new(1, -59, 1),
+        block: blocks::AIR,
+    };
+    crate::menu::container::open_requests(&mut level, vec![request]);
+    assert_eq!(hooks.seen(EventKind::InventoryOpen), 1);
+    let mut taken = level.entities.take_player(me).expect("the player");
+    let who = Opener {
+        spectator: false,
+        infinite: false,
+        disconnected: false,
+    };
+    let mut drops = Vec::new();
+    taken.data.acting(&mut level, me, |p, level| {
+        crate::menu::container::close(&mut p.inventory, level, who, &mut drops, None);
+    });
+    level.entities.return_player(taken);
+    assert!(hooks.seen(EventKind::GenericGameEvent) >= 1);
+    assert_eq!(*hooks.missing.lock().unwrap(), []);
+}

@@ -126,7 +126,13 @@ impl WorldPlayers {
             let Some(player) = players.get_mut(row) else {
                 continue;
             };
-            let drops = tick_inventory(&ctx, level, player, &me);
+            let mut drops = Vec::new();
+            // A menu that closes itself fires events, whose handlers read the other players.
+            let menu = player.inventory.container.is_some() && ctx.gear_hooks.is_some();
+            let peers = menu && players.len() > 1;
+            super::joining::with_packet_player(level, &mut players, row, id, peers, |p, level| {
+                drops = tick_inventory(&ctx, level, p, &me);
+            });
             if !drops.is_empty() {
                 // The handlers of the drop event read and change the player in the level.
                 level.entities.restore_players(std::mem::take(&mut players));
@@ -1106,9 +1112,19 @@ fn touch(
     let Some(player) = players.get_mut(row) else {
         return;
     };
-    touch_orb(level, id, player, &reach, global, &mut lists.taken_orbs);
-    // An item picked up into the main hand resets the attack strength in this tick.
-    soulshale_game::survival::main_hand_changed(player);
+    let mut near = Vec::new();
+    soulshale_game::experience_orb::touching(&level.entities, &reach, &mut near);
+    if near.is_empty() {
+        soulshale_game::survival::main_hand_changed(player);
+        return;
+    }
+    // The handlers of its events read the other players: they stay in the level.
+    let peers = players.len() > 1 && gear_hooks.is_some();
+    super::joining::with_packet_player(level, players, row, id, peers, |player, level| {
+        touch_orb(level, id, player, &near, global, &mut lists.taken_orbs);
+        // An item picked up into the main hand resets the attack strength in this tick.
+        soulshale_game::survival::main_hand_changed(player);
+    });
 }
 
 /// The item entities part of `Player.touch` (and `AbstractArrow.playerTouch`) for a living,

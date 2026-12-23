@@ -929,19 +929,17 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
     if requests.is_empty() {
         return;
     }
-    let mut players = level.entities.lend_players();
     let mut drops: Vec<(EntityId, Drop)> = Vec::new();
     let mut opened = Vec::new();
     for request in requests {
         let Some(player) = request.player else {
             continue;
         };
-        let Some(row) = level.entities.player_row(player) else {
+        // The others stay: the handlers of the events read them.
+        let Some(mut taken) = level.entities.take_player(player) else {
             continue;
         };
-        let Some(p) = players.get_mut(row) else {
-            continue;
-        };
+        let p = &mut taken.data;
         let who = Opener {
             spectator: p.game_mode == soulshale_config::GameMode::Spectator,
             infinite: p.game_mode == soulshale_config::GameMode::Creative,
@@ -959,10 +957,10 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
                 sink.as_ref(),
             );
         });
+        level.entities.return_player(taken);
         drops.extend(out.into_iter().map(|d| (player, d)));
         opened.push(player);
     }
-    level.entities.restore_players(players);
     // The menu's slots reach the inventory's listener as it opens.
     if level
         .entities
@@ -1199,11 +1197,13 @@ pub fn close_as(
         && !who.spectator
     {
         let at = level.entities.store.get(id).map(|e| e.pos());
-        level.game_event(
-            crate::game_events::events().container_close,
-            at.unwrap_or_else(|| crate::game_events::center(menu.pos)),
-            crate::level::game_event::GameEventContext::of(menu.opener),
-        );
+        crate::hooks::acting::with_inventory(inv, level, true, |level| {
+            level.game_event(
+                crate::game_events::events().container_close,
+                at.unwrap_or_else(|| crate::game_events::center(menu.pos)),
+                crate::level::game_event::GameEventContext::of(menu.opener),
+            );
+        });
     }
     // `CraftingMenu.removed`: the grid goes back; workstations give their inputs back.
     if menu.kind == MenuKind::Crafting {
