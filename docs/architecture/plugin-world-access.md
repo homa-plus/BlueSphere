@@ -396,9 +396,10 @@ flowchart TD
   caller's thread with what the caller's context owns, under the provider's lock when the provider
   is serialized. The wait for that lock lends the caller's world like every other one. A function
   that can run nested in its plugin (`NESTED`) is handed to the lock's holder as an event handler
-  is; any other ends with `BUSY` when the wait would close a cycle (`owner_wait_or_refuse`), and
-  so may other calls that are in the cycle at that moment. A call that ended with `BUSY` did not
-  run. `call_later` waits for nobody: it runs as a task of the provider, and its answer comes as
+  is; of the others in a cycle of waits one ends with `BUSY` (`owner_wait_or_refuse`), each time
+  that of the thread whose last refusal is the longest ago. The lock its thread then releases is
+  handed to the call that waits for it, so a thread that calls again at once cannot close the same
+  cycle before that call ran (`serial_lock.rs`). A call that ended with `BUSY` did not run. `call_later` waits for nobody: it runs as a task of the provider, and its answer comes as
   a task of the caller.
 - **Watchdog.** A wait over 1 ms is logged at debug level; a wait over 1 s logs the whole
   chain of waiting threads and the worlds they wait for, at debug level (a slow tick, which

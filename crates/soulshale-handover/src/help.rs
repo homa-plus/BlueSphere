@@ -221,10 +221,11 @@ pub(crate) fn run_helps(me: &Arc<Doorbell>, own: Option<&Handed>) -> bool {
     if !me.asked.load(Ordering::Relaxed) || !me.asked.swap(false, Ordering::Acquire) {
         return false;
     }
-    let helps = std::mem::take(&mut *lock(&me.helps));
     let _covered = Covered::new();
     let mut ran = false;
-    for help in helps {
+    // One at a time: a call may need a world handed over with the next one, which only a wait
+    // inside this call can run then.
+    while let Some(help) = next_help(me) {
         if help
             .state
             .compare_exchange(OFFERED, RUNNING, Ordering::Acquire, Ordering::Relaxed)
@@ -249,6 +250,14 @@ pub(crate) fn run_helps(me: &Arc<Doorbell>, own: Option<&Handed>) -> bool {
         ran = true;
     }
     ran
+}
+
+/// Takes the first call handed to this thread off its list, which stays asked for the others.
+fn next_help(me: &Doorbell) -> Option<Arc<Help>> {
+    let mut helps = lock(&me.helps);
+    let next = (!helps.is_empty()).then(|| helps.remove(0));
+    me.asked.store(!helps.is_empty(), Ordering::Release);
+    next
 }
 
 /// The request this thread waits for while it runs a call handed to it: it cannot take the world

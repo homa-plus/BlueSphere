@@ -1468,3 +1468,97 @@ fn two_threads_that_wait_for_each_others_locks_both_run_their_calls() {
         crossing_locks(false);
     }
 }
+
+/// Two lock waiters hand their calls to the lock's holder at once, and each call needs the world
+/// the other waiter handed over with its own: the holder runs the second one inside the wait of
+/// the first.
+#[test]
+fn a_handed_call_that_needs_the_world_of_another_handed_call_runs() {
+    let slots = [
+        Arc::new(Slot::<Log>::new("a")),
+        Arc::new(Slot::<Log>::new("b")),
+    ];
+    let done = Arc::new([const { AtomicBool::new(false) }; 2]);
+    let holder = waker();
+    let waiters = [0, 1].map(|me: usize| {
+        let (slots, done, holder) = (slots.clone(), Arc::clone(&done), holder.clone());
+        spawn(move || {
+            let mut world = Vec::new();
+            let helped = slots[me].hold(&mut world, true, || {
+                crate::offer_help(&holder, || None::<()>, &mut || {
+                    let wrote = slots[1 - me].call(true, |w, _| w.push("handed call"));
+                    assert_eq!(wrote, Ok(()));
+                    true
+                })
+            });
+            done[me].store(true, Ordering::Release);
+            holder.wake();
+            while !done.iter().all(|d| d.load(Ordering::Acquire)) {
+                slots[me].serve(&mut world, true);
+                std::thread::yield_now();
+            }
+            (helped.ran, world)
+        })
+    });
+    while crate::sync::lock(&crate::bell::bell().helps).len() < 2 {
+        std::thread::yield_now();
+    }
+    owner_wait(Wait::PluginLock, || {
+        done.iter().all(|d| d.load(Ordering::Acquire)).then_some(())
+    });
+    end_leases();
+    for waiter in waiters {
+        assert_eq!(waiter.join().expect("a waiter"), (true, vec!["handed call"]));
+    }
+}
+
+/// A thread lends its world to a caller that is done with it but keeps the lease, and runs a call
+/// of that caller inside the lend's wait. The call waits for a thread that wants the lent world:
+/// the wait inside the call takes it back.
+#[test]
+fn a_call_handed_to_a_lender_takes_the_idle_lent_world_back() {
+    let a = Arc::new(Slot::<Log>::new("a"));
+    let (asks, done) = (
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let holder = waker();
+    let other = {
+        let (a, asks, done) = (Arc::clone(&a), Arc::clone(&asks), Arc::clone(&done));
+        let holder = holder.clone();
+        spawn(move || {
+            while !asks.load(Ordering::Acquire) {
+                std::thread::yield_now();
+            }
+            let wrote = a.call(false, |w, _| w.push("other"));
+            end_leases();
+            done.store(true, Ordering::Release);
+            holder.wake();
+            wrote
+        })
+    };
+    let borrower = {
+        let (a, asks, done) = (Arc::clone(&a), Arc::clone(&asks), Arc::clone(&done));
+        spawn(move || {
+            let wrote = a.call(false, |w, _| w.push("borrower"));
+            let helped = crate::offer_help(&holder, || None::<()>, &mut || {
+                asks.store(true, Ordering::Release);
+                owner_wait(Wait::PluginLock, || {
+                    done.load(Ordering::Acquire).then_some(())
+                });
+                true
+            });
+            end_leases();
+            (wrote, helped.ran)
+        })
+    };
+    let mut world = Vec::new();
+    a.hold(&mut world, true, || {
+        owner_wait(Wait::PluginLock, || {
+            done.load(Ordering::Acquire).then_some(())
+        });
+    });
+    assert_eq!(borrower.join().expect("the borrower"), (Ok(()), true));
+    assert_eq!(other.join().expect("the other thread"), Ok(()));
+    assert_eq!(world, ["borrower", "other"]);
+}
