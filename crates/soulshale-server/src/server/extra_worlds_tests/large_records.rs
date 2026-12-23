@@ -156,7 +156,11 @@ fn large_records_are_saved_with_everything_else(format: &str) {
     });
 
     let (done, result) = std::sync::mpsc::channel();
-    server.save_everything(true, true, Some(Box::new(move |ok| done.send(ok).unwrap())));
+    server.save_everything(
+        true,
+        true,
+        Some(Box::new(move |ok| done.send(ok.is_ok()).unwrap())),
+    );
     let deadline = Instant::now() + WAIT;
     let saved = loop {
         if let Ok(ok) = result.try_recv() {

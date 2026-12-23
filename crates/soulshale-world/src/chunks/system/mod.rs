@@ -320,6 +320,9 @@ pub(super) struct ChunkSystem {
     /// before left. Light updates do not count against the job budget of loading and
     /// generation.
     pub(super) relighting: FxHashSet<ChunkPos>,
+    /// How many light updates a save still waits for, per changed chunk
+    /// ([`ChunkSystem::await_light`]).
+    awaited_light: FxHashMap<ChunkPos, u8>,
     /// The most chunks the next light update takes (at most `max_relights`): halved when most
     /// of an update was thrown away, doubled when none was ([`Self::apply_relit`]).
     relight_cap: usize,
@@ -371,6 +374,7 @@ impl ChunkSystem {
             promote_now: FxHashSet::default(),
             unload_candidates: FxHashSet::default(),
             relighting: FxHashSet::default(),
+            awaited_light: FxHashMap::default(),
             relight_cap: usize::MAX,
             deferred_patches: FxHashMap::default(),
             relights: Relights::default(),

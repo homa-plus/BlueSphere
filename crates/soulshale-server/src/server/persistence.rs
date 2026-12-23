@@ -6,6 +6,8 @@ use std::sync::{Arc, PoisonError};
 use soulshale_abi::{Status, WorldHandle, status};
 use soulshale_base::hash::FxHashMap;
 
+use soulshale_command_exec::NotSaved;
+
 use super::{LentWorlds, WorldId, Worlds};
 use crate::server::{Route, Routes};
 
@@ -57,27 +59,28 @@ impl LentWorlds<'_> {
     }
 
     /// The loaded worlds if a joint cut is possible now.
-    fn group_worlds(&mut self) -> Option<Vec<WorldId>> {
-        if !self.lent_all
-            || !self.server.crashed.is_empty()
-            || self
-                .global
-                .world
-                .level
-                .writer()
-                .journal()
-                .is_some_and(|j| j.in_transit())
+    fn group_worlds(&mut self) -> Result<Vec<WorldId>, NotSaved> {
+        if !self.lent_all || !self.server.crashed.is_empty() {
+            return Err(NotSaved::Failed);
+        }
+        if self
+            .global
+            .world
+            .level
+            .writer()
+            .journal()
+            .is_some_and(|j| j.in_transit())
         {
-            return None;
+            return Err(NotSaved::Travelling);
         }
         let ids = self.server.loaded_worlds();
         if ids
             .iter()
             .any(|id| self.world(id.index()).is_none_or(|w| w.in_transit()))
         {
-            return None;
+            return Err(NotSaved::Travelling);
         }
-        Some(ids)
+        Ok(ids)
     }
 
     pub(crate) fn capture_group(&mut self) -> bool {
@@ -92,7 +95,7 @@ impl LentWorlds<'_> {
     fn capture_group_of(&mut self, include: impl Fn(WorldId) -> bool) -> bool {
         let loaded = self.server.loaded_worlds();
         self.unload_hidden(loaded.into_iter().filter(|id| include(*id)));
-        let Some(ids) = self.group_worlds() else {
+        let Ok(ids) = self.group_worlds() else {
             return false;
         };
         let global = Arc::clone(&self.global);
@@ -106,16 +109,17 @@ impl LentWorlds<'_> {
     }
 
     /// [`LentWorlds::capture_group`] without waiting for the chunk encoding: returns the worlds
-    /// whose rounds [`LentWorlds::finish_group`] must commit and whether the cut is complete.
-    pub(crate) fn begin_group(&mut self) -> (Vec<WorldId>, bool) {
+    /// whose rounds [`LentWorlds::finish_group`] must commit and why the cut is not complete.
+    pub(crate) fn begin_group(&mut self) -> (Vec<WorldId>, Result<(), NotSaved>) {
         let loaded = self.server.loaded_worlds();
         self.unload_hidden(loaded);
-        let Some(ids) = self.group_worlds() else {
-            return (Vec::new(), false);
+        let ids = match self.group_worlds() {
+            Ok(ids) => ids,
+            Err(why) => return (Vec::new(), Err(why)),
         };
         let global = Arc::clone(&self.global);
         let compute = self.server.compute.clone();
-        let mut ok = true;
+        let mut ready = Ok(());
         let mut begun = Vec::with_capacity(ids.len());
         for id in ids {
             if self
@@ -124,10 +128,10 @@ impl LentWorlds<'_> {
             {
                 begun.push(id);
             } else {
-                ok = false;
+                ready = Err(NotSaved::LoadingEntities);
             }
         }
-        (begun, ok)
+        (begun, ready)
     }
 
     /// Commits the rounds of [`LentWorlds::begin_group`] (behind the cut's publication).

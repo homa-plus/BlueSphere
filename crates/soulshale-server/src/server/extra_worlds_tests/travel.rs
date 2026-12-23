@@ -484,7 +484,11 @@ fn a_save_waits_for_a_traveller_between_two_worlds() {
     let journal = server.global.world.level.writer().journal().cloned();
     let traveller = journal.expect("joint saves").travelling(0, 1);
     let (done, saved) = std::sync::mpsc::channel();
-    server.save_everything(true, true, Some(Box::new(move |ok| done.send(ok).unwrap())));
+    server.save_everything(
+        true,
+        true,
+        Some(Box::new(move |ok| done.send(ok.is_ok()).unwrap())),
+    );
     let travels = Instant::now() + Duration::from_secs(1);
     while Instant::now() < travels {
         server.step_once();

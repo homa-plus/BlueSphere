@@ -93,7 +93,8 @@ pub use world_cmd::sprint_finished;
 mod frame;
 
 pub use frame::{
-    CommandFrame, Parts, SurvivalAction, UnknownCommand, WorldPorts, WorldTask, loot_world,
+    AfterSave, CommandFrame, NotSaved, Parts, SurvivalAction, UnknownCommand, WorldPorts,
+    WorldTask, loot_world,
 };
 pub use soulshale_server_state::WorldId;
 use soulshale_server_state::{access, player_list, tick_rate};

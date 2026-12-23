@@ -141,10 +141,9 @@ impl ServerHandle {
                     true,
                     true,
                     Some(Box::new(move |saved| {
-                        reply(if saved {
-                            json!({"ok": true})
-                        } else {
-                            error("World save failed")
+                        reply(match saved {
+                            Ok(()) => json!({"ok": true}),
+                            Err(why) => error(why.to_string()),
                         });
                     })),
                 );

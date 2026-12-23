@@ -149,9 +149,9 @@ fn a_save_while_paused_finishes_without_ticks() {
     let saved = Arc::new(AtomicBool::new(false));
     let done = Arc::clone(&saved);
     server.save_everything(
-        false,
         true,
-        Some(Box::new(move |ok| done.store(ok, Ordering::SeqCst))),
+        true,
+        Some(Box::new(move |ok| done.store(ok.is_ok(), Ordering::SeqCst))),
     );
     let deadline = Instant::now() + Duration::from_secs(60);
     while !saved.load(Ordering::SeqCst) && Instant::now() < deadline {
