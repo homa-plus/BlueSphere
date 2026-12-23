@@ -29,6 +29,7 @@ pub(crate) mod join;
 pub(crate) mod language;
 pub(crate) mod mining;
 pub(crate) mod movement;
+pub(crate) mod own_click;
 pub(crate) mod play;
 pub(crate) use crate::sink;
 pub(crate) mod spectator;

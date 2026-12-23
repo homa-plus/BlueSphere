@@ -56,16 +56,37 @@ fn menu_click(
     })
 }
 
+/// The input of a menu click by its name.
+fn input_named(name: &str) -> Option<ContainerInput> {
+    Some(match name {
+        "pickup" => ContainerInput::Pickup,
+        "quick_move" => ContainerInput::QuickMove,
+        "swap" => ContainerInput::Swap,
+        "clone" => ContainerInput::Clone,
+        "throw" => ContainerInput::Throw,
+        "pickup_all" => ContainerInput::PickupAll,
+        _ => return None,
+    })
+}
+
 /// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`, `!pick <x> <y> <z>`: a
 /// middle click on the block), a click into the menu
 /// `screen` opened last (`!click <slot> [button]`, `!clicks <slot> ...` at once,
 /// `!button <id>`, `!shift <slot>`, `!number <slot> <key>`
-/// (the key's hotbar slot, 40 the off hand), `!drag <slot> ...` of the stack on the cursor, `!close`), a tab completion
+/// (the key's hotbar slot, 40 the off hand), `!press <input> <slot> <button>` (any click by its
+/// input, see [`input_named`]), `!drag <slot> ...` of the stack on the cursor, `!close`), a tab completion
 /// request (`!tab <line>`, the answer in the view's effects), a dialog's custom click
 /// (`!customclick <id> [key=value ...]`, see [`click_payload`]), a plugin message
 /// (`!payload <channel> [hex]`), the end of the connection (`!leave`), a player action
 /// (see [`player_action`]), a command or chat.
-pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) -> BotResult<()> {
+pub(crate) fn say(
+    conn: &mut Conn,
+    text: &str,
+    sequence: &mut i32,
+    screen: &mut i32,
+) -> BotResult<()> {
+    let open = screen;
+    let screen = *open;
     let words: Vec<&str> = text.split_whitespace().collect();
     let num = |i: usize| words.get(i).and_then(|w| w.parse::<i32>().ok());
     if player_action(conn, &words, sequence)? {
@@ -150,6 +171,15 @@ pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) 
                 menu_click(conn, screen, slot, key, ContainerInput::Swap)?;
             }
         }
+        Some("!press") => {
+            if let (Some(input), Some(slot), Some(button)) = (
+                words.get(1).and_then(|w| input_named(w)),
+                num(2).and_then(|n| i16::try_from(n).ok()),
+                num(3).and_then(|n| i8::try_from(n).ok()),
+            ) {
+                menu_click(conn, screen, slot, button, input)?;
+            }
+        }
         Some("!drag") => {
             // A left drag: start, each slot, end (the button's lower bits).
             menu_click(conn, screen, -999, 0, ContainerInput::QuickCraft)?;
@@ -162,9 +192,13 @@ pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) 
             id: 1,
             command: text.strip_prefix("!tab ").unwrap_or_default().to_owned(),
         })?,
-        Some("!close") => conn.queue(&ContainerClose {
-            container_id: screen,
-        })?,
+        Some("!close") => {
+            // The player's own inventory is its menu again.
+            *open = 0;
+            conn.queue(&ContainerClose {
+                container_id: screen,
+            })?;
+        }
         Some("!leave") => return Err("left as told".to_owned()),
         Some("!customclick") => {
             if let Some(id) = words.get(1).and_then(|id| Identifier::new(id).ok()) {

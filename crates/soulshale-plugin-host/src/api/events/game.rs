@@ -1034,6 +1034,20 @@ fn inventory(
                 }
             );
         }
+        k::ITEM_CRAFTED => {
+            let item = conv.item(e.item);
+            record!(
+                h,
+                c,
+                event::ITEM_CRAFTED,
+                ev::PlayerItemEvent {
+                    player,
+                    item,
+                    hand: 0,
+                    entity: u(e.other)
+                }
+            );
+        }
         k::ANVIL_PREPARE => {
             let result = conv.item(e.item);
             let before = conv.snbt(result);

@@ -517,6 +517,8 @@ event_kinds! {
     TradeResultUpdate = 0x628,
     /// Since 1.43. A player is about to open the menu of a block that can be locked.
     MenuLock = 0x629,
+    /// Since 1.63. A player crafted a stack in a crafting table or its own grid.
+    ItemCrafted = 0x62A,
     /// A chunk was loaded.
     ChunkLoad = 0x701,
     /// A chunk is about to be unloaded.

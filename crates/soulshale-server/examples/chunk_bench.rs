@@ -39,8 +39,8 @@ use std::time::{Duration, Instant};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::slots::{
-    ChunkCodec, ChunkGenerator, ChunkStatus, Decoded, LightEngine, Neighbours, ProtoChunk,
-    RecordMeta, WorldInfo,
+    ChunkCodec, ChunkGenerator, ChunkStatus, CustomBiomes, Decoded, FeatureSteps, LightEngine,
+    Neighbours, ProtoChunk, RecordMeta, StructureHook, TerrainHook, TerrainSteps, WorldInfo,
 };
 use soulshale_server::{Compute, ComputePool};
 use soulshale_world::chunks::{ChunkSettings, ChunkSlots, Chunks, Executor, FULL_LEVEL};
@@ -92,6 +92,10 @@ impl Timings {
 
 struct TimedGenerator(Arc<dyn ChunkGenerator>, Arc<Timings>);
 
+#[deny(
+    clippy::missing_trait_methods,
+    reason = "a wrapper: a default here would hide the inner one's answer"
+)]
 impl ChunkGenerator for TimedGenerator {
     fn new_chunk(&self, pos: ChunkPos) -> ProtoChunk {
         self.0.new_chunk(pos)
@@ -120,13 +124,89 @@ impl ChunkGenerator for TimedGenerator {
         self.1.record(status.index(), start);
     }
 
+    fn stop(&self) {
+        self.0.stop();
+    }
+
+    fn tables_in_memory(&self) -> bool {
+        self.0.tables_in_memory()
+    }
+
+    fn jobs_in_flight(&self) -> (usize, usize) {
+        self.0.jobs_in_flight()
+    }
+
+    fn spawns_original_mobs(&self) -> bool {
+        self.0.spawns_original_mobs()
+    }
+
+    fn spawn_origin(&self) -> Option<BlockPos> {
+        self.0.spawn_origin()
+    }
+
     fn generates_groups(&self) -> bool {
         self.0.generates_groups()
+    }
+
+    fn runs_plugin_code(&self) -> bool {
+        self.0.runs_plugin_code()
+    }
+
+    fn plugins_write_blocks(&self) -> bool {
+        self.0.plugins_write_blocks()
+    }
+
+    fn failed(&self) -> bool {
+        self.0.failed()
+    }
+
+    fn generate_terrain_steps(
+        &self,
+        targets: &mut [ProtoChunk],
+        neighbours: &mut Neighbours<'_>,
+        steps: TerrainSteps,
+        hook: TerrainHook<'_>,
+    ) {
+        self.0
+            .generate_terrain_steps(targets, neighbours, steps, hook);
+    }
+
+    fn set_structure_hook(&self, hook: Arc<dyn StructureHook>) {
+        self.0.set_structure_hook(hook);
+    }
+
+    fn structure_pieces(
+        &self,
+        center: ChunkPos,
+        radius: u32,
+        targets: &[ProtoChunk],
+        neighbours: &Neighbours<'_>,
+        out: &mut Vec<(BlockPos, BlockPos)>,
+    ) {
+        self.0
+            .structure_pieces(center, radius, targets, neighbours, out);
+    }
+
+    fn set_custom_biomes(&self, biomes: Arc<dyn CustomBiomes>) {
+        self.0.set_custom_biomes(biomes);
+    }
+
+    fn generate_features_steps(
+        &self,
+        targets: &mut [ProtoChunk],
+        neighbours: &mut Neighbours<'_>,
+        steps: FeatureSteps,
+    ) {
+        self.0.generate_features_steps(targets, neighbours, steps);
     }
 }
 
 struct TimedLight(Arc<dyn LightEngine>, Arc<Timings>);
 
+#[deny(
+    clippy::missing_trait_methods,
+    reason = "a wrapper: a default here would hide the inner one's answer"
+)]
 impl LightEngine for TimedLight {
     fn initialize_light(&self, targets: &mut [ProtoChunk]) {
         let start = thread_cpu_ns();
@@ -156,6 +236,10 @@ impl LightEngine for TimedLight {
 /// Times decoding (load) and encoding (save); the store's IO runs on its own threads.
 struct TimedCodec(Arc<dyn ChunkCodec>, Arc<Timings>);
 
+#[deny(
+    clippy::missing_trait_methods,
+    reason = "a wrapper: a default here would hide the inner one's answer"
+)]
 impl ChunkCodec for TimedCodec {
     fn decode(
         &self,
@@ -183,6 +267,32 @@ impl ChunkCodec for TimedCodec {
         let record = self.0.encode(chunk);
         self.1.record(SAVE, start);
         record
+    }
+
+    fn decode_entities(
+        &self,
+        pos: ChunkPos,
+        meta: &RecordMeta,
+        bytes: &[u8],
+    ) -> std::io::Result<Decoded<Vec<Arc<[u8]>>>> {
+        self.0.decode_entities(pos, meta, bytes)
+    }
+
+    fn encode_entities(&self, chunk: &ProtoChunk) -> std::io::Result<(RecordMeta, Arc<[u8]>)> {
+        self.0.encode_entities(chunk)
+    }
+
+    fn decode_poi(
+        &self,
+        pos: ChunkPos,
+        meta: &RecordMeta,
+        bytes: &[u8],
+    ) -> std::io::Result<Decoded<Option<Arc<[u8]>>>> {
+        self.0.decode_poi(pos, meta, bytes)
+    }
+
+    fn encode_poi(&self, chunk: &ProtoChunk) -> std::io::Result<(RecordMeta, Arc<[u8]>)> {
+        self.0.encode_poi(chunk)
     }
 
     fn chunks_per_job(&self) -> usize {

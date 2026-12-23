@@ -709,10 +709,10 @@ impl ContainerView<'_> {
             }
             _ => return,
         };
-        if !taken.is_empty() {
-            let stat = crate::stats::Stat::of(crate::stats::StatType::Crafted, taken.item);
-            self.inv.awards.push(Award::Stat(stat, taken.count));
-        }
+        // A quick move hands over the empty rest: Vanilla counts no air then.
+        let item = if taken.is_empty() { 0 } else { taken.item };
+        let stat = crate::stats::Stat::of(crate::stats::StatType::Crafted, item);
+        self.inv.awards.push(Award::Stat(stat, taken.count.max(0)));
         if let Some(id) = recipe {
             self.inv.awards.push(Award::Trigger(
                 crate::state::advancements::trigger::Event::RecipeCrafted(id.clone(), inputs),

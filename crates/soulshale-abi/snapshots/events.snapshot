@@ -1,4 +1,4 @@
-abi 1.61
+abi 1.63
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -219,6 +219,7 @@ const event::LECTERN_INSERT: u32 = 1574
 const event::LECTERN_PAGE: u32 = 1575
 const event::TRADE_RESULT_UPDATE: u32 = 1576
 const event::MENU_LOCK: u32 = 1577
+const event::ITEM_CRAFTED: u32 = 1578
 const event::CHUNK_LOAD: u32 = 1793
 const event::CHUNK_UNLOAD: u32 = 1794
 const event::WORLD_SAVE: u32 = 1795

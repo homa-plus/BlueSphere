@@ -724,8 +724,7 @@ fn built_in_generators(
     }
 }
 
-/// Fills the `chunk-generator` slot: embedded, a plugin's or the built-in one; wrapped and with
-/// the plugins' chunk populators.
+/// Fills the `chunk-generator` slot: embedded, a plugin's or the built-in one, and wrapped.
 fn chunk_generator(
     slot: Slot<dyn ChunkGeneratorProvider>,
     wrap_generator: Option<GeneratorWrap>,
@@ -758,9 +757,14 @@ fn chunk_generator(
         Some(GeneratorWrap(wrap)) => wrap(generator_provider),
         None => generator_provider,
     };
-    // Plugin chunk populators run after the steps of whichever generator fills the slot.
-    let generator_provider =
-        crate::plugins::with_populators(generator_provider, plugins.chunk_populators());
+    // They run after the steps of every world's generator (`generator_choice::create`).
+    for populator in plugins.chunk_populators() {
+        log::info!(
+            "Chunk populator of {} (stage {})",
+            populator.plugin(),
+            populator.stage()
+        );
+    }
     log_slot("chunk-generator", &origin);
     Ok(generator_provider)
 }

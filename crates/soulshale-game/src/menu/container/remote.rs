@@ -114,6 +114,19 @@ fn request(level: &mut Level, owner: Owner, name: &str, title: Component) -> Opt
     })
 }
 
+/// Whether [`open`] finds the slots of `owner` in `target`.
+pub fn can_open(target: &mut Level, owner: Owner, name: &str) -> bool {
+    request(target, owner, name, Component::empty()).is_some()
+}
+
+/// Closes the menu `viewer` has open because another one opens, ahead of [`open`]: the close
+/// event's handlers then reach the world of the new menu's slots.
+pub fn close_replaced(home: &mut Level, viewer: u128) {
+    if let Some(player) = home.entities.player_by_uuid(viewer) {
+        super::close_for_as(home, player, menu_flag::REPLACED);
+    }
+}
+
 /// Both worlds have been lent to the same global callback.
 pub fn open(
     home: &mut Level,
@@ -190,11 +203,6 @@ impl Binding {
                 crate::block::container::stop_open(target, pos, self.spectator, None);
             }
         }
-    }
-
-    /// The home world lost the owner world. Return the viewer's own inputs once.
-    pub fn end(&self, home: &mut Level) {
-        self.close_in(home, false);
     }
 
     /// Closes the viewer's menu of this session; `by_client` when its screen closed already:

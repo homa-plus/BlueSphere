@@ -110,6 +110,10 @@ impl WatchedStore {
     }
 }
 
+#[deny(
+    clippy::missing_trait_methods,
+    reason = "a wrapper: a default here would hide the inner one's answer"
+)]
 impl ChunkStore for WatchedStore {
     fn submit(&self, token: Token, ops: Vec<StoreOp>, priority: Priority, to: CompletionTarget) {
         let writes = ops

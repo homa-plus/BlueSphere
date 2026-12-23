@@ -106,24 +106,7 @@ impl Level {
         }
         // `Level.setBlock`.
         if self.block_since(pos, after, state) == state {
-            if flags & update::CLIENTS != 0 {
-                self.send_block_updated(pos);
-                if old.collision_shape() != state.collision_shape() {
-                    Game::block_shape_changed(self, pos);
-                }
-            }
-            if flags & update::NEIGHBORS != 0 {
-                self.update_neighbors_at(pos, old.block());
-                if Self::has_analog_output(state) {
-                    self.update_neighbour_for_output_signal(pos, new_block);
-                }
-            }
-            if flags & update::KNOWN_SHAPE == 0 && limit > 0 {
-                let neighbour_flags = flags & !(update::NEIGHBORS | update::SUPPRESS_DROPS);
-                self.update_indirect_neighbour_shapes(old, pos, neighbour_flags, limit - 1);
-                self.update_neighbour_shapes(state, pos, neighbour_flags, limit - 1);
-                self.update_indirect_neighbour_shapes(state, pos, neighbour_flags, limit - 1);
-            }
+            self.block_changed(pos, old, state, flags, limit);
             // `updatePOIOnBlockStateChange`.
             let (old_poi, new_poi) = (
                 crate::poi::PoiType::of_state(old),
@@ -135,6 +118,61 @@ impl Level {
             }
         }
         true
+    }
+
+    /// The updates of `Level.setBlock` once `state` replaced `old` at `pos`: clients, neighbour
+    /// updates and shapes.
+    #[inline]
+    fn block_changed(
+        &mut self,
+        pos: BlockPos,
+        old: BlockState,
+        state: BlockState,
+        flags: u32,
+        limit: i32,
+    ) {
+        let new_block = state.block();
+        if flags & update::CLIENTS != 0 {
+            self.send_block_updated(pos);
+            if old.collision_shape() != state.collision_shape() {
+                Game::block_shape_changed(self, pos);
+            }
+        }
+        if flags & update::NEIGHBORS != 0 {
+            self.update_neighbors_at(pos, old.block());
+            if Self::has_analog_output(state) {
+                self.update_neighbour_for_output_signal(pos, new_block);
+            }
+        }
+        if flags & update::KNOWN_SHAPE == 0 && limit > 0 {
+            let own = update::LEND | update::NO_OWN_EVENT;
+            let neighbour_flags = flags & !(update::NEIGHBORS | update::SUPPRESS_DROPS | own);
+            self.update_indirect_neighbour_shapes(old, pos, neighbour_flags, limit - 1);
+            if !self.wants_hook(crate::hooks::EventKind::BlockPhysics)
+                || block::hook_events::changed(self, pos, old, state, flags)
+            {
+                self.update_neighbour_shapes(state, pos, neighbour_flags, limit - 1);
+                self.update_indirect_neighbour_shapes(state, pos, neighbour_flags, limit - 1);
+            }
+        }
+    }
+
+    /// The updates of a placed block that stands at `pos` in place of `old` since a plugin wrote
+    /// it in the event of the placement: `onPlace` and those of [`Self::set_block`], as Paper
+    /// runs them after the event with the block that is there then.
+    pub fn finish_placement(&mut self, pos: BlockPos, old: BlockState) {
+        let state = self.block(pos);
+        if state.has(soulshale_data::block::flags::HAS_BLOCK_ENTITY) {
+            // The contents of a container item go into the block afterwards.
+            self.while_moving_items(|level| {
+                level.block_changed(pos, old, state, update::ALL_IMMEDIATE, UPDATE_LIMIT);
+            });
+            return;
+        }
+        self.on_place(state, pos, old, true);
+        if self.block(pos) == state {
+            self.block_changed(pos, old, state, update::ALL_IMMEDIATE, UPDATE_LIMIT);
+        }
     }
 
     /// [`Level::block`] at `pos`, where `state` was set under the read key `key`: that state

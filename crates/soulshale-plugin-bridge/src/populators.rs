@@ -1,68 +1,57 @@
-//! Plugin chunk populators in the world generation: the `chunk-generator` slot's generators are
-//! wrapped so that after the terrain step (noise, surface and carvers) the populators of
-//! [`gen_stage::AFTER_SURFACE`] and after the features step those of
-//! [`gen_stage::AFTER_FEATURES`] change the generated chunks' blocks, in registration order.
-//! Without populators nothing is wrapped. They run on the generation threads.
+//! Plugin chunk populators in the world generation: the finished generator of a world, whichever
+//! it is, is wrapped so that after its terrain step (noise, surface and carvers) the populators
+//! of [`gen_stage::AFTER_SURFACE`] and after its features step those of
+//! [`gen_stage::AFTER_FEATURES`] change the generated chunks' blocks, in registration order. They
+//! run after the own parts of a plugin's generator too, and whether or not it runs built-in ones
+//! (as Bukkit's `World.getPopulators`). Without populators nothing is wrapped. They run on the
+//! generation threads.
 
 use std::sync::Arc;
 
 use soulshale_abi::slots::gen_stage;
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::slots::{
-    BuiltInChanges, ChunkGenerator, ChunkGeneratorProvider, ChunkStatus, Neighbours, ProtoChunk,
-    WorldInfo,
+    ChunkGenerator, ChunkStatus, CustomBiomes, FeatureSteps, Neighbours, ProtoChunk, StructureHook,
+    TerrainHook, TerrainSteps, WorldInfo,
 };
 use soulshale_data::block::BlockState;
 use soulshale_plugin_host::PluginPopulator;
 
-/// `provider`, its generators running `populators` after their stages; `provider` itself when
-/// there are none.
+#[cfg(test)]
+mod tests;
+
+/// Chunks per call of a populator: each brings a dense array of its blocks.
+const BATCH: usize = 4;
+
+/// `generator` of `world`, running `populators` after its stages; `generator` itself when there
+/// are none. Not for the built-in generator below a plugin's: the plugin's own parts would run
+/// after the populators.
 pub fn with_populators(
-    provider: Box<dyn ChunkGeneratorProvider>,
+    generator: Arc<dyn ChunkGenerator>,
+    world: &WorldInfo,
     populators: Vec<PluginPopulator>,
-) -> Box<dyn ChunkGeneratorProvider> {
+) -> Arc<dyn ChunkGenerator> {
     if populators.is_empty() {
-        return provider;
+        return generator;
     }
-    for p in &populators {
-        log::info!("Chunk populator of {} (stage {})", p.plugin(), p.stage());
-    }
-    Box::new(PopulatingProvider {
-        inner: provider,
-        populators: populators.into(),
+    Arc::new(Populating {
+        inner: generator,
+        populators,
+        world: world.clone(),
     })
-}
-
-struct PopulatingProvider {
-    inner: Box<dyn ChunkGeneratorProvider>,
-    populators: Arc<[PluginPopulator]>,
-}
-
-impl ChunkGeneratorProvider for PopulatingProvider {
-    fn create(&self, world: &WorldInfo) -> Result<Arc<dyn ChunkGenerator>, String> {
-        self.create_with(world, &BuiltInChanges::default())
-    }
-
-    fn create_with(
-        &self,
-        world: &WorldInfo,
-        changes: &BuiltInChanges,
-    ) -> Result<Arc<dyn ChunkGenerator>, String> {
-        Ok(Arc::new(Populating {
-            inner: self.inner.create_with(world, changes)?,
-            populators: Arc::clone(&self.populators),
-            world: world.clone(),
-        }))
-    }
 }
 
 /// A world's generator with the populators after its steps.
 struct Populating {
     inner: Arc<dyn ChunkGenerator>,
-    populators: Arc<[PluginPopulator]>,
+    populators: Vec<PluginPopulator>,
     world: WorldInfo,
 }
 
+#[deny(
+    clippy::missing_trait_methods,
+    reason = "a wrapper: a default here would hide the inner generator's answer"
+)]
 impl ChunkGenerator for Populating {
     fn new_chunk(&self, pos: ChunkPos) -> ProtoChunk {
         self.inner.new_chunk(pos)
@@ -80,8 +69,11 @@ impl ChunkGenerator for Populating {
             ChunkStatus::Features => gen_stage::AFTER_FEATURES,
             _ => return,
         };
-        if self.populators.iter().any(|p| p.stage() == stage) {
-            self.populate(stage, targets);
+        // The step of a failed generator is dropped.
+        if self.runs_at(stage) && !self.inner.failed() {
+            for batch in targets.chunks_mut(BATCH) {
+                self.populate(stage, batch);
+            }
         }
     }
 
@@ -117,6 +109,13 @@ impl ChunkGenerator for Populating {
         self.inner.spawn_origin()
     }
 
+    /// Not with populators after the features: a group's features run before any of its chunks
+    /// is populated, so the blocks would depend on which chunks were grouped. The terrain step
+    /// writes only its own chunk.
+    fn generates_groups(&self) -> bool {
+        self.inner.generates_groups() && !self.runs_at(gen_stage::AFTER_FEATURES)
+    }
+
     /// The inner generator's: populators are filled in for every world (Vanilla's too), whose
     /// work keeps the workers' priority.
     fn runs_plugin_code(&self) -> bool {
@@ -131,12 +130,56 @@ impl ChunkGenerator for Populating {
         self.inner.failed()
     }
 
-    fn set_structure_hook(&self, hook: Arc<dyn soulshale_chunk::slots::StructureHook>) {
+    /// The parts alone: populators run after the whole step ([`Self::generate`]).
+    fn generate_terrain_steps(
+        &self,
+        targets: &mut [ProtoChunk],
+        neighbours: &mut Neighbours<'_>,
+        steps: TerrainSteps,
+        hook: TerrainHook<'_>,
+    ) {
+        self.inner
+            .generate_terrain_steps(targets, neighbours, steps, hook);
+    }
+
+    fn set_structure_hook(&self, hook: Arc<dyn StructureHook>) {
         self.inner.set_structure_hook(hook);
+    }
+
+    fn structure_pieces(
+        &self,
+        center: ChunkPos,
+        radius: u32,
+        targets: &[ProtoChunk],
+        neighbours: &Neighbours<'_>,
+        out: &mut Vec<(BlockPos, BlockPos)>,
+    ) {
+        self.inner
+            .structure_pieces(center, radius, targets, neighbours, out);
+    }
+
+    fn set_custom_biomes(&self, biomes: Arc<dyn CustomBiomes>) {
+        self.inner.set_custom_biomes(biomes);
+    }
+
+    /// The parts alone, as [`Self::generate_terrain_steps`].
+    fn generate_features_steps(
+        &self,
+        targets: &mut [ProtoChunk],
+        neighbours: &mut Neighbours<'_>,
+        steps: FeatureSteps,
+    ) {
+        self.inner
+            .generate_features_steps(targets, neighbours, steps);
     }
 }
 
 impl Populating {
+    /// Whether a populator runs at `stage`.
+    fn runs_at(&self, stage: u32) -> bool {
+        self.populators.iter().any(|p| p.stage() == stage)
+    }
+
     /// Copies the chunks' block state ids out (`((y - min_y) * 16 + z) * 16 + x`), runs the
     /// populators of `stage` on them in order and writes the changed ids back; invalid ids are
     /// ignored.

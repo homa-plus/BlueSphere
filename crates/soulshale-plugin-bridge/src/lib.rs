@@ -1071,16 +1071,15 @@ impl GameHooks for Hooks<'_> {
         }; 6];
         let batch = batch.get_mut(..entries.len())?;
         for (out, e) in batch.iter_mut().zip(entries.iter()) {
-            let pos = soulshale_abi::BlockPos {
-                x: e.pos.x,
-                y: e.pos.y,
-                z: e.pos.z,
+            let at = |p: soulshale_base::BlockPos| soulshale_abi::BlockPos {
+                x: p.x,
+                y: p.y,
+                z: p.z,
             };
-            // As the single event: the source position is not known.
             *out = soulshale_abi::events::PhysicsEntry {
-                pos,
+                pos: at(e.pos),
                 state: u32::from(e.state.0),
-                source: pos,
+                source: at(e.source),
                 cancelled: 0,
             };
         }
