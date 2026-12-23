@@ -361,6 +361,8 @@ version shows its section.
 
 ### Fixes
 
+- Items a plugin drops right after it removed an entity in an event (a projectile that hit, a potion,
+  TNT, falling sand, a destroyed minecart) are no longer lost.
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many
   players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
   loaded area. That chunk is generated first now, before the players' views.

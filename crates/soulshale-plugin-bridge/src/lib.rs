@@ -55,6 +55,7 @@ pub mod client_views;
 mod combat_props;
 pub mod command_tree;
 mod commands;
+mod copies;
 mod data;
 mod deaths;
 mod dialogs;

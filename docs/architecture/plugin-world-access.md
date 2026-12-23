@@ -189,6 +189,24 @@ flowchart TD
   item the game had already used up. Sites where the rest of the step consumes subjects that
   plugins commonly take (item pickup, dispensing, death drops, entity interaction) move to L
   with re-validation. That keeps the guard a safety net that should rarely fire.
+- **Removed by the plugin and by the game.** A plugin removes the entity of its event, and the
+  game takes the same entity out later in the step, as it does without plugins (an arrow that hit,
+  TNT that exploded, sand that landed). On Paper the removal and everything the plugin did after it
+  stay. So the changed stamp of a removal alone drops nothing: `write_behind::gone` asks the world
+  what is left of the entity (`Owned::remains`, noted by `Entities` with each removal until the
+  next phase boundary).
+  - *Nothing is left*: it hit something or exploded, a projectile went otherwise than by a pickup,
+    the landing was cancelled, or a plugin removed it. All later writes of the callback apply.
+  - *Something is elsewhere*: it was picked up, merged, landed, broke into its drops, or went for
+    any other reason. The later writes apply, except those that hand out an item, block or entity
+    the entity was or carried when the plugin removed it (`Owned::carried`, containers included).
+    `Owned::hands_out` finds them: it runs the write on a world that takes none and only notes what
+    it is asked to write. Each dropped write logs an error line naming the plugin. Paper has both
+    then; here it exists once.
+  - *Not known*: the entity lives on (its chunk unloaded, it is in another world), or it is a mob,
+    whose loot is not known. The callback's remaining writes are dropped, as for every other take.
+
+  Every callback that removed the entity is checked, also at a later apply point.
 - **Known limits.** A write that needs the mob's tick (a piglin's dance, a sniffer's state) or a
   player's connection (view and simulation distance) waits for the phase boundary. Made in an
   event of the entity phase, it lands after the mob may have ticked once more; Paper applies it

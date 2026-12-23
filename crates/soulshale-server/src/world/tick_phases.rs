@@ -87,6 +87,7 @@ impl ServerWorld {
             let frame = Arc::clone(&self.frame);
             slot.safe_point(&mut crate::plugins::PluginWorld(self, &*frame), true, None);
         }
+        self.level.entities.forget_remains();
     }
 
     /// Applies the plugin writes that wait here now: before a player or entity leaves for another
