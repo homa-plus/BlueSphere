@@ -639,7 +639,7 @@ pub fn fall_damage_immune(kind: Kind) -> bool {
 }
 #[allow(
     dead_code,
-    reason = "the families keep Vanilla's peaceful rule; no spawn path asks for it yet"
+    reason = "a test holds the spawn rules' list of peaceful types against the families' rule"
 )]
 pub fn allowed_in_peaceful(kind: Kind) -> bool {
     by_family!(kind, true, allowed_in_peaceful(kind))

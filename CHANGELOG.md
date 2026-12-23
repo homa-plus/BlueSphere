@@ -187,6 +187,7 @@ version shows its section.
 
 ### Fixes
 
+- Frostbites no longer spawn on Peaceful, and those already there disappear, as in Vanilla.
 - Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
   client that clicks, digs or picks a block with no open side gets no answer about it. Blocks a
   player can see, and those around a mined block, are sent as before.
