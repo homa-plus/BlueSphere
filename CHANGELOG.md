@@ -3,7 +3,7 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
-## Unreleased
+## 0.1.0-beta.38
 
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many
   players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
