@@ -5,7 +5,7 @@ version shows its section.
 
 ## 0.1.0-beta.38
 
-- Bundles the Open Bukkit Layer 0.1.51 and the WebAssembly plugin layer 0.1.3.
+- Bundles the Open Bukkit Layer 0.1.52 and the WebAssembly plugin layer 0.1.3.
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many
   players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
   loaded area. That chunk is generated first now, before the players' views.
@@ -20,6 +20,8 @@ version shows its section.
   TNT, landing sand, a destroyed minecart) are no longer lost.
 - Java plugins can stop a player from picking up items (`Player.setCanPickupItems(false)`), as on
   Paper.
+- Java plugins that read a player's data on a thread of their own, for example to save it, no longer
+  get an error now and then.
 - With Java plugins, players who join right after the start no longer notice a pause of half a second
   or more: the plugin layer cleans up its memory earlier and only while nobody is online.
 - Icebergs in frozen oceans that a cave cuts through have packed ice where Vanilla has it. Some of
