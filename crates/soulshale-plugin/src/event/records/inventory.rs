@@ -671,7 +671,7 @@ impl<'a> EnchantEvent<'a> {
         self.raw.player
     }
 
-    ///  The enchanting table.
+    ///  The enchanting table; in a menu a plugin opened without one, the player's block.
     pub fn pos(&self) -> abi::BlockPos {
         self.raw.pos
     }

@@ -178,3 +178,17 @@ fn attributes_round_trip() {
     assert!(same(n.attrs.knockback_resistance, 0.03));
     assert!(zs(&n).is_some_and(|z| same(z.reinforcement, 0.6)));
 }
+
+#[test]
+fn the_saved_baby_bonus_of_an_old_world_does_not_count_twice() {
+    let modifiers = [("minecraft:baby", 0.5, "add_multiplied_base")];
+    let base = crate::mob::Attrs::of(Kind::Zombie.type_id()).movement_speed;
+    let speed = attribute_tag(names::attribute::MOVEMENT_SPEED, base, &modifiers);
+    let mut saved = Compound::new();
+    saved.insert("IsBaby", true);
+    saved.insert("attributes", soulshale_nbt::List(vec![speed]));
+    let mut m = MobData::new(Kind::Zombie, 1);
+    load_attributes(&mut m, &saved);
+    load(&mut m, &saved);
+    assert!((m.attrs.movement_speed - base * 1.5).abs() < 1e-12);
+}

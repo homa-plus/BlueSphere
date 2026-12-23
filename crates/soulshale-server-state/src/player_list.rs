@@ -492,6 +492,34 @@ impl PlayerList {
             .collect()
     }
 
+    /// Whether the online player `viewer` may see `entity` ([`PlayerEntry::sees`]): `None` when
+    /// the viewer is not online, or when `entity` is no online player and the viewer was told
+    /// nothing about it (its default is with its world).
+    pub fn can_see(&self, viewer: Uuid, entity: Uuid) -> Option<bool> {
+        let players = self.lock();
+        let me = players.iter().find(|p| p.uuid == viewer)?;
+        match players.iter().find(|p| p.uuid == entity) {
+            Some(other) => Some(me.sees(other)),
+            None => me.presence.told(entity.0),
+        }
+    }
+
+    /// What the online player `viewer` may not see: the online players, and the other entities
+    /// it was told not to see. `None` when it is not online.
+    pub fn hidden_from(&self, viewer: Uuid) -> Option<Vec<Uuid>> {
+        let players = self.lock();
+        let me = players.iter().find(|p| p.uuid == viewer)?;
+        let told = me.presence.all_told().into_iter();
+        let mut hidden: Vec<Uuid> = (told.filter(|(_, visible)| !visible))
+            .map(|(uuid, _)| Uuid(uuid))
+            .chain(players.iter().filter(|p| !me.sees(p)).map(|p| p.uuid))
+            .collect();
+        // A player it was told not to see is in both.
+        hidden.sort_unstable();
+        hidden.dedup();
+        Some(hidden)
+    }
+
     /// The world an online player is in.
     pub fn world_of(&self, uuid: Uuid) -> Option<WorldId> {
         self.lock().iter().find(|p| p.uuid == uuid).map(|p| p.world)

@@ -172,7 +172,14 @@ Since `soulshale.inventories` 1.2:
 
 - `open_menu` also opens the workstations `anvil`, `crafting`, `grindstone`, `stonecutter`,
   `smithing`, `loom` and `cartography_table` without their block: they work as at the block
-  and give their inputs back when they close (they take no `container`).
+  and give their inputs back when they close (they take no `container`). `enchantment` works the
+  same way.
+- **What a player pays in such a menu, plugins can refuse as at the block.** The same events fire:
+  `EnchantPrepare` for the offers and `EnchantItem` before levels and lapis lazuli are taken,
+  `AnvilPrepare` and `PrepareResult` for results, `MenuSelect` for a stonecutter recipe or loom
+  pattern, `BeaconEffect` before a beacon's payment is used up, `TradeSelect` and `PlayerTrade` with
+  a plugin's merchant (its `merchant` is nil). Cancelled, nothing is taken. Without a block, their
+  `pos` is the block the player stood in when the menu opened. The bookshelves around it count.
 - `menu_data` and `set_menu_data` read and change the data slots of any open menu
   (`ContainerData`: a furnace's burn and cook times, an anvil's level cost, an enchanting table's
   costs, seed and offers, a beacon's levels and powers, a lectern's page, ...). Menus of a block
@@ -250,6 +257,13 @@ In the Rust SDK these are methods of `PlayerView` ([Client views](plugins-packet
   also for players that join later. A player hidden with `set_entity_hidden` also leaves the
   viewer's player list. The hide ends when that player quits: hide it again when it joins, before
   its entry goes out (in the join event).
+- `can_see` tells whether a player may see another player or an entity, as Bukkit's
+  `Player.canSee`, and `hidden_from` lists everything hidden from a player in one call (since
+  `soulshale.players` 1.27; `Player::can_see` and `Player::hidden` in the Rust SDK). Both work
+  from any thread and across worlds, e.g. for a live map: leave out what `hidden_from` names for
+  the player who looks at it. A map for everyone asks once per online player, and leaves out who
+  is hidden from any of them. Of an entity other than a player that is only hidden by default,
+  only its world knows it: read `VISIBLE_BY_DEFAULT` there.
 - `cooldown` and `set_cooldown` read and set item cooldowns by group (the `use_cooldown`
   group or the item id, e.g. `minecraft:ender_pearl`).
 - `open_book` opens a book's screen without touching the player's items; `open_sign` opens

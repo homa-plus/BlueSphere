@@ -196,15 +196,16 @@ flowchart TD
   what is left of the entity (`Owned::remains`, noted by `Entities` with each removal until the
   next phase boundary).
   - *Nothing is left*: it hit something or exploded, a projectile went otherwise than by a pickup,
-    the landing was cancelled, or a plugin removed it. All later writes of the callback apply.
+    the landing was cancelled, or a plugin removed it. All writes of the callback apply.
   - *Something is elsewhere*: it was picked up, merged, landed, broke into its drops, or went for
-    any other reason. The later writes apply without copies of what the entity was or carried when
-    the plugin removed it (`Owned::carried`, containers included). An item is a copy when its data
-    is the same, and only as often as the entity had it; a block, a vehicle or its item counts by
-    name. `Owned::copies` finds them: it runs the write on a world that takes none and only notes
-    what it is asked to write. A spawn goes on with what is left of it (more items than the entity
-    had, a box without the copied stack), any other write with a copy is dropped whole. Each copy
-    logs an error line naming the plugin. Paper has both then; here it exists once.
+    any other reason. The callback's writes, those before the removal as well, apply without copies
+    of what the entity was or carried when the plugin removed it (`Owned::carried`, containers
+    included). `TooLate::note` therefore looks at every removal before the first write applies. An
+    item is a copy when its data is the same, and only as often as the entity had it; a block, a
+    vehicle or its item counts by name. `Owned::copies` finds them: it runs the write on a world that
+    takes none and only notes what it is asked to write. A spawn goes on with what is left of it (more
+    items than the entity had, a box without the copied stack), any other write with a copy is dropped
+    whole. Each copy logs an error line naming the plugin. Paper has both then; here it exists once.
   - *The entity stayed, but the game took a part of it* (an almost full hopper): the removal
     applies, and the part counts as elsewhere (`Taken::settle`).
   - *Removed at once, but taken all the same*: `EntityPickupItemEvent` lends the entities writable,
@@ -216,11 +217,16 @@ flowchart TD
 
   Every callback that removed the entity is checked, also at a later apply point. Where an event
   lends its level writable (`InventoryPickupItemEvent`), a removal waits but a drop could apply at
-  once. A write that would copy what a waiting removal of the same callback took waits as well
-  (`WriteBehind::holds_back`); every other write still applies at once. While the removal waits,
-  no hopper and no player picks the entity up and no pickup event fires for it again
-  (`GameHooks::removal_waits`): on Paper it is gone. Not covered: a drop made
-  before the removal, and writes to the acting player's own inventory, which the game reads next.
+  once. A write that would copy what a waiting removal of the same callback took waits as well, and so
+  does a copy of the item the hopper is about to take, as the callback may still remove it
+  (`Owned::taking`, `WriteBehind::holds_back`). A write over a slot or block such a write waits for
+  waits behind it; every other write still applies at once. The waiting writes apply right after the
+  event when no handler removed the item, else after the hopper took what fits, before it goes on to
+  the next item. The level's own apply point removes a lying item at once; the removal of any other
+  entity, and every write after it, waits for the phase boundary. While the removal waits, no hopper
+  and no player picks the entity up and no pickup event fires for it again
+  (`GameHooks::removal_waits`): on Paper it is gone. Not covered: writes to the acting player's own
+  inventory, which the game reads next.
 - **Known limits.** A write that needs the mob's tick (a piglin's dance, a sniffer's state) or a
   player's connection (view and simulation distance) waits for the phase boundary. Made in an
   event of the entity phase, it lands after the mob may have ticked once more; Paper applies it

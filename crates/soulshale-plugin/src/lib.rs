@@ -52,6 +52,7 @@
 pub mod audio;
 mod block_entity;
 pub mod bossbar;
+pub mod chunk;
 mod color;
 mod command;
 mod container;

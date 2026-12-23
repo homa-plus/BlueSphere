@@ -25,6 +25,30 @@ impl Threads for Native {
         }
     }
 
+    fn leave_idle(thread: &std::thread::JoinHandle<()>) {
+        #[cfg(target_os = "linux")]
+        #[allow(
+            clippy::unnecessary_cast,
+            reason = "musl's `pthread_t` is a pointer, the standard library's a number"
+        )]
+        {
+            use std::os::unix::thread::JoinHandleExt;
+            // SAFETY: the handle is neither joined nor detached, so its `pthread_t` is valid,
+            // also when the thread has ended. `sched_param` as in `set_idle`. A refusal leaves
+            // the thread as it is.
+            unsafe {
+                let param: libc::sched_param = std::mem::zeroed();
+                libc::pthread_setschedparam(
+                    thread.as_pthread_t() as libc::pthread_t,
+                    libc::SCHED_OTHER,
+                    &raw const param,
+                );
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = thread;
+    }
+
     #[inline]
     fn nice() -> i32 {
         #[cfg(target_os = "linux")]

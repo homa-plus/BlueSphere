@@ -224,8 +224,8 @@ pub(crate) fn read_string(mut call: impl FnMut(*mut StrBuf) -> Status) -> Result
     }
 }
 
-/// Reads bytes through a function that writes them into a [`ByteSink`].
-pub(crate) fn read_bytes(call: impl FnOnce(*const ByteSink) -> Status) -> Result<Vec<u8>> {
+/// Calls `call` with a [`ByteSink`] that appends to `out`.
+pub(crate) fn with_sink<R>(out: &mut Vec<u8>, call: impl FnOnce(*const ByteSink) -> R) -> R {
     unsafe extern "C" fn write(state: *mut c_void, bytes: Bytes) {
         // SAFETY: `state` is the vector below; the bytes are valid for the call.
         unsafe {
@@ -233,13 +233,18 @@ pub(crate) fn read_bytes(call: impl FnOnce(*const ByteSink) -> Status) -> Result
             out.extend_from_slice(bytes.as_slice());
         }
     }
-    let mut out = Vec::new();
     let sink = ByteSink {
         size: soulshale_abi::size_of::<ByteSink>(),
-        state: (&raw mut out).cast(),
+        state: core::ptr::from_mut(out).cast(),
         write,
     };
-    check(call(&raw const sink))?;
+    call(&raw const sink)
+}
+
+/// Reads bytes through a function that writes them into a [`ByteSink`].
+pub(crate) fn read_bytes(call: impl FnOnce(*const ByteSink) -> Status) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    check(with_sink(&mut out, call))?;
     Ok(out)
 }
 

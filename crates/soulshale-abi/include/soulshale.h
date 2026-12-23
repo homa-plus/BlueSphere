@@ -4795,6 +4795,10 @@ struct SoulBlockChangeEvent {
      * they become air).
      */
     SoulBlockState new_state;
+    /**
+     * Since 1.66. `BLOCK_BURN`: the block of the fire that burns it; else `pos`.
+     */
+    SoulBlockPos source;
 };
 
 /**
@@ -6268,7 +6272,7 @@ struct SoulEnchantEvent {
      */
     SoulUuid player;
     /**
-     * The enchanting table.
+     * The enchanting table; in a menu a plugin opened without one, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -6378,7 +6382,7 @@ struct SoulEnchantPrepareEvent {
      */
     SoulUuid player;
     /**
-     * The enchanting table.
+     * The enchanting table; in a menu a plugin opened without one, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -6598,7 +6602,7 @@ struct SoulPlayerTradeEvent {
      */
     SoulUuid player;
     /**
-     * The merchant.
+     * The merchant (`Uuid::NIL` for a plugin's merchant).
      */
     SoulUuid merchant;
     /**
@@ -6611,7 +6615,8 @@ struct SoulPlayerTradeEvent {
      */
     SoulStr trade;
     /**
-     * Whether the trade gives experience; changeable.
+     * Whether the trade gives experience (at first not with a plugin's merchant);
+     * changeable.
      */
     SoulBool reward_exp;
     /**
@@ -6745,7 +6750,7 @@ struct SoulBeaconEffectEvent {
      */
     SoulUuid player;
     /**
-     * The beacon.
+     * The beacon; in a menu a plugin opened without one, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -13971,7 +13976,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 26
+#define SOUL_PLAYERS_MINOR 27
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -14300,7 +14305,8 @@ struct SoulPlayers {
     SoulStatus (*move_now)(SoulContext *ctx, SoulUuid player, const SoulLocation *to);
     /**
      * Since 1.19. Online players whose `VISIBLE_BY_DEFAULT` is off, before any
-     * viewer-specific overrides. Collected in one call without world access.
+     * viewer-specific overrides (`hidden_from` has them). Collected in one call without
+     * world access.
      */
     SoulStatus (*hidden_by_default)(SoulPluginId plugin, const SoulListSink_Uuid *out);
     /**
@@ -14369,6 +14375,26 @@ struct SoulPlayers {
      * player's data out of the world.
      */
     SoulStatus (*records)(SoulContext *ctx, SoulUuid player, SoulStrBuf *out);
+    /**
+     * Since 1.27. Whether the online player `viewer` may see `entity` (Bukkit's
+     * `Player.canSee`), whatever worlds they are in: what `set_entity_hidden` told the
+     * viewer about it, else the entity's default
+     * (`super::entities::prop::VISIBLE_BY_DEFAULT`). A player always sees itself.
+     * Distance, the invisibility effect and spectator mode do not count. The entity, its
+     * player list entry and the locator bar follow the same rule.
+     * `status::NOT_FOUND` when the viewer is not online, and for an `entity` that is
+     * neither an online player nor one the viewer was told about: of another entity only
+     * its world knows the default, so read the property there.
+     */
+    SoulStatus (*can_see)(SoulPluginId plugin, SoulUuid viewer, SoulUuid entity, SoulBool *out);
+    /**
+     * Since 1.27. Everything hidden from the online player `viewer`, in one call and in no
+     * particular order: the online players `can_see` answers 0 for, in any world, and the
+     * other entities `set_entity_hidden` hid from it. Entities other than players that are
+     * only hidden by default are not among them. `status::NOT_FOUND` when the viewer is
+     * not online.
+     */
+    SoulStatus (*hidden_from)(SoulPluginId plugin, SoulUuid viewer, const SoulListSink_Uuid *out);
 };
 
 /**

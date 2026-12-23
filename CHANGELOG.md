@@ -15,7 +15,8 @@ version shows its section.
   `--forceUpgrade`.
 - Players who watch a very large building change (a plugin or `/fill` that replaces millions of
   blocks around them) stay connected. A connection that is behind gets the changed chunks again as
-  a whole, at the pace its client takes them.
+  a whole, at the pace its client takes them. The same holds for thousands of signs or other block
+  data changed at once, and a sign the player is writing on stays open meanwhile.
 - What does not fit into a saved chunk or player any more (above 1 GiB) still goes to a file in
   `set-aside/`, and now it is back in its place when the chunk or player is loaded again. Keep that
   folder with the world. Files written there by earlier versions are not read on their own.
@@ -63,6 +64,9 @@ version shows its section.
 
 ### Plugins
 
+- Native plugins read and write whole chunk sections with safe calls and a reusable buffer
+  (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
+  in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).
 - A menu a plugin opens over another player's inventory or ender chest stays open when that player
   dies and respawns, also in another world, as on Paper. Items put into the inventory on the death
   screen are kept.
@@ -81,6 +85,9 @@ version shows its section.
   `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
   once, and a removed command leaves nothing in memory. More in
   [Commands and permissions](docs/plugins-commands.md#commands-while-the-plugin-runs).
+- Plugins can ask what is hidden from a player, for example so that a live map leaves out a vanished
+  player (`Player::can_see`, `Player::hidden`, plugin ABI `soulshale.players` 1.27). WebAssembly
+  plugins get this with the next version of their layer.
 - Plugins written in Rust free what their command handlers hold when they are turned off, reloaded
   or restarted. Before, it stayed in memory until the server stopped.
 - A WebAssembly plugin with commands leaves nothing in memory when it is reloaded with
@@ -188,6 +195,8 @@ version shows its section.
 - Plugins hear of the experience of a furnace that is broken or emptied with a number key, and of a
   grindstone, and can change it (`BLOCK_EXP`, plugin ABI `soulshale.events` 1.65). Bukkit plugins get
   `BlockExpEvent` with the next Open Bukkit Layer.
+- Plugins see which fire burns a block (`BLOCK_BURN`, plugin ABI `soulshale.events` 1.66). Bukkit
+  plugins get it from `BlockBurnEvent.getIgnitingBlock()` with the next Open Bukkit Layer.
 - While a crafter is open, plugins can read and change the player and all others when its result is
   prepared. Before, `Player.getFoodLevel()` and `getHealth()` failed there.
 - Items a plugin drops in the event of an explosion are in the world at once instead of after the event.
@@ -341,6 +350,17 @@ version shows its section.
 - The effects of a zombie villager's cure reach plugins (`EntityPotionEffectEvent` with the cause
   `CONVERSION`), also when a golden apple starts it.
 
+- **Changed for all plugins: menus of a plugin ask before a player pays.** In an enchanting table, a
+  stonecutter, a loom or a beacon that a plugin opened, and with a merchant of a plugin, the player
+  paid and got the result, but plugins heard nothing. Now `EnchantPrepare`, `EnchantItem`,
+  `MenuSelect`, `BeaconEffect`, `TradeSelect` and `PlayerTrade` fire there too, and a cancelled event
+  takes nothing (`PrepareItemEnchantEvent`, `EnchantItemEvent`, `PlayerPurchaseEvent` and the others
+  for Bukkit plugins, as on Paper). `EnchantPrepare` also fires for an item that cannot be enchanted
+  again, already cancelled.
+- An enchanting table that a plugin fills shows the offers of the player's own enchantment seed, and
+  `EnchantmentView.setEnchantmentSeed` works. The bookshelves, sounds and grindstone experience of a
+  plugin's workstation are those of the player's place instead of the block 0 0 0.
+
 ### Tunnel
 
 - The address of a player who comes through the tunnel cannot be forged on the way: the relay signs
@@ -381,6 +401,7 @@ version shows its section.
 
 ### Fixes
 
+- Baby zombies in worlds from Minecraft 1.12 run at their normal speed; they were too fast.
 - Dropped items from Paper worlds that nobody could pick up can be picked up again: a `PickupDelay`
   below 0, which earlier versions of Paper saved for items that found no room, counts as none.
 - `/data remove entity` resets the `PickupDelay`, `Age` and `Health` of a dropped item, and clears
@@ -391,7 +412,10 @@ version shows its section.
 - Items a plugin drops right after it removed an entity in an event (a projectile that hit, a potion,
   TNT, falling sand, a destroyed minecart) are no longer lost.
 - An item is no longer duplicated when a plugin removes it while a hopper, a hopper minecart or a
-  player picks it up and then drops the same item again. Everything else the plugin drops stays.
+  player picks it up and drops the same item itself, before or after the removal. Everything else the
+  plugin drops stays.
+- When a plugin puts the items a hopper or hopper minecart is about to pick up into it itself, none is
+  lost if several lie there.
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many
   players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
   loaded area. That chunk is generated first now, before the players' views.

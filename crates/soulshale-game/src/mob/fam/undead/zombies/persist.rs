@@ -220,7 +220,7 @@ pub fn save_attributes(m: &MobData, out: &mut Compound) {
 }
 
 /// One saved attribute instance: its id, base and permanent modifiers.
-fn attribute_tag(id: &str, base: f64, mods: &[(&str, f64, &str)]) -> Tag {
+pub(super) fn attribute_tag(id: &str, base: f64, mods: &[(&str, f64, &str)]) -> Tag {
     let mut c = Compound::new();
     c.insert("id", id);
     c.insert("base", base);

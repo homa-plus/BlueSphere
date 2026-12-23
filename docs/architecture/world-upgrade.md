@@ -176,3 +176,8 @@ fails the test, except those registered in
 nightly workflow runs it with the other ignored tests; the switch is on by default since it is
 green for every release above. The same test upgrades the records one by one, as they load in a
 newer world, and compares them too.
+
+The ignored test `old_worlds` of the `soulshale` crate does the same on a running server: it loads
+the old chunks of 1.12.2, 1.16.5 and 1.17.1, saves, restarts, and compares with what the pinned
+Vanilla server made of the same chunks. In the old overworld every block and block entity from Y 0
+up and every entity must be as in Vanilla, and the new depth below Y 0 must be there.
