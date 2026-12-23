@@ -1,0 +1,107 @@
+{
+  "description": "A client player gets off a boat floating in deep water (#760): AbstractBoat puts it on top of the boat (water below the target). A move that then enters the boat's box from above is sent back (ServerGamePacketListenerImpl.isEntityCollidingWithAnythingNew: the boat is a new entity collision; the move and noCollision take boats too), one that lands on its top passes.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_packets": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -54,
+      15
+    ]
+  ],
+  "ticks": 16,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        2,
+        -60,
+        2
+      ],
+      "to": [
+        13,
+        -57,
+        13
+      ],
+      "block": "minecraft:water"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        0.5,
+        -60.0,
+        0.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:oak_boat 8.5 -56.6 8.5 {Rotation:[0f,0f]}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "ride steve mount @e[type=minecraft:oak_boat,limit=1]"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "player_input",
+      "data": "20",
+      "what": "PlayerInput { shift }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "player_input",
+      "data": "00",
+      "what": "PlayerInput { }"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04b800000000000402100000000000000",
+      "what": "MovePlayerPos 8.5 -55.0 8.5 on_ground=False"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04c266666666666402100000000000000",
+      "what": "MovePlayerPos 8.5 -56.3 8.5 on_ground=False"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04c038162762763402100000000000001",
+      "what": "MovePlayerPos 8.5 -56.02738600510818 8.5 on_ground=True (the boat's top)"
+    }
+  ]
+}

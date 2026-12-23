@@ -1,0 +1,91 @@
+{
+  "description": "A creative player buckets two cods one after the other (#828): `Bucketable.bucketMobPickup` uses `ItemUtils.createFilledResult(.., false)`, so the water bucket stays and every pickup adds another cod bucket, not only the first.",
+  "tier": "fast",
+  "player_state": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -55,
+      15
+    ]
+  ],
+  "ticks": 20,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        -90,
+        5
+      ],
+      "client": true
+    },
+    {
+      "name": "fish",
+      "type": "minecraft:cod",
+      "pos": [
+        6.5,
+        -58.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 3
+    },
+    {
+      "name": "fish2",
+      "type": "minecraft:cod",
+      "pos": [
+        6.5,
+        -58.0,
+        5.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 4
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "gamemode creative p"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "execute as @e[type=minecraft:cod] run data merge entity @s {NoGravity:1b,NoAI:1b,Motion:[0.0,0.0,0.0]}"
+    },
+    {
+      "tick": 5,
+      "op": "interact",
+      "entity": "p",
+      "target": "fish",
+      "item": "minecraft:water_bucket"
+    },
+    {
+      "tick": 8,
+      "op": "interact",
+      "entity": "p",
+      "target": "fish2",
+      "item": "minecraft:water_bucket"
+    }
+  ]
+}

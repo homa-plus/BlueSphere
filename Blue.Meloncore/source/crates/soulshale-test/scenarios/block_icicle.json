@@ -1,0 +1,113 @@
+{
+  "description": "Icicles: a hanging one loses its packed ice and falls on a cow (stalactite damage, landing event 1055); a standing one next to a TNT explosion gets its block tick one tick later (SpeleothemBlock.updateShape) and breaks.",
+  "tier": "fast",
+  "level_rng": true,
+  "block_entities": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -54,
+      15
+    ]
+  ],
+  "ticks": 60,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        4,
+        -55,
+        4
+      ],
+      "to": [
+        8,
+        -55,
+        8
+      ],
+      "block": "minecraft:packed_ice"
+    },
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -56,
+        6
+      ],
+      "block": "minecraft:icicle[vertical_direction=down,thickness=base,attached=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -57,
+        6
+      ],
+      "block": "minecraft:icicle[vertical_direction=down,thickness=tip]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -60,
+        9
+      ],
+      "block": "minecraft:icicle[vertical_direction=up,thickness=tip,attached=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        12,
+        -60,
+        9
+      ],
+      "block": "minecraft:icicle[vertical_direction=up,thickness=tip,attached=true]"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ]
+    },
+    {
+      "name": "cow",
+      "type": "minecraft:cow",
+      "pos": [
+        6.5,
+        -60.0,
+        6.5
+      ],
+      "seed": 4,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 3,
+      "op": "set",
+      "pos": [
+        6,
+        -55,
+        6
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "tick": 20,
+      "op": "command",
+      "command": "summon minecraft:tnt 11.5 -60 12.5 {fuse:1}"
+    }
+  ]
+}

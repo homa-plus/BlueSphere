@@ -1,0 +1,134 @@
+{
+  "description": "Hostile mobs at night ignore a creative player (#828): a pillager, a zombie, a skeleton and a creeper around a player put into creative mode take no target (`Player.canBeSeenAsEnemy` with invulnerable abilities, `Mob.asValidTarget`), shoot, hit or swell at nobody.",
+  "time": 18000,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -58,
+      15
+    ]
+  ],
+  "ticks": 200,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        15,
+        -58,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        15
+      ],
+      "to": [
+        15,
+        -58,
+        15
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        0,
+        -58,
+        15
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        15,
+        -60,
+        0
+      ],
+      "to": [
+        15,
+        -58,
+        15
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        7.5,
+        -60.0,
+        7.5
+      ]
+    },
+    {
+      "name": "pillager",
+      "type": "minecraft:pillager",
+      "pos": [
+        7.5,
+        -60.0,
+        2.5
+      ],
+      "seed": 11
+    },
+    {
+      "name": "zombie",
+      "type": "minecraft:zombie",
+      "pos": [
+        2.5,
+        -60.0,
+        7.5
+      ],
+      "seed": 12
+    },
+    {
+      "name": "skeleton",
+      "type": "minecraft:skeleton",
+      "pos": [
+        12.5,
+        -60.0,
+        7.5
+      ],
+      "seed": 13
+    },
+    {
+      "name": "creeper",
+      "type": "minecraft:creeper",
+      "pos": [
+        7.5,
+        -60.0,
+        10.5
+      ],
+      "seed": 14
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "gamemode creative steve"
+    }
+  ],
+  "tier": "fast"
+}

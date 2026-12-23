@@ -1,0 +1,77 @@
+{
+  "description": "A hopper minecart on a rail under a chest a player holds open takes one item a tick; the minecart ticks after the player in the entity walk, so each slot it empties reaches the client in the next tick (ServerPlayer.tick runs containerMenu.broadcastChanges at the player's place in the walk).",
+  "tier": "fast",
+  "dimensions": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "client_view": true,
+  "region": [
+    [
+      -8,
+      -61,
+      -8
+    ],
+    [
+      15,
+      -57,
+      15
+    ]
+  ],
+  "ticks": 12,
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        30
+      ]
+    }
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -60,
+        4
+      ],
+      "block": "minecraft:rail[shape=north_south]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -59,
+        4
+      ],
+      "block": "minecraft:chest"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace block 2 -59 4 container.0 with minecraft:cobblestone 20"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:hopper_minecart 2.5 -60.0 4.5"
+    },
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000008000004fc5013f0000003f8000003f000000000001"
+    }
+  ]
+}

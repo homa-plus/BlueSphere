@@ -1,0 +1,2 @@
+# Clientbound packets to drop, by name, comma-separated (e.g. "minecraft:set_title_text").
+drop = ""

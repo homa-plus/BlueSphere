@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 200 200" role="img" aria-label="Soulshale">
+ <title>Soulshale</title>
+ <defs><mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">
+  <rect width="200" height="200" fill="#fff"/>
+  <polyline points="18,43 100,152 182,43" fill="none" stroke="#000" stroke-width="9" stroke-linejoin="miter" stroke-miterlimit="10"/>
+ </mask></defs>
+ <g mask="url(#cut)">
+  <polygon points="100,20 169,60 100,152 31,60" fill="#e3b85c"/>
+  <polygon points="31,60 100,152 100,180 31,140" fill="#c08a2e"/>
+  <polygon points="169,60 100,152 100,180 169,140" fill="#8f6018"/>
+ </g>
+</svg>

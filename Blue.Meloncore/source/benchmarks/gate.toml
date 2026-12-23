@@ -1,0 +1,76 @@
+# Publish gate of the nightly benchmark series (#762, `cargo xtask bench gate`): a run is
+# published automatically only when it is normal; otherwise nothing is published and the reasons
+# are printed.
+
+# Largest change of a headline against the last published run, in percent. A bigger change is
+# published by hand, with a note. A ramp's capacity in players (dense) moves by whole steps: there
+# the band applies to the MSPT p95 of every step both runs measured.
+band_percent = 25
+
+# Largest worsening of a Soulshale server's headline and MSPT (mean, p95) against the median of its
+# last 3 published runs on the same hardware, in percent, beyond the unit's noise floor (0.5 ms).
+# One-sided and against more than one run: it catches a slowdown of Soulshale that stays inside
+# the band, which is wide for the reference servers' scatter. Unchanged code moved its stable
+# scenarios by at most 7 % between nights.
+regression_percent = 8
+
+# Largest spread of repeated runs (deviation from their median), in percent.
+max_spread_percent = 20
+
+# Scenarios whose reference servers scatter more from night to night on the benchmark machine
+# (Vanilla's tnt and save moved by 25-55 % between unchanged runs).
+[band_percent_by_scenario]
+tnt = 60
+save = 60
+
+# Scenarios whose own values scatter more between unchanged nights: the join storm's MSPT by
+# 20-65 %, the save's flush time and flying MSPT by 15-40 %, the tnt MSPT p95 by up to 28 %.
+[regression_percent_by_scenario]
+join-storm = 100
+save = 100
+tnt = 35
+
+# Chunk delivery of Soulshale's servers in the flight and paths scenarios, per step against the
+# published step with the same players and movement: a metric may rise by the band plus this
+# much (shares in percentage points, times in ms; near zero the band alone flags noise).
+[chunk_delivery_slack]
+near_missing_percent = 1.0
+full_view_ms_p95 = 500
+chunks_duplicate_percent = 0.5
+chunks_short_lived_percent = 1.0
+"chunk_work.wasted_percent" = 2.0
+"chunk_work.reloaded_percent" = 2.0
+
+# Soulshale's chunk throughput and teleport arrival (scenario `chunks`, every night), per metric:
+# worse than the median of its last 3 published runs by more than this many percent makes the
+# run red. Bands from 4 runs of one commit per profile on the nightly machine (12/2026), about
+# three times the largest deviation of a run from their median: pre-generation 1.4 % (4 workers)
+# and 0.6 % (1 worker), flight loading 7 %, whole view after a teleport 6 %, first chunk after a
+# teleport 30 % (a time near 0.1 s).
+[regression_percent_by_metric.chunks]
+headline = 5
+pregen_chunks_per_s_1 = 4
+flight_load_chunks_per_s = 15
+teleport_full_view_ms = 15
+teleport_first_chunk_ms = 60
+
+# Known limits of a server in a scenario (decision for Beta.35, 12/2026): exactly these findings
+# do not make a run red. The gate still prints each of them with its value and reason ("known
+# limit, excepted"); every other finding of the same result stays red. Never add an entry to make
+# a red run pass without that decision. `finding`:
+# - `spread`: the repeated runs spread more than `max_spread_percent`.
+# - `failed-as-published`: the ramp failed (the server stopped) at the same step as in the
+#   published run; failing at an earlier step and every step before it are still gated.
+[[known_limit]]
+scenario = "weak"
+server = "soulshale-paper"
+profile = "1c1g"
+finding = "spread"
+reason = "weak hardware with plugins scatters by up to ~37 % between runs of unchanged code"
+
+[[known_limit]]
+scenario = "dense"
+server = "soulshale"
+profile = "1c1g"
+finding = "failed-as-published"
+reason = "2500 players do not fit 1 core / 1 GiB: the server is killed for memory at that step"

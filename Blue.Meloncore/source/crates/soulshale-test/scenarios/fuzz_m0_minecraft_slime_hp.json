@@ -1,0 +1,140 @@
+{
+  "description": "Random parity scenario (#132), seed 15010: a slime created without finalizeSpawn keeps size 1 but the default health and speed of its type: the constructor does not call setSize.",
+  "tier": "fast",
+  "time": 13000,
+  "difficulty": "normal",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 1,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        0,
+        -60,
+        5
+      ],
+      "block": "minecraft:powder_snow"
+    },
+    {
+      "op": "set",
+      "pos": [
+        13,
+        -58,
+        4
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "set",
+      "pos": [
+        13,
+        -59,
+        13
+      ],
+      "block": "minecraft:farmland"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -59,
+        2
+      ],
+      "block": "minecraft:dirt"
+    },
+    {
+      "op": "set",
+      "pos": [
+        9,
+        -60,
+        5
+      ],
+      "block": "minecraft:slime_block"
+    }
+  ],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        3.5,
+        -60.0,
+        1.5
+      ],
+      "rot": [
+        315.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:ender_pearl",
+          4
+        ],
+        [
+          1,
+          "minecraft:oak_planks",
+          16
+        ],
+        [
+          2,
+          "minecraft:dirt",
+          32
+        ],
+        [
+          3,
+          "minecraft:snowball",
+          16
+        ],
+        [
+          10,
+          "minecraft:wooden_axe",
+          1
+        ],
+        [
+          35,
+          "minecraft:cobblestone",
+          32
+        ]
+      ],
+      "food": 19
+    },
+    {
+      "name": "m0",
+      "type": "minecraft:slime",
+      "pos": [
+        5.5,
+        -60,
+        0.5
+      ],
+      "rot": [
+        90.0,
+        0.0
+      ],
+      "seed": 716695,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_rot",
+      "data": "c2e9200041c4200001",
+      "what": "MovePlayerRot { y_rot: -116.5625, x_rot: 24.515625, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+abi 1.0
+const raid_status::ONGOING: u32 = 0
+const raid_status::VICTORY: u32 = 1
+const raid_status::LOSS: u32 = 2
+const raid_status::STOPPED: u32 = 3
+struct RaidInfo size=56 align=8
+  size: u32 @0
+  id: u32 @4
+  center: BlockPos @8
+  status: u32 @20
+  bad_omen_level: u32 @24
+  groups_spawned: u32 @28
+  total_groups: u32 @32
+  started: Bool @36
+  active_ticks: i64 @40
+  total_health: f32 @48
+struct Raids size=40 align=8
+  list(ctx:Ctx,world:WorldHandle)->Each<RaidInfo> [read(world)] @8
+  raiders(ctx:Ctx,world:WorldHandle,id:u32)->Each<Uuid> [read(world)] @16
+  heroes(ctx:Ctx,world:WorldHandle,id:u32)->Each<Uuid> [read(world)] @24
+  set_bad_omen(ctx:Ctx,world:WorldHandle,id:u32,level:u32)->Bool [write(world)] @32

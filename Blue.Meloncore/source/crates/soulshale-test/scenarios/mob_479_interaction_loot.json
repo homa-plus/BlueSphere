@@ -1,0 +1,23 @@
+{
+  "description": "Entity interaction loot with the data pack gaps_479 (#479): shearing tables get the shears as TOOL (enchanted shears on a snow golem drop the pack's diamond, plain shears the carved pumpkin), the armadillo's brush table gets the brush as TOOL, the armadillo as TARGET_ENTITY and the player as INTERACTING_ENTITY (emerald instead of the scute).",
+  "tier": "fast",
+  "datapack": "gaps_479",
+  "dimensions": true,
+  "level_rng": true,
+  "player_state": true,
+  "rules": {"spawn_monsters": "false"},
+  "region": [[0, -61, 0], [15, -57, 15]],
+  "ticks": 20,
+  "entities": [
+    {"name": "p", "type": "minecraft:player", "pos": [1.5, -60.0, 5.5]},
+    {"name": "golem", "type": "minecraft:snow_golem", "pos": [3.5, -60.0, 5.5], "seed": 4, "finalize": false},
+    {"name": "golem2", "type": "minecraft:snow_golem", "pos": [1.5, -60.0, 8.5], "seed": 5, "finalize": false},
+    {"name": "armadillo", "type": "minecraft:armadillo", "pos": [1.5, -60.0, 2.5], "seed": 6, "finalize": false}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "execute as @e[type=!minecraft:player] run data merge entity @s {NoAI:1b}"},
+    {"tick": 3, "op": "interact", "entity": "p", "target": "golem", "item": "minecraft:shears", "count": 1, "components": "{\"minecraft:enchantments\":{\"minecraft:efficiency\":1}}"},
+    {"tick": 5, "op": "interact", "entity": "p", "target": "golem2", "item": "minecraft:shears", "count": 1},
+    {"tick": 7, "op": "interact", "entity": "p", "target": "armadillo", "item": "minecraft:brush", "count": 1}
+  ]
+}

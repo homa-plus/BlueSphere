@@ -1,0 +1,39 @@
+abi 1.2
+type HangReportFn = unsafeextern"C"fn(user:*mutc_void,sink:*constByteSink)
+const hosting_limits::MAX_HOSTED_PLUGINS: u32 = 4096
+const child_state::LOADING: u32 = 0
+const child_state::ENABLED: u32 = 1
+const child_state::DISABLED: u32 = 2
+struct HostedPlugin size=104 align=8
+  size: u32 @0
+  enabled: Bool @4
+  group: Str @8
+  name: Str @24
+  version: Str @40
+  description: Str @56
+  authors: Str @72
+  website: Str @88
+struct ChildPlugin size=144 align=8
+  size: u32 @0
+  id: Str @8
+  name: Str @24
+  version: Str @40
+  description: Str @56
+  authors: Str @72
+  website: Str @88
+  group: Str @104
+  flags: u32 @120
+  sha256: Str @128
+struct HangReport size=32 align=8
+  size: u32 @0
+  write: HangReportFn @8
+  drop: Option<DropFn> @16
+  user: *mutc_void @24
+struct Hosting size=64 align=8
+  set_hosted(plugin:PluginId,plugins:Items<HostedPlugin>) [host] @8
+  vanilla_server_jar(plugin:PluginId)->Str [host] @16
+  reserve_entity_ids(plugin:PluginId,count:u32)->i32 [global] @24
+  add_child(plugin:PluginId,child:In<ChildPlugin>)->PluginId [host] @32
+  remove_child(plugin:PluginId,child:PluginId) [host] @40
+  set_child_state(plugin:PluginId,child:PluginId,state:u32) [host] @48
+  set_hang_report(plugin:PluginId,report:Opt<HangReport>) [host] @56

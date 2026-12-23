@@ -1,278 +1,246 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/pumpkin",
-    "crates/pumpkin-core",
-    "crates/pumpkin-api-macros",
-    "crates/pumpkin-auth",
-    "crates/pumpkin-codecs",
-    "crates/pumpkin-command",
-    "crates/pumpkin-config",
-    "crates/pumpkin-data",
-    "crates/pumpkin-scheduler",
-    "crates/pumpkin-gametest",
-    "crates/pumpkin-inventory",
-    "crates/pumpkin-macros",
-    "crates/pumpkin-nbt",
-    "crates/pumpkin-plugin-api",
-    "crates/pumpkin-plugin-runtime",
-    "crates/pumpkin-plugin-utils",
-    "crates/pumpkin-protocol",
-    "crates/pumpkin-util",
-    "crates/pumpkin-wasm-host",
-    "crates/pumpkin-wasm-host-common",
-    "crates/pumpkin-wasm-host-v0_1",
-    "crates/pumpkin-wasm-host-v0_2",
-    "crates/pumpkin-world",
-    "tools/pumpkin-codegen",
-    "tools/pumpkin-fuzzer",
-    "tools/pumpkin-tester",
+    "crates/*",
+    "crates/soulshale-plugin-host/tests/plugins/*",
+    "examples/*",
+    "tools/loadbot",
+    "tools/microbench",
+    "tools/packet-bench",
+    "tools/input-bench",
+    "xtask",
 ]
-
-# [workspace.lints.rust]
-# missing_docs = "warn"
-
-[workspace.lints.clippy]
-# Groups
-all = { level = "deny", priority = -1 }
-nursery = { level = "deny", priority = -1 }
-pedantic = { level = "deny", priority = -1 }
-cargo = { level = "deny", priority = -1 }
-
-if_then_some_else_none = "deny"
-empty_enum_variants_with_brackets = "deny"
-empty_structs_with_brackets = "deny"
-separated_literal_suffix = "deny"
-semicolon_outside_block = "deny"
-redundant_test_prefix = "deny"
-non_zero_suggestions = "deny"
-dbg_macro = "deny"
-rc_buffer = "deny"
-verbose_file_reads = "deny"
-string_lit_chars_any = "deny"
-use_self = "deny"
-useless_let_if_seq = "deny"
-branches_sharing_code = "deny"
-equatable_if_let = "deny"
-option_if_let_else = "deny"
-needless_pass_by_ref_mut = "deny"
-needless_collect = "deny"
-redundant_clone = "deny"
-set_contains_or_insert = "deny"
-significant_drop_in_scrutinee = "deny"
-print_stdout = "deny"
-print_stderr = "deny"
-
-todo = "deny"
-unreachable = "deny"
-unimplemented = "deny"
-unwrap_used = "deny"
-expect_used = "deny"
-panic = "deny"
-
-# Safety & Soundness
-undocumented_unsafe_blocks = "deny"
-uninit_assumed_init = "deny"
-uninit_vec = "deny"
-cast_ptr_alignment = "deny"
-ptr_as_ptr = "deny"
-
-# Production Quality & Best Practices
-fallible_impl_from = "deny"
-mut_mut = "deny"
-char_lit_as_u8 = "deny"
-match_wild_err_arm = "deny"
-invalid_upcast_comparisons = "deny"
-
-# Expected/Allowed
-clone_on_ref_ptr = "allow"
-
-# Expected/Allowed
-cargo_common_metadata = "allow"
-cast_precision_loss = "allow"
-multiple_crate_versions = "allow"
-single_call_fn = "allow"
-similar_names = "allow"
-unreadable_literal = "allow"
-many_single_char_names = "allow"
-suboptimal_flops = "allow"
-cast_lossless = "allow"
-while_float = "allow"
-or_fun_call = "allow"
-significant_drop_tightening = "allow"
-suspicious_operation_groupings = "allow"
-literal_string_with_formatting_args = "allow"
-future_not_send = "allow"
-cast_sign_loss = "allow"
-float_cmp = "allow"
-cast_possible_truncation = "allow"
-cast_possible_wrap = "allow"
-missing_panics_doc = "allow"
-missing_errors_doc = "allow"
-module_name_repetitions = "allow"
-struct_excessive_bools = "allow"
-unused_async_trait_impl = "allow"
-assert_is_empty = "allow"
+# A plugin in C, built with a C compiler.
+exclude = ["examples/c-plugin"]
+default-members = ["crates/*"]
 
 [workspace.package]
-version = "1.2.0+26.3-26.60"
+version = "0.1.0-beta.38"
 edition = "2024"
-rust-version = "1.97"
-license = "GPL-3.0"
-
-[profile.release]
-lto = "thin"
-strip = "debuginfo"
-codegen-units = 16
-
-# The big library crates are mostly LLVM work before LTO. Fat LTO re-optimizes everything at the
-# final link, so splitting their own codegen here only speeds up the build.
-[profile.release.package.pumpkin-data]
-codegen-units = 16
-
-[profile.release.package.pumpkin-core]
-codegen-units = 16
-
-[profile.release.package.pumpkin-world]
-codegen-units = 16
-
-[profile.release.package.pumpkin-protocol]
-codegen-units = 16
-
-[profile.release.package.pumpkin-wasm-host]
-codegen-units = 16
-
-[profile.release.package.pumpkin-wasm-host-common]
-codegen-units = 16
-
-[profile.release.package.pumpkin-wasm-host-v0_1]
-codegen-units = 16
-
-[profile.release.package.pumpkin-wasm-host-v0_2]
-codegen-units = 16
-
-[profile.bench]
-debug = true
-
-[profile.profiling]
-inherits = "release"
-debug = true
-strip = false
-
-[profile.dev]
-debug = false
+rust-version = "1.99"
+license = "Apache-2.0"
+authors = ["Hannes Thöne"]
+repository = "https://github.com/hthoene/soulshale"
+homepage = "https://soulshale.org"
 
 [workspace.dependencies]
-tokio = { version = "1.54", default-features = false }
-syn = { version = "3.0", default-features = false, features = ["full", "parsing", "printing", "proc-macro", "clone-impls", "derive"] }
+# Internal crates.
+microbench = { path = "tools/microbench" }
+soulshale-abi = { path = "crates/soulshale-abi", version = "0.1.0-beta.38" }
+soulshale-base = { path = "crates/soulshale-base", version = "0.1.0-beta.38" }
+soulshale-bedrock = { path = "crates/soulshale-bedrock", version = "0.1.0-beta.38" }
+soulshale-block = { path = "crates/soulshale-block", version = "0.1.0-beta.38" }
+soulshale-chunk = { path = "crates/soulshale-chunk", version = "0.1.0-beta.38" }
+soulshale-command = { path = "crates/soulshale-command", version = "0.1.0-beta.38" }
+soulshale-command-exec = { path = "crates/soulshale-command-exec", version = "0.1.0-beta.38" }
+soulshale-config = { path = "crates/soulshale-config", version = "0.1.0-beta.38" }
+soulshale-data = { path = "crates/soulshale-data", version = "0.1.0-beta.38" }
+soulshale-datafix = { path = "crates/soulshale-datafix", version = "0.1.0-beta.38" }
+soulshale-datagen = { path = "crates/soulshale-datagen", version = "0.1.0-beta.38" }
+soulshale-datapack = { path = "crates/soulshale-datapack", version = "0.1.0-beta.38" }
+soulshale-game = { path = "crates/soulshale-game", version = "0.1.0-beta.38" }
+soulshale-gamedata = { path = "crates/soulshale-gamedata", version = "0.1.0-beta.38" }
+soulshale-handover = { path = "crates/soulshale-handover", version = "0.1.0-beta.38" }
+soulshale-item = { path = "crates/soulshale-item", version = "0.1.0-beta.38" }
+soulshale-light = { path = "crates/soulshale-light", version = "0.1.0-beta.38" }
+soulshale-macros = { path = "crates/soulshale-macros", version = "0.1.0-beta.38" }
+soulshale-multiversion = { path = "crates/soulshale-multiversion", version = "0.1.0-beta.38" }
+soulshale-nbt = { path = "crates/soulshale-nbt", version = "0.1.0-beta.38" }
+soulshale-platform = { path = "crates/soulshale-platform", version = "0.1.0-beta.38" }
+soulshale-net = { path = "crates/soulshale-net", version = "0.1.0-beta.38" }
+soulshale-keys = { path = "crates/soulshale-keys", version = "1.0.0" }
+soulshale-plugin = { path = "crates/soulshale-plugin", version = "1.0.1" }
+soulshale-plugin-host = { path = "crates/soulshale-plugin-host", version = "0.1.0-beta.38" }
+soulshale-plugin-bridge = { path = "crates/soulshale-plugin-bridge", version = "0.1.0-beta.38" }
+soulshale-protocol = { path = "crates/soulshale-protocol", version = "0.1.0-beta.38" }
+soulshale-proxy = { path = "crates/soulshale-proxy", version = "0.1.0-beta.38" }
+soulshale-server = { path = "crates/soulshale-server", version = "0.1.0-beta.38" }
+soulshale-server-state = { path = "crates/soulshale-server-state", version = "0.1.0-beta.38" }
+soulshale-storage = { path = "crates/soulshale-storage", version = "0.1.0-beta.38" }
+soulshale-test = { path = "crates/soulshale-test", version = "0.1.0-beta.38" }
+soulshale-world = { path = "crates/soulshale-world", version = "0.1.0-beta.38" }
+soulshale-worldgen = { path = "crates/soulshale-worldgen", version = "0.1.0-beta.38" }
 
-thiserror = { version = "2.0", default-features = false }
+# External crates.
+arc-swap = "1.7"
+bumpalo = { version = "3.20", features = ["collections"] }
+ctrlc = { version = "3.5", features = ["termination"] }
+# Time zones of the scheduled tasks (#716): the system's tz database, the bundled one where
+# there is none (Docker images from scratch, Windows).
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
+libc = "0.2"
+libloading = "0.8"
+# Safe wrappers of the Unix system calls (no `unsafe` at the call sites).
+nix = { version = "0.32", default-features = false }
+# Socket options std does not offer (`TCP_NOTSENT_LOWAT`).
+socket2 = { version = "0.6", features = ["all"] }
+log = { version = "0.4", features = ["std"] }
+memchr = "2"
+md5 = { package = "md-5", version = "0.11", default-features = false }
+rustc-hash = "2.1"
+# Readable Rust symbol names in the watchdog's stack samples (`soulshale_platform::stack`).
+rustc-demangle = "0.1"
+# Correctly rounded `Math` functions (`soulshale_base::jmath`): the same bits everywhere (#300).
+pxfm = "0.1.30"
+# fdlibm (`StrictMath`) functions with the same bits everywhere (`soulshale_base::jmath`).
+libm = "0.2.16"
+serde = "1"
+serde_json = "1.0.157"
+sha1 = { version = "0.11", features = ["oid"] }
+regex = "1"
+sha2 = { version = "0.11", features = ["oid"] }
+toml = "1"
+toml_edit = "0.25"
+windows-sys = "0.61"
+# Safe SIMD vectors (worldgen kernels): SSE2/NEON without `unsafe` at the call sites, and
+# conversions between arrays and AVX vectors.
+bytemuck = "1"
+wide = "1.7"
 
-bytes = { version = "1.12", default-features = false, features = ["serde", "std"] }
+# External crates: storage (soulshale-storage).
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+lz4_flex = { version = "0.11", default-features = false, features = ["safe-encode", "safe-decode"] }
+tar = { version = "0.4", default-features = false }
+# Unpacks the Linux release archives (.tar.xz) of `updates.auto-update`.
+lzma-rs = "0.3"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+twox-hash = { version = "2", default-features = false, features = ["xxhash3_64"] }
+zstd = { version = "0.13", default-features = false }
 
-# Concurrency/Parallelism and Synchronization
-futures = { version = "0.3", default-features = false, features = ["std"] }
-rayon = { version = "1.12", default-features = false }
-crossbeam = { version = "0.8", default-features = false, features = ["std"] }
+# External crates: network (soulshale-nbt, soulshale-protocol, soulshale-macros, soulshale-net).
+aes = "0.8"
+libdeflater = "1.26"
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+env_logger = { version = "0.11", default-features = false }
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }
+tokio = { version = "1", features = ["rt-multi-thread", "io-util", "time", "sync", "macros"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging"] }
+ring = "0.17"
+webpki-roots = "1"
 
-uuid = { version = "1.29", default-features = false, features = ["serde", "v3", "v4", "std"] }
-serde = { version = "1.0", default-features = false, features = ["derive", "std"] }
-serde_repr = { version = "0.1", default-features = false }
-serde_json = { version = "1.0", default-features = false, features = ["std"] }
+# Workspace-wide lints. Input-handling crates (SEC-07) repeat these in their own
+# `[lints]` tables and add the SEC-07 deny set, because Cargo cannot extend
+# `workspace = true`.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
 
-tempfile = { version = "3.27.0", default-features = false }
-proc-macro-error2 = { version = "2", default-features = false }
-aes = { version = "0.9", default-features = false }
-base64 = { version = "0.23.1", default-features = false, features = ["std"] }
-bitflags = { version = "2.13.2", default-features = false, features = ["std"] }
-cfb8 = { version = "0.9", default-features = false }
-colored = { version = "3.1", default-features = false }
-console-subscriber = { version = "0.5.0", default-features = false }
-crc32c = { version = "0.6.9", default-features = false }
-criterion = { version = "0.8", default-features = false }
-crypto-bigint = { version = "0.7.11", default-features = false }
-dashmap = { version = "6.2", default-features = false }
-ecdsa = { version = "0.17.0", default-features = false, features = ["std"] }
-flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
-heck = { version = "0.5", default-features = false }
-hmac = { version = "=0.13.0", default-features = false }
-indexmap = { version = "2.14", default-features = false, features = ["std"] }
-libc = { version = "0.2", default-features = false }
-libloading = { version = "0.9", default-features = false, features = ["std"] }
-lz4-java-wrc = { version = "0.2.0", default-features = false, features = ["lz4_flex"] }
-md5 = { version = "0.8", default-features = false }
-num-traits = { version = "0.2", default-features = false, features = ["std"] }
-p384 = { version = "0.14.0", default-features = false, features = ["std", "arithmetic", "pkcs8"] }
-phf = { version = "0.14.0", default-features = false, features = ["std"] }
-proc-macro2 = { version = "1.0", default-features = false, features = ["proc-macro"] }
-pumpkin-api-macros = { path = "crates/pumpkin-api-macros", default-features = false }
-pumpkin-auth = { path = "crates/pumpkin-auth", default-features = false }
-pumpkin-codecs = { path = "crates/pumpkin-codecs", default-features = false }
-pumpkin-command = { path = "crates/pumpkin-command", default-features = false }
-pumpkin-config = { path = "crates/pumpkin-config", default-features = false }
-pumpkin-core = { path = "crates/pumpkin-core", default-features = false }
-pumpkin-data = { path = "crates/pumpkin-data", default-features = false }
-pumpkin-gametest = { path = "crates/pumpkin-gametest", default-features = false }
-pumpkin-inventory = { path = "crates/pumpkin-inventory", default-features = false }
-pumpkin-macros = { path = "crates/pumpkin-macros", default-features = false }
-pumpkin-nbt = { path = "crates/pumpkin-nbt", default-features = false }
-pumpkin-plugin-api = { path = "crates/pumpkin-plugin-api", default-features = false }
-pumpkin-plugin-runtime = { path = "crates/pumpkin-plugin-runtime", default-features = false }
-pumpkin-plugin-utils = { path = "crates/pumpkin-plugin-utils", default-features = false }
-pumpkin-protocol = { path = "crates/pumpkin-protocol", default-features = false }
-pumpkin-util = { path = "crates/pumpkin-util", default-features = false }
-pumpkin-wasm-host = { path = "crates/pumpkin-wasm-host", default-features = false }
-pumpkin-wasm-host-common = { path = "crates/pumpkin-wasm-host-common", default-features = false }
-pumpkin-wasm-host-v0_1 = { path = "crates/pumpkin-wasm-host-v0_1", default-features = false }
-pumpkin-wasm-host-v0_2 = { path = "crates/pumpkin-wasm-host-v0_2", default-features = false }
-pumpkin-world = { path = "crates/pumpkin-world", default-features = false }
-quote = { version = "1.0", default-features = false, features = ["proc-macro"] }
-rand = { version = "0.10.3", default-features = false, features = ["std", "std_rng", "thread_rng"] }
-rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "pkcs1v15"] }
-ed25519-dalek = { version = "3.0", default-features = false, features = ["fast"] }
-hex = { version = "0.4", default-features = false, features = ["std"] }
-rustc-hash = { version = "2.1.3", default-features = false, features = ["std"] }
-rustyline = { version = "19.0.0", default-features = false, features = ["with-file-history"] }
-ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
-sha1 = { version = "=0.11.0", default-features = false, features = ["oid"] }
-sha2 = { version = "0.11", default-features = false, features = ["oid"] }
-tracing = { version = "0.1.44", default-features = false, features = ["std", "attributes"] }
-tracing-subscriber = { version = "0.3.23", default-features = false, features = [
-    "env-filter",
-    "fmt",
-    "ansi",
-    "time",
-    "std",
-] }
-slotmap = { version = "1.1", default-features = false, features = ["std"] }
-time = { version = "0.3", default-features = false, features = ["std"] }
-arc-swap = { version = "1.9", default-features = false }
-tokio-util = { version = "0.7.20", default-features = false }
-toml = { version = "1.2", default-features = false, features = ["parse", "display", "serde"] }
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json"] }
-notify = { version = "8.2.2", default-features = false, features = ["macos_fsevent"] }
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+# Clean code (#502). `cargo xtask lints` runs clippy and fails on any warning.
+# Crash points: a server must keep running (tests are exempt, see clippy.toml).
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Every `allow` names its reason.
+allow_attributes_without_reason = "warn"
+# Pedantic, curated: the few lints below are off because they are noise for this code base.
+pedantic = { level = "warn", priority = -1 }
+# `#[must_use]` on every pure function adds clutter without catching real mistakes.
+must_use_candidate = "allow"
+# Internal crates document their errors and panics where it matters, not on every function.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+# Names like `chunk::ChunkSection` are the clearer ones in this code base.
+module_name_repetitions = "allow"
+# Constants are written exactly like in Vanilla's source, so they can be compared at a glance.
+unreadable_literal = "allow"
+# Code ported from Vanilla keeps its names (`x`, `y`, `z`, `i`, `j`, `k`; `x0`/`x1`, `dx`/`dz`)
+# for the same reason.
+many_single_char_names = "allow"
+similar_names = "allow"
+# Vanilla compares floats exactly (`== 0.0`, `!= 1.0F`); bit-exact parity needs the same
+# comparisons, so an epsilon would be the bug.
+float_cmp = "allow"
+# `#[inline(always)]` marks measured hot paths (noise sampling, light, block access); the lint's
+# general advice cannot see those measurements.
+inline_always = "allow"
+# Vanilla compares file names case-sensitively (`String.endsWith(".mca")`), and so do we: a
+# case-insensitive check would take files that Vanilla ignores.
+case_sensitive_file_extension_comparisons = "allow"
+# Vanilla averages as `(a + b) / 2` and `(a + b) * 0.5`; `midpoint()` rounds and overflows
+# differently, so parity needs Java's arithmetic.
+manual_midpoint = "allow"
+# Packet, config and state structs mirror Vanilla's fields, flags included; folding bools into
+# enums or bitflags would only hide the one-to-one mapping.
+struct_excessive_bools = "allow"
+# Ported `switch` statements keep one arm per Vanilla case, in Vanilla's order, so they can be
+# compared side by side; merging arms with equal bodies breaks that.
+match_same_arms = "allow"
+# Ported Vanilla conditions keep Java's form (`!(a && !b)`); rewriting them by De Morgan hides the
+# mapping and changes float comparisons with NaN (`!(x > 0)` is not `x <= 0`).
+nonminimal_bool = "allow"
 
-sysinfo = { version = "0.40", default-features = false, features = ["system"] }
-xxhash-rust = { version = "0.8", default-features = false, features = ["xxh64"] }
+# Build profiles. See `docs/development.md` for when to use which.
+[profile.dev]
+# Line tables keep backtraces and debuggers useful at a fraction of the link time.
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
 
-wasmtime = { version = "50.0.1", default-features = false, features = ["runtime", "component-model", "component-model-async", "async", "cache", "cranelift", "gc", "gc-drc", "threads", "std"] }
-wasmtime-wasi = { version = "50.0.1", default-features = false, features = ["p2", "p3"] }
-wasmtime-wasi-http = { version = "50.0.1", default-features = false, features = ["p2", "p3", "default-send-request"] }
+[profile.dev.package."*"]
+# Dependencies are built once (and shared through sccache); optimise them so tests and
+# `cargo xtask dev` run at a useful speed.
+opt-level = 3
+debug = false
 
-# needed for interacting with wasmtime-wasi-http - keep in sync
-hyper = { version = "^1.12", default-features = false }
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws"] }
-subtle = { version = "2.6", default-features = false }
-webrtc = { version = "0.21.1" }
-async-trait = "0.1"
-wit-bindgen = { version = "0.63", default-features = false, features = ["macros"] }
+# World generation is bit-exact floating point work; its parity tests run optimised (section 10.3).
+[profile.dev.package.soulshale-worldgen]
+opt-level = 3
 
-postcard = { version = "1.1", default-features = false, features = ["alloc"] }
-tracing-serde-structured = { version = "0.4", default-features = false }
-wasmparser = { version = "0.263", default-features = false, features = ["component-model", "std"] }
-wasm-encoder = { version = "0.263", default-features = false, features = ["component-model", "std"] }
-webpki-root-certs = { version = "1.0.11", default-features = false }
-# ring-only: must match the provider the rest of the tree (wasmtime-wasi-http, rtc) uses
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-zip = { version = "9.5", default-features = false, features = ["deflate-flate2"] }
+# The light engine recomputes whole chunk areas; its parity tests and scenarios run optimised.
+# The shared block behaviour runs inside world generation's feature placement (see above).
+[profile.dev.package.soulshale-block]
+opt-level = 3
 
+[profile.dev.package.soulshale-light]
+opt-level = 3
+
+# Block data, data pack loading, chunk storage and NBT sit in the inner loops of the world
+# generation and structure goldens; unoptimised they make those tests about three times slower.
+[profile.dev.package.soulshale-data]
+opt-level = 3
+
+[profile.dev.package.soulshale-datapack]
+opt-level = 3
+
+[profile.dev.package.soulshale-chunk]
+opt-level = 3
+
+[profile.dev.package.soulshale-base]
+opt-level = 3
+
+[profile.dev.package.soulshale-nbt]
+opt-level = 3
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "unwind"
+
+# Optimised build for quick iteration (test server deploys, local measurements):
+# close to release speed, a fraction of its build time. No incremental caches: at opt-level 3
+# they save little, take gigabytes per checkout and keep sccache from caching the crates (#391).
+[profile.release-fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = false
+strip = false
+
+# The browser build of the web shell (`cargo xtask web`): WebAssembly aborts on a panic.
+[profile.web]
+inherits = "release-fast"
+panic = "abort"
+
+# Release code generation with symbols, for perf, flamegraphs and heaptrack.
+[profile.profiling]
+inherits = "release"
+debug = "line-tables-only"
+strip = false

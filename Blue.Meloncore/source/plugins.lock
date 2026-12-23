@@ -1,0 +1,18 @@
+{
+  "voice": {
+    "repo": "https://github.com/hthoene/soulshale-voice",
+    "rev": "1962ab858513a7bab8c031533e6792e865bf4750"
+  },
+  "trim": {
+    "repo": "https://github.com/hthoene/soulshale-trim",
+    "rev": "7017fd2d869afd8accafd4baee4833a1b4d53e9a"
+  },
+  "tablist": {
+    "repo": "https://github.com/hthoene/soulshale-tablist",
+    "rev": "69c348288df2b19e9e95895afe91ab97eb977c70"
+  },
+  "distant": {
+    "repo": "https://github.com/hthoene/soulshale-distant",
+    "rev": "5449ca4f1127f9be39964b3c03f42f9d31df9f97"
+  }
+}

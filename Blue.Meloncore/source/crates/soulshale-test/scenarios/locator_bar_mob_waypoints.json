@@ -1,0 +1,20 @@
+{
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_packets": true,
+  "client_waypoints": true,
+  "difficulty": "normal",
+  "rules": {"spawn_monsters": "false"},
+  "region": [[-16, -61, -16], [31, -58, 31]],
+  "ticks": 40,
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [1.5, -60.0, 2.5]},
+    {"name": "pig", "type": "minecraft:pig", "pos": [6.5, -60.0, 6.5], "seed": 3}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:zombie 21.5 -60 2.5 {attributes:[{id:\"minecraft:waypoint_transmit_range\",base:1000d}]}"},
+    {"tick": 5, "op": "command", "command": "attribute @e[type=minecraft:pig,limit=1] minecraft:waypoint_transmit_range base set 500"},
+    {"tick": 25, "op": "command", "command": "attribute @e[type=minecraft:zombie,limit=1] minecraft:waypoint_transmit_range base set 0"}
+  ]
+}

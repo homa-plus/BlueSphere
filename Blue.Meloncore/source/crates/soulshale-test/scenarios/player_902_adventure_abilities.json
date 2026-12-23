@@ -1,0 +1,183 @@
+{
+  "description": "What an adventure-mode player may do (#902): starting to break stone (no can_break: refused), placing dirt on it (no can_place_on: refused), flipping a lever and opening a door (allowed), bone meal on grass, eating bread, picking up an apple, taking damage; blocks, hands and food in the frames.",
+  "tier": "fast",
+  "player_state": true,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      7,
+      -58,
+      7
+    ]
+  ],
+  "ticks": 40,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        3,
+        -60,
+        3
+      ],
+      "to": [
+        3,
+        -60,
+        3
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        3,
+        -60,
+        5
+      ],
+      "to": [
+        3,
+        -60,
+        5
+      ],
+      "block": "minecraft:lever[face=floor,facing=north,powered=false]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        5,
+        -60,
+        3
+      ],
+      "to": [
+        5,
+        -60,
+        3
+      ],
+      "block": "minecraft:oak_door[half=lower,facing=north,open=false]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        5,
+        -59,
+        3
+      ],
+      "to": [
+        5,
+        -59,
+        3
+      ],
+      "block": "minecraft:oak_door[half=upper,facing=north,open=false]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        1,
+        -61,
+        5
+      ],
+      "to": [
+        1,
+        -61,
+        5
+      ],
+      "block": "minecraft:grass_block"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "game_mode": "adventure"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "attack",
+      "entity": "steve",
+      "pos": [
+        3,
+        -60,
+        3
+      ],
+      "face": "up",
+      "item": "minecraft:air"
+    },
+    {
+      "tick": 4,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        3,
+        -60,
+        3
+      ],
+      "face": "up",
+      "item": "minecraft:dirt",
+      "count": 4
+    },
+    {
+      "tick": 6,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        3,
+        -60,
+        5
+      ],
+      "face": "up",
+      "item": "minecraft:air"
+    },
+    {
+      "tick": 8,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        5,
+        -60,
+        3
+      ],
+      "face": "south",
+      "item": "minecraft:air"
+    },
+    {
+      "tick": 10,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        1,
+        -61,
+        5
+      ],
+      "face": "up",
+      "item": "minecraft:bone_meal",
+      "count": 2
+    },
+    {
+      "tick": 12,
+      "op": "use_item",
+      "entity": "steve",
+      "item": "minecraft:bread",
+      "count": 3
+    },
+    {
+      "tick": 14,
+      "op": "command",
+      "command": "summon minecraft:item 4.5 -60 5.5 {Item:{id:\"minecraft:apple\",count:1},PickupDelay:0s}"
+    },
+    {
+      "tick": 16,
+      "op": "command",
+      "command": "damage steve 4 minecraft:generic"
+    }
+  ]
+}

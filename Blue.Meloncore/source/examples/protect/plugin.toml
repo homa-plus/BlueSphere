@@ -1,0 +1,8 @@
+# The package description the server reads before it loads the library.
+id = "protect"
+name = "protect"
+version = "1.0.0"
+# Plugin API version the plugin needs.
+api = "1.0"
+# Base name of the library: libsoulshale_example_protect.so, soulshale_example_protect.dll, ...
+library = "soulshale_example_protect"

@@ -1,0 +1,75 @@
+{
+ "tier": "fast",
+ "world": {
+  "seed": 372,
+  "snapshot": "snapshots/ancient_city"
+ },
+ "dimensions": true,
+ "client_view": "events",
+ "client_packets": true,
+ "client_combat": true,
+ "client_effects": true,
+ "feedback": true,
+ "difficulty": "normal",
+ "region": [
+  [
+   -2528,
+   -53,
+   -1062
+  ],
+  [
+   -2504,
+   -43,
+   -1038
+  ]
+ ],
+ "description": "A real Ancient City (seed 372): a warden with a short dig cooldown (merged NBT) and a creative player 12 blocks away that it may not target: it sniffs and finds nobody to attack, and once its dig cooldown runs out it digs back into the sculk floor (Digging, 100 ticks) and is gone.",
+ "ticks": 300,
+ "entities": [
+  {
+   "name": "steve",
+   "type": "minecraft:player",
+   "client": true,
+   "pos": [
+    -2513.5,
+    -51.0,
+    -1040.5
+   ],
+   "rot": [
+    180,
+    0
+   ]
+  },
+  {
+   "name": "warden",
+   "type": "minecraft:warden",
+   "pos": [
+    -2513.5,
+    -51.0,
+    -1052.5
+   ],
+   "rot": [
+    0,
+    0
+   ],
+   "seed": 7563
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "gamemode creative steve"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "data merge entity 56414e49-0000-0002-0000-000000001d8b {Brain:{memories:{\"minecraft:dig_cooldown\":{value:{},ttl:120L}}}}"
+  },
+  {
+   "tick": 2,
+   "op": "command",
+   "command": "data get entity 56414e49-0000-0002-0000-000000001d8b Brain.memories.\"minecraft:dig_cooldown\""
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+# Protected boxes: corners as "x, y, z" (inclusive); add r1, r2, ... for more.
+[regions.r0]
+min = "-16, -64, -16"
+max = "16, 320, 16"

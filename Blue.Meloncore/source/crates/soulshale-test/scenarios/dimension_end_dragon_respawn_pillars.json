@@ -1,0 +1,178 @@
+{
+  "description": "The dragon is killed and respawned with four crystals on the exit portal (EnderDragonFight.tryRespawn). The first pillar (top at y 94 for this seed) is rebuilt (DragonRespawnStage.SUMMONING_PILLARS): the blocks around its top are cleared (the glass goes), the old crystal on it dies in the explosion without exploding itself, the explosion's block phase finds only air, then the new pillar stands unharmed (GitHub #13). The view forces the arena's chunks from the start (like dimension_end_dragon_kill), so the level random's chunk shuffles match.",
+  "tier": "fast",
+  "dimensions": true,
+  "end": "normal",
+  "dimension": "minecraft:the_end",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      30,
+      60,
+      -12
+    ],
+    [
+      54,
+      93,
+      12
+    ]
+  ],
+  "views": [
+    {
+      "dimension": "minecraft:the_end",
+      "region": [
+        [
+          -97,
+          40,
+          -97
+        ],
+        [
+          97,
+          40,
+          97
+        ]
+      ]
+    }
+  ],
+  "ticks": 185,
+  "setup": [
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        -7,
+        40,
+        -7
+      ],
+      "to": [
+        7,
+        80,
+        7
+      ],
+      "block": "minecraft:end_stone"
+    },
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        -7,
+        81,
+        -7
+      ],
+      "to": [
+        7,
+        120,
+        7
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        50,
+        90,
+        0
+      ],
+      "to": [
+        50,
+        90,
+        0
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        -2,
+        99,
+        14
+      ],
+      "to": [
+        2,
+        99,
+        18
+      ],
+      "block": "minecraft:obsidian"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        8.5,
+        -60.0,
+        8.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute in minecraft:the_end run tp steve 0.5 100.0 16.5"
+    },
+    {
+      "tick": 30,
+      "op": "command",
+      "command": "kill @e[type=minecraft:ender_dragon]"
+    },
+    {
+      "tick": 31,
+      "op": "command",
+      "command": "execute in minecraft:the_end run tp steve 0.5 84.0 0.5"
+    },
+    {
+      "tick": 32,
+      "op": "use",
+      "entity": "steve",
+      "item": "minecraft:end_crystal",
+      "pos": [
+        3,
+        80,
+        0
+      ],
+      "face": "up"
+    },
+    {
+      "tick": 33,
+      "op": "use",
+      "entity": "steve",
+      "item": "minecraft:end_crystal",
+      "pos": [
+        -3,
+        80,
+        0
+      ],
+      "face": "up"
+    },
+    {
+      "tick": 34,
+      "op": "use",
+      "entity": "steve",
+      "item": "minecraft:end_crystal",
+      "pos": [
+        0,
+        80,
+        3
+      ],
+      "face": "up"
+    },
+    {
+      "tick": 35,
+      "op": "use",
+      "entity": "steve",
+      "item": "minecraft:end_crystal",
+      "pos": [
+        0,
+        80,
+        -3
+      ],
+      "face": "up"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "description": "A shulker and a zombie more than 128 blocks from the only player (Mob.checkDespawn): the zombie is removed at once, the shulker stays (AbstractGolem.removeWhenFarAway is false), like the sentries of end cities, which are not persistent either (GitHub #12).",
+  "tier": "fast",
+  "time": 6000,
+  "dimensions": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -58,
+      15
+    ]
+  ],
+  "views": [
+    {
+      "dimension": "minecraft:overworld",
+      "region": [
+        [
+          150,
+          -61,
+          0
+        ],
+        [
+          160,
+          -58,
+          15
+        ]
+      ]
+    }
+  ],
+  "ticks": 10,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        155.5,
+        -60.0,
+        8.5
+      ]
+    },
+    {
+      "name": "shulker",
+      "type": "minecraft:shulker",
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "seed": 7,
+      "finalize": false
+    },
+    {
+      "name": "zombie",
+      "type": "minecraft:zombie",
+      "pos": [
+        10.5,
+        -60.0,
+        10.5
+      ],
+      "seed": 9,
+      "finalize": false
+    }
+  ]
+}

@@ -1,0 +1,210 @@
+{
+  "description": "A simple farm: a cactus on sand grows next to a fence, so each new top block breaks and drops as an item onto a ring of hoppers that collect it; sugar cane beside water grows up to three blocks. Random ticks are sped up.",
+  "tier": "bulk",
+  "world": {
+    "seed": 8302,
+    "layers": [
+      [
+        "minecraft:bedrock",
+        1
+      ],
+      [
+        "minecraft:stone",
+        3
+      ]
+    ]
+  },
+  "rules": {
+    "random_tick_speed": "1024"
+  },
+  "time": 6000,
+  "level_rng": true,
+  "block_entities": true,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      8,
+      -56,
+      5
+    ]
+  ],
+  "ticks": 400,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -61,
+        1
+      ],
+      "block": "minecraft:hopper[enabled=true,facing=down]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -61,
+        2
+      ],
+      "block": "minecraft:hopper[enabled=true,facing=down]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -61,
+        3
+      ],
+      "block": "minecraft:hopper[enabled=true,facing=down]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -61,
+        1
+      ],
+      "block": "minecraft:hopper[enabled=true,facing=down]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -61,
+        3
+      ],
+      "block": "minecraft:hopper[enabled=true,facing=down]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -61,
+        1
+      ],
+      "block": "minecraft:hopper[enabled=true,facing=down]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -61,
+        2
+      ],
+      "block": "minecraft:hopper[enabled=true,facing=down]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -61,
+        3
+      ],
+      "block": "minecraft:hopper[enabled=true,facing=down]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -61,
+        2
+      ],
+      "block": "minecraft:sand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -60,
+        2
+      ],
+      "block": "minecraft:cactus[age=0]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -59,
+        2
+      ],
+      "block": "minecraft:oak_fence"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -60,
+        2
+      ],
+      "block": "minecraft:oak_fence"
+    },
+    {
+      "op": "fill",
+      "from": [
+        6,
+        -61,
+        1
+      ],
+      "to": [
+        6,
+        -61,
+        4
+      ],
+      "block": "minecraft:sand"
+    },
+    {
+      "op": "fill",
+      "from": [
+        7,
+        -61,
+        1
+      ],
+      "to": [
+        7,
+        -61,
+        4
+      ],
+      "block": "minecraft:water"
+    },
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -60,
+        1
+      ],
+      "block": "minecraft:sugar_cane[age=0]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -60,
+        2
+      ],
+      "block": "minecraft:sugar_cane[age=0]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -60,
+        3
+      ],
+      "block": "minecraft:sugar_cane[age=0]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -60,
+        4
+      ],
+      "block": "minecraft:sugar_cane[age=0]"
+    }
+  ]
+}

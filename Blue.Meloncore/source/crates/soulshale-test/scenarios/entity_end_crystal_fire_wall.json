@@ -1,0 +1,98 @@
+{
+  "description": "End crystals in the End (EndCrystal.tick: BaseFireBlock.getState at their block): one hangs over air next to a plank wall and its fire attaches to the planks (FireBlock.getStateForPlacement: east=true), one stands on obsidian and gets plain fire (GitHub #14).",
+  "tier": "fast",
+  "dimensions": true,
+  "end": "normal",
+  "dimension": "minecraft:the_end",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      296,
+      78,
+      296
+    ],
+    [
+      306,
+      84,
+      304
+    ]
+  ],
+  "ticks": 12,
+  "setup": [
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        297,
+        79,
+        298
+      ],
+      "to": [
+        305,
+        79,
+        302
+      ],
+      "block": "minecraft:obsidian"
+    },
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        301,
+        79,
+        300
+      ],
+      "to": [
+        301,
+        79,
+        300
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        302,
+        80,
+        299
+      ],
+      "to": [
+        302,
+        82,
+        301
+      ],
+      "block": "minecraft:oak_planks"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        8.5,
+        -60.0,
+        8.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute in minecraft:the_end run tp steve 304.5 80.0 302.5"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "execute in minecraft:the_end run summon minecraft:end_crystal 301.5 80 300.5 {UUID:[I;1,2,3,2],ShowBottom:0b}"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "execute in minecraft:the_end run summon minecraft:end_crystal 298.5 80 300.5 {UUID:[I;1,2,3,3],ShowBottom:0b}"
+    }
+  ]
+}

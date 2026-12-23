@@ -1,0 +1,48 @@
+{
+  "description": "A perched ender dragon (phase Hover, isSitting) pushes a client player under its wing (#697): EnderDragon.knockBack only calls Entity.push, which sets needsSync, so the motion goes to the player's viewers and never to the player itself; without damage (sitting) nothing marks it hurt, and the player can walk under the dragon.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_packets": true,
+  "client_combat": true,
+  "rules": {
+    "spawn_monsters": "false",
+    "mob_griefing": "false"
+  },
+  "region": [
+    [
+      -8,
+      -61,
+      -8
+    ],
+    [
+      24,
+      -44,
+      24
+    ]
+  ],
+  "ticks": 20,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        13.0,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        90,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:ender_dragon 8.5 -58 8.5 {UUID:[I;697,1,2,3],DragonPhase:10,Rotation:[0f,0f]}"
+    }
+  ]
+}

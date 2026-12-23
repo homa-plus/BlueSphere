@@ -1,0 +1,89 @@
+{
+  "description": "A player walks against bamboo stalks whose random offset moves their collision box (#487, #507): the client stops at the moved box, and the server's checks (Entity.move with the moved shape, isEntityCollidingWithAnythingNew) accept the move instead of setting the player back.",
+  "tier": "fast",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      7,
+      -57,
+      7
+    ]
+  ],
+  "ticks": 8,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        5,
+        -60,
+        3
+      ],
+      "block": "minecraft:bamboo"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        3.5,
+        -60.0,
+        3.5
+      ],
+      "rot": [
+        -90,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4010000000000000c04e000000000000400c00000000000001",
+      "what": "MovePlayerPos { x: 4.0, y: -60.0, z: 3.5, on_ground: True, horizontal_collision: False }"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4012000000000000c04e000000000000400c00000000000001",
+      "what": "MovePlayerPos { x: 4.5, y: -60.0, z: 3.5, on_ground: True, horizontal_collision: False }"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4014000000000000c04e000000000000400c00000000000001",
+      "what": "MovePlayerPos { x: 5.0, y: -60.0, z: 3.5, on_ground: True, horizontal_collision: False }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "40152872b020c49cc04e000000000000400c00000000000003",
+      "what": "MovePlayerPos { x: 5.2895, y: -60.0, z: 3.5, on_ground: True, horizontal_collision: True }"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "40152872b020c49cc04e000000000000400c00000000000003",
+      "what": "MovePlayerPos { x: 5.2895, y: -60.0, z: 3.5, on_ground: True, horizontal_collision: True }"
+    }
+  ]
+}

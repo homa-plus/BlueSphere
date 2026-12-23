@@ -1,20 +1,17 @@
-# Security Policy
+# Security policy
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-**Please do not report security vulnerabilities through public GitHub issues.**
+Please do not report security problems in public issues, pull requests or discussions.
 
-Instead, please send email to lilalexmed@proton.me
+Report them privately through GitHub's private vulnerability reporting: open the repository's
+[Security tab](https://github.com/hthoene/soulshale/security) and choose **Report a
+vulnerability** ([direct link](https://github.com/hthoene/soulshale/security/advisories/new)).
 
-You should receive a response within 48 hours.
+Please include what is affected (version or commit, configuration, Java or Bedrock edition,
+proxy), how to reproduce it and what an attacker can do with it. You will get an answer in the
+advisory; once a fix is released, the advisory is published.
 
-Please include the requested information listed below (as much as you can provide) to help us better understand the nature and scope of the possible issue:
-- Type of issue (e.g. buffer overflow, SQL injection, cross-site scripting, etc.)
-- Full paths of source file(s) related to the manifestation of the issue
-- The location of the affected source code (tag/branch/commit or direct URL)
-- Any special configuration required to reproduce the issue
-- Step-by-step instructions to reproduce the issue
-- Proof-of-concept or exploit code (if possible)
-- Impact of the issue, including how an attacker might exploit the issue
-  
- **We prefer all communications to be in English.** 
+## Supported versions
+
+Soulshale is in beta. Security fixes go into the newest release and the `dev` branch only.

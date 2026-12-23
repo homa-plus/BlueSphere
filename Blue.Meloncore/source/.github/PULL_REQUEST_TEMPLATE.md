@@ -1,11 +1,12 @@
-<!-- Follow the Conventional Commits spec: <https://www.conventionalcommits.org/en/v1.0.0/> -->
-<!-- Empty or bad descriptions are not welcome. Don't waste my time -->
+## What and why
 
-## Description
+<!-- What this changes and why. Link the issue it fixes, if any. -->
 
-## Testing
+## Checklist
 
-<!-- Changes a player can see or feel in-game need a screenshot or recording from a real client. PRs without one get closed. -->
-
-
-Please follow our [Coding Guidelines](CONTRIBUTING.md#coding-guidelines) and read [When a PR May Be Closed](CONTRIBUTING.md#when-a-pr-may-be-closed)
+- [ ] Based on `dev`.
+- [ ] `scripts/quick-check.sh` passes (fmt, generated-file checks, clippy `-D warnings`, quick parity tier).
+- [ ] Tests for the change pass (`cargo nextest run -p <crate>`); new behaviour has a test.
+- [ ] Game mechanics: a parity scenario against Vanilla covers the change (see `docs/development.md#parity-tests`).
+- [ ] No code copied from GPL-family projects or Mojang, no Mojang data or assets; third-party code has its licence in `NOTICE`.
+- [ ] Commits signed off (`git commit -s`, recommended).

@@ -1,0 +1,185 @@
+abi 1.3
+type Status = i32
+type PluginId = u32
+type ByteSinkFn = unsafeextern"C"fn(state:*mutc_void,data:Bytes)
+type EntryFn = unsafeextern"C"fn()->*constPluginInfo
+type LoadFn = unsafeextern"C"fn(root:*constHostRoot,plugin:PluginId)->Status
+type LifecycleFn = unsafeextern"C"fn(ctx:Ctx)->Status
+type SaveStateFn = unsafeextern"C"fn(sink:*constByteSink)->Status
+type RestoreStateFn = unsafeextern"C"fn(state:Bytes)->Status
+type DropFn = unsafeextern"C"fn(user:*mutc_void)
+type Bool = u32
+type Key = u32
+type BlockState = u32
+type ItemStack = u64
+type TextSetFn = unsafeextern"C"fn(state:*mutc_void,text:Str,format:u32)
+type ItemsSetFn = unsafeextern"C"fn(state:*mutc_void,items:Items<ItemStack>)
+const status::OK: Status = 0
+const status::ERROR: Status = 1
+const status::UNSUPPORTED: Status = 2
+const status::NOT_FOUND: Status = 3
+const status::WRONG_OWNER: Status = 4
+const status::INVALID_ARGUMENT: Status = 5
+const status::PANICKED: Status = 6
+const status::WRONG_PHASE: Status = 7
+const status::DISABLED: Status = 8
+const status::NOT_LOADED: Status = 9
+const status::LIMIT: Status = 10
+const status::BUFFER_TOO_SMALL: Status = 11
+const status::DENIED: Status = 12
+const panic_strategy::UNWIND: u32 = 0
+const panic_strategy::ABORT: u32 = 1
+const plugin_flag::EXCLUSIVE_LIFECYCLE: u32 = 1
+const plugin_flag::REGION_SAFE: u32 = 2
+const plugin_flag::CONCURRENT: u32 = 4
+const plugin_flag::NAMED_LOG: u32 = 8
+const log_level::ERROR: u32 = 1
+const log_level::WARN: u32 = 2
+const log_level::INFO: u32 = 3
+const log_level::DEBUG: u32 = 4
+const log_level::TRACE: u32 = 5
+const text_format::PLAIN: u32 = 0
+const text_format::JSON: u32 = 1
+const key::NONE: Key = 0
+const block_state::NONE: BlockState = 4294967295
+const item_stack::EMPTY: ItemStack = 0
+const value_tag::NONE: u32 = 0
+const value_tag::BOOL: u32 = 1
+const value_tag::INT: u32 = 2
+const value_tag::FLOAT: u32 = 3
+const value_tag::VEC3: u32 = 4
+const value_tag::UUID: u32 = 5
+const value_tag::KEY: u32 = 6
+const value_tag::TEXT: u32 = 7
+const owner::GLOBAL: u32 = 0
+const owner::WORLD: u32 = 1
+const owner::REGION: u32 = 2
+const owner::ENTITY: u32 = 3
+const owner::BACKGROUND: u32 = 4
+const owner::EXCLUSIVE: u32 = 5
+const priority::LOWEST: i32 = -200
+const priority::LOW: i32 = -100
+const priority::NORMAL: i32 = 0
+const priority::HIGH: i32 = 100
+const priority::HIGHEST: i32 = 200
+const priority::MONITOR: i32 = 1000
+const game_mode::SURVIVAL: u32 = 0
+const game_mode::CREATIVE: u32 = 1
+const game_mode::ADVENTURE: u32 = 2
+const game_mode::SPECTATOR: u32 = 3
+const hand::MAIN: u32 = 0
+const hand::OFF: u32 = 1
+const face::DOWN: u32 = 0
+const face::UP: u32 = 1
+const face::NORTH: u32 = 2
+const face::SOUTH: u32 = 3
+const face::WEST: u32 = 4
+const face::EAST: u32 = 5
+const data_type::BYTE: u32 = 1
+const data_type::SHORT: u32 = 2
+const data_type::INT: u32 = 3
+const data_type::LONG: u32 = 4
+const data_type::FLOAT: u32 = 5
+const data_type::DOUBLE: u32 = 6
+const data_type::BYTE_ARRAY: u32 = 7
+const data_type::STRING: u32 = 8
+const data_type::LIST: u32 = 9
+const data_type::COMPOUND: u32 = 10
+const data_type::INT_ARRAY: u32 = 11
+const data_type::LONG_ARRAY: u32 = 12
+const data_limits::MAX_VALUE: u32 = 65536
+const data_limits::MAX_KEYS: u32 = 256
+const data_limits::MAX_KEY: u32 = 256
+const limits::MAX_CALL_DEPTH: u32 = 8
+const limits::MAX_SNBT: u32 = 2097152
+struct Str size=16 align=8
+  ptr: *constu8 @0
+  len: usize @8
+struct Bytes size=16 align=8
+  ptr: *constu8 @0
+  len: usize @8
+struct StrBuf size=24 align=8
+  ptr: *mutu8 @0
+  cap: usize @8
+  len: usize @16
+struct Uuid size=16 align=8
+  hi: u64 @0
+  lo: u64 @8
+struct BlockPos size=12 align=4
+  x: i32 @0
+  y: i32 @4
+  z: i32 @8
+struct Vec3 size=24 align=8
+  x: f64 @0
+  y: f64 @8
+  z: f64 @16
+struct BlockBox size=24 align=4
+  min: BlockPos @0
+  max: BlockPos @12
+struct Aabb size=48 align=8
+  min: Vec3 @0
+  max: Vec3 @24
+struct EventHeader size=12 align=4
+  size: u32 @0
+  kind: u32 @4
+  cancelled: u32 @8
+struct ByteSink size=24 align=8
+  size: u32 @0
+  state: *mutc_void @8
+  write: ByteSinkFn @16
+struct WorldHandle size=8 align=4
+  index: u32 @0
+  generation: u32 @4
+struct Text size=24 align=8
+  text: Str @0
+  format: u32 @16
+struct Location size=40 align=8
+  world: WorldHandle @0
+  pos: Vec3 @8
+  yaw: f32 @32
+  pitch: f32 @36
+struct Value size=88 align=8
+  tag: u32 @0
+  i: i64 @8
+  f: f64 @16
+  v: Vec3 @24
+  uuid: Uuid @48
+  key: Key @64
+  text: Str @72
+struct Owner size=40 align=8
+  kind: u32 @0
+  world: WorldHandle @4
+  pos: BlockPos @12
+  entity: Uuid @24
+struct DataValue size=24 align=8
+  kind: u32 @0
+  bytes: Bytes @8
+struct TextOut size=24 align=8
+  size: u32 @0
+  state: *mutc_void @8
+  set: TextSetFn @16
+struct ItemsOut size=24 align=8
+  size: u32 @0
+  state: *mutc_void @8
+  set: ItemsSetFn @16
+struct PluginInfo size=96 align=8
+  size: u32 @0
+  abi_major: u16 @4
+  abi_minor: u16 @6
+  panic_strategy: u32 @8
+  data_version: i32 @12
+  sdk_version: Str @16
+  target: Str @32
+  flags: u32 @48
+  load: LoadFn @56
+  enable: LifecycleFn @64
+  disable: LifecycleFn @72
+  save_state: Option<SaveStateFn> @80
+  restore_state: Option<RestoreStateFn> @88
+struct HostRoot size=32 align=8
+  size: u32 @0
+  abi_major: u16 @4
+  abi_minor: u16 @6
+  interface: unsafeextern"C"fn(plugin:PluginId,name:Str,major:u16,min_minor:u16,minor_out:*mutu16,)->*constc_void @8
+  log: unsafeextern"C"fn(plugin:PluginId,level:u32,message:Str) @16
+  last_error: unsafeextern"C"fn(out:*mutStrBuf)->Status @24

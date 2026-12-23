@@ -1,0 +1,675 @@
+{
+  "description": "A survival player digs an oak log with a block in the hand and switches to the empty hand in the middle: the client sends the new slot, aborts the dig (the held item differs) and starts it again, then breaks the log. Every packet the player gets must match Vanilla.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "dimensions": true,
+  "client_view": "events",
+  "client_packets": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      4,
+      -62,
+      3
+    ],
+    [
+      12,
+      -56,
+      11
+    ]
+  ],
+  "ticks": 90,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -59,
+        7
+      ],
+      "block": "minecraft:oak_log"
+    },
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -58,
+        7
+      ],
+      "block": "minecraft:oak_log"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "give p minecraft:bedrock"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "000000020000007fc50201",
+      "what": "PlayerAction { action: StartDestroyBlock, pos: [8, -59, 7], direction: 2, sequence: 1 }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 12,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 14,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "p",
+      "packet": "set_carried_item",
+      "data": "0001",
+      "what": "SetCarriedItem { 1 }"
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "020000020000007fc50200",
+      "what": "PlayerAction { action: AbortDestroyBlock, pos: [8, -59, 7], direction: 2, sequence: 0 }"
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "000000020000007fc50202",
+      "what": "PlayerAction { action: StartDestroyBlock, pos: [8, -59, 7], direction: 2, sequence: 2 }"
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 16,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 17,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 18,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 19,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 20,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 21,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 22,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 23,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 24,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 25,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 26,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 27,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 28,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 29,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 30,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 31,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 32,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 33,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 34,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 35,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 36,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 37,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 38,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 39,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 40,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 41,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 42,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 43,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 44,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 45,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 46,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 47,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 48,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 49,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 50,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 51,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 52,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 53,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 54,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 55,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 56,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 57,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 58,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 59,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 60,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 61,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 62,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 63,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 64,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 65,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 66,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 67,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 68,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 69,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 70,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 71,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 72,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 73,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 74,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 75,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 76,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "030000020000007fc50203",
+      "what": "PlayerAction { action: StopDestroyBlock, pos: [8, -59, 7], direction: 2, sequence: 3 }"
+    }
+  ]
+}

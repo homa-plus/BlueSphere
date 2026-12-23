@@ -1,0 +1,17 @@
+# Golden keys, written by `cargo xtask golden regen`. Do not edit.
+minecraft = "26.4.1"
+jar_sha1 = "20079a472e74225dc17f924ae69eb7710b372f58"
+harness = 2
+
+[entries]
+aquifer = "acaa755db2f0b7a9c3615028cf4a417602afa008"
+base = "c9c332bde54774ce38638c501d5282f286f0fbe6"
+biome = "57e56e6243bf72e01bcc6a397ebfe01a962ec331"
+carver = "16f5d07f9e60841233bf0cb2b86c75d0cc9e17a2"
+chunk = "474894a1e6bcc1a84e3aa982f46dea7497ca6a91"
+density = "8fb0089aa5a02ee9e88ded811a84582b0a27b452"
+feature = "d30cae04ac8f0975462af175ea92947547de9850"
+light = "2b726ec45e52f6e3b6ccf5618e59c0586a9af3b1"
+material = "15bc0ad55c08e6e17682eb7189ffc227c2911595"
+noise = "ce75ad8951260646a698bef61185685ff14aaae0"
+structure = "c982ddf9c23859345776e4b22950ba6fee8bcdc4"

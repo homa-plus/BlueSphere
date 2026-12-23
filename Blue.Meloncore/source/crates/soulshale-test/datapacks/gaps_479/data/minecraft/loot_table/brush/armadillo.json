@@ -1,0 +1,49 @@
+{
+  "type": "minecraft:entity_interact",
+  "pools": [
+    {
+      "entries": [
+        {
+          "type": "minecraft:alternatives",
+          "children": [
+            {
+              "type": "minecraft:item",
+              "conditions": [
+                {
+                  "condition": "minecraft:match_tool",
+                  "predicate": {
+                    "items": "minecraft:brush"
+                  }
+                },
+                {
+                  "condition": "minecraft:entity_properties",
+                  "entity": "interacting_entity",
+                  "predicate": {
+                    "type": "minecraft:player",
+                    "flags": {
+                      "is_sneaking": false
+                    }
+                  }
+                },
+                {
+                  "condition": "minecraft:entity_properties",
+                  "entity": "target_entity",
+                  "predicate": {
+                    "type": "minecraft:armadillo"
+                  }
+                }
+              ],
+              "name": "minecraft:emerald"
+            },
+            {
+              "type": "minecraft:item",
+              "name": "minecraft:armadillo_scute"
+            }
+          ]
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "minecraft:brush/armadillo"
+}

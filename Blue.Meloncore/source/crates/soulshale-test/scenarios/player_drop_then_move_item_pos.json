@@ -1,0 +1,60 @@
+{
+  "actions": [
+    {
+      "data": "0400000000000000000000",
+      "entity": "p",
+      "op": "packet",
+      "packet": "player_action",
+      "tick": 5,
+      "what": "PlayerActionPacket { action: DropItem, pos: BlockPos { x: 0, y: 0, z: 0 }, direction: 0, sequence: 0 }"
+    },
+    {
+      "data": "402299999999999ac04e000000000000402466666666666601",
+      "entity": "p",
+      "op": "packet",
+      "packet": "move_player_pos",
+      "tick": 5,
+      "what": "MovePlayerPos { x: 9.3, y: -60.0, z: 10.2, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    }
+  ],
+  "description": "A client player drops the held item and moves almost five blocks in the same tick: the item is thrown from where the player stood when the drop packet came, not from where the later move took it (packets are handled in order, #724).",
+  "difficulty": "normal",
+  "entities": [
+    {
+      "client": true,
+      "inventory": [
+        [
+          0,
+          "minecraft:poppy",
+          1
+        ]
+      ],
+      "name": "p",
+      "pos": [
+        5.5,
+        -60.0,
+        6.5
+      ],
+      "rot": [
+        -50.0,
+        24.0
+      ],
+      "type": "minecraft:player"
+    }
+  ],
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -50,
+      15
+    ]
+  ],
+  "ticks": 12,
+  "tier": "fast",
+  "time": 6000
+}

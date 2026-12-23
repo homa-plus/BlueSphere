@@ -1,0 +1,84 @@
+{
+ "description": "Entities that are no mobs fall onto a closed shulker and onto boats (#468, gap T-19): Entity.collide adds the boxes of entities that canBeCollidedWith (shulkers, boats) for items, armor stands, experience orbs and falling blocks.",
+ "tier": "fast",
+ "time": 6000,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   14,
+   -54,
+   12
+  ]
+ ],
+ "ticks": 40,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:shulker 3.5 -60 3.5 {UUID:[I;1,4,53,71],NoAI:1b,Peek:0b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:item 3.5 -57 3.5 {UUID:[I;1,4,53,72],PickupDelay:32767,Item:{id:\"minecraft:stone\",count:1}}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:shulker 7.5 -60 3.5 {UUID:[I;1,4,53,73],NoAI:1b,Peek:0b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:armor_stand 7.5 -57 3.5 {UUID:[I;1,4,53,74]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 3.5 -60 8.5 {UUID:[I;1,4,53,75]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:item 3.5 -57 8.5 {UUID:[I;1,4,53,76],PickupDelay:32767,Item:{id:\"minecraft:stone\",count:1}}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 7.5 -60 8.5 {UUID:[I;1,4,53,77]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:armor_stand 7.5 -57 8.5 {UUID:[I;1,4,53,78]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:shulker 11.5 -60 3.5 {UUID:[I;1,4,53,79],NoAI:1b,Peek:0b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:experience_orb 11.5 -57 3.5 {UUID:[I;1,4,53,80],Value:3}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:falling_block 11.5 -58 8.5 {UUID:[I;1,4,53,81],BlockState:{Name:\"minecraft:sand\"},Time:1}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:oak_boat 11.5 -60 8.5 {UUID:[I;1,4,53,82]}"
+  }
+ ]
+}

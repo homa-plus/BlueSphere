@@ -1,0 +1,20 @@
+[package]
+name = "soulshale-plugin"
+description = "Plugin SDK: a safe Rust API over the Soulshale plugin C ABI."
+# The SDK's major version follows the plugin ABI's.
+version = "1.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# By default no dependencies besides the ABI and the names (`soulshale-keys`, no dependencies
+# of its own): plugins build fast and do not share crates with the server.
+[dependencies]
+soulshale-abi.workspace = true
+soulshale-keys.workspace = true
+
+[lints]
+workspace = true

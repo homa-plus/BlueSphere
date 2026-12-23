@@ -1,2 +1,8 @@
-# Dockerfile downloads a prebuilt release binary and needs no build context files.
-*
+# Build context: sources only, plus host-built binaries for BINARY=prebuilt.
+.git
+target/*
+!target/docker
+!target/docker-proxy
+fuzz
+run
+**/*.rs.bk

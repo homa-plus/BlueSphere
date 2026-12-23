@@ -1,0 +1,20 @@
+abi 1.0
+const map_flag::TRACKING_POSITION: u32 = 1
+const map_flag::UNLIMITED_TRACKING: u32 = 2
+const map_flag::LOCKED: u32 = 4
+const map_limits::COLORS: u32 = 16384
+const map_limits::MAX_SCALE: u32 = 4
+struct MapInfo size=24 align=4
+  size: u32 @0
+  flags: u32 @4
+  scale: u32 @8
+  center_x: i32 @12
+  center_z: i32 @16
+  dimension: Key @20
+struct Maps size=56 align=8
+  info(plugin:PluginId,id:i32)->MapInfo [global] @8
+  set_info(plugin:PluginId,id:i32,info:In<MapInfo>) [global] @16
+  create(plugin:PluginId,dimension:Key,x:i32,z:i32,scale:u32,flags:u32)->i32 [global] @24
+  colors(plugin:PluginId,id:i32,out:ItemsMut<u8>) [global] @32
+  holders(plugin:PluginId,id:i32)->Each<Uuid> [global] @40
+  set_plugin_drawn(plugin:PluginId,id:i32,drawn:Bool) [global] @48

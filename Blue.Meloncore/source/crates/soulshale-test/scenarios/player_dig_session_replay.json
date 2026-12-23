@@ -1,0 +1,3677 @@
+{
+  "description": "A recorded survival session (its first 300 ticks: a real player walks to a tree and digs a log by hand for 66 ticks, looking around while digging) replayed like the session comparison of the free servers: the whole server, and the dig packet class compared byte for byte (block_changed_ack; block_destruction, block_update and the level events 2001, 2019 and 2020 at the dug block). The dig particle and sound events must come in the tick of the progress, before the ack, and stop at full progress.",
+  "tier": "fast",
+  "world": {
+    "seed": -72084350434003744,
+    "snapshot": "snapshots/session_dig",
+    "unordered_ticks": true
+  },
+  "time": 174607,
+  "weather": "clear",
+  "difficulty": "normal",
+  "region": [
+    [
+      128,
+      66,
+      -753
+    ],
+    [
+      143,
+      77,
+      -739
+    ]
+  ],
+  "ticks": 300,
+  "client_tick_end": false,
+  "rules": {},
+  "server": null,
+  "entities": [
+    {
+      "name": "p0",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        137.91467014442628,
+        70.5,
+        -744.8496299940731
+      ],
+      "rot": [
+        95.54999542236328,
+        14.399992942810059
+      ],
+      "game_mode": "survival",
+      "food": 20,
+      "inventory": [],
+      "op": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 12,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 16,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "40613d44fa529e084051a00000000000c08746cc0acf71f542bf19994166665f00"
+    },
+    {
+      "tick": 16,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 16,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_status_only",
+      "data": "01"
+    },
+    {
+      "tick": 16,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 18,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 19,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 20,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 20,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 22,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 22,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 24,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 25,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 25,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 26,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 27,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 28,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 29,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 30,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 31,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 32,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 33,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 34,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 35,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "40613d44fa529e084051a00000000000c08746cc0acf71f542b3b3334172665f01"
+    },
+    {
+      "tick": 35,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 37,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42904ccd418eccc901"
+    },
+    {
+      "tick": 37,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 38,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "423666684197332f01"
+    },
+    {
+      "tick": 38,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 38,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4220cccd4197332f01"
+    },
+    {
+      "tick": 38,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 39,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "422033334195fffc01"
+    },
+    {
+      "tick": 39,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 40,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4247cccb4177332901"
+    },
+    {
+      "tick": 40,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 41,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4280ffff40e6665001"
+    },
+    {
+      "tick": 41,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 42,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "428d9998bee667ec01"
+    },
+    {
+      "tick": 42,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 43,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42861998c0bb334c01"
+    },
+    {
+      "tick": 43,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 44,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4274ccc8c0c0001901"
+    },
+    {
+      "tick": 44,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 45,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "425cccc8c086667f01"
+    },
+    {
+      "tick": 45,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 46,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4220332eb739000001"
+    },
+    {
+      "tick": 46,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 47,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4108ccb4408b331d01"
+    },
+    {
+      "tick": 47,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 48,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "c18066744101998e01"
+    },
+    {
+      "tick": 48,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 49,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "c1c399a84144ccc101"
+    },
+    {
+      "tick": 49,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 50,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "c1caccdb4157fff401"
+    },
+    {
+      "tick": 50,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 51,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "c190000d4136665901"
+    },
+    {
+      "tick": 51,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 52,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "bfc000b4410b332601"
+    },
+    {
+      "tick": 52,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 53,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "410b331e40e6664b01"
+    },
+    {
+      "tick": 53,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 54,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4172665040e1997e01"
+    },
+    {
+      "tick": 54,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 55,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "40613d44fa529e084051a00000000000c08746cc0acf71f541bb332840efffe501"
+    },
+    {
+      "tick": 55,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 56,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "41c9998f40fe664c01"
+    },
+    {
+      "tick": 56,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 57,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "41a6ccc24117332501"
+    },
+    {
+      "tick": 57,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 58,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4163ffeb413d998b01"
+    },
+    {
+      "tick": 58,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 59,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "415cccb84142665701"
+    },
+    {
+      "tick": 59,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 60,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "41a6ccc34142665701"
+    },
+    {
+      "tick": 60,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 61,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4200fffb4142665701"
+    },
+    {
+      "tick": 61,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 62,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "422899944147332401"
+    },
+    {
+      "tick": 62,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 63,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "423799944153332301"
+    },
+    {
+      "tick": 63,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 64,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 65,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 66,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 67,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 68,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4238332e4155998901"
+    },
+    {
+      "tick": 68,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 69,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "424f9994416d998801"
+    },
+    {
+      "tick": 69,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 70,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "427099934181999001"
+    },
+    {
+      "tick": 70,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 71,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42814cca4183fff601"
+    },
+    {
+      "tick": 71,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 72,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42874cc94185332901"
+    },
+    {
+      "tick": 72,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 73,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4287e6634185332901"
+    },
+    {
+      "tick": 73,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 74,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 75,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "40613d44fa529e084051a00000000000c08746cc0acf71f501"
+    },
+    {
+      "tick": 75,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 76,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42887ffd4185332901"
+    },
+    {
+      "tick": 76,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 77,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42917ffd4185332901"
+    },
+    {
+      "tick": 77,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 78,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42a0332f4185332901"
+    },
+    {
+      "tick": 78,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 79,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42a3ccc94185332901"
+    },
+    {
+      "tick": 79,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 80,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42a4b3304185332901"
+    },
+    {
+      "tick": 80,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 81,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42aab3304181999001"
+    },
+    {
+      "tick": 81,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 82,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42af33314181999001"
+    },
+    {
+      "tick": 82,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 83,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42b0b3324183fff601"
+    },
+    {
+      "tick": 83,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 84,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42b27fff4188ccc201"
+    },
+    {
+      "tick": 84,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 85,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42b44ccc418eccc201"
+    },
+    {
+      "tick": 85,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 86,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42b49999418ffff501"
+    },
+    {
+      "tick": 86,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 87,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 88,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 89,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 90,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 91,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 92,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 93,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 94,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 95,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "40613d44fa529e084051a00000000000c08746cc0acf71f542b499994194ccc201"
+    },
+    {
+      "tick": 95,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 96,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42b499994198665b01"
+    },
+    {
+      "tick": 96,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 97,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 98,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 99,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 100,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 101,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 102,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 103,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 104,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 105,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 106,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 107,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 108,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 109,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 110,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42b580004199998e01"
+    },
+    {
+      "tick": 110,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 111,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42b5cccd4199998e01"
+    },
+    {
+      "tick": 111,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 112,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 113,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 114,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 115,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "40613d44fa529e084051a00000000000c08746cc0acf71f501"
+    },
+    {
+      "tick": 115,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 116,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 117,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 118,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 119,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 120,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 121,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 122,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 123,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 124,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 125,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 126,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42b6b3344188ccc101"
+    },
+    {
+      "tick": 126,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 127,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42b666674150ccb301"
+    },
+    {
+      "tick": 127,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 128,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42b3ffff411e664c01"
+    },
+    {
+      "tick": 128,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 129,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42af33334106664d01"
+    },
+    {
+      "tick": 129,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 130,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42ab99994103ffe701"
+    },
+    {
+      "tick": 130,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 131,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42aa66654103ffe701"
+    },
+    {
+      "tick": 131,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 132,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42a5e6654117331a01"
+    },
+    {
+      "tick": 132,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 133,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42a299984125997f01"
+    },
+    {
+      "tick": 133,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 134,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_input",
+      "data": "01"
+    },
+    {
+      "tick": 134,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "40613a3202cdb5814051a00000000000c08746a45bc8af0c429d33324138ccb001"
+    },
+    {
+      "tick": 134,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 135,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "40613571c60dfca34051c00000000000c08746667f95db4b429ce665413b331601"
+    },
+    {
+      "tick": 135,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 136,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "40612fc87163cb8c4051c00000000000c087461afc38d579429bfffe4142664801"
+    },
+    {
+      "tick": 136,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 137,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_input",
+      "data": "00"
+    },
+    {
+      "tick": 137,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "40612cb11bb71e5e4051c00000000000c08745f1c14bdfa5429b19974149997a01"
+    },
+    {
+      "tick": 137,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 138,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_input",
+      "data": "01"
+    },
+    {
+      "tick": 138,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_command",
+      "data": "000100",
+      "target": "p0"
+    },
+    {
+      "tick": 138,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "40612705eebd08744051c00000000000c08745a2fade767901"
+    },
+    {
+      "tick": 138,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 140,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "40611ff27bcfcbab4051c00000000000c087453fb48fa03a01"
+    },
+    {
+      "tick": 140,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 140,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "40611823f4f6729e4051c00000000000c08744c744e68d17429699964149997a01"
+    },
+    {
+      "tick": 140,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 142,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "40610ffe87c400a84051c00000000000c08744362a2d0af742909997414bffe001"
+    },
+    {
+      "tick": 142,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 142,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "406107c084d155c64051c00000000000c0874387853ccf3b42891998414bffe001"
+    },
+    {
+      "tick": 142,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 143,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060ff7f67b5bc454051c00000000000c08742c26cbc9598428619984153331301"
+    },
+    {
+      "tick": 143,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 144,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060f746764c40c24051c00000000000c08741eb6ecda67f42836664415f331201"
+    },
+    {
+      "tick": 144,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 145,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_input",
+      "data": "00"
+    },
+    {
+      "tick": 145,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_command",
+      "data": "000200",
+      "target": "p0"
+    },
+    {
+      "tick": 145,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060f2c929bfabbe4051c00000000000c08741760c16963d427566624188ccbd01"
+    },
+    {
+      "tick": 145,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 146,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060f055a54f6a914051c00000000000c087416666680000426cfffb418eccbc03"
+    },
+    {
+      "tick": 146,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 147,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "interact",
+      "data": "0000e2226ccd995600",
+      "target": "uuid:af1def2fe09640da951420c0c47923e6"
+    },
+    {
+      "tick": 148,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060eeff056fc5ed4051c00000000000c087416666680000426a9994418fffef01"
+    },
+    {
+      "tick": 148,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 149,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060ee43f2bf81044051c00000000000c0874166666800004269fffa418fffef01"
+    },
+    {
+      "tick": 149,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 149,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060edddce6dd7ee4051c00000000000c08741666668000001"
+    },
+    {
+      "tick": 149,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 150,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060eda60971fbfc4051c00000000000c08741666668000001"
+    },
+    {
+      "tick": 150,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 151,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060ed8796360fb94051c00000000000c08741666668000001"
+    },
+    {
+      "tick": 151,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 152,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 153,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 154,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 155,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 156,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 157,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 158,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 159,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 160,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 161,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 162,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 163,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 164,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 165,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 166,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 167,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 168,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 169,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 170,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 171,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060ed8796360fb94051c00000000000c08741666668000001"
+    },
+    {
+      "tick": 171,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 172,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 173,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 174,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 175,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 176,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 177,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 178,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 179,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 180,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 181,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 182,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 183,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 184,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 185,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 186,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 187,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 188,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 189,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 190,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 191,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060ed8796360fb94051c00000000000c08741666668000001"
+    },
+    {
+      "tick": 191,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 192,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 193,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "container_close",
+      "data": "01"
+    },
+    {
+      "tick": 193,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 194,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 195,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "426b332d4193998901"
+    },
+    {
+      "tick": 195,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 196,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4272666041ab998b01"
+    },
+    {
+      "tick": 196,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 197,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4282333141c3998b01"
+    },
+    {
+      "tick": 197,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 198,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "428f199941db998c01"
+    },
+    {
+      "tick": 198,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 199,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4298199941e6665701"
+    },
+    {
+      "tick": 199,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 200,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "429bb33441e8ccbd01"
+    },
+    {
+      "tick": 200,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 201,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "429d800241e8ccbd01"
+    },
+    {
+      "tick": 201,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 202,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "429e199c41e8ccbd01"
+    },
+    {
+      "tick": 202,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 203,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42a0ccd041e6665701"
+    },
+    {
+      "tick": 203,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 204,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42a24cd141e5332401"
+    },
+    {
+      "tick": 204,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 205,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42a4199f41e3fff101"
+    },
+    {
+      "tick": 205,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 206,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 207,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_input",
+      "data": "01"
+    },
+    {
+      "tick": 207,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060ea6c7e94a7a24051c00000000000c08741666668000003"
+    },
+    {
+      "tick": 207,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 208,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060e59e2a074d144051c00000000000c08741666668000042a54cd341e3fff103"
+    },
+    {
+      "tick": 208,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 209,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060dfe1a9bb78574051c00000000000c087414dc15ce06242a5e66d41f1332201"
+    },
+    {
+      "tick": 209,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 210,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060d9a31edc270f4051c00000000000c0874127a794cb0b42a5e66d41f7332101"
+    },
+    {
+      "tick": 210,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 211,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060d31e600749ec4051c00000000000c08740f8a44b786242a5000641ff998601"
+    },
+    {
+      "tick": 211,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 212,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_input",
+      "data": "00"
+    },
+    {
+      "tick": 212,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060cf8f3d707b3c4051c00000000000c08740def907149f42a2999e4202ccc501"
+    },
+    {
+      "tick": 212,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 213,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060cd9dc29a5a894051c00000000000c08740d0f51d897f429f4ccf4205ccc501"
+    },
+    {
+      "tick": 213,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 214,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_action",
+      "data": "000000213fffd180470501"
+    },
+    {
+      "tick": 214,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 214,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 214,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060cc8e22daab134051c00000000000c08740c94e1d73be429c4cce4205ccc501"
+    },
+    {
+      "tick": 214,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 215,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 215,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060cbf9d454b8174051c00000000000c08740c52080309e429c00014205ccc501"
+    },
+    {
+      "tick": 215,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 216,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 216,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060cba8da9b59b84051c00000000000c08740c2d87dc36d01"
+    },
+    {
+      "tick": 216,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 217,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 217,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060cb7ca42d19404051c00000000000c08740c1999f3eb901"
+    },
+    {
+      "tick": 217,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 218,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 218,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 219,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 219,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "429a80004205ccc501"
+    },
+    {
+      "tick": 219,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 220,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 220,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4298b3324205332b01"
+    },
+    {
+      "tick": 220,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 221,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 221,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4297cccb4204999101"
+    },
+    {
+      "tick": 221,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 222,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 222,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42977ffe4204999101"
+    },
+    {
+      "tick": 222,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 223,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 223,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42964cca4203fff701"
+    },
+    {
+      "tick": 223,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 224,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 224,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42947ffc4203fff701"
+    },
+    {
+      "tick": 224,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 225,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 225,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4292fffb4203665d01"
+    },
+    {
+      "tick": 225,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 226,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 226,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "429266614203665d01"
+    },
+    {
+      "tick": 226,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 227,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 227,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 228,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 228,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 229,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 229,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 230,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 230,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 231,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 231,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 232,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 232,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 233,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 233,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 234,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 234,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 235,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 235,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 236,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 236,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 237,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 237,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060cb7ca42d19404051c00000000000c08740c1999f3eb901"
+    },
+    {
+      "tick": 237,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 238,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 238,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 239,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 239,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 240,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 240,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 241,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 241,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 242,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 242,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 243,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 244,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 244,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 244,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 245,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 245,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 246,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 246,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 247,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 247,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 248,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 248,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 249,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 249,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 250,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 250,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 251,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 251,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 252,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 253,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 253,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 253,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 254,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 254,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 255,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 255,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 256,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 256,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 257,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 257,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060cb7ca42d19404051c00000000000c08740c1999f3eb901"
+    },
+    {
+      "tick": 257,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 258,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 258,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 259,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 259,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 260,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 260,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 261,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 261,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 262,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 262,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 263,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 263,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 264,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 264,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 265,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 265,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 266,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 266,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 267,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 267,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 268,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 268,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 269,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 269,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 270,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 270,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 271,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 271,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 272,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 272,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 273,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 273,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 274,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 274,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 275,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 275,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 276,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 276,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 277,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 277,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060cb7ca42d19404051c00000000000c08740c1999f3eb901"
+    },
+    {
+      "tick": 277,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 278,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 278,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 279,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "punch",
+      "data": ""
+    },
+    {
+      "tick": 279,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 280,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_action",
+      "data": "020000213fffd180470000"
+    },
+    {
+      "tick": 280,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 281,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 282,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "4298fffa4202332901"
+    },
+    {
+      "tick": 282,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 283,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42c519934208ccc201"
+    },
+    {
+      "tick": 283,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 284,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "42ec19934214332801"
+    },
+    {
+      "tick": 284,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 285,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "43044cc9421b665c01"
+    },
+    {
+      "tick": 285,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 286,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "430e7ffc421bfff601"
+    },
+    {
+      "tick": 286,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 287,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_rot",
+      "data": "431999954218fff501"
+    },
+    {
+      "tick": 287,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 288,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_input",
+      "data": "01"
+    },
+    {
+      "tick": 288,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060caa4bd826fb84051c00000000000c0874182e8fd70bb432466614212fff401"
+    },
+    {
+      "tick": 288,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 289,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060c9dd0754e6b54051c00000000000c08742b41db875c9432e2661420d998d01"
+    },
+    {
+      "tick": 289,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 290,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060c9bb88e077924051c00000000000c08744229269b30b43396660420d998d01"
+    },
+    {
+      "tick": 290,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 291,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_input",
+      "data": "00"
+    },
+    {
+      "tick": 291,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060c9a93f3954b14051c00000000000c08744eaa8261b6c43402660420d998d01"
+    },
+    {
+      "tick": 291,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 292,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060c99f430a8add4051c00000000000c0874557e7384e2b43486661420d998d01"
+    },
+    {
+      "tick": 292,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 293,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_input",
+      "data": "01"
+    },
+    {
+      "tick": 293,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "player_command",
+      "data": "000100",
+      "target": "p0"
+    },
+    {
+      "tick": 293,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060cb5ff9f85da04051c00000000000c087467e777b9863434dccc8420d998d01"
+    },
+    {
+      "tick": 293,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 294,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060ce24ef8c85bb4051c00000000000c0874809039bfba6434e6661420d998d01"
+    },
+    {
+      "tick": 294,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 295,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos",
+      "data": "4060d177fd19402f4051c00000000000c08749ca271439c801"
+    },
+    {
+      "tick": 295,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 296,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060d513c75145204051c00000000000c0874ba9b202c257434e1994420c665901"
+    },
+    {
+      "tick": 296,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 297,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060d8a818fd996b4051c00000000000c0874d9f41f0b23e434b3ffa4208332501"
+    },
+    {
+      "tick": 297,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 298,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060dc1255d6972f4051c00000000000c0874fa4b44c7fca4348fffa4201998a01"
+    },
+    {
+      "tick": 298,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 299,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060df3f1c8157874051c00000000000c08751b64d28d4074346bffb41f4ccac01"
+    },
+    {
+      "tick": 299,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    },
+    {
+      "tick": 300,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "move_player_pos_rot",
+      "data": "4060e23581ad57504051c00000000000c08753d03d222ab043458cc841eeccad01"
+    },
+    {
+      "tick": 300,
+      "op": "packet",
+      "entity": "p0",
+      "packet": "client_tick_end",
+      "data": ""
+    }
+  ],
+  "dimensions": true,
+  "client_classes": [
+    "dig"
+  ]
+}

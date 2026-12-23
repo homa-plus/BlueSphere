@@ -1,0 +1,51 @@
+# A world of Minecraft 1.20.4 (cargo xtask roundtrip, leg old), sent over RCON line by line. What
+# 26.1 moved out of level.dat (game rules, weather, clocks, world border, boss bars, the dragon
+# fight, the wandering trader), renamed saved data (scoreboard, storage, maps, tickets, random
+# sequences) and the nether and end folders.
+forceload add 0 0 31 31
+fill 0 99 0 31 99 31 stone
+fill 0 100 0 31 110 31 air
+gamerule keepInventory true
+gamerule doDaylightCycle false
+gamerule doWeatherCycle false
+gamerule doMobSpawning false
+gamerule doFireTick false
+gamerule randomTickSpeed 5
+gamerule spawnRadius 3
+gamerule playersSleepingPercentage 50
+gamerule doTraderSpawning false
+gamerule disableRaids true
+gamerule maxEntityCramming 100
+gamerule snowAccumulationHeight 3
+difficulty hard
+time set 6000
+weather thunder 100000
+worldborder center 10 10
+worldborder set 5000
+worldborder damage amount 0.5
+worldborder damage buffer 3
+worldborder warning distance 10
+worldborder warning time 20
+setworldspawn 5 100 5
+execute in minecraft:the_nether run forceload add 0 0
+execute in minecraft:the_nether run setblock 0 100 0 chest{Items:[{Slot:0b,id:"minecraft:gold_ingot",Count:5b}]}
+execute in minecraft:the_end run forceload add 0 0
+scoreboard objectives add obj dummy {"text":"Obj","color":"red"}
+scoreboard objectives setdisplay sidebar obj
+scoreboard objectives setdisplay sidebar.team.red obj
+scoreboard players set #fake obj 7
+team add red {"text":"Red"}
+team modify red color red
+team modify red prefix {"text":"[R] "}
+data modify storage test:s v set value {a:1,b:[1,2,3],c:"x"}
+bossbar add test:b {"text":"Boss"}
+bossbar set test:b max 50
+bossbar set test:b value 20
+random value 1..6 test:seq
+setblock 8 100 2 chest{Items:[{Slot:0b,id:"minecraft:diamond_sword",Count:1b,tag:{display:{Name:'{"text":"Excalibur"}'},Enchantments:[{id:"minecraft:sharpness",lvl:5s}]}}]}
+setblock 10 100 2 barrel
+loot insert 10 100 2 loot minecraft:chests/shipwreck_map
+summon minecraft:zombie 8.5 100 12.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,CustomName:'"Zed"'}
+summon minecraft:villager 2.5 100 12.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,VillagerData:{profession:"minecraft:librarian",level:3,type:"minecraft:taiga"}}
+team join red @e[type=minecraft:villager]
+scoreboard players set @e[type=minecraft:zombie] obj 3

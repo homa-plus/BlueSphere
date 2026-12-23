@@ -1,0 +1,129 @@
+{
+  "description": "Random parity scenario (#132), seed 15018, shrunk: minecraft:item: pos.",
+  "tier": "fast",
+  "time": 13000,
+  "difficulty": "hard",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 79,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        9,
+        -58,
+        12
+      ],
+      "block": "minecraft:sand"
+    }
+  ],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        4.5,
+        -60.0,
+        12.5
+      ],
+      "rot": [
+        45.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:ender_pearl",
+          4
+        ],
+        [
+          1,
+          "minecraft:water_bucket",
+          1
+        ],
+        [
+          2,
+          "minecraft:bucket",
+          1
+        ],
+        [
+          3,
+          "minecraft:bucket",
+          1
+        ],
+        [
+          4,
+          "minecraft:iron_pickaxe",
+          1
+        ]
+      ],
+      "food": 17
+    },
+    {
+      "name": "m0",
+      "type": "minecraft:pig",
+      "pos": [
+        2.5,
+        -60,
+        9.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "seed": 949144
+    },
+    {
+      "name": "m1",
+      "type": "minecraft:creeper",
+      "pos": [
+        8.5,
+        -60,
+        10.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "seed": 56986,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "00000001000000cfc30102",
+      "what": "PlayerActionPacket { action: StartDestroyBlock, pos: BlockPos { x: 4, y: -61, z: 12 }, direction: 1, sequence: 2 }"
+    },
+    {
+      "tick": 37,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "03000001000000cfc30103",
+      "what": "PlayerActionPacket { action: StopDestroyBlock, pos: BlockPos { x: 4, y: -61, z: 12 }, direction: 1, sequence: 3 }"
+    },
+    {
+      "tick": 40,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4012000000000000c04e625d6d5ef734402900000000000000",
+      "what": "MovePlayerPos { x: 4.5, y: -60.76847617280001, z: 12.5, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    }
+  ]
+}

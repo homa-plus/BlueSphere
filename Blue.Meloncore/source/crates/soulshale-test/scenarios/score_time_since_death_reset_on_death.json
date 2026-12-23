@@ -1,0 +1,61 @@
+{
+  "description": "A player's death resets its time_since_death score to 0 (ScoreAccess.reset sets 0, it keeps the score).",
+  "tier": "fast",
+  "dimensions": true,
+  "player_state": true,
+  "progress_state": true,
+  "block_entities": true,
+  "feedback": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      31,
+      -57,
+      31
+    ]
+  ],
+  "ticks": 84,
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        30
+      ],
+      "food": 4
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "scoreboard objectives add o3 minecraft.custom:minecraft.time_since_death"
+    },
+    {
+      "tick": 84,
+      "op": "command",
+      "command": "summon minecraft:zombie 2.5 -60 6.5 {NoAI:1b,Silent:1b,Tags:[\"z\"]}"
+    },
+    {
+      "tick": 84,
+      "op": "command",
+      "command": "damage alex 1000 minecraft:mob_attack by @e[tag=z,limit=1]"
+    }
+  ],
+  "scores": true,
+  "client_view": true
+}

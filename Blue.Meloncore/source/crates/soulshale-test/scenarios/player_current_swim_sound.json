@@ -1,0 +1,50 @@
+{
+  "description": "A client player stands still in flowing water and its client reports no moves. The server's own travel of the player (Player.travel with canSimulateMovement on the server) moves it with the current's push before the connection puts it back where the client said: Entity.move counts the collided movement towards moveDist like a client move, so once it passes nextStep in water the swim sound plays and draws its pitch from the player's random. The frames hold the player's random.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "player_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      3,
+      -62,
+      5
+    ],
+    [
+      12,
+      -57,
+      12
+    ]
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        5,
+        -60,
+        8
+      ],
+      "block": "minecraft:water"
+    }
+  ],
+  "ticks": 120,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        7.5,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "actions": []
+}

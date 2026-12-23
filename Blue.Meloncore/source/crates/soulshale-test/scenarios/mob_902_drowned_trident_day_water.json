@@ -1,0 +1,95 @@
+{
+  "description": "A drowned with a trident in a pool by day and a survival player standing in the same pool 3 blocks away (Drowned.okTarget: by day a target in water): it targets the player, throws its trident or attacks in melee, swims towards it.",
+  "tier": "fast",
+  "time": 6000,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -56,
+      15
+    ]
+  ],
+  "ticks": 200,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        8,
+        -59,
+        15
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        1,
+        -60,
+        1
+      ],
+      "to": [
+        7,
+        -59,
+        14
+      ],
+      "block": "minecraft:water"
+    },
+    {
+      "op": "fill",
+      "from": [
+        12,
+        -60,
+        7
+      ],
+      "to": [
+        12,
+        -60,
+        7
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        6.5,
+        -60.0,
+        12.5
+      ]
+    },
+    {
+      "name": "drowned",
+      "type": "minecraft:drowned",
+      "pos": [
+        3.5,
+        -60.0,
+        7.5
+      ],
+      "rot": [
+        -90,
+        0
+      ],
+      "seed": 11,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace entity @e[type=minecraft:drowned] weapon.mainhand with minecraft:trident"
+    }
+  ]
+}

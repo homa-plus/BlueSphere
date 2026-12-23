@@ -1,0 +1,31 @@
+{
+  "description": "/item replace entity and /loot replace entity on a zombie and a horse: setItemSlot runs onEquipItem, so an item made for the slot plays its equip sound (a horse's saddle its own) seeded by the mob's random, every change posts equip or unequip (a sculk sensor hears it), and the same stack again does nothing.",
+  "tier": "fast",
+  "time": 18000,
+  "datapack": "mob_equip",
+  "dimensions": true,
+  "client_view": true,
+  "client_effects": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [[0, -61, 0], [15, -57, 15]],
+  "ticks": 8,
+  "setup": [
+    {"op": "set", "pos": [7, -60, 10], "block": "minecraft:sculk_sensor"}
+  ],
+  "entities": [
+    {"name": "alex", "type": "minecraft:player", "client": true, "game_mode": "creative", "pos": [7.5, -60.0, 13.5]},
+    {"name": "zombie", "type": "minecraft:zombie", "pos": [4.5, -60.0, 4.5], "seed": 11, "finalize": false},
+    {"name": "horse", "type": "minecraft:horse", "pos": [10.5, -60.0, 4.5], "seed": 12, "finalize": false}
+  ],
+  "actions": [
+    {"tick": 2, "op": "command", "command": "item replace entity @e[type=zombie] armor.head with minecraft:iron_helmet"},
+    {"tick": 2, "op": "command", "command": "item replace entity @e[type=zombie] weapon.mainhand with minecraft:iron_sword"},
+    {"tick": 3, "op": "command", "command": "loot replace entity @e[type=zombie] armor.chest loot mob_equip:chestplate"},
+    {"tick": 3, "op": "command", "command": "item replace entity @e[type=zombie] armor.head with minecraft:iron_helmet"},
+    {"tick": 4, "op": "command", "command": "item replace entity @e[type=horse] saddle with minecraft:saddle"},
+    {"tick": 4, "op": "command", "command": "loot replace entity @e[type=horse] armor.body loot mob_equip:horse_armor"},
+    {"tick": 6, "op": "command", "command": "item replace entity @e[type=horse] saddle with minecraft:air"}
+  ]
+}

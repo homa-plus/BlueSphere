@@ -1,0 +1,67 @@
+{
+  "description": "A client player uses a snowball and selects another hotbar slot in the same tick (handleUseItem, then handleSetCarriedItem): the snowball is thrown, the egg in the newly selected slot stays.",
+  "tier": "fast",
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      10,
+      -40,
+      10
+    ]
+  ],
+  "ticks": 12,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        5.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:snowball",
+          4
+        ],
+        [
+          1,
+          "minecraft:egg",
+          4
+        ]
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "use_item",
+      "data": "000100000000c2b40000",
+      "what": "UseItem main hand, seq 1, looking up"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "set_carried_item",
+      "data": "0001",
+      "what": "SetCarriedItem { 1 }"
+    }
+  ]
+}

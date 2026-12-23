@@ -1,0 +1,426 @@
+abi 1.25
+const prop::HEALTH: u32 = 1
+const prop::MAX_HEALTH: u32 = 2
+const prop::ABSORPTION: u32 = 3
+const prop::FIRE_TICKS: u32 = 4
+const prop::FREEZE_TICKS: u32 = 5
+const prop::AIR: u32 = 6
+const prop::FALL_DISTANCE: u32 = 7
+const prop::NO_GRAVITY: u32 = 8
+const prop::SILENT: u32 = 9
+const prop::GLOWING: u32 = 10
+const prop::INVULNERABLE: u32 = 11
+const prop::NO_AI: u32 = 12
+const prop::PERSISTENT: u32 = 13
+const prop::CUSTOM_NAME_VISIBLE: u32 = 14
+const prop::INVISIBLE: u32 = 15
+const prop::ON_GROUND: u32 = 16
+const prop::AGE: u32 = 17
+const prop::TICKS_LIVED: u32 = 18
+const prop::PORTAL_COOLDOWN: u32 = 19
+const prop::SNEAKING: u32 = 20
+const prop::SPRINTING: u32 = 21
+const prop::NETWORK_ID: u32 = 22
+const prop::WIDTH: u32 = 23
+const prop::HEIGHT: u32 = 24
+const prop::YAW: u32 = 25
+const prop::PITCH: u32 = 26
+const prop::HEAD_YAW: u32 = 27
+const prop::BODY_YAW: u32 = 28
+const prop::POSE: u32 = 29
+const prop::NPC_AI: u32 = 30
+const prop::NAVIGATING: u32 = 31
+const prop::JUMP: u32 = 32
+const prop::NPC_LISTED: u32 = 33
+const prop::ITEM_USE_HAND: u32 = 34
+const prop::ITEM_USE_REMAINING: u32 = 35
+const prop::ITEM_USE_START: u32 = 36
+const prop::ITEM_USE_END: u32 = 37
+const prop::NO_DAMAGE_TICKS: u32 = 38
+const prop::LAST_DAMAGE: u32 = 39
+const prop::MAX_NO_DAMAGE_TICKS: u32 = 40
+const prop::VISIBLE_BY_DEFAULT: u32 = 41
+const prop::READY_TO_SHEAR: u32 = 42
+const prop::GLIDING: u32 = 43
+const prop::SWIMMING: u32 = 44
+const prop::TAMED: u32 = 45
+const prop::PLAYING_DEAD: u32 = 46
+const prop::SPELL: u32 = 47
+const prop::SHIVERING: u32 = 48
+const prop::CHARGING: u32 = 49
+const prop::ANGER_END: u32 = 50
+const prop::COLLIDABLE: u32 = 51
+const prop::AWARE: u32 = 52
+const prop::INCENDIARY: u32 = 53
+const prop::MAX_AIR: u32 = 54
+const prop::MAX_DOMESTICATION: u32 = 55
+const prop::MOB_PICKUP: u32 = 56
+const prop::ARMOR_STAND_TICKS: u32 = 57
+const prop::ARMOR_STAND_MOVES: u32 = 58
+const prop::MINECART_MAX_SPEED: u32 = 59
+const prop::MINECART_SLOW_WHEN_EMPTY: u32 = 60
+const prop::SAVED: u32 = 61
+const prop::PLAYER_FOOD: u32 = 64
+const prop::PLAYER_SATURATION: u32 = 65
+const prop::PLAYER_EXHAUSTION: u32 = 66
+const prop::PLAYER_XP_LEVEL: u32 = 67
+const prop::PLAYER_XP_PROGRESS: u32 = 68
+const prop::PLAYER_XP_TOTAL: u32 = 69
+const prop::PLAYER_GAME_MODE: u32 = 70
+const prop::PLAYER_FLYING: u32 = 71
+const prop::PLAYER_MAY_FLY: u32 = 72
+const prop::PLAYER_FLY_SPEED: u32 = 73
+const prop::PLAYER_WALK_SPEED: u32 = 74
+const prop::PLAYER_SELECTED_SLOT: u32 = 75
+const prop::PLAYER_SLEEPING_IGNORED: u32 = 76
+const prop::PLAYER_TIME: u32 = 77
+const prop::PLAYER_TIME_FIXED: u32 = 78
+const prop::PLAYER_WEATHER: u32 = 79
+const prop::PLAYER_SATURATED_REGEN_RATE: u32 = 80
+const prop::PLAYER_UNSATURATED_REGEN_RATE: u32 = 81
+const prop::PLAYER_STARVATION_RATE: u32 = 82
+const prop::MINECART_DERAILED_X: u32 = 96
+const prop::MINECART_DERAILED_Y: u32 = 97
+const prop::MINECART_DERAILED_Z: u32 = 98
+const prop::MINECART_FLYING_X: u32 = 99
+const prop::MINECART_FLYING_Y: u32 = 100
+const prop::MINECART_FLYING_Z: u32 = 101
+const prop::HOOK_STATE: u32 = 128
+const prop::HOOK_OPEN_WATER: u32 = 129
+const prop::HOOK_HOOKED: u32 = 130
+const prop::HOOK_LURE_TIME: u32 = 131
+const prop::HOOK_BITE_TIME: u32 = 132
+const prop::EYE_TARGET: u32 = 133
+const prop::EYE_SIGNAL_TO: u32 = 134
+const prop::EYE_LIFE: u32 = 135
+const prop::EYE_DROP: u32 = 136
+const prop::BOAT_STATUS: u32 = 137
+const prop::SPAWN_REASON: u32 = 150
+const prop::ORIGIN: u32 = 151
+const prop::ORIGIN_WORLD: u32 = 152
+const prop::NO_PHYSICS: u32 = 153
+const prop::DEFAULT_GRAVITY: u32 = 154
+const prop::JUMPING: u32 = 155
+const prop::RIPTIDING: u32 = 156
+const prop::NO_ACTION_TICKS: u32 = 157
+const prop::AGGRESSIVE: u32 = 158
+const prop::KILLER: u32 = 159
+const prop::HEAD_ROT_SPEED: u32 = 160
+const prop::MAX_HEAD_PITCH: u32 = 161
+const prop::PANDA_EATING: u32 = 162
+const prop::PANDA_ON_BACK: u32 = 163
+const prop::PANDA_ROLLING: u32 = 164
+const prop::PANDA_SNEEZING: u32 = 165
+const prop::PANDA_SCARED: u32 = 166
+const prop::ENDERMAN_SCREAMING: u32 = 167
+const prop::ENDERMAN_STARED_AT: u32 = 168
+const prop::CAMEL_DASHING: u32 = 169
+const prop::DANCING: u32 = 170
+const prop::DANCE_TICKS: u32 = 171
+const prop::ALLAY_JUKEBOX: u32 = 172
+const prop::HOOK_MIN_WAIT: u32 = 173
+const prop::HOOK_MAX_WAIT: u32 = 174
+const prop::HOOK_MIN_LURE_ANGLE: u32 = 175
+const prop::HOOK_MAX_LURE_ANGLE: u32 = 176
+const prop::HOOK_APPLY_LURE: u32 = 177
+const prop::LIGHTNING_CAUSE: u32 = 178
+const prop::VEHICLE_DAMAGE: u32 = 179
+const prop::PLAYER_EXP_COOLDOWN: u32 = 180
+const prop::PLAYER_IDLE_MILLIS: u32 = 181
+const prop::PLAYER_TRANSFERRED: u32 = 182
+const prop::PLAYER_DEATH_SCORE: u32 = 183
+const prop::PLAYER_FLYING_FALL_DAMAGE: u32 = 184
+const prop::PLAYER_VIEW_DISTANCE: u32 = 185
+const prop::PLAYER_SIMULATION_DISTANCE: u32 = 186
+const prop::PLAYER_FISHING: u32 = 187
+const prop::DRAGON_PODIUM: u32 = 188
+const prop::TRADING_PLAYER: u32 = 189
+const prop::CAN_EXPLODE: u32 = 190
+const prop::POSE_FIXED: u32 = 191
+const prop::HOOK_MIN_LURE_TIME: u32 = 192
+const prop::HOOK_MAX_LURE_TIME: u32 = 193
+const prop::ARROWS_IN_BODY: u32 = 194
+const prop::ARROW_REMOVE_TIME: u32 = 195
+const prop::STINGERS_IN_BODY: u32 = 196
+const prop::STINGER_REMOVE_TIME: u32 = 197
+const prop::FREEZE_LOCKED: u32 = 198
+const prop::AIR_DRAG: u32 = 199
+const prop::BOOST_TICKS: u32 = 200
+const prop::CURRENT_BOOST_TICKS: u32 = 201
+const prop::DESPAWN_IN_PEACEFUL: u32 = 202
+const prop::DESPAWNS_IN_PEACEFUL: u32 = 203
+const prop::BURNS_IN_DAY: u32 = 204
+const prop::MOVE_SIDEWAYS: u32 = 205
+const prop::MOVE_UPWARDS: u32 = 206
+const prop::MOVE_FORWARDS: u32 = 207
+const prop::PLAYER_AFFECTS_SPAWNING: u32 = 208
+const prop::FRICTION_STATE: u32 = 209
+const prop::PLAYER_ENCHANTMENT_SEED: u32 = 210
+const prop::PLAYER_SEEN_CREDITS: u32 = 211
+const prop::PLAYER_WARDEN_LEVEL: u32 = 212
+const prop::PLAYER_WARDEN_COOLDOWN: u32 = 213
+const prop::PLAYER_WARDEN_SINCE_WARNING: u32 = 214
+const prop::COMBAT_IN: u32 = 215
+const prop::COMBAT_TAKING_DAMAGE: u32 = 216
+const prop::COMBAT_DURATION: u32 = 217
+const prop::COMBAT_LAST_DAMAGE_TIME: u32 = 218
+const prop::FOX_INTERESTED: u32 = 219
+const prop::FOX_LEAPING: u32 = 220
+const prop::FOX_FACEPLANTED: u32 = 221
+const prop::FOX_DEFENDING: u32 = 222
+const prop::PANDA_UNHAPPY_TICKS: u32 = 223
+const prop::PANDA_SNEEZE_TICKS: u32 = 224
+const prop::PANDA_EAT_TICKS: u32 = 225
+const prop::CAT_LYING: u32 = 226
+const prop::CAT_HEAD_UP: u32 = 227
+const prop::WOLF_INTERESTED: u32 = 228
+const prop::WOLF_WET: u32 = 229
+const prop::POLAR_BEAR_STANDING: u32 = 230
+const prop::LLAMA_CARAVAN_HEAD: u32 = 231
+const prop::LLAMA_CARAVAN_TAIL: u32 = 232
+const prop::WITCH_DRINKING: u32 = 233
+const prop::WITCH_POTION_TICKS: u32 = 234
+const prop::WOLOLO_TARGET: u32 = 235
+const prop::RAIDER_CELEBRATING: u32 = 236
+const prop::RAIDER_TICKS_OUTSIDE_RAID: u32 = 237
+const prop::CHARGING_CROSSBOW: u32 = 238
+const prop::BEE_ROLLING: u32 = 239
+const prop::BEE_TIME_SINCE_STING: u32 = 240
+const prop::DOLPHIN_TREASURE: u32 = 241
+const prop::TURTLE_GOING_HOME: u32 = 242
+const prop::TURTLE_LAYING_EGG: u32 = 243
+const prop::BAT_TARGET: u32 = 244
+const prop::SNIFFER_STATE: u32 = 245
+const prop::FROG_TONGUE_TARGET: u32 = 246
+const prop::CREEPER_SWELL: u32 = 247
+const prop::GUARDIAN_MOVING: u32 = 248
+const prop::GUARDIAN_BEAM_TARGET: u32 = 249
+const prop::WITHER_TARGET_CENTER: u32 = 250
+const prop::WITHER_TARGET_LEFT: u32 = 251
+const prop::WITHER_TARGET_RIGHT: u32 = 252
+const prop::HORSE_EATING: u32 = 253
+const prop::HORSE_REARING: u32 = 254
+const prop::COPPER_GOLEM_STATE: u32 = 255
+const prop::CREAKING_ACTIVE: u32 = 256
+const prop::FISH_SCHOOL_LEADER: u32 = 257
+const prop::FISH_SCHOOL_SIZE: u32 = 258
+const prop::FISH_MAX_SCHOOL_SIZE: u32 = 259
+const prop::TRIDENT_LOYALTY: u32 = 260
+const prop::TRIDENT_GLINT: u32 = 261
+const prop::LIGHTNING_FLASHES: u32 = 262
+const prop::LIGHTNING_LIFE: u32 = 263
+const prop::LIGHTNING_VISUAL_ONLY: u32 = 264
+const prop::FIREWORK_ATTACHED: u32 = 265
+const prop::DRAGON_DEATH_TICKS: u32 = 266
+const prop::VEX_OWNER: u32 = 267
+const prop::HOOK_MAX_DISTANCE: u32 = 268
+const prop::HOOK_RAIN_INFLUENCED: u32 = 269
+const prop::HOOK_SKY_INFLUENCED: u32 = 270
+const prop::GUARDIAN_LASER_TICKS: u32 = 271
+const prop::PHANTOM_SPAWNER: u32 = 272
+const prop::SKELETON_POWDER_SNOW_TICKS: u32 = 273
+const prop::SULFUR_CUBE_FUSE: u32 = 274
+const prop::TRADER_DRINKS_MILK: u32 = 275
+const prop::TRADER_DRINKS_POTION: u32 = 276
+const prop::WITHER_PORTALS: u32 = 277
+const prop::BEE_ROLLING_OVERRIDE: u32 = 278
+const prop::CUBE_WANDER: u32 = 279
+const prop::FALLING_BLOCK_AUTO_EXPIRE: u32 = 280
+const prop::XP_ORB_REASON: u32 = 281
+const prop::XP_ORB_SOURCE: u32 = 282
+const prop::XP_ORB_TRIGGER: u32 = 283
+const prop::SNIFFER_CAN_DIG: u32 = 284
+const prop::HURT_DIRECTION: u32 = 285
+const prop::CLEAR_POTION_COLOR: u32 = 286
+const prop::CLEAR_BASE_POTION: u32 = 287
+const prop::FORGET_MEMORY: u32 = 288
+const prop::CREEPER_IGNITER: u32 = 289
+const xp_orb_reason::UNKNOWN: u32 = 0
+const xp_orb_reason::PLAYER_DEATH: u32 = 1
+const xp_orb_reason::ENTITY_DEATH: u32 = 2
+const xp_orb_reason::FURNACE: u32 = 3
+const xp_orb_reason::BREED: u32 = 4
+const xp_orb_reason::VILLAGER_TRADE: u32 = 5
+const xp_orb_reason::FISHING: u32 = 6
+const xp_orb_reason::BLOCK_BREAK: u32 = 7
+const xp_orb_reason::EXP_BOTTLE: u32 = 8
+const xp_orb_reason::GRINDSTONE: u32 = 9
+const item_use_end::STOP: u32 = 0
+const item_use_end::RELEASE: u32 = 1
+const item_use_end::COMPLETE: u32 = 2
+const entity_action::CREEPER_EXPLODE: u32 = 1
+const entity_action::SHEAR: u32 = 2
+const entity_action::GOAT_RAM: u32 = 3
+const entity_action::VILLAGER_RESTOCK: u32 = 4
+const entity_action::VILLAGER_UPDATE_DEMAND: u32 = 5
+const entity_action::VILLAGER_INCREASE_LEVEL: u32 = 6
+const entity_action::VILLAGER_ADD_TRADES: u32 = 7
+const entity_action::VILLAGER_SHAKE_HEAD: u32 = 8
+const entity_action::VILLAGER_WAKE_UP: u32 = 9
+const entity_action::VILLAGER_SLEEP: u32 = 10
+const entity_action::VILLAGER_ZOMBIFY: u32 = 11
+const entity_action::COLLIDABLE_EXEMPT: u32 = 12
+const entity_action::LEASH: u32 = 32
+const entity_action::PLAYER_SLEEP: u32 = 33
+const entity_action::PLAYER_WAKE_UP: u32 = 34
+const entity_action::HOOK_PULL: u32 = 35
+const entity_action::DRAGON_PART: u32 = 36
+const entity_action::WARDEN_DISTURB: u32 = 40
+const entity_action::ENDERMAN_TELEPORT: u32 = 41
+const entity_action::ENDERMAN_TELEPORT_TOWARDS: u32 = 42
+const entity_action::EXPLODE: u32 = 43
+const entity_action::RANGED_ATTACK: u32 = 44
+const entity_action::SHOULDER: u32 = 45
+const entity_action::SET_SHOULDER: u32 = 46
+const entity_action::RELEASE_SHOULDER: u32 = 47
+const entity_action::BREAK_BLOCK: u32 = 48
+const entity_action::SET_LAST_DEATH: u32 = 49
+const entity_action::FIREWORK_ATTACH: u32 = 50
+const entity_action::ALLAY_DUPLICATE: u32 = 51
+const entity_action::HANGING_REFRESH: u32 = 52
+const entity_action::CAN_USE_SLOT: u32 = 53
+const entity_action::PLAYER_ATTACK: u32 = 54
+const entity_action::RESET_ATTACK_STRENGTH: u32 = 55
+const entity_action::RESET_FLYING_TICKS: u32 = 56
+const entity_action::WARDEN_WARN: u32 = 57
+const entity_action::RIPTIDE: u32 = 58
+const entity_action::XP_REWARD: u32 = 59
+const entity_action::IN_DAYLIGHT: u32 = 60
+const entity_action::COMBAT_RESET: u32 = 61
+const entity_action::COMBAT_SET_ENTRIES: u32 = 62
+const entity_action::COMBAT_SIGNIFICANT_FALL: u32 = 63
+const entity_action::SET_POST_EFFECTS: u32 = 64
+const entity_action::ARMADILLO_ROLL_UP: u32 = 65
+const entity_action::ARMADILLO_ROLL_OUT: u32 = 66
+const entity_action::CREAKING_ACTIVATE: u32 = 67
+const entity_action::CREAKING_DEACTIVATE: u32 = 68
+const entity_action::PIGLIN_ITEMS: u32 = 84
+const entity_action::PIGLIN_SET_ITEMS: u32 = 85
+const entity_action::SNIFFER_EXPLORED: u32 = 86
+const entity_action::SNIFFER_EXPLORE: u32 = 87
+const entity_action::SNIFFER_DIG_POSITION: u32 = 88
+const entity_action::SULFUR_CUBE_IGNITE: u32 = 89
+const entity_action::SULFUR_CUBE_SWALLOW: u32 = 90
+const entity_action::POTION_SPLASH: u32 = 91
+const entity_action::WITCH_DRINK: u32 = 92
+const entity_action::EXPLODE_POWER: u32 = 93
+const entity_action::PROJECTILE_HIT: u32 = 94
+const entity_action::PROJECTILE_CAN_HIT: u32 = 95
+const entity_action::HOOK_RESET: u32 = 96
+const entity_action::HOOK_RETRIEVE: u32 = 97
+const entity_action::COMBAT_ENTRIES: u32 = 80
+const entity_action::COMBAT_DEATH_MESSAGE: u32 = 81
+const entity_action::COMBAT_FALL_LOCATION: u32 = 82
+const entity_action::POST_EFFECTS: u32 = 83
+const effect_flag::AMBIENT: u32 = 1
+const effect_flag::HIDE_PARTICLES: u32 = 2
+const effect_flag::HIDE_ICON: u32 = 4
+const attribute_op::ADD_VALUE: u32 = 0
+const attribute_op::ADD_MULTIPLIED_BASE: u32 = 1
+const attribute_op::ADD_MULTIPLIED_TOTAL: u32 = 2
+const teleport_flag::POSITION_X: u32 = 1
+const teleport_flag::POSITION_Y: u32 = 2
+const teleport_flag::POSITION_Z: u32 = 4
+const teleport_flag::VELOCITY_X: u32 = 32
+const teleport_flag::VELOCITY_Y: u32 = 64
+const teleport_flag::VELOCITY_Z: u32 = 128
+const teleport_flag::VELOCITY_ROTATION: u32 = 256
+const teleport_flag::VEHICLE: u32 = 512
+const entity_limits::MAX_BOX_SIDE: u32 = 2048
+struct DamageSpec size=72 align=8
+  size: u32 @0
+  kind: Key @4
+  causing: Uuid @8
+  direct: Uuid @24
+  has_pos: u32 @40
+  pos: Vec3 @48
+struct SpawnSpec size=56 align=8
+  size: u32 @0
+  kind: Key @4
+  pos: Vec3 @8
+  yaw: f32 @32
+  pitch: f32 @36
+  nbt: Str @40
+struct EntityInfo size=56 align=8
+  uuid: Uuid @0
+  pos: Vec3 @16
+  yaw: f32 @40
+  pitch: f32 @44
+  kind: Key @48
+struct AttributeValue size=16 align=8
+  base: f64 @0
+  value: f64 @8
+struct AttributeModifier size=32 align=8
+  id: Str @0
+  amount: f64 @16
+  operation: u32 @24
+struct EffectSpec size=20 align=4
+  size: u32 @0
+  effect: Key @4
+  duration_ticks: i32 @8
+  amplifier: i32 @12
+  flags: u32 @16
+struct ActionSpec size=64 align=8
+  size: u32 @0
+  action: u32 @4
+  arg: i64 @8
+  target: Uuid @16
+  pos: BlockPos @32
+  data: Str @48
+struct Entities size=456 align=8
+  location(ctx:Ctx,entity:Uuid)->Location [read(entity)] @8
+  kind(ctx:Ctx,entity:Uuid)->Key [read(entity)] @16
+  teleport(ctx:Ctx,entity:Uuid,to:In<Location>) [write(entity)] @24
+  set_velocity(ctx:Ctx,entity:Uuid,velocity:Vec3) [write(entity)] @32
+  spawn(ctx:Ctx,world:WorldHandle,spec:In<SpawnSpec>)->Uuid [write(world)] @40
+  remove(ctx:Ctx,entity:Uuid) [write(entity)] @48
+  near(ctx:Ctx,world:WorldHandle,center:Vec3,radius:f64,kind:Key)->Each<Uuid> [read(world)] @56
+  in_box(ctx:Ctx,world:WorldHandle,area:Aabb,kind:Key)->Each<EntityInfo> [read(world)] @64
+  get(ctx:Ctx,entity:Uuid,prop:u32)->Value [read(entity)] @72
+  set(ctx:Ctx,entity:Uuid,prop:u32,value:In<Value>) [write(entity)] @80
+  name(ctx:Ctx,entity:Uuid)->Str [read(entity)] @88
+  set_name(ctx:Ctx,entity:Uuid,name:Text) [write(entity)] @96
+  passengers(ctx:Ctx,entity:Uuid)->Each<Uuid> [read(entity)] @104
+  vehicle(ctx:Ctx,entity:Uuid)->Uuid [read(entity)] @112
+  mount(ctx:Ctx,entity:Uuid,vehicle:Uuid) [write(entity)] @120
+  dismount(ctx:Ctx,entity:Uuid) [write(entity)] @128
+  attribute(ctx:Ctx,entity:Uuid,attribute:Key)->AttributeValue [read(entity)] @136
+  set_attribute_base(ctx:Ctx,entity:Uuid,attribute:Key,base:f64) [write(entity)] @144
+  modifiers(ctx:Ctx,entity:Uuid,attribute:Key)->Each<AttributeModifier> [read(entity)] @152
+  add_modifier(ctx:Ctx,entity:Uuid,attribute:Key,modifier:In<AttributeModifier>) [write(entity)] @160
+  remove_modifier(ctx:Ctx,entity:Uuid,attribute:Key,id:Str) [write(entity)] @168
+  add_effect(ctx:Ctx,entity:Uuid,effect:In<EffectSpec>) [write(entity)] @176
+  remove_effect(ctx:Ctx,entity:Uuid,effect:Key) [write(entity)] @184
+  nbt(ctx:Ctx,entity:Uuid)->Str [read(entity)] @192
+  merge_nbt(ctx:Ctx,entity:Uuid,snbt:Str) [write(entity)] @200
+  data(ctx:Ctx,entity:Uuid,key:Str)->Each<DataValue> [read(entity)] @208
+  set_data(ctx:Ctx,entity:Uuid,key:Str,value:In<DataValue>) [write(entity)] @216
+  remove_data(ctx:Ctx,entity:Uuid,key:Str) [write(entity)] @224
+  data_keys(ctx:Ctx,entity:Uuid)->Each<Str> [read(entity)] @232
+  viewers(ctx:Ctx,entity:Uuid)->Each<Uuid> [read(entity)] @240
+  register_attribute(ctx:Ctx,entity:Uuid,attribute:Key)->Bool [write(entity)] @248
+  act(ctx:Ctx,entity:Uuid,spec:In<ActionSpec>)->Value [write(entity)] @256
+  damage(ctx:Ctx,entity:Uuid,amount:f32,source:In<DamageSpec>)->Bool [write(entity)] @264
+  act_text(ctx:Ctx,entity:Uuid,spec:In<ActionSpec>)->Str [write(entity)] @272
+  touch_attribute(ctx:Ctx,entity:Uuid,attribute:Key) [write(entity)] @280
+  velocity(ctx:Ctx,entity:Uuid)->Vec3 [read(entity)] @288
+  get_many(ctx:Ctx,entity:Uuid,props:Items<u32>,out:ItemsMut<Value>) [read(entity)] @296
+  nbt_bytes(ctx:Ctx,entity:Uuid)->Bytes [read(entity)] @304
+  merge_nbt_bytes(ctx:Ctx,entity:Uuid,nbt:Bytes) [write(entity)] @312
+  drop_slot(ctx:Ctx,player:Uuid,slot:u32,expected:ItemStack,count:u32,spec:In<SpawnSpec>)->Uuid [write(player)] @320
+  prepare_mob(ctx:Ctx,world:WorldHandle,kind:Key,pos:Vec3)->u64 [write(world)] @328
+  spawn_prepared(ctx:Ctx,world:WorldHandle,draft:u64,spec:In<SpawnSpec>)->Uuid [write(world)] @336
+  discard_prepared(plugin:PluginId,draft:u64) [global] @344
+  prepared_property(plugin:PluginId,draft:u64,prop:u32)->f64 [global] @352
+  set_prepared_property(plugin:PluginId,draft:u64,prop:u32,value:f64) [global] @360
+  prepared_attribute(plugin:PluginId,draft:u64,attribute:Key)->AttributeValue [global] @368
+  set_prepared_base(plugin:PluginId,draft:u64,attribute:Key,base:f64) [global] @376
+  prepared_slot(plugin:PluginId,draft:u64,slot:u32)->ItemStack [global] @384
+  set_prepared_slot(plugin:PluginId,draft:u64,slot:u32,stack:ItemStack) [global] @392
+  prepared_data(plugin:PluginId,draft:u64)->Str [global] @400
+  in_box_into(ctx:Ctx,world:WorldHandle,area:Aabb,kind:Key,found:ItemsMut<EntityInfo>)->u32 [read(world)] @408
+  all_into(ctx:Ctx,world:WorldHandle,kind:Key,found:ItemsMut<EntityInfo>)->u32 [read(world)] @416
+  watch_removal(plugin:PluginId,entity:Uuid,watch:Bool) [host] @424
+  teleport_with(ctx:Ctx,entity:Uuid,to:In<Location>,flags:u32) [write(entity)] @432
+  move_now(ctx:Ctx,entity:Uuid,to:In<Location>,flags:u32) [host] @440
+  load_nbt_bytes(ctx:Ctx,entity:Uuid,nbt:Bytes) [write(entity)] @448

@@ -1,20 +1,30 @@
-# To get started with Dependabot version updates, you'll need to specify which
-# package ecosystems to update and where the package manifests are located.
-# Please see the documentation for more information:
-# https://docs.github.com/github/administering-a-repository/configuration-options-for-dependency-updates
-# https://containers.dev/guide/dependabot
-
+# Keeps the pinned GitHub Actions (commit SHAs, version in the comment) and the Docker base
+# images (digests) current. Pull requests go to dev.
 version: 2
 updates:
- - package-ecosystem: "devcontainers"
-   directory: "/"
-   schedule:
-     interval: weekly
- - package-ecosystem: "github-actions"
-   directory: "/"
-   schedule:
-     interval: weekly
- - package-ecosystem: "docker"
-   directory: "/"
-   schedule:
-     interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    # Major versions often change inputs or behaviour and need workflow changes: they come in their
+    # own pull request, apart from the minor and patch updates.
+    groups:
+      actions-major:
+        patterns: ["*"]
+        update-types: ["major"]
+      actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: docker
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      # The Rust version follows rust-toolchain.toml; only its digest is updated here.
+      - dependency-name: rust
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]

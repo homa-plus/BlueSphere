@@ -1,0 +1,124 @@
+abi 1.8
+type RegistryEntryFn = unsafeextern"C"fn(user:*mutc_void,registry:Str,entry:Str,json:Str,out:*constTextOut,)->Status
+const block_type_flag::AIR: u32 = 1
+const block_type_flag::SOLID: u32 = 2
+const block_type_flag::OCCLUDING: u32 = 4
+const block_type_flag::FLAMMABLE: u32 = 8
+const block_type_flag::BURNABLE: u32 = 16
+const block_type_flag::GRAVITY: u32 = 32
+const block_type_flag::BLOCK_ENTITY: u32 = 64
+const block_type_flag::REPLACEABLE: u32 = 128
+const block_type_flag::LIQUID: u32 = 256
+const block_type_flag::ITEM: u32 = 512
+const block_type_flag::COLLISION: u32 = 1024
+const block_type_flag::INTERACTABLE: u32 = 2048
+const item_type_flag::EDIBLE: u32 = 1
+const item_type_flag::RECORD: u32 = 2
+const item_type_flag::COMPOSTABLE: u32 = 4
+const block_state_flag::RANDOM_TICKS: u32 = 1
+const block_state_flag::REQUIRES_TOOL: u32 = 2
+const block_state_flag::OCCLUDING: u32 = 4
+const block_state_flag::SIGNAL_SOURCE: u32 = 8
+const block_state_flag::ANALOG_OUTPUT: u32 = 16
+const block_state_flag::REDSTONE_CONDUCTOR: u32 = 32
+const push_reaction::NORMAL: u32 = 0
+const push_reaction::DESTROY: u32 = 1
+const push_reaction::BLOCK: u32 = 2
+const push_reaction::PUSH_ONLY: u32 = 3
+const mob_category::MONSTER: u32 = 0
+const mob_category::CREATURE: u32 = 1
+const mob_category::AMBIENT: u32 = 2
+const mob_category::AXOLOTLS: u32 = 3
+const mob_category::UNDERGROUND_WATER_CREATURE: u32 = 4
+const mob_category::WATER_CREATURE: u32 = 5
+const mob_category::WATER_AMBIENT: u32 = 6
+const mob_category::MISC: u32 = 7
+const entity_type_flag::FIRE_IMMUNE: u32 = 1
+const entity_type_flag::SUMMONABLE: u32 = 2
+const entity_type_flag::FIXED_SIZE: u32 = 4
+const entity_type_flag::SPAWNS_FAR: u32 = 8
+struct RegistryModifierSpec size=64 align=8
+  size: u32 @0
+  registry: Str @8
+  entry: Str @24
+  run: RegistryEntryFn @40
+  drop: Option<DropFn> @48
+  user: *mutc_void @56
+struct EntityTypeInfo size=24 align=4
+  size: u32 @0
+  category: u32 @4
+  flags: u32 @8
+  width: f32 @12
+  height: f32 @16
+  eye_height: f32 @20
+struct AttributeInfo size=32 align=8
+  size: u32 @0
+  syncable: u32 @4
+  default_value: f64 @8
+  min: f64 @16
+  max: f64 @24
+struct BlockTypeInfo size=40 align=4
+  size: u32 @0
+  default_state: BlockState @4
+  state_count: u32 @8
+  flags: u32 @12
+  hardness: f32 @16
+  blast_resistance: f32 @20
+  friction: f32 @24
+  speed_factor: f32 @28
+  jump_factor: f32 @32
+  first_state: BlockState @36
+struct ItemTypeInfo size=28 align=4
+  size: u32 @0
+  max_stack_size: u32 @4
+  max_damage: u32 @8
+  block_state: BlockState @12
+  flags: u32 @16
+  rarity: u32 @20
+  equip_slot: u32 @24
+struct GameInfo size=64 align=8
+  size: u32 @0
+  data_version: i32 @4
+  protocol: i32 @8
+  minecraft: Str @16
+  brand: Str @32
+  version: Str @48
+struct BlockStateInfo size=52 align=4
+  size: u32 @0
+  flags: u32 @4
+  light_emission: u32 @8
+  map_color: u32 @12
+  push_reaction: u32 @16
+  destroy_speed: f32 @20
+  sound_volume: f32 @24
+  sound_pitch: f32 @28
+  break_sound: Key @32
+  step_sound: Key @36
+  place_sound: Key @40
+  hit_sound: Key @44
+  fall_sound: Key @48
+struct Data size=200 align=8
+  config_load(plugin:PluginId,defaults:Str) [host] @8
+  config_string(plugin:PluginId,key:Str)->Str [host] @16
+  config_int(plugin:PluginId,key:Str)->i64 [host] @24
+  config_float(plugin:PluginId,key:Str)->f64 [host] @32
+  config_bool(plugin:PluginId,key:Str)->Bool [host] @40
+  config_toml(plugin:PluginId,key:Str)->Str [host] @48
+  config_set(plugin:PluginId,key:Str,toml:Str) [host] @56
+  config_save(plugin:PluginId) [host] @64
+  server_rule(plugin:PluginId,name:Str)->Str [global] @72
+  key(plugin:PluginId,name:Str)->Key [host] @80
+  key_name(plugin:PluginId,key:Key)->Str [host] @88
+  registry_entries(plugin:PluginId,registry:Str)->Each<Str> [global] @96
+  registry_entry(plugin:PluginId,registry:Str,entry:Str)->Str [global] @104
+  registry_tags(plugin:PluginId,registry:Str)->Each<Str> [global] @112
+  tag_entries(plugin:PluginId,registry:Str,tag:Str)->Each<Str> [global] @120
+  data_pack_dir(plugin:PluginId)->Str [global] @128
+  data_packs(plugin:PluginId)->Each<Str> [global] @136
+  block_type(plugin:PluginId,block:Key)->BlockTypeInfo [global] @144
+  item_type(plugin:PluginId,item:Key)->ItemTypeInfo [global] @152
+  block_state_info(plugin:PluginId,state:BlockState)->BlockStateInfo [global] @160
+  entity_type(plugin:PluginId,kind:Key)->EntityTypeInfo [global] @168
+  attribute(plugin:PluginId,attribute:Key)->AttributeInfo [global] @176
+  modify_registry(plugin:PluginId,spec:In<RegistryModifierSpec>) [host] @184
+  game(plugin:PluginId)->Each<GameInfo> [host] @192

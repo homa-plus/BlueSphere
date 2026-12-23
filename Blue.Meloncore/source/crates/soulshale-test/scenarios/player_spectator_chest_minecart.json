@@ -1,0 +1,90 @@
+{
+  "description": "A spectator opens chest minecarts (#828): Vanilla opens the menu of any `MenuProvider` entity for spectators (`Player.interactOn`), so the minecart's slots reach the client; a chest minecart with an unrolled loot table answers `container.spectatorCantOpen` instead and keeps its loot table.",
+  "tier": "fast",
+  "player_state": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -57,
+      15
+    ]
+  ],
+  "ticks": 20,
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "pos": [
+        6.5,
+        -60.0,
+        9.5
+      ],
+      "client": true
+    },
+    {
+      "name": "boat",
+      "type": "minecraft:chest_minecart",
+      "pos": [
+        6.5,
+        -60.0,
+        7.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 5
+    },
+    {
+      "name": "loot",
+      "type": "minecraft:chest_minecart",
+      "pos": [
+        9.5,
+        -60.0,
+        9.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 6
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "gamemode spectator alex"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace entity @e[type=minecraft:chest_minecart,x=6,y=-60,z=7,distance=..1,limit=1] container.3 with minecraft:diamond 2"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity @e[type=minecraft:chest_minecart,x=9,y=-60,z=9,distance=..1,limit=1] {LootTable:\"minecraft:chests/simple_dungeon\"}"
+    },
+    {
+      "tick": 4,
+      "op": "interact",
+      "entity": "alex",
+      "target": "boat"
+    },
+    {
+      "tick": 10,
+      "op": "interact",
+      "entity": "alex",
+      "target": "loot"
+    }
+  ]
+}

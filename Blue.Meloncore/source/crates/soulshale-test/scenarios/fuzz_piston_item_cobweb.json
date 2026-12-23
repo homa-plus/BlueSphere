@@ -1,0 +1,114 @@
+{
+  "description": "A piston breaks a cobweb and pushes the dropped string into another cobweb, which slows it. Random parity scenario (#132), shrunk by `cargo xtask parity fuzz`.",
+  "tier": "bulk",
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      7,
+      -56,
+      7
+    ]
+  ],
+  "ticks": 40,
+  "block_entities": true,
+  "player_state": true,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -60,
+        3
+      ],
+      "block": "minecraft:piston[facing=east]"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        3.5,
+        -60.0,
+        0.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "place",
+      "pos": [
+        3,
+        -60,
+        3
+      ],
+      "block": "minecraft:cobweb"
+    },
+    {
+      "tick": 3,
+      "op": "place",
+      "pos": [
+        4,
+        -60,
+        3
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "tick": 5,
+      "op": "use",
+      "entity": "steve",
+      "item": "minecraft:air",
+      "pos": [
+        3,
+        -60,
+        3
+      ]
+    },
+    {
+      "tick": 8,
+      "op": "attack",
+      "entity": "steve",
+      "pos": [
+        3,
+        -60,
+        3
+      ]
+    },
+    {
+      "tick": 12,
+      "op": "place",
+      "pos": [
+        4,
+        -60,
+        3
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "tick": 15,
+      "op": "place",
+      "pos": [
+        2,
+        -60,
+        3
+      ],
+      "block": "minecraft:cobweb"
+    },
+    {
+      "tick": 17,
+      "op": "place",
+      "pos": [
+        0,
+        -60,
+        3
+      ],
+      "block": "minecraft:redstone_block"
+    }
+  ]
+}

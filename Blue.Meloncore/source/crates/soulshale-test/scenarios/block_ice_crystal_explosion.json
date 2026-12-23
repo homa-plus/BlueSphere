@@ -1,0 +1,91 @@
+{
+  "description": "Ice crystals on the floor and on a wall blown up by TNT: each drops itself (survives_explosion) and the ones whose support breaks pop off.",
+  "tier": "fast",
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -56,
+      15
+    ]
+  ],
+  "ticks": 40,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        9,
+        -60,
+        5
+      ],
+      "to": [
+        9,
+        -58,
+        9
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -60,
+        6
+      ],
+      "block": "minecraft:ice_crystal[facing=up]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        7,
+        -60,
+        8
+      ],
+      "block": "minecraft:ice_crystal[facing=up]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -59,
+        7
+      ],
+      "block": "minecraft:ice_crystal[facing=west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -58,
+        6
+      ],
+      "block": "minecraft:ice_crystal[facing=west]"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "summon minecraft:tnt 7.5 -60 6.5 {fuse:1}"
+    }
+  ]
+}

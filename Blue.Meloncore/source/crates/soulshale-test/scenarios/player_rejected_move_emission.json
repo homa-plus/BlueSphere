@@ -1,0 +1,118 @@
+{
+  "description": "A client player walks along a wall in a shallow pool, then reports a move that ends inside the wall. Entity.move(PLAYER) collides the move along the wall and emits before the server rejects the target (isEntityCollidingWithAnythingNew) and sends the player back: the rejected move's collided movement counts towards moveDist too and takes it past nextStep, so the swim sound draws its pitch from the player's random on that tick. The frames hold the player's random.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "player_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      4,
+      -62,
+      4
+    ],
+    [
+      13,
+      -57,
+      14
+    ]
+  ],
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        6,
+        -60,
+        5
+      ],
+      "to": [
+        9,
+        -60,
+        13
+      ],
+      "block": "minecraft:water"
+    },
+    {
+      "op": "fill",
+      "from": [
+        10,
+        -60,
+        5
+      ],
+      "to": [
+        10,
+        -58,
+        13
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "ticks": 12,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        9.5,
+        -60.0,
+        6.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4023000000000000c04e000000000000401b33333333333301",
+      "what": "MovePlayerPos { x: 9.5, y: -60.0, z: 6.8, on_ground: true }"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4023000000000000c04e000000000000401c66666666666601",
+      "what": "MovePlayerPos { x: 9.5, y: -60.0, z: 7.1, on_ground: true }"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4023000000000000c04e000000000000401d99999999999a01",
+      "what": "MovePlayerPos { x: 9.5, y: -60.0, z: 7.4, on_ground: true }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4023000000000000c04e000000000000401ecccccccccccd01",
+      "what": "MovePlayerPos { x: 9.5, y: -60.0, z: 7.7, on_ground: true }"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4023000000000000c04e000000000000402000000000000001",
+      "what": "MovePlayerPos { x: 9.5, y: -60.0, z: 8.0, on_ground: true }"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4023cccccccccccdc04e000000000000402099999999999a01",
+      "what": "MovePlayerPos { x: 9.9, y: -60.0, z: 8.3, on_ground: true }"
+    }
+  ]
+}

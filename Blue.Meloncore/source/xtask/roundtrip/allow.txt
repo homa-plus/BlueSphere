@@ -1,0 +1,282 @@
+# Known harmless differences of `cargo xtask roundtrip` (#476). One per line:
+#   <pairs> <pattern>
+# <pairs>: a comma list of compared pairs as in summary.md (v0-x1, x1-x1v, ...) or *.
+# <pattern>: a glob (* is any text) over "<kind> <path>" as in the diff-*.txt files, e.g.
+#   only B */entities/r.mca@/Entities[U]/Fire, or "log <level> <message>" for a server log line
+#   (digits shown as #). A comment line above each entry says why it is harmless.
+#
+# Pairs where Soulshale writes a world: v0-x1 v0-x2e n0-n0x p0-p0x s0-s0x v0-xu; pairs where
+# Vanilla, Paper or Spigot read a world Soulshale wrote: x1-x1v x2e-x2v n0-n0v n1e-n1v p0x-p0xp
+# s0x-s0xs. "only *" covers both directions.
+
+# --- Server logs -------------------------------------------------------------------------------
+# The test servers run offline and the test player leaves after a few seconds.
+* log WARN **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+* log WARN The server runs in offline mode: player identities are not verified
+* log WARN Suspicious disconnect: * after joining: closed by the client
+* log WARN handleDisconnection() called twice
+# Paper's built-in data pack and Spigot's bukkit pack only exist on those servers.
+p0-p0x log WARN Missing data pack paper
+s0-s0x log WARN Error reading pack metadata, attempting fallback type: invalid min_format
+s0-s0x log WARN loot tables: ./world/datapacks/bukkit has no data directory
+
+# --- level.dat ---------------------------------------------------------------------------------
+# Soulshale adds its brand and its own section, marks the world as modded (like Paper does) and
+# drops Paper's built-in pack from the enabled list while it does not exist.
+* only * level.dat/Data/ServerBrands[]
+* only * level.dat/Data/soulshale
+* value level.dat/Data/WasModded
+p0-p0x,p0x-p0xp only * level.dat/Data/DataPacks/Enabled[]
+# Paper 26 keeps game rules, weather and clocks per world; Soulshale also writes the shared files
+# Vanilla uses. Its game time and clock ticks count Vanilla's first tick, which runs before the
+# console's freeze; Paper's do not.
+p0-p0x file only B data/minecraft/game_rules.dat
+p0-p0x file only B data/minecraft/weather.dat
+p0-p0x value data/minecraft/world_clocks.dat/data/*/total_ticks
+p0-p0x value level.dat/Data/Time
+# Values per world: the game time of our last save, by which we notice that another server wrote
+# since, and Paper's own file of each world, whose game time we keep current. Our spawn names its
+# dimension, as in level.dat; Paper leaves it out when it saves. Vanilla needs the world generation
+# settings Paper keeps with each world in the world folder too, so we copy them there.
+n0-n0x value level.dat/Data/soulshale/time
+p0-p0x value dimensions/*/data/paper/level_overrides.dat/data/game_time
+p0-p0x only B dimensions/*/data/paper/level_overrides.dat/data/spawn/dimension
+p0x-p0xp only A dimensions/*/data/paper/level_overrides.dat/data/spawn/dimension
+p0-p0x file only B data/minecraft/world_gen_settings.dat
+# The test sets a rule in the overworld only, which is that world's own on Paper.
+p0-p0x log WARN Other worlds have other game rules or another difficulty than the main world.*
+
+# --- World UUIDs -------------------------------------------------------------------------------
+# A world has its UUID where Paper keeps it; Vanilla ignores the file. Two servers that upgrade
+# the same old world without one draw two random ones.
+v0-x1,v0-x2e,v0-xu,o1204v-o1204x,o1214v-o1214x,o12111v-o12111x file only B dimensions/*/data/paper/metadata.dat
+o12111x-o12111s value dimensions/*/data/paper/metadata.dat/data/uuid
+
+# --- Entities: format differences Vanilla reads alike (#461) ------------------------------------
+# No Air/Fire/fall_distance on area effect clouds, end crystals, ominous item spawners,
+# fireballs, tridents; Fire:-1 kept on vehicles; LeftOwner:0b; armor stand Pose with all parts;
+# attribute base values written for every instantiated attribute.
+* only * */Entities[U]/Air
+* only * */Entities[U]/Fire
+* value */Entities[U]/Fire
+* only * */Entities[U]/fall_distance
+* only * */Entities[U]/LeftOwner
+* only * */Entities[U]/Pose/*
+* len */attributes
+* only * */attributes[*
+# Paper writes empty Items lists (only empty ones: a missing filled list is lost contents) and
+# the experience orb Value as an int.
+p0-p0x,p0x-p0xp only * empty */Entities[U]/Items
+p0-p0x,p0x-p0xp only * empty */block_entities[P]/Items
+p0-p0x,p0x-p0xp type */Entities[U]/Value
+# Paper and Spigot add their keys again on entities Soulshale saved (it keeps those it read).
+p0x-p0xp,s0x-s0xs only B */Entities[U]/Bukkit.updateLevel
+p0x-p0xp,s0x-s0xs only B */Entities[U]/Spigot.ticksLived
+p0x-p0xp,s0x-s0xs only B */Entities[U]/WorldUUID*
+p0x-p0xp only B */Entities[U]/Paper.Origin*
+p0x-p0xp only B */Entities[U]/Paper.SpawnReason
+# Known open gap (Gameplay, #461): trident damage is saved as 2.0.
+p0-p0x value */Entities[U]/damage
+
+# --- Chunks ------------------------------------------------------------------------------------
+# Light: all-zero sky light arrays where Vanilla writes none, light recomputed on load; Paper's
+# Starlight marks are dropped (Paper rejects stale ones) and its isLightOn differs.
+* only * */region/r.mca@/sections[]/SkyLight
+* only * */region/r.mca@/sections[]/BlockLight
+* value */region/r.mca@/sections[]/SkyLight
+* value */region/r.mca@/sections[]/BlockLight
+* only * */region/r.mca@/sections[]
+p0-p0x,p0x-p0xp only * */region/r.mca@/*starlight.*
+p0-p0x,p0x-p0xp value */region/r.mca@/isLightOn
+p0-p0x only A */region/r.mca@/isLightOn
+# Chunks Soulshale keeps unlit (only loaded as neighbours) it writes like Vanilla without the
+# flag, Paper with isLightOn:0b.
+p0x-p0xp only B */region/r.mca@/isLightOn
+p0-p0x,p0x-p0xp value */region/r.mca@/LastUpdate
+# LastUpdate of the Nether and End chunks: the world's game time at save.
+* value */the_end/region/r.mca@/LastUpdate
+* value */the_nether/region/r.mca@/LastUpdate
+# Chunk tickets of the player's chunk: the joining player stands at a chunk border.
+s0x-s0xs value */chunk_tickets.dat/data/tickets[]/chunk_pos
+
+# --- Worlds Soulshale made (made-anvil, made-own) ----------------------------------------------
+# Vanilla compacts the block and biome palettes Soulshale's generator wrote and runs the
+# post-processing marks of the chunks (shapes of fences, panes, stairs, ...).
+n0-n0v,n1e-n1v,n0-n0x,s0-s0x */region/r.mca@/sections[]/block_states*
+n0-n0v,n1e-n1v */region/r.mca@/sections[]/biomes*
+n0-n0v,n1e-n1v,n0-n0x,s0-s0x * */region/r.mca@/PostProcessing[]*
+n0-n0v,n1e-n1v * */region/r.mca@/block_ticks*
+n0-n0v,n1e-n1v * */region/r.mca@/Heightmaps/*
+# Fields Vanilla adds with their defaults to what Soulshale wrote: boss bar flags, player brain,
+# scoreboard criteria and display names in Vanilla's component form, world borders of the
+# other dimensions, the scheduled events file, POI ticket counts.
+n0-n0v,n1e-n1v * data/minecraft/custom_boss_events.dat/*
+n0-n0v,n1e-n1v * data/minecraft/scoreboard.dat/*
+n0-n0v,n1e-n1v file only B data/minecraft/scheduled_events.dat
+n0-n0v,n1e-n1v file only B */data/minecraft/world_border.dat
+n0-n0v,n1e-n1v * */poi/r.mca@/*
+n0-n0v,n1e-n1v only B players/data/<uuid>.dat/*
+n0-n0v,n1e-n1v len players/data/<uuid>.dat/*
+n0-n0v,n1e-n1v value players/data/<uuid>.dat/*
+n0-n0v,n1e-n1v value */Entities[U]/*
+n0-n0v,n1e-n1v value */Entities[U]/Passengers[U]/*
+n0-n0x value players/data/<uuid>.dat/food*
+
+# --- Ticking for a few seconds (ticking) -------------------------------------------------------
+# Random timing: projectiles at rest, sounds, rotations, players' motion, copper golem statues.
+v0-xu value */Entities[U]/*
+v0-xu only * */Entities[U]/*
+v0-xu * */region/r.mca@/block_entities*
+v0-xu * */region/r.mca@/fluid_ticks*
+v0-xu value players/data/<uuid>.dat/*
+# The Vanilla world holds water ticks that wash gravel into a cave at chunk -3,-1; Soulshale may
+# stop while it still falls.
+v0-xu file only B dimensions/minecraft/overworld/entities/r.-1.-1.mca
+
+# --- Spigot's startup tick ---------------------------------------------------------------------
+# Spigot runs a tick before the freeze: entities move and count down (a lead falls), the jukebox
+# counter and the player's position change.
+s0x-s0xs value */Entities[U]/*
+s0x-s0xs value players/data/<uuid>.dat/Pos[]
+# Whether the entities of its forced chunks are loaded in that tick varies the same way: when
+# they are, the leashed wolf finds its fence knot and homes at it (`PathfinderMob.whenLeashedTo`,
+# Vanilla does the same in every leash tick; the game stays frozen in the Soulshale run).
+s0x-s0xs only B */Entities[U]/home_pos
+s0x-s0xs only B */Entities[U]/home_radius
+# Whether its forced chunks are loaded and ticking in that tick varies from run to run (the s0-ss
+# baseline of one commit has their changes in some runs and not in others): then block entities
+# count (furnaces, hoppers, hives, jukeboxes), a sculk sensor takes its pending vibration, a
+# spawner picks its spawn_data, a vault sets state_updating_resumes_at, and scheduled block and
+# fluid ticks run (water flows a block).
+s0x-s0xs * */region/r.mca@/block_entities[P]/*
+s0x-s0xs * */region/r.mca@/block_ticks*
+s0x-s0xs * */region/r.mca@/fluid_ticks*
+s0x-s0xs value */region/r.mca@/sections[]/block_states
+
+# --- The joining player ------------------------------------------------------------------------
+# Motion and onGround of the player who joins for a few seconds.
+* value players/data/<uuid>.dat/Motion[]
+* value players/data/<uuid>.dat/OnGround
+# With the vanilla profile (storage.extra-data = "soulshale") Soulshale keeps when the player
+# played in its own compound of the player's file, like its section of level.dat: Vanilla drops
+# it, the next Soulshale run updates it.
+* only * players/data/<uuid>.dat/soulshale
+* value players/data/<uuid>.dat/soulshale/*
+# Paper and Spigot look for the player's world by these keys before Dimension; Soulshale drops them, as they
+# name the world of the last session there, and they write them again.
+p0-p0x,s0-s0x only A players/data/<uuid>.dat/WorldUUID*
+p0x-p0xp,s0x-s0xs only B players/data/<uuid>.dat/WorldUUID*
+
+# --- Old worlds upgraded (old) -----------------------------------------------------------------
+# Both servers save every chunk, entity and POI record they upgraded (#1049), but they load a
+# different area (#1092). 26.4's MoveNoiseBiomesFix sets an old chunk back to noise_biomes with
+# `retrogen` (only the biomes step runs again). Vanilla's ChunkGenerationTask then can't load the
+# chunk without generation and schedules it with the radii of the generation pyramid: every chunk
+# up to 11 around each chunk that must be full is loaded (1213 records of the 1.20.4 world, 225 in
+# Soulshale, which only loads the neighbours the biome zoom reads), and the old chunks it needs
+# at `biomes` or later (two rings further than Soulshale) finish their retrogen and are full
+# again. That is a loading detail with no result in the world: the blocks of every upgraded old
+# chunk stay as stored in both servers, the chunks full in both are the same in blocks and
+# biomes (1.20.4), and the records only Vanilla rewrote are what Soulshale reads from the old
+# record through the same data fixers. The only effect of where the upgrade stops is the biome
+# zoom at that edge: a chunk reads a neighbour's noise biomes, or its zoomed biomes if the
+# neighbour already finished; that depends on thread timing in Vanilla itself (two Vanilla runs
+# of the 1.20.4 world differ in three such chunks), so Soulshale keeps the noise biomes for its
+# neighbours instead. Further differences of the proto chunks around (new features and loot
+# chests, block and fluid ticks, heightmaps, post-processing, carving mask) come from which of
+# them each server generated further before the save, and from the order in which neighbouring
+# chunks ran their features, which follows thread timing: two Vanilla runs of the 1.21.11 world
+# differ in block states, block tick lists (length, order, positions) and fluid ticks of such
+# chunks. The block tick and post-processing lists of a chunk Soulshale generated further are
+# therefore compared as a whole like the fluid ticks.
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value dimensions/*/region/r.mca@/DataVersion
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value dimensions/*/poi/r.mca@/DataVersion
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only * dimensions/*/region/r.mca@/Status
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x * dimensions/*/region/r.mca@/status
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only * dimensions/*/region/r.mca@/isLightOn
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only * dimensions/*/region/r.mca@/blending_data*
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only * dimensions/*/region/r.mca@/retrogen
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x * dimensions/*/region/r.mca@/Heightmaps/*
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value dimensions/*/region/r.mca@/LastUpdate
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x * dimensions/*/region/r.mca@/sections[]/biomes*
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value dimensions/*/region/r.mca@/sections[]/block_states
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only * dimensions/*/region/r.mca@/sections[]/noise_biomes
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x * dimensions/*/region/r.mca@/PostProcessing[]*
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only * dimensions/*/region/r.mca@/carving_mask
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B dimensions/*/region/r.mca@/entities
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only A dimensions/*/region/r.mca@/block_entities[P]
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x * dimensions/*/region/r.mca@/block_ticks*
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x * dimensions/*/region/r.mca@/fluid_ticks[]*
+# The fluid tick count of a chunk the upgrade generates on: Vanilla's own two upgrades differ in
+# it (decoration order), and Soulshale keeps a fixed count apart from Vanilla's in two chunks
+# (water ticks at a chunk edge, stale ticks under a shipwreck). Ticks the old world saved are kept.
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x len dimensions/*/region/r.mca@/fluid_ticks
+# Fields Vanilla writes through its codecs once it loaded the data and Soulshale keeps as the
+# data fixers left them; both read alike: a plain text name as {text}, map decoration types
+# without namespace, a mineshaft piece's D as an int, the id of structure starts, the default
+# height_adjusted of shipwrecks, References in stored order, POI free_tickets:0, empty components
+# and keepPacked:0b on block entities.
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x type dimensions/*/region/r.mca@/block_entities[P]/Items[]/components/minecraft:custom_name
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value dimensions/*/region/r.mca@/block_entities[P]/Items[]/components/minecraft:map_decorations/+/type
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only A dimensions/*/region/r.mca@/block_entities[P]/components
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only A dimensions/*/region/r.mca@/block_entities[P]/keepPacked
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x type dimensions/*/region/r.mca@/structures/starts/*/Children[]/D
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B dimensions/*/region/r.mca@/structures/starts/*/id
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only A dimensions/*/region/r.mca@/structures/starts/*/height_adjusted
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value dimensions/*/region/r.mca@/structures/References/*
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B dimensions/*/poi/r.mca@/Sections/*/Records[]/free_tickets
+# An old AngerTime of 0 turns into anger_end_time at the game time in Vanilla and 0 in
+# Soulshale: both mean not angry.
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value */entities/r.mca@/Entities[U]*/anger_end_time
+# Two Soulshale runs: whether a retrogen chunk is full again at the save depends on timing.
+o12111x-o12111s value */region/r.mca@/LastUpdate
+o12111x-o12111s only * */region/r.mca@/retrogen
+# Two Soulshale runs: which scheduled ticks of the upgraded chunks already ran at the save, and
+# in which order the rest were scheduled, depends on when each chunk became ticking; Vanilla's
+# own two upgrades differ the same way (o12111v-o12111w: count and order of the fluid ticks).
+o12111x-o12111s * */region/r.mca@/fluid_ticks*
+o12111x-o12111s * */region/r.mca@/block_ticks*
+# Saved data is written in the version that saves it: Vanilla keeps the upgraded file of 4772
+# until it changes, Soulshale writes weather and clocks on each save and the upgraded files at
+# once. Vanilla 26.4 leaves out fields at their default value (boss bar flags, objective
+# criteria and render type, team options), Soulshale keeps them as stored; both read alike.
+# Vanilla's kept clock file still has `paused`, Soulshale's has the End clock Vanilla adds
+# once it writes the file; Vanilla writes an empty stopwatch file.
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value *data/minecraft/*.dat/DataVersion
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B data/minecraft/custom_boss_events.dat/data/*/*
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B data/minecraft/scoreboard.dat/data/Objectives[]/*
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B data/minecraft/scoreboard.dat/data/Teams[]/*
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only A data/minecraft/world_clocks.dat/data/*/paused
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B data/minecraft/world_clocks.dat/data/minecraft:the_end
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x file only A data/minecraft/stopwatches.dat
+# The first start upgrades the spawn area of the old world on the server thread (#1049).
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x,o12111x-o12111s log WARN Server thread has been busy for *
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x,o12111x-o12111s log WARN The server has not responded for *
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x log WARN Can't keep up! Is the server overloaded? Running *
+# Vanilla keeps the moved raids file as it was stored until it changes (read with the renames
+# of 4309); Soulshale writes it upgraded. Vanilla leaves out ticks_left:0 of forced tickets.
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only A */data/minecraft/raids.dat/data/NextAvailableID
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only A */data/minecraft/raids.dat/data/Raids
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only A */data/minecraft/raids.dat/data/Tick
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B */data/minecraft/raids.dat/data/next_id
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B */data/minecraft/raids.dat/data/raids
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B */data/minecraft/raids.dat/data/tick
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B */data/minecraft/chunk_tickets.dat/data/tickets[]/ticks_left
+# Scores are listed in hash order.
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value data/minecraft/scoreboard.dat/data/PlayerScores[]/*
+# The test player joins these worlds for the first time. The servers keep it for a different
+# number of ticks, which its time statistics and warden warning timer count.
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value players/stats/<uuid>.json/stats/minecraft:custom/*
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value players/data/<uuid>.dat/warden_spawn_tracker/ticks_since_last_warning
+# The joining player's spawn spot is spread at random.
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x,o12111x-o12111s value players/data/<uuid>.dat/Pos[]
+# Both are Soulshale runs: their join times differ. Spigot's layout keeps level.dat in the
+# dimension folders it moves the dimensions out of.
+o12111x-o12111s file only B level.dat
+
+# --- Data of mods and other servers (mod) -------------------------------------------------------
+# Lost on load like in Vanilla (#1050): a block entity without its block, unknown items,
+# unknown biomes (Vanilla: plains).
+m0-m0x only A */region/r.mca@/block_entities[P]
+m0-m0x value */region/r.mca@/sections[]/biomes
+m0-m0x * players/data/<uuid>.dat/Inventory*

@@ -1,0 +1,59 @@
+{
+  "description": "Equipping armour by command plays the equip sound with a seed from the player's own random (LivingEntity.onEquipItem), so the spread of an item the player throws later stays in step with Vanilla: tick 2 puts cobblestone into slot 10 and an iron chestplate into armor.chest by command, tick 6 throws the cobblestone stack by a container_click Throw.",
+  "tier": "fast",
+  "time": 6000,
+  "player_state": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -4,
+      -61,
+      -4
+    ],
+    [
+      8,
+      -57,
+      8
+    ]
+  ],
+  "ticks": 12,
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        30
+      ],
+      "food": 4
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace entity alex container.10 with minecraft:cobblestone 8"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "item replace entity alex armor.chest with minecraft:iron_chestplate"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "container_click",
+      "data": "0000000a00040000",
+      "what": "ContainerClick { container_id: 0, state_id: 0, slot: 10, button: 0, input: Throw, changed: [], carried: HashedStack { item: None } }"
+    }
+  ]
+}

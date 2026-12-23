@@ -1,0 +1,27 @@
+{
+  "description": "A client player gets off a donkey by sneaking (#760): AbstractHorse.getDismountLocationInDirection climbs the blocks beside the rider's main hand while they stay below the jump limit (maxY + 0.75; the bytecode's do-while runs while y < limit), so a right side 2 blocks and 3 snow layers higher takes it; with 4 snow layers it is too high and the left side does.",
+  "tier": "fast",
+  "rules": {"spawn_monsters": "false"},
+  "region": [[0, -61, 0], [15, -54, 15]],
+  "ticks": 30,
+  "setup": [
+    {"op": "fill", "from": [0, -60, 0], "to": [15, -60, 15], "block": "minecraft:stone"},
+    {"op": "fill", "from": [5, -59, 6], "to": [7, -58, 11], "block": "minecraft:stone"},
+    {"op": "fill", "from": [5, -57, 6], "to": [7, -57, 11], "block": "minecraft:snow[layers=3]"},
+    {"op": "fill", "from": [5, -59, 1], "to": [7, -58, 4], "block": "minecraft:stone"},
+    {"op": "fill", "from": [5, -57, 1], "to": [7, -57, 4], "block": "minecraft:snow[layers=4]"}
+  ],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "client": true, "pos": [12.5, -59.0, 13.5], "rot": [0, 0]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:donkey 8.5 -59 8.5 {NoAI:1b,Tame:1b,Rotation:[0f,0f],Tags:[\"a\"]}"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:donkey 8.5 -59 2.5 {NoAI:1b,Tame:1b,Rotation:[0f,0f],Tags:[\"b\"]}"},
+    {"tick": 3, "op": "command", "command": "ride steve mount @e[type=minecraft:donkey,tag=a,limit=1]"},
+    {"tick": 8, "op": "packet", "entity": "steve", "packet": "player_input", "data": "20", "what": "PlayerInput { shift }"},
+    {"tick": 9, "op": "packet", "entity": "steve", "packet": "player_input", "data": "00", "what": "PlayerInput { }"},
+    {"tick": 15, "op": "command", "command": "ride steve mount @e[type=minecraft:donkey,tag=b,limit=1]"},
+    {"tick": 20, "op": "packet", "entity": "steve", "packet": "player_input", "data": "20", "what": "PlayerInput { shift }"},
+    {"tick": 21, "op": "packet", "entity": "steve", "packet": "player_input", "data": "00", "what": "PlayerInput { }"}
+  ]
+}

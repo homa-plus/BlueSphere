@@ -1,0 +1,143 @@
+{
+ "tier": "fast",
+ "world": {
+  "seed": 372,
+  "snapshot": "snapshots/ancient_city"
+ },
+ "dimensions": true,
+ "client_view": "events",
+ "client_packets": true,
+ "client_combat": true,
+  "client_effects": true,
+ "feedback": true,
+ "difficulty": "normal",
+ "region": [
+  [
+   -2528,
+   -53,
+   -1062
+  ],
+  [
+   -2504,
+   -43,
+   -1038
+  ]
+ ],
+ "description": "A real Ancient City (seed 372): a warden hurt by a pig gets angry at it, roars, chases it and kills it in melee; a player on a one-block pillar out of reach throws two snowballs onto the floor (projectile vibrations: anger 10, then 35 with the recent projectile and the position of the owner as the disturbance), then hurts the warden: it roars at the player, cannot reach it and fires a sonic boom once its cooldown from setAttackTarget is over (Resistance II keeps the player alive).",
+ "ticks": 520,
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    -2513,
+    -51,
+    -1044
+   ],
+   "to": [
+    -2513,
+    -47,
+    -1044
+   ],
+   "block": "minecraft:deepslate_bricks"
+  }
+ ],
+ "entities": [
+  {
+   "name": "alex",
+   "type": "minecraft:player",
+   "client": true,
+   "pos": [
+    -2512.5,
+    -46.0,
+    -1043.5
+   ],
+   "rot": [
+    180,
+    0
+   ],
+   "inventory": [
+    [
+     0,
+     "minecraft:snowball",
+     16
+    ]
+   ]
+  },
+  {
+   "name": "warden",
+   "type": "minecraft:warden",
+   "pos": [
+    -2514.5,
+    -51.0,
+    -1050.5
+   ],
+   "rot": [
+    0,
+    0
+   ],
+   "seed": 7561
+  },
+  {
+   "name": "pig",
+   "type": "minecraft:pig",
+   "pos": [
+    -2514.5,
+    -51.0,
+    -1056.5
+   ],
+   "rot": [
+    0,
+    0
+   ],
+   "seed": 7562
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "effect give 56414e49-0000-0001-0000-000000000000 minecraft:resistance infinite 1 true"
+  },
+  {
+   "tick": 2,
+   "op": "command",
+   "command": "damage 56414e49-0000-0002-0000-000000001d89 1 minecraft:mob_attack by 56414e49-0000-0003-0000-000000001d8a"
+  },
+  {
+   "tick": 10,
+   "op": "packet",
+   "entity": "alex",
+   "packet": "use_item",
+   "data": "00014334000042700000",
+   "what": "UseItem { hand: MainHand, sequence: 1, y_rot: 180.0, x_rot: 60.0 }"
+  },
+  {
+   "tick": 30,
+   "op": "command",
+   "command": "data get entity @e[type=minecraft:warden,limit=1] anger"
+  },
+  {
+   "tick": 60,
+   "op": "packet",
+   "entity": "alex",
+   "packet": "use_item",
+   "data": "00024334000042700000",
+   "what": "UseItem { hand: MainHand, sequence: 2, y_rot: 180.0, x_rot: 60.0 }"
+  },
+  {
+   "tick": 80,
+   "op": "command",
+   "command": "data get entity @e[type=minecraft:warden,limit=1] anger"
+  },
+  {
+   "tick": 160,
+   "op": "command",
+   "command": "damage 56414e49-0000-0002-0000-000000001d89 1 minecraft:player_attack by 56414e49-0000-0001-0000-000000000000"
+  },
+  {
+   "tick": 170,
+   "op": "command",
+   "command": "data get entity @e[type=minecraft:warden,limit=1] anger"
+  }
+ ]
+}

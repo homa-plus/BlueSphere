@@ -1,0 +1,195 @@
+{
+  "description": "End crystals in the End during the dragon fight explode with ExplosionInteraction.BLOCK whatever mob griefing says: a crystal hovering over end stone and hit by a snowball digs into it, a player's crystal on obsidian set onto end stone breaks the walls beside it (mob griefing off), and the pillar crystals at x 42 (on) and -42 (off), hurt by /damage outside the entity tick, explode as well: their downward rays die in the bedrock and obsidian, so the end stone rings around the pillar tops stay.",
+  "tier": "fast",
+  "dimensions": true,
+  "end": "normal",
+  "dimension": "minecraft:the_end",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -50,
+      66,
+      -18
+    ],
+    [
+      50,
+      108,
+      8
+    ]
+  ],
+  "ticks": 45,
+  "setup": [
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        4,
+        70,
+        -16
+      ],
+      "to": [
+        36,
+        72,
+        -4
+      ],
+      "block": "minecraft:end_stone"
+    },
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        8,
+        73,
+        -12
+      ],
+      "to": [
+        8,
+        75,
+        -8
+      ],
+      "block": "minecraft:end_stone"
+    },
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        14,
+        73,
+        -12
+      ],
+      "to": [
+        14,
+        74,
+        -8
+      ],
+      "block": "minecraft:oak_planks"
+    },
+    {
+      "op": "set",
+      "dimension": "minecraft:the_end",
+      "pos": [
+        29,
+        73,
+        -10
+      ],
+      "block": "minecraft:obsidian"
+    },
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        26,
+        73,
+        -12
+      ],
+      "to": [
+        26,
+        75,
+        -8
+      ],
+      "block": "minecraft:end_stone"
+    },
+    {
+      "op": "fill",
+      "dimension": "minecraft:the_end",
+      "from": [
+        32,
+        73,
+        -12
+      ],
+      "to": [
+        32,
+        74,
+        -8
+      ],
+      "block": "minecraft:oak_planks"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        8.5,
+        -60.0,
+        8.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute in minecraft:the_end run tp steve 20.5 73.0 -15.5 0 0"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "effect give steve minecraft:resistance 30 4"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "execute in minecraft:the_end run summon minecraft:end_crystal 11.5 75 -9.5 {ShowBottom:0b}"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "execute in minecraft:the_end run tp steve 27.5 73.0 -13.5 0 0"
+    },
+    {
+      "tick": 5,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        29,
+        73,
+        -10
+      ],
+      "item": "minecraft:end_crystal",
+      "face": "up"
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "execute in minecraft:the_end run tp steve 20.5 73.0 -15.5 0 0"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute in minecraft:the_end run execute positioned 42.5 100 0.5 as @e[type=minecraft:end_crystal,sort=nearest,limit=1] at @s run fill ~-6 ~-1 ~-6 ~6 ~-1 ~6 minecraft:end_stone replace air"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute in minecraft:the_end run execute positioned -41.5 100 0.5 as @e[type=minecraft:end_crystal,sort=nearest,limit=1] at @s run fill ~-6 ~-1 ~-6 ~6 ~-1 ~6 minecraft:end_stone replace air"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "execute in minecraft:the_end run summon minecraft:snowball 11.5 78.5 -9.5 {Motion:[0.0,-1.0,0.0]}"
+    },
+    {
+      "tick": 12,
+      "op": "command",
+      "command": "execute in minecraft:the_end run execute positioned 42.5 100 0.5 run damage @e[type=minecraft:end_crystal,sort=nearest,limit=1] 1 minecraft:player_attack by steve"
+    },
+    {
+      "tick": 30,
+      "op": "command",
+      "command": "gamerule mob_griefing false"
+    },
+    {
+      "tick": 32,
+      "op": "command",
+      "command": "execute in minecraft:the_end run summon minecraft:snowball 29.5 77.5 -9.5 {Motion:[0.0,-1.0,0.0]}"
+    },
+    {
+      "tick": 34,
+      "op": "command",
+      "command": "execute in minecraft:the_end run execute positioned -41.5 100 0.5 run damage @e[type=minecraft:end_crystal,sort=nearest,limit=1] 1 minecraft:player_attack by steve"
+    }
+  ]
+}

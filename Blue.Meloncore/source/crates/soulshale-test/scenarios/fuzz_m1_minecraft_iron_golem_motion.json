@@ -1,0 +1,99 @@
+{
+  "description": "Random parity scenario (#132), seed 15075, shrunk: m1 (minecraft:iron_golem): motion.",
+  "tier": "fast",
+  "time": 1000,
+  "difficulty": "normal",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 59,
+  "setup": [],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        3.5,
+        -60.0,
+        9.5
+      ],
+      "rot": [
+        225.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:cobblestone",
+          32
+        ],
+        [
+          1,
+          "minecraft:torch",
+          16
+        ]
+      ],
+      "food": 17
+    },
+    {
+      "name": "m1",
+      "type": "minecraft:iron_golem",
+      "pos": [
+        0.5,
+        -60,
+        7.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "seed": 50724,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "p",
+      "packet": "attack",
+      "data": "00",
+      "what": "Attack { entity_id: 0 }",
+      "target": "m1"
+    },
+    {
+      "tick": 39,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_rot",
+      "data": "8000000042b4000001",
+      "what": "MovePlayerRot { y_rot: -0.0, x_rot: 90.0, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 40,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 40,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "400c000000000000c04e000000000000402300000000000001",
+      "what": "MovePlayerPos { x: 3.5, y: -60.0, z: 9.5, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    }
+  ]
+}

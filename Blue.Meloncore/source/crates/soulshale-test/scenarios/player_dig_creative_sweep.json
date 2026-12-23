@@ -1,0 +1,83 @@
+{
+  "description": "A creative player holds the attack button and sweeps over two oak logs: every start breaks a log at once, the client waits 5 ticks between them (destroyDelay) and never aborts. Every packet the player gets must match Vanilla.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "dimensions": true,
+  "client_view": "events",
+  "client_packets": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      4,
+      -62,
+      3
+    ],
+    [
+      12,
+      -56,
+      11
+    ]
+  ],
+  "ticks": 25,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -59,
+        7
+      ],
+      "block": "minecraft:oak_log"
+    },
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -58,
+        7
+      ],
+      "block": "minecraft:oak_log"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "gamemode creative p"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "000000020000007fc50201",
+      "what": "PlayerAction { action: StartDestroyBlock, pos: [8, -59, 7], direction: 2, sequence: 1 }"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "000000020000007fc60202",
+      "what": "PlayerAction { action: StartDestroyBlock, pos: [8, -58, 7], direction: 2, sequence: 2 }"
+    }
+  ]
+}

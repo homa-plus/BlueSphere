@@ -1,0 +1,14 @@
+abi 1.0
+const loot_flag::SEED: u32 = 1
+const loot_flag::ENTITY: u32 = 2
+const loot_flag::KILLER: u32 = 4
+struct LootParams size=80 align=8
+  size: u32 @0
+  flags: u32 @4
+  origin: Vec3 @8
+  entity: Uuid @32
+  killer: Uuid @48
+  luck: f32 @64
+  seed: i64 @72
+struct Loot size=16 align=8
+  roll(ctx:Ctx,world:WorldHandle,table:Key,params:In<LootParams>)->Each<ItemStack> [read(world)] @8

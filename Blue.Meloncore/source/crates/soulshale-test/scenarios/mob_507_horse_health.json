@@ -1,0 +1,47 @@
+{
+  "description": "A summoned horse rolls its max health, speed and jump strength (AbstractHorse.randomizeAttributes) and starts at the 53 of its type's default, capped to the rolled max health on its first tick. The client of a player nearby gets the rolled attributes with the horse's pairing data (ServerEntity.sendPairingData), so the mount's health bar shows the real max health (#507).",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_packets": true,
+  "client_attributes": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -8,
+      -61,
+      -8
+    ],
+    [
+      15,
+      -55,
+      15
+    ]
+  ],
+  "ticks": 8,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        -90,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:horse 6.5 -60 2.5"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "description": "BeePollinateGoal.findNearbyFlower searches findBlocksInBoxByManhattanDistance(blockPosition, 5): by distance, x, then y, then z before its mirror; of two flowers at the same distance north and south of the bee it takes the south one (+z) (#629).",
+  "tier": "fast",
+  "level_rng": true,
+  "time": 1000,
+  "rules": {"spawn_monsters": "false", "spawn_mobs": "false"},
+  "region": [[0, -61, 0], [15, -55, 15]],
+  "ticks": 160,
+  "setup": [
+    {"op": "set", "pos": [7, -60, 5], "block": "minecraft:poppy"},
+    {"op": "set", "pos": [7, -60, 9], "block": "minecraft:dandelion"}
+  ],
+  "entities": [
+    {"name": "bee", "type": "minecraft:bee", "pos": [7.5, -59.0, 7.5], "seed": 31, "finalize": false}
+  ]
+}

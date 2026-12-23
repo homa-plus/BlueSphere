@@ -1,0 +1,18 @@
+{
+  "description": "Thrown trident NBT (#475): a trident keeps the `damage` (baseDamage) it was given, and one without gravity at rest stays in the air (`applyGravity` adds nothing), never landing or dealing its damage, while one with gravity falls and lands.",
+  "tier": "fast",
+  "feedback": true,
+  "rules": {"spawn_monsters": "false"},
+  "region": [[0, -61, 0], [15, -50, 15]],
+  "ticks": 40,
+  "entities": [{"name": "steve", "type": "minecraft:player", "pos": [1.5, -60.0, 12.5]}],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:trident 3.5 -55 3.5 {UUID:[I;11,11,11,11],NoGravity:1b,damage:5.0d,pickup:1b}"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:trident 9.5 -55 3.5 {UUID:[I;12,12,12,12],damage:3.5d}"},
+    {"tick": 35, "op": "command", "command": "data get entity @e[type=minecraft:trident,x=3.5,y=-55,z=3.5,distance=..1,limit=1] damage"},
+    {"tick": 35, "op": "command", "command": "data get entity @e[type=minecraft:trident,x=3.5,y=-55,z=3.5,distance=..1,limit=1] inGround"},
+    {"tick": 35, "op": "command", "command": "data get entity @e[type=minecraft:trident,x=3.5,y=-55,z=3.5,distance=..1,limit=1] DealtDamage"},
+    {"tick": 35, "op": "command", "command": "data get entity @e[type=minecraft:trident,x=9.5,y=-60,z=3.5,distance=..2,limit=1] damage"},
+    {"tick": 35, "op": "command", "command": "data get entity @e[type=minecraft:trident,x=9.5,y=-60,z=3.5,distance=..2,limit=1] inGround"}
+  ]
+}

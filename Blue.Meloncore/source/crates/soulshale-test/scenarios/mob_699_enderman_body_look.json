@@ -1,0 +1,47 @@
+{
+  "description": "A player 3.5 blocks from an enderman looks at its body, not its eyes (#699): Enderman.isBeingStaredBy (isLookingAtMe with a cone of 0.025 / distance at the eye height) stays false, so the enderman never takes the player as its target.",
+  "tier": "fast",
+  "time": 6000,
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      31,
+      -50,
+      31
+    ]
+  ],
+  "ticks": 100,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        9.1,
+        -60.0,
+        11.0
+      ],
+      "rot": [
+        170.272,
+        2.741
+      ]
+    },
+    {
+      "name": "enderman",
+      "type": "minecraft:enderman",
+      "pos": [
+        8.5,
+        -60.0,
+        7.5
+      ],
+      "seed": 7,
+      "finalize": false
+    }
+  ],
+  "rules": {
+    "spawn_monsters": "false"
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "description": "A frostbite under water at night converts into a zombie (ConversionTracker in water: 600 ticks, then 300 more, level event 1057).",
+  "tier": "bulk",
+  "time": 18000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -56,
+      15
+    ]
+  ],
+  "ticks": 930,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        2,
+        -60,
+        2
+      ],
+      "to": [
+        4,
+        -56,
+        2
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        2,
+        -60,
+        4
+      ],
+      "to": [
+        4,
+        -56,
+        4
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        2,
+        -60,
+        2
+      ],
+      "to": [
+        2,
+        -56,
+        4
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        4,
+        -60,
+        2
+      ],
+      "to": [
+        4,
+        -56,
+        4
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        3,
+        -60,
+        3
+      ],
+      "to": [
+        3,
+        -57,
+        3
+      ],
+      "block": "minecraft:water"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        12.5,
+        -60.0,
+        12.5
+      ]
+    },
+    {
+      "name": "frostbite",
+      "type": "minecraft:frostbite",
+      "pos": [
+        3.5,
+        -60.0,
+        3.5
+      ],
+      "seed": 7
+    }
+  ]
+}

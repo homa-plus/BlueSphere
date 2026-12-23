@@ -1,0 +1,198 @@
+{
+  "description": "Water flows down an irregular hill (plateaus of 1 to 8 blocks, drops of 1 to 3, in a trough ending in a basin) until it settles, then its source is removed and the flow drains (FlowingFluid.tick: getNewLiquid lowers each level by the drop-off, falling columns go first, neighbour updates schedule the ticks) in Vanilla's order and pace.",
+  "tier": "fast",
+  "world": {
+    "seed": 225,
+    "layers": [
+      [
+        "minecraft:bedrock",
+        1
+      ],
+      [
+        "minecraft:stone",
+        3
+      ]
+    ]
+  },
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      44,
+      -46,
+      15
+    ]
+  ],
+  "ticks": 600,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        2
+      ],
+      "to": [
+        44,
+        -47,
+        13
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        1,
+        -47,
+        3
+      ],
+      "to": [
+        6,
+        -47,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        7,
+        -48,
+        3
+      ],
+      "to": [
+        8,
+        -47,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        9,
+        -50,
+        3
+      ],
+      "to": [
+        15,
+        -47,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        16,
+        -51,
+        3
+      ],
+      "to": [
+        16,
+        -47,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        17,
+        -52,
+        3
+      ],
+      "to": [
+        21,
+        -47,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        22,
+        -55,
+        3
+      ],
+      "to": [
+        24,
+        -47,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        25,
+        -56,
+        3
+      ],
+      "to": [
+        32,
+        -47,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        33,
+        -57,
+        3
+      ],
+      "to": [
+        34,
+        -47,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        35,
+        -60,
+        3
+      ],
+      "to": [
+        43,
+        -47,
+        12
+      ],
+      "block": "minecraft:air"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "place",
+      "pos": [
+        1,
+        -47,
+        7
+      ],
+      "block": "minecraft:water"
+    },
+    {
+      "tick": 240,
+      "op": "place",
+      "pos": [
+        1,
+        -47,
+        7
+      ],
+      "block": "minecraft:air"
+    }
+  ]
+}

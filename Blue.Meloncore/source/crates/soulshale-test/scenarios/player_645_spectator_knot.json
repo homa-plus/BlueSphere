@@ -1,0 +1,81 @@
+{
+  "description": "A spectator client player interacts with a leash knot that holds a sheep (Player.interactOn of a spectator passes): the knot stays and the sheep stays tied to it.",
+  "tier": "fast",
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      10,
+      -57,
+      10
+    ]
+  ],
+  "ticks": 12,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        5,
+        -60,
+        5
+      ],
+      "block": "minecraft:oak_fence"
+    }
+  ],
+  "entities": [
+    {
+      "name": "spec",
+      "type": "minecraft:player",
+      "client": true,
+      "game_mode": "spectator",
+      "pos": [
+        6.5,
+        -60.0,
+        6.5
+      ],
+      "rot": [
+        135,
+        0
+      ]
+    },
+    {
+      "name": "knot",
+      "type": "minecraft:leash_knot",
+      "pos": [
+        5.5,
+        -60.0,
+        5.5
+      ],
+      "seed": 2
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:sheep 7.5 -60 4.5 {UUID:[I;6450,1,2,3],NoAI:1b,leash:[I;5,-60,5]}"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "spec",
+      "packet": "interact",
+      "data": "00000000",
+      "what": "Interact { knot, main hand, at 0 0 0 }",
+      "target": "knot"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "data get entity @e[type=minecraft:sheep,limit=1] leash"
+    }
+  ],
+  "feedback": true
+}

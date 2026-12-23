@@ -1,0 +1,97 @@
+{
+  "description": "A player turns spectator next to another one (#507): from its next section change on, only spectators track it (ServerPlayer.broadcastToPlayer), so the other player's client removes it and does not get it back while it stays a spectator; it turns invisible. Back in survival, the next section change pairs it again. The spectator still sees the other player.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_packets": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -8,
+      -61,
+      -8
+    ],
+    [
+      31,
+      -55,
+      15
+    ]
+  ],
+  "ticks": 16,
+  "entities": [
+    {
+      "name": "watcher",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ]
+    },
+    {
+      "name": "ghost",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        6.5,
+        -60.0,
+        2.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "gamemode spectator @a[x=6.5,y=-60,z=2.5,distance=..1]"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "ghost",
+      "packet": "move_player_pos",
+      "data": "4029000000000000c04e000000000000400400000000000000",
+      "what": "MovePlayerPos { x: 12.5, y: -60.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "ghost",
+      "packet": "move_player_pos",
+      "data": "4034800000000000c04e000000000000400400000000000000",
+      "what": "MovePlayerPos { x: 20.5, y: -60.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "ghost",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c04e000000000000400400000000000000",
+      "what": "MovePlayerPos { x: 6.5, y: -60.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "gamemode survival @a[x=6.5,y=-60,z=2.5,distance=..1]"
+    },
+    {
+      "tick": 12,
+      "op": "packet",
+      "entity": "ghost",
+      "packet": "move_player_pos",
+      "data": "4029000000000000c04e000000000000400400000000000001",
+      "what": "MovePlayerPos { x: 12.5, y: -60.0, z: 2.5, on_ground: True, horizontal_collision: False }"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "ghost",
+      "packet": "move_player_pos",
+      "data": "4034800000000000c04e000000000000400400000000000001",
+      "what": "MovePlayerPos { x: 20.5, y: -60.0, z: 2.5, on_ground: True, horizontal_collision: False }"
+    }
+  ]
+}

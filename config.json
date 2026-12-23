@@ -15,10 +15,10 @@
       },
       "build": {
         "command": "rustup run 1.97 cargo build --release --locked -p pumpkin --manifest-path melonmc-core/source/Cargo.toml --target-dir target --config profile.release.debug=0 --config profile.release.strip=true --config profile.release.incremental=false",
-        "result": "target/release/melon.exe"
+        "result": "target/release/soulshale.exe"
       },
       "run": {
-        "command": "melon.exe"
+        "command": "soulshale.exe"
       }
     },
     "debug": {
@@ -31,10 +31,10 @@
       },
       "build": {
         "command": "rustup run 1.97 cargo build --locked -p pumpkin --manifest-path melonmc-core/source/Cargo.toml --target-dir target",
-        "result": "target/debug/melon.exe"
+        "result": "target/debug/soulshale.exe"
       },
       "run": {
-        "command": "melon.exe"
+        "command": "soulshale.exe"
       }
     },
     "linux": {
@@ -46,11 +46,11 @@
         "command": "rustup toolchain install 1.97 --profile minimal"
       },
       "build": {
-        "command": "rustup run 1.97 cargo build --release --locked -p pumpkin --manifest-path melonmc-core/source/Cargo.toml --target-dir target --config profile.release.debug=0 --config profile.release.strip=true --config profile.release.incremental=false",
-        "result": "target/release/melon"
+        "command": "rustup run 1.97 cargo build --release --locked -p pumpkin --manifest-path soulshale-core/source/Cargo.toml --target-dir target --config profile.release.debug=0 --config profile.release.strip=true --config profile.release.incremental=false",
+        "result": "target/release/soulshale"
       },
       "run": {
-        "command": "./melon"
+        "command": "./soulshale"
       }
     }
   }

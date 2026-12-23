@@ -1,0 +1,1068 @@
+{
+ "tier": "fast",
+ "world": {
+  "seed": 372,
+  "snapshot": "snapshots/ancient_city"
+ },
+ "dimensions": true,
+ "client_view": "events",
+ "client_packets": true,
+ "client_combat": true,
+  "client_effects": true,
+ "feedback": true,
+ "difficulty": "normal",
+ "region": [
+  [
+   -2528,
+   -53,
+   -1062
+  ],
+  [
+   -2504,
+   -43,
+   -1038
+  ]
+ ],
+ "description": "A real Ancient City (seed 372): a client player stands on a sculk shrieker (can_summon) and keeps stepping on it; every 200 ticks of warning cooldown it shrieks again (warning levels 1 to 4, darkness and reply sounds at the end of each shriek); the fourth summons a warden (SpawnUtil.trySpawnMob), which emerges (134 ticks) and then sniffs and strolls near the player who stands still.",
+ "ticks": 1000,
+ "entities": [
+  {
+   "name": "steve",
+   "type": "minecraft:player",
+   "client": true,
+   "pos": [
+    -2521.5,
+    -49.5,
+    -1051.5
+   ],
+   "rot": [
+    0,
+    0
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "effect give 56414e49-0000-0001-0000-000000000000 minecraft:resistance infinite 1 true"
+  },
+  {
+   "tick": 1,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 6,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 11,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 16,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 21,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 26,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 31,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 36,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 41,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 46,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 51,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 56,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 61,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 66,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 71,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 76,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 81,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 86,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 91,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 96,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 101,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 106,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 111,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 116,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 121,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 126,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 131,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 136,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 141,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 146,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 151,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 156,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 161,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 166,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 171,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 176,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 181,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 186,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 191,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 196,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 201,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 206,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 211,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 216,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 221,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 226,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 231,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 236,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 241,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 246,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 251,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 256,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 261,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 266,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 271,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 276,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 281,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 286,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 291,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 296,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 301,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 306,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 311,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 316,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 321,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 326,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 331,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 336,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 341,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 346,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 351,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 356,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 361,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 366,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 371,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 376,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 381,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 386,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 391,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 396,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 401,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 406,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 411,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 416,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 421,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 426,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 431,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 436,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 441,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 446,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 451,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 456,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 461,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 466,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 471,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 476,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 481,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 486,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 491,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 496,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 501,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 506,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 511,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 516,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 521,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 526,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 531,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 536,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 541,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 546,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 551,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 556,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 561,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 566,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 571,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 576,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 581,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 586,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 591,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 596,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 601,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 606,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 611,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b2e666666666c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.450 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 616,
+   "op": "packet",
+   "entity": "steve",
+   "packet": "move_player_pos",
+   "data": "c0a3b30000000000c048c00000000000c0906e000000000001",
+   "what": "MovePlayerPos -2521.500 -49.5 -1051.500 on_ground=True"
+  },
+  {
+   "tick": 100,
+   "op": "command",
+   "command": "data get entity 56414e49-0000-0001-0000-000000000000 warden_spawn_tracker"
+  },
+  {
+   "tick": 300,
+   "op": "command",
+   "command": "data get entity 56414e49-0000-0001-0000-000000000000 warden_spawn_tracker"
+  },
+  {
+   "tick": 500,
+   "op": "command",
+   "command": "data get entity 56414e49-0000-0001-0000-000000000000 warden_spawn_tracker"
+  },
+  {
+   "tick": 700,
+   "op": "command",
+   "command": "data get entity 56414e49-0000-0001-0000-000000000000 warden_spawn_tracker"
+  },
+  {
+   "tick": 700,
+   "op": "command",
+   "command": "data get entity 56414e49-0000-0001-0000-000000000000 active_effects"
+  }
+ ]
+}

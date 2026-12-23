@@ -1,0 +1,69 @@
+{
+  "description": "A player walks into powder snow and out again (#507, #530): it freezes and gets the powder snow speed penalty (LivingEntity.aiStep's removeFrost/tryAddFrost in ServerPlayer.doTick), which reaches its client with the next tracker pass (ServerEntity.sendDirtyEntityData), one tick after the change; outside it thaws and the penalty shrinks back.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_packets": true,
+  "client_attributes": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      7,
+      -57,
+      7
+    ]
+  ],
+  "ticks": 40,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -60,
+        2
+      ],
+      "block": "minecraft:powder_snow"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        0.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04e000000000000400400000000000001",
+      "what": "MovePlayerPos { x: 2.5, y: -60.0, z: 2.5, on_ground: True, horizontal_collision: False }"
+    },
+    {
+      "tick": 30,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "400c000000000000c04e000000000000400400000000000001",
+      "what": "MovePlayerPos { x: 3.5, y: -60.0, z: 2.5, on_ground: True, horizontal_collision: False }"
+    }
+  ]
+}

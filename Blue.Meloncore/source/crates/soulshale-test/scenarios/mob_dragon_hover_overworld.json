@@ -1,0 +1,29 @@
+{
+ "description": "An ender dragon in phase Hover outside an End fight (#468, gap T-20): it holds the position it had when the phase began (DragonHoverPhase) with the flight of EnderDragon.aiStep.",
+ "tier": "fast",
+ "time": 6000,
+ "region": [
+  [
+   -8,
+   -62,
+   -8
+  ],
+  [
+   24,
+   -30,
+   24
+  ]
+ ],
+ "ticks": 60,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:ender_dragon 8.5 -45.5 8.5 {UUID:[I;1,4,53,70],DragonPhase:10,Rotation:[20f,0f]}"
+  }
+ ]
+}

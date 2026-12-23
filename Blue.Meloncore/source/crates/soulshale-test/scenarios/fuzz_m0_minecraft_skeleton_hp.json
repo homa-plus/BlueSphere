@@ -1,0 +1,97 @@
+{
+  "description": "Random parity scenario (#132), seed 15040: an attack in the tick the player switched to shears still deals the damage of the iron pickaxe it held: equipment attribute modifiers change only at detectEquipmentUpdates.",
+  "tier": "fast",
+  "time": 1000,
+  "difficulty": "normal",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 37,
+  "setup": [],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        5.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        270.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:iron_pickaxe",
+          1
+        ],
+        [
+          1,
+          "minecraft:shears",
+          1
+        ],
+        [
+          2,
+          "minecraft:torch",
+          16
+        ],
+        [
+          3,
+          "minecraft:lava_bucket",
+          1
+        ],
+        [
+          20,
+          "minecraft:sand",
+          16
+        ]
+      ]
+    },
+    {
+      "name": "m0",
+      "type": "minecraft:skeleton",
+      "pos": [
+        7.5,
+        -60,
+        3.5
+      ],
+      "rot": [
+        90.0,
+        0.0
+      ],
+      "seed": 325455,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 37,
+      "op": "packet",
+      "entity": "p",
+      "packet": "set_carried_item",
+      "data": "0001",
+      "what": "SetCarriedItem { slot: 1 }"
+    },
+    {
+      "tick": 37,
+      "op": "packet",
+      "entity": "p",
+      "packet": "attack",
+      "data": "00",
+      "what": "Attack { entity_id: 0 }",
+      "target": "m0"
+    }
+  ]
+}

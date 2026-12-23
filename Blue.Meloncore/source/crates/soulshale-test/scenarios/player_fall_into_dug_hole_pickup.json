@@ -1,0 +1,70 @@
+{
+  "actions": [
+    {
+      "data": "000000014000005fc30101",
+      "entity": "p",
+      "op": "packet",
+      "packet": "player_action",
+      "tick": 5,
+      "what": "PlayerActionPacket { action: StartDestroyBlock, pos: BlockPos { x: 5, y: -61, z: 5 }, direction: 1, sequence: 1 }"
+    },
+    {
+      "data": "030000014000005fc30102",
+      "entity": "p",
+      "op": "packet",
+      "packet": "player_action",
+      "tick": 25,
+      "what": "PlayerActionPacket { action: StopDestroyBlock, pos: BlockPos { x: 5, y: -61, z: 5 }, direction: 1, sequence: 2 }"
+    },
+    {
+      "data": "4016000000000000c04e000000000000401600000000000001",
+      "entity": "p",
+      "op": "packet",
+      "packet": "move_player_pos",
+      "tick": 40,
+      "what": "MovePlayerPos { x: 5.5, y: -60.0, z: 5.5, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "data": "4016000000000000c04e0f5c28f5c28f401600000000000000",
+      "entity": "p",
+      "op": "packet",
+      "packet": "move_player_pos",
+      "tick": 41,
+      "what": "MovePlayerPos { x: 5.5, y: -60.12, z: 5.5, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    }
+  ],
+  "description": "A client player digs out the grass block beside its feet, waits until the item lying in the hole can be picked up, then steps over the hole still reporting the ground and starts to fall the next tick. The server's own move of the player (Player.travel in aiStep) keeps the motion it fell with over the hole, as the client's ground does not stop it (only a collision does), so the touch box of the first falling tick already reaches the item (#735).",
+  "difficulty": "normal",
+  "entities": [
+    {
+      "client": true,
+      "inventory": [],
+      "name": "p",
+      "pos": [
+        6.2,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        90.0,
+        60.0
+      ],
+      "type": "minecraft:player"
+    }
+  ],
+  "region": [
+    [
+      0,
+      -64,
+      0
+    ],
+    [
+      11,
+      -55,
+      11
+    ]
+  ],
+  "ticks": 44,
+  "tier": "fast",
+  "time": 6000
+}

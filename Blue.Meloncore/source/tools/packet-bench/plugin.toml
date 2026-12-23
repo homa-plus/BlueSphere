@@ -1,0 +1,9 @@
+# Measurement plugin for `cargo xtask loadtest --plugin tools/packet-bench`.
+id = "packet-bench"
+name = "Packet bench"
+version = "0.1.0"
+authors = ["Hannes Thöne"]
+website = "https://soulshale.org"
+api = "1.0"
+library = "soulshale_packet_bench"
+threading = "concurrent"

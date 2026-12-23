@@ -1,0 +1,15 @@
+{
+  "description": "Copper golems loaded oxidized (#475), as a saved world holds them: with `next_weather_age` 0 (fully oxidized) and -1 (unset: it picks a weathering time first) each draws its statue chance from the level random every tick while standing in air and turns into an oxidized statue facing its way; a waxed one (-2) never does.",
+  "tier": "fast",
+  "feedback": true,
+  "rules": {"spawn_monsters": "false"},
+  "region": [[0, -61, 0], [15, -57, 15]],
+  "ticks": 400,
+  "entities": [{"name": "steve", "type": "minecraft:player", "pos": [1.5, -60.0, 12.5]}],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:copper_golem 3.5 -60 3.5 {UUID:[I;21,21,21,21],NoAI:1b,weather_state:\"oxidized\",next_weather_age:0L,Rotation:[90f,0f]}"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:copper_golem 7.5 -60 3.5 {UUID:[I;22,22,22,22],NoAI:1b,weather_state:\"oxidized\",next_weather_age:-1L}"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:copper_golem 11.5 -60 3.5 {UUID:[I;23,23,23,23],NoAI:1b,weather_state:\"oxidized\",next_weather_age:-2L}"},
+    {"tick": 399, "op": "command", "command": "data get entity @e[type=minecraft:copper_golem,limit=1] next_weather_age"}
+  ]
+}

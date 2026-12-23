@@ -1,0 +1,65 @@
+{
+ "description": "Villagers are named by their profession (#468, gap T-14): Villager.getTypeName gives the profession's name in the command feedback (summon, damage, teleport, kill).",
+ "tier": "fast",
+ "time": 6000,
+ "feedback": true,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   12,
+   -56,
+   12
+  ]
+ ],
+ "ticks": 6,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:villager 3.5 -60 3.5 {UUID:[I;1,4,53,90],NoAI:1b,VillagerData:{profession:\"minecraft:farmer\",level:1,type:\"minecraft:plains\"}}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:villager 6.5 -60 3.5 {UUID:[I;1,4,53,91],NoAI:1b,VillagerData:{profession:\"minecraft:nitwit\",level:1,type:\"minecraft:desert\"}}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:villager 9.5 -60 3.5 {UUID:[I;1,4,53,92],NoAI:1b}"
+  },
+  {
+   "tick": 2,
+   "op": "command",
+   "command": "damage 00000001-0000-0004-0000-00350000005a 1"
+  },
+  {
+   "tick": 2,
+   "op": "command",
+   "command": "tp 00000001-0000-0004-0000-00350000005b 6.5 -60 6.5"
+  },
+  {
+   "tick": 3,
+   "op": "command",
+   "command": "kill 00000001-0000-0004-0000-00350000005a"
+  },
+  {
+   "tick": 3,
+   "op": "command",
+   "command": "kill 00000001-0000-0004-0000-00350000005b"
+  },
+  {
+   "tick": 3,
+   "op": "command",
+   "command": "kill 00000001-0000-0004-0000-00350000005c"
+  }
+ ]
+}

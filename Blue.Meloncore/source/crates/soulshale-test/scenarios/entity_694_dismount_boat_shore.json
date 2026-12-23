@@ -1,0 +1,24 @@
+{
+  "description": "A client player gets off by sneaking (#694): a boat in water next to the shore puts it on the shore towards its yaw (AbstractBoat.getDismountLocationForPassenger: the block below the target is no water), a donkey beside its main hand (AbstractHorse). What the client gets is in entity_694_dismount_client_view.",
+  "tier": "fast",
+  "rules": {"spawn_monsters": "false"},
+  "region": [[0, -61, 0], [15, -55, 15]],
+  "ticks": 30,
+  "setup": [
+    {"op": "fill", "from": [0, -60, 0], "to": [15, -60, 15], "block": "minecraft:stone"},
+    {"op": "fill", "from": [1, -60, 1], "to": [5, -60, 14], "block": "minecraft:water"}
+  ],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "client": true, "pos": [10.5, -59.0, 8.5], "rot": [-90, 0]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:oak_boat 4.8 -59.4 8.5 {Rotation:[-90f,0f]}"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:donkey 11.5 -59 4.5 {NoAI:1b,Tame:1b,Rotation:[0f,0f]}"},
+    {"tick": 3, "op": "command", "command": "ride steve mount @e[type=minecraft:oak_boat,limit=1]"},
+    {"tick": 8, "op": "packet", "entity": "steve", "packet": "player_input", "data": "20", "what": "PlayerInput { shift }"},
+    {"tick": 9, "op": "packet", "entity": "steve", "packet": "player_input", "data": "00", "what": "PlayerInput { }"},
+    {"tick": 15, "op": "command", "command": "ride steve mount @e[type=minecraft:donkey,limit=1]"},
+    {"tick": 20, "op": "packet", "entity": "steve", "packet": "player_input", "data": "20", "what": "PlayerInput { shift }"},
+    {"tick": 21, "op": "packet", "entity": "steve", "packet": "player_input", "data": "00", "what": "PlayerInput { }"}
+  ]
+}

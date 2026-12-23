@@ -1,0 +1,20 @@
+{
+  "description": "A new player joins a frozen world (/tick freeze) for the first time: its ticks still run, so the crafting table recipe unlocks right away, adventuring time counts the biome after 20 ticks and the time statistics count every tick into their scores.",
+  "tier": "fast",
+  "dimensions": true,
+  "region": [[-8, -61, -8], [8, -58, 8]],
+  "ticks": 24,
+  "rules": {"spawn_monsters": "false"},
+  "progress_state": true,
+  "scores": true,
+  "entities": [
+    {"name": "alex", "type": "minecraft:player", "pos": [0.5, -60.0, 0.5], "join": 2}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "tick freeze"},
+    {"tick": 1, "op": "command", "command": "scoreboard objectives add play minecraft.custom:minecraft.play_time"},
+    {"tick": 1, "op": "command", "command": "scoreboard objectives add world minecraft.custom:minecraft.total_world_time"},
+    {"tick": 1, "op": "command", "command": "scoreboard objectives add death minecraft.custom:minecraft.time_since_death"},
+    {"tick": 1, "op": "command", "command": "scoreboard objectives add rest minecraft.custom:minecraft.time_since_rest"}
+  ]
+}

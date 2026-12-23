@@ -1,0 +1,81 @@
+{
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": "events",
+  "client_packets": true,
+  "client_effects": true,
+  "client_particles": true,
+  "level_rng": true,
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -8,
+      -61,
+      -8
+    ],
+    [
+      23,
+      -57,
+      15
+    ]
+  ],
+  "description": "An entity added and removed between two pairings of the tracker: bob brushes suspicious sand standing within a block of where the diamond drops, and picks it up in the tick it drops. Vanilla pairs the item with the players in range the moment it is added (ChunkMap.addEntity), so alex and bob get its add_entity, the take_item_entity and its remove_entities in that tick.",
+  "ticks": 110,
+  "setup": [],
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        30
+      ],
+      "inventory": []
+    },
+    {
+      "name": "bob",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        6.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        90,
+        60
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:brush",
+          1
+        ]
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 5 -61 2 minecraft:suspicious_sand{item:{id:\"minecraft:diamond\",count:1}}"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "bob",
+      "packet": "use_item_on",
+      "data": "000000014000002fc3013f0000003f8000003f00000000000c",
+      "what": "UseItemOn { hand 0, 5 -61 2, up, hit (0.5, 1.0, 0.5) }"
+    }
+  ]
+}
