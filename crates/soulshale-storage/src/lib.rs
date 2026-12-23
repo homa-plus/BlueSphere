@@ -25,6 +25,8 @@
 //! (SEC-26), and errors are reported per chunk instead of panicking.
 
 #![forbid(unsafe_code)]
+// World files may come from anywhere: every calculation says what happens at the limits.
+#![cfg_attr(not(test), deny(clippy::arithmetic_side_effects))]
 
 pub mod backup;
 pub mod blocking;
@@ -112,11 +114,13 @@ pub fn valid_dimension_key(key: &str) -> bool {
 /// A key as lower-case hex, a name that is safe as one path segment.
 pub(crate) fn hex_key(key: &str) -> String {
     use std::fmt::Write as _;
-    key.bytes()
-        .fold(String::with_capacity(key.len() * 2), |mut out, b| {
+    key.bytes().fold(
+        String::with_capacity(key.len().saturating_mul(2)),
+        |mut out, b| {
             let _ = write!(out, "{b:02x}");
             out
-        })
+        },
+    )
 }
 
 /// The Anvil chunk codec: a record is the compression id followed by the compressed chunk NBT,
@@ -181,7 +185,7 @@ impl AnvilCodec {
         soulshale_nbt::write::write_named("", root, &mut bytes)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{e:?}")))?;
         let data = self.compression.compress(&bytes)?;
-        let mut record = Vec::with_capacity(data.len() + 1);
+        let mut record = Vec::with_capacity(data.len().saturating_add(1));
         record.push(self.compression.id());
         record.extend_from_slice(&data);
         let meta = RecordMeta {

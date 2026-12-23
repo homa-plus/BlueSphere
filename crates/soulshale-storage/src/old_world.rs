@@ -139,10 +139,10 @@ fn staged(folder: &Path) -> PathBuf {
 fn backup_name(folder: &Path, version: i64) -> PathBuf {
     let base = files::with_suffix(folder, &format!("-before-upgrade-{version}"));
     let mut name = base.clone();
-    let mut n = 2;
+    let mut n = 2u32;
     while name.exists() {
         name = files::with_suffix(&base, &format!("-{n}"));
-        n += 1;
+        n = n.saturating_add(1);
     }
     name
 }
@@ -202,7 +202,11 @@ fn refusal_text(main: &Path, version: i64, refusals: &[String], count: usize) ->
         text.push_str(line);
     }
     if count > refusals.len() {
-        let _ = write!(text, "\n  … and {} more", count - refusals.len());
+        let _ = write!(
+            text,
+            "\n  … and {} more",
+            count.saturating_sub(refusals.len())
+        );
     }
     text
 }
@@ -462,7 +466,7 @@ impl Job {
         let mut output = RegionFile::open(&task.dst, true)?
             .ok_or_else(|| io::Error::other(format!("{} not created", task.dst.display())))?;
         for i in 0..1024 {
-            let pos = ChunkPos::new(rx * 32 + i % 32, rz * 32 + i / 32);
+            let pos = crate::region::chunk_at((rx, rz), i);
             if !input.contains(pos) {
                 continue;
             }

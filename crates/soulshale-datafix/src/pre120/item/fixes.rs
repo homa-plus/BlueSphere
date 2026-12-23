@@ -370,12 +370,16 @@ fn hex_long(s: &str) -> Option<i64> {
     }
     let mut value: i128 = 0;
     for digit in digits.chars() {
-        value = value * 16 + i128::from(digit.to_digit(16)?);
-        if value > i128::from(i64::MAX) + 1 {
+        value = (value << 4) | i128::from(digit.to_digit(16)?);
+        if value > i128::from(i64::MIN.unsigned_abs()) {
             return None;
         }
     }
-    let value = if negative { -value } else { value };
+    let value = if negative {
+        value.saturating_neg()
+    } else {
+        value
+    };
     i64::try_from(value).ok()
 }
 

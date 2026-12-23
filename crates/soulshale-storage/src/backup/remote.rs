@@ -117,8 +117,10 @@ pub(super) fn sync_parts(
         if uploaded.contains(key) {
             continue;
         }
-        stats.bytes += client.upload(key, path, part_size)?;
-        stats.uploaded += 1;
+        stats.bytes = stats
+            .bytes
+            .saturating_add(client.upload(key, path, part_size)?);
+        stats.uploaded = stats.uploaded.saturating_add(1);
         record.add(key)?;
         uploaded.insert(key.clone());
     }
@@ -135,7 +137,7 @@ pub(super) fn sync_parts(
     for key in order {
         client.delete(key)?;
         uploaded.remove(key);
-        stats.deleted += 1;
+        stats.deleted = stats.deleted.saturating_add(1);
     }
     if stats.deleted > 0 {
         State::rewrite(&state_path, remote, &uploaded)?;
@@ -313,7 +315,7 @@ impl<'a> Client<'a> {
         let mut offset = 0;
         let mut number = 1u32;
         while offset < len {
-            let part = part_size.min(len - offset);
+            let part = part_size.min(len.saturating_sub(offset));
             let number_text = number.to_string();
             let body = Body::File {
                 path,
@@ -332,8 +334,8 @@ impl<'a> Client<'a> {
                 done,
                 "<Part><PartNumber>{number}</PartNumber><ETag>{etag}</ETag></Part>"
             );
-            offset += part;
-            number += 1;
+            offset = offset.saturating_add(part);
+            number = number.saturating_add(1);
         }
         done.push_str("</CompleteMultipartUpload>");
         let answer = self.call(
@@ -403,12 +405,14 @@ impl<'a> Client<'a> {
                 "Backup upload: {error}; trying again in {} s",
                 pause.as_secs()
             );
-            let until = soulshale_platform::time::now() + pause;
-            while soulshale_platform::time::now() < until && !self.stop.load(Ordering::Relaxed) {
+            let from = soulshale_platform::time::now();
+            while soulshale_platform::time::now().saturating_duration_since(from) < pause
+                && !self.stop.load(Ordering::Relaxed)
+            {
                 soulshale_platform::thread::sleep(Duration::from_millis(100));
             }
-            pause *= 2;
-            attempt += 1;
+            pause = pause.saturating_mul(2);
+            attempt = attempt.saturating_add(1);
         }
     }
 
@@ -580,9 +584,9 @@ fn amz_date(secs: u64) -> String {
 /// The text of the first element `name` in `xml`.
 fn xml_value(xml: &str, name: &str) -> Option<String> {
     let open = format!("<{name}>");
-    let start = xml.find(&open)? + open.len();
-    let end = xml[start..].find(&format!("</{name}>"))? + start;
-    Some(xml[start..end].to_owned())
+    let (_, rest) = xml.split_once(&open)?;
+    let (value, _) = rest.split_once(&format!("</{name}>"))?;
+    Some(value.to_owned())
 }
 
 #[cfg(test)]

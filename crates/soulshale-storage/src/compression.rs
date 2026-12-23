@@ -318,7 +318,7 @@ fn read_limited(reader: impl Read, max: usize) -> io::Result<Vec<u8>> {
     let mut out = Vec::new();
     let mut limit = LARGE_RECORD;
     loop {
-        let room = (limit - out.len()) as u64 + 1;
+        let room = (limit.saturating_sub(out.len()) as u64).saturating_add(1);
         reader.by_ref().take(room).read_to_end(&mut out)?;
         if out.len() <= limit {
             return Ok(out);
@@ -326,7 +326,7 @@ fn read_limited(reader: impl Read, max: usize) -> io::Result<Vec<u8>> {
         if limit >= max {
             return Err(too_large());
         }
-        limit = (limit * 2).min(max);
+        limit = limit.saturating_mul(2).min(max);
         large_fits(limit)?;
     }
 }
@@ -345,7 +345,7 @@ fn lz4_checksum(data: &[u8]) -> u32 {
 }
 
 fn lz4_compress(data: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(data.len() / 2 + LZ4_HEADER * 2);
+    let mut out = Vec::with_capacity((data.len() / 2).saturating_add(LZ4_HEADER * 2));
     let write_header =
         |out: &mut Vec<u8>, method: u8, compressed: usize, raw: usize, check: u32| {
             out.extend_from_slice(LZ4_MAGIC);
@@ -386,22 +386,25 @@ fn lz4_decompress(mut data: &[u8]) -> io::Result<Vec<u8>> {
             return Err(invalid("bad LZ4 block magic"));
         }
         let token = header[8];
-        let int = |at: usize| {
-            u32::from_le_bytes([header[at], header[at + 1], header[at + 2], header[at + 3]])
-        };
-        let (compressed, raw, check) = (int(9) as usize, int(13) as usize, int(17));
-        let block_size = 1usize << (10 + (token & 15));
+        let [compressed, raw, check] = [
+            [header[9], header[10], header[11], header[12]],
+            [header[13], header[14], header[15], header[16]],
+            [header[17], header[18], header[19], header[20]],
+        ]
+        .map(u32::from_le_bytes);
+        let (compressed, raw) = (compressed as usize, raw as usize);
+        let block_size = 1024usize << (token & 15);
         if raw > block_size || compressed > rest.len() {
             return Err(invalid("bad LZ4 block lengths"));
         }
         if raw == 0 && compressed == 0 {
             return Ok(out);
         }
-        if out.len() + raw > limit {
+        if out.len().saturating_add(raw) > limit {
             if limit >= MAX_RECORD {
                 return Err(too_large());
             }
-            limit = (limit * 2).min(MAX_RECORD);
+            limit = limit.saturating_mul(2).min(MAX_RECORD);
             large_fits(limit)?;
         }
         let (block, rest) = rest.split_at(compressed);
@@ -409,7 +412,7 @@ fn lz4_decompress(mut data: &[u8]) -> io::Result<Vec<u8>> {
         match token & 0xf0 {
             LZ4_RAW if compressed == raw => out.extend_from_slice(block),
             LZ4_COMPRESSED => {
-                out.resize(start + raw, 0);
+                out.resize(start.saturating_add(raw), 0);
                 let written = lz4_flex::block::decompress_into(block, &mut out[start..])
                     .map_err(|e| invalid(&format!("LZ4: {e}")))?;
                 if written != raw {
@@ -448,7 +451,7 @@ fn xxhash32(data: &[u8], seed: u32) -> u32 {
         ];
         while rest.len() >= 16 {
             for (i, lane) in v.iter_mut().enumerate() {
-                *lane = round(*lane, word(&rest[i * 4..]));
+                *lane = round(*lane, word(&rest[i << 2..]));
             }
             rest = &rest[16..];
         }

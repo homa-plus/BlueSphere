@@ -316,7 +316,7 @@ impl OwnCodec {
         let mut stored: [Option<Heightmap>; 6] = Default::default();
         for kind in HeightmapKind::ALL {
             if mask & 1 << kind.id() != 0 {
-                let raw = r.take(words * 8)?;
+                let raw = r.take(words.saturating_mul(8))?;
                 stored[usize::from(kind.id())] =
                     Heightmap::from_raw(info.height, raw.as_chunks::<8>().0);
             }
@@ -490,7 +490,7 @@ fn read_sections(
             }
             bits::words_for(BlockStates::ENTRIES, bits)
         };
-        let data = r.take(words * 8)?.as_chunks::<8>().0;
+        let data = r.take(words.saturating_mul(8))?.as_chunks::<8>().0;
         let biomes = if version >= 3 {
             biome_ids.read::<BlockBiomes>(r)?
         } else {
@@ -550,7 +550,8 @@ fn read_noise_biomes(
 #[inline]
 fn read_light(r: &mut Reader<'_>, pos: ChunkPos, count: usize) -> io::Result<ChunkLight> {
     let mut light = ChunkLight::new(count);
-    for layer in 0..2 * (count + 2) {
+    let layers = count.saturating_add(2);
+    for layer in 0..layers.saturating_mul(2) {
         let value = match r.u8()? {
             LIGHT_ABSENT => LightNibbles::Absent,
             LIGHT_UNIFORM => match r.u8()? {
@@ -563,10 +564,10 @@ fn read_light(r: &mut Reader<'_>, pos: ChunkPos, count: usize) -> io::Result<Chu
             }
             _ => return Err(invalid(pos, "unknown light layer")),
         };
-        if layer < count + 2 {
+        if layer < layers {
             light.sky_mut()[layer] = value;
         } else {
-            light.block_mut()[layer - count - 2] = value;
+            light.block_mut()[layer.saturating_sub(layers)] = value;
         }
     }
     Ok(light)
@@ -654,13 +655,13 @@ fn remap_section(
     for &state in &states {
         index_of.entry(state).or_insert_with(|| {
             packed.push(state);
-            packed.len() as u32 - 1
+            (packed.len() as u32).saturating_sub(1)
         });
     }
     if packed.len() == 1 {
         return Ok(Section::from_parts(0, &packed, &[], biomes));
     }
-    let needed = (packed.len() as u32 - 1).bit_width() as u8;
+    let needed = (packed.len() as u32).saturating_sub(1).bit_width() as u8;
     let (bits, packed) = match BlockStates::indirect_bits(needed) {
         Some(bits) => (bits, packed),
         None => (BlockStates::global_bits(), Vec::new()),
@@ -726,7 +727,7 @@ fn read_biomes<S: Strategy>(
                 default_biome
             }));
         }
-        let data = r.take(bits::words_for(S::ENTRIES, bits) * 8)?;
+        let data = r.take(bits::words_for(S::ENTRIES, bits).saturating_mul(8))?;
         let data = data.as_chunks::<8>().0;
         if !unnamed.is_empty() {
             let mut used = vec![false; len as usize];
@@ -746,7 +747,7 @@ fn read_biomes<S: Strategy>(
         return Err(invalid(pos, "invalid biome bits"));
     }
     let data: &[Word] = r
-        .take(bits::words_for(S::ENTRIES, bits) * 8)?
+        .take(bits::words_for(S::ENTRIES, bits).saturating_mul(8))?
         .as_chunks::<8>()
         .0;
     if identity && bits == S::global_bits() {

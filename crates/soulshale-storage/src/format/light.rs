@@ -77,7 +77,7 @@ impl<'a> Band<'a> {
             region,
             others: HashMap::new(),
             chunks: HashMap::new(),
-            loaded_to: region.1 * 32 - 1,
+            loaded_to: region.1.wrapping_mul(32).wrapping_sub(1),
             lit: 0,
         }
     }
@@ -87,18 +87,21 @@ impl<'a> Band<'a> {
     /// stored (their own file's conversion reports them).
     pub(super) fn load_rows(&mut self, from: i32, to: i32) -> io::Result<()> {
         self.chunks.retain(|pos, _| pos.z >= from);
-        let x0 = self.region.0 * 32;
+        let x0 = self.region.0.wrapping_mul(32);
         let mut out = Vec::new();
         for z in self.loaded_to..to {
             // Columns by region file: x0 - 1 (west), the region's 32, x0 + 32 (east).
             for (rx, xs) in [
-                (self.region.0 - 1, x0 - 1..x0),
-                (self.region.0, x0..x0 + 32),
-                (self.region.0 + 1, x0 + 32..x0 + 33),
+                (self.region.0.wrapping_sub(1), x0.wrapping_sub(1)..x0),
+                (self.region.0, x0..x0.saturating_add(32)),
+                (
+                    self.region.0.wrapping_add(1),
+                    x0.saturating_add(32)..x0.saturating_add(33),
+                ),
             ] {
                 let rz = z.div_euclid(32);
                 let slots: Vec<usize> = xs
-                    .map(|x| usize::try_from((x & 31) + (z & 31) * 32).unwrap_or(0))
+                    .map(|x| usize::try_from((x & 31) | ((z & 31) << 5)).unwrap_or(0))
                     .collect();
                 let own = (rx, rz) == self.region;
                 let file = if own {
@@ -157,7 +160,7 @@ impl<'a> Band<'a> {
         let mut area = Vec::with_capacity(9);
         for dz in -1..=1 {
             for dx in -1..=1 {
-                let at = ChunkPos::new(pos.x + dx, pos.z + dz);
+                let at = ChunkPos::new(pos.x.wrapping_add(dx), pos.z.wrapping_add(dz));
                 if at == pos {
                     continue;
                 }
@@ -176,7 +179,7 @@ impl<'a> Band<'a> {
         let mut center = area.swap_remove(index);
         drop(area);
         Arc::make_mut(&mut center).light_on = true;
-        self.lit += 1;
+        self.lit = self.lit.saturating_add(1);
         self.chunks.insert(pos, Some(Arc::clone(&center)));
         Some(center)
     }

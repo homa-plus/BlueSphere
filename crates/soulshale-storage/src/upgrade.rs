@@ -120,10 +120,11 @@ impl IdRemap {
                 Some(3) => {
                     let (state, exact) = map_state(data_version, line);
                     if let Some(state) = state {
-                        remap.changed_states += usize::from(!exact);
+                        remap.changed_states =
+                            remap.changed_states.saturating_add(usize::from(!exact));
                         states.push(state);
                     } else {
-                        remap.air_states += 1;
+                        remap.air_states = remap.air_states.saturating_add(1);
                         states.push(air);
                     }
                 }

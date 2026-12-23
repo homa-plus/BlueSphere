@@ -300,7 +300,7 @@ fn refuse(what: impl Into<String>) -> Refusal {
 /// `ChunkHeightAndBiomeFix.ceillog2` and `DataFixUtils.ceillog2` (the same for every size that
 /// can occur): the bits to tell `n` values apart.
 fn ceil_log2(n: usize) -> u32 {
-    if n <= 1 { 0 } else { (n - 1).bit_width() }
+    n.saturating_sub(1).bit_width()
 }
 
 /// `ChunkProtoTickListFix.PoorMansPalettedContainer`: reads one block of a 1.18 section
@@ -328,7 +328,7 @@ impl Container {
             palette,
             data,
             bits,
-            per_long: usize::try_from(64 / bits).unwrap_or(1),
+            per_long: usize::try_from(64u32.checked_div(bits).unwrap_or(1)).unwrap_or(1),
         }
     }
 
@@ -339,12 +339,12 @@ impl Container {
             1 => self.palette.first(),
             _ => {
                 let index = ((y << 4 | z) << 4) | x;
-                let cell = index / self.per_long;
+                let cell = index.checked_div(self.per_long)?;
                 let value = self.data.get(cell)?.cast_unsigned();
-                let shift = u32::try_from(index - cell * self.per_long)
+                let shift = u32::try_from(index.checked_rem(self.per_long)?)
                     .unwrap_or(0)
                     .saturating_mul(self.bits);
-                let mask = (1u64 << self.bits) - 1;
+                let mask = 1u64.checked_shl(self.bits).unwrap_or(0).wrapping_sub(1);
                 let entry = value.checked_shr(shift).unwrap_or(0) & mask;
                 self.palette.get(usize::try_from(entry).ok()?)
             }

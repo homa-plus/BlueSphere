@@ -24,6 +24,8 @@
 //! entities like 26.4's frostbite) have no step here.
 
 #![forbid(unsafe_code)]
+// World files may come from anywhere: every calculation says what happens at the limits.
+#![cfg_attr(not(test), deny(clippy::arithmetic_side_effects))]
 #![allow(
     clippy::inconsistent_digit_grouping,
     reason = "version keys are written `<data version>_<sub version>`, like Vanilla's schema numbers"
@@ -76,7 +78,7 @@ impl Ctx {
     pub(crate) fn new(data_version: i64) -> Ctx {
         let version = i32::try_from(data_version.clamp(0, i64::from(i32::MAX / 10))).unwrap_or(0);
         Ctx {
-            from: version * 10,
+            from: version.saturating_mul(10),
             own_done: 0,
             until: i32::MAX,
         }

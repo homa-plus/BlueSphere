@@ -62,7 +62,10 @@ impl<R: Read> Progress<R> {
             Some(total) => log::info!(
                 "Downloading {}: {}% ({} of {}, {speed})",
                 self.what,
-                self.done.saturating_mul(100) / total,
+                self.done
+                    .saturating_mul(100)
+                    .checked_div(total)
+                    .unwrap_or(0),
                 megabytes(self.done),
                 megabytes(total)
             ),
@@ -97,7 +100,7 @@ impl<R: Read> Read for Progress<R> {
         if n == 0 && !buf.is_empty() {
             self.finish();
         } else {
-            self.done += n as u64;
+            self.done = self.done.saturating_add(n as u64);
             if self.total.is_some_and(|t| self.done >= t) {
                 self.finish();
             } else {
@@ -115,7 +118,10 @@ fn megabytes(bytes: u64) -> String {
 }
 
 fn speed(bytes: u64, took: Duration) -> String {
-    let per_second = u128::from(bytes) * 1000 / took.as_millis().max(1);
+    let per_second = u128::from(bytes)
+        .saturating_mul(1000)
+        .checked_div(took.as_millis().max(1))
+        .unwrap_or(0);
     format!(
         "{}/s",
         megabytes(u64::try_from(per_second).unwrap_or(u64::MAX))

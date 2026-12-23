@@ -567,3 +567,16 @@ fn old_structure_template_upgrades() {
         Some(i64::from(DATA_VERSION))
     );
 }
+
+/// A data version near the limit of a long is a newer world, not one from before every fix.
+#[test]
+fn huge_data_version_is_no_old_world() {
+    let flags = || List(vec![Tag::from("minecraft:bundle")]);
+    let mut data = Compound::new();
+    data.insert("enabled_features", flags());
+    let before = data.clone();
+    upgrade_level(&mut data, i64::MAX / 10 + 1);
+    assert_eq!(data, before);
+    upgrade_level(&mut data, 4000);
+    assert_ne!(data, before);
+}

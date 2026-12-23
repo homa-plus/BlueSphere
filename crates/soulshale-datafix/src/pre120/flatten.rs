@@ -91,20 +91,20 @@ impl Storage {
     }
 
     fn mask(&self) -> u64 {
-        (1u64 << self.bits) - 1
+        1u64.checked_shl(self.bits).unwrap_or(0).wrapping_sub(1)
     }
 
     fn get(&self, index: usize) -> u32 {
         let bits = self.bits as usize;
-        let position = index * bits;
+        let position = index.saturating_mul(bits);
         let start = position >> 6;
-        let end = ((index + 1) * bits - 1) >> 6;
+        let end = position.saturating_add(bits).saturating_sub(1) >> 6;
         let bit = position & 63;
         let word = |i: usize| self.data.get(i).copied().unwrap_or(0) as u64;
         let value = if start == end {
             word(start) >> bit
         } else {
-            word(start) >> bit | word(end) << (64 - bit)
+            word(start) >> bit | word(end) << 64usize.saturating_sub(bit)
         };
         (value & self.mask()) as u32
     }
@@ -113,9 +113,9 @@ impl Storage {
         let bits = self.bits as usize;
         let mask = self.mask();
         let value = u64::from(value) & mask;
-        let position = index * bits;
+        let position = index.saturating_mul(bits);
         let start = position >> 6;
-        let end = ((index + 1) * bits - 1) >> 6;
+        let end = position.saturating_add(bits).saturating_sub(1) >> 6;
         let bit = position & 63;
         if let Some(word) = self.data.get_mut(start) {
             *word = ((*word as u64) & !(mask << bit) | value << bit) as i64;
@@ -123,8 +123,8 @@ impl Storage {
         if start != end
             && let Some(word) = self.data.get_mut(end)
         {
-            let shift = 64 - bit;
-            let wanted = bits - shift;
+            let shift = 64usize.saturating_sub(bit);
+            let wanted = bits.saturating_sub(shift);
             *word = ((*word as u64) >> wanted << wanted | value >> shift) as i64;
         }
     }

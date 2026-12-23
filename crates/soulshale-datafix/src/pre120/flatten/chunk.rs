@@ -336,7 +336,7 @@ fn orphans(chunk: &Chunk, at: At) -> Fix {
 
 /// The position one block up or down (`UpgradeChunk.relative` on the Y axis), -1 outside.
 fn vertical(pos: i32, step: i32) -> i32 {
-    let y = (pos >> 8) + step;
+    let y = (pos >> 8).wrapping_add(step);
     if (0..=255).contains(&y) {
         pos & 0xFF | y << 8
     } else {

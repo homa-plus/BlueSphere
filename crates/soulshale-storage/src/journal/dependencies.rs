@@ -24,7 +24,7 @@ impl Journal {
     /// Mark both owners before moving an inventory across world boundaries.
     pub fn link(&self, world: u16) {
         let mut links = lock(&self.dependencies);
-        links.sequence += 1;
+        links.sequence = links.sequence.saturating_add(1);
         let sequence = links.sequence;
         links.worlds.insert(world, sequence);
     }

@@ -712,7 +712,7 @@ fn block_predicate(s: &str) -> Tag {
         && end > start
     {
         let mut properties = Compound::new();
-        for property in s[start + 1..end].split(',') {
+        for property in s[start.saturating_add(1)..end].split(',') {
             if let Some((key, value)) = property.split_once('=') {
                 properties.insert(key.trim(), value.trim());
             }
@@ -1267,10 +1267,10 @@ pub(super) fn unpack_pot_decorations(original: &mut Tag) {
 /// order (Vanilla writes the hidden components from one).
 fn java_hash_set_order(items: &mut [&str]) {
     let mut capacity: usize = 16;
-    while items.len() > capacity / 4 * 3 {
-        capacity *= 2;
+    while items.len() > (capacity / 4).saturating_mul(3) {
+        capacity = capacity.saturating_mul(2);
     }
-    let mask = u32::try_from(capacity - 1).unwrap_or(u32::MAX);
+    let mask = u32::try_from(capacity.saturating_sub(1)).unwrap_or(u32::MAX);
     items.sort_by_key(|s| {
         let h = s.encode_utf16().fold(0u32, |h, unit| {
             h.wrapping_mul(31).wrapping_add(u32::from(unit))

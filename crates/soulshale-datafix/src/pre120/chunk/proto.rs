@@ -134,7 +134,7 @@ pub(super) fn biomes_3d(level: &mut Compound) {
     let mut layer = [0i32; 16];
     for z in 0..4 {
         for x in 0..4 {
-            let index = (((z << 2) + 2) << 4) | ((x << 2) + 2);
+            let index = (((z << 2) | 2) << 4) | ((x << 2) | 2);
             layer[(z << 2) | x] = old.get(index).copied().unwrap_or(0);
         }
     }
@@ -187,36 +187,36 @@ fn add_padding(size: usize, bits: u32, data: &[i64]) -> Vec<i64> {
     }
     let bits_n = bits as usize;
     let word = |i: usize| data.get(i).map_or(0, |v| v.cast_unsigned());
-    let mask = (1u64 << bits) - 1;
-    let per_long = 64 / bits_n;
+    let mask = 1u64.checked_shl(bits).unwrap_or(0).wrapping_sub(1);
+    let per_long = 64usize.checked_div(bits_n).unwrap_or(1).max(1);
     let mut result = vec![0i64; size.div_ceil(per_long)];
-    let mut output_index = 0;
-    let mut output_start = 0;
+    let mut output_index = 0usize;
+    let mut output_start = 0u32;
     let mut output = 0u64;
     let mut current_index = 0;
     let mut current = word(0);
     let mut next = word(1);
     for index in 0..size {
-        let position = index * bits_n;
+        let position = index.saturating_mul(bits_n);
         let start_data = position >> 6;
-        let end_data = ((index + 1) * bits_n - 1) >> 6;
-        let start_bit = u32::try_from(position - (start_data << 6)).unwrap_or(0);
+        let end_data = position.saturating_add(bits_n).saturating_sub(1) >> 6;
+        let start_bit = u32::try_from(position & 63).unwrap_or(0);
         if start_data != current_index {
             current = next;
-            next = word(start_data + 1);
+            next = word(start_data.saturating_add(1));
             current_index = start_data;
         }
         let value = if start_data == end_data {
             current >> start_bit & mask
         } else {
-            (current >> start_bit | next << (64 - start_bit)) & mask
+            (current >> start_bit | next << 64u32.saturating_sub(start_bit)) & mask
         };
-        let output_end = output_start + bits;
+        let output_end = output_start.saturating_add(bits);
         if output_end >= 64 {
             if let Some(slot) = result.get_mut(output_index) {
                 *slot = output.cast_signed();
             }
-            output_index += 1;
+            output_index = output_index.saturating_add(1);
             output = value;
             output_start = bits;
         } else {

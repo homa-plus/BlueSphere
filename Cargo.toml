@@ -218,6 +218,8 @@ opt-level = 3
 [profile.dev.package.soulshale-nbt]
 opt-level = 3
 
+# No `overflow-checks`: their cost could not be told apart from the noise of the measurement. The
+# crates that read foreign data deny `clippy::arithmetic_side_effects` instead.
 [profile.release]
 lto = "fat"
 codegen-units = 1

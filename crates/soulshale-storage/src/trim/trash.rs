@@ -48,9 +48,9 @@ fn invalid(path: &Path, what: &str) -> io::Error {
 fn encode(entries: &[Entry]) -> Vec<u8> {
     let size = entries
         .iter()
-        .map(|e| ENTRY_HEAD + e.bytes.len())
+        .map(|e| ENTRY_HEAD.saturating_add(e.bytes.len()))
         .sum::<usize>();
-    let mut out = Vec::with_capacity(MAGIC.len() + size + 16);
+    let mut out = Vec::with_capacity(size.saturating_add(MAGIC.len()).saturating_add(16));
     out.extend_from_slice(MAGIC);
     for e in entries {
         out.push(e.stream as u8);
@@ -248,7 +248,7 @@ impl RunDir {
     /// When the file cannot be written; then nothing may be removed.
     pub fn write_batch(&self, region: (i32, i32), entries: &[Entry]) -> io::Result<u64> {
         let bytes = encode(entries);
-        let mut n = 0;
+        let mut n = 0u32;
         let path = loop {
             let name = if n == 0 {
                 format!("r.{}.{}.trash", region.0, region.1)
@@ -259,7 +259,7 @@ impl RunDir {
             if !path.exists() {
                 break path;
             }
-            n += 1;
+            n = n.saturating_add(1);
         };
         crate::files::write_atomic(&path, &bytes, false)?;
         #[cfg(unix)]
