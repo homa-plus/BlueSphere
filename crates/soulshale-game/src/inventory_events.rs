@@ -258,14 +258,15 @@ fn cook_start_event(
     }
 }
 
-/// `BlockCookEvent` of a campfire: it finishes cooking `input` into `result`. The result to
+/// `BlockCookEvent` of a campfire: it finishes cooking `input` into `result` (`recipe`, empty
+/// without one). The result to
 /// drop, `None` when cancelled (the item stays).
 pub fn campfire_cook(
     hooks: &dyn GameHooks,
     world: HookWorld<'_>,
-    pos: BlockPos,
-    state: BlockState,
+    (pos, state): (BlockPos, BlockState),
     input: &ItemStack,
+    recipe: &str,
     result: ItemStack,
 ) -> Option<ItemStack> {
     if !hooks.wants(EventKind::CampfireCook) {
@@ -276,6 +277,7 @@ pub fn campfire_cook(
         state: Some(state),
         other_item: item_snbt(input),
         item: item_snbt(&result),
+        key: recipe.to_owned(),
         ..Event::new(EventKind::CampfireCook)
     };
     hooks.event(world, &mut ev);

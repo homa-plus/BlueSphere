@@ -254,6 +254,15 @@ version shows its section.
 - Plugins see the longer reach of creative mode and the speed of sprinting as attribute modifiers,
   as on Paper. `/attribute` counts them too, like Vanilla: `block_interaction_range` is 5 in
   creative mode, not 4.5.
+- `BrewEvent` reaches Java plugins: before, it failed with "the context does not own the
+  subject" as soon as a brew finished. Cancelling it and changing the results work as on Paper, also
+  with an empty bottle slot.
+- Plugins can read and change the block in the furnace and brewing events, as on Paper, and the
+  player and its menu as it picks a trade, a stonecutter or loom recipe, a beacon power or a bundle
+  item, or gets into bed. A furnace or brewing stand goes on with what a plugin left in its slots:
+  what a plugin took out does not come back.
+- `FurnaceSmeltEvent` and `BlockCookEvent` name their recipe (plugin ABI `soulshale.events` 1.58),
+  for Java plugins with the next Open Bukkit Layer.
 - The event of an unknown command says which RCON client sent it (plugin ABI `soulshale.events`
   1.56).
 

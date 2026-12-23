@@ -373,7 +373,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
                             // `FurnaceSmeltEvent`): a cancelled item stays in the input.
                             let result = if let Some(hooks) = &smelt_hooks {
                                 let result =
-                                    smelt_event(level, &**hooks, pos, state, &input, &result);
+                                    smelt_event(level, &**hooks, pos, state, &input, recipe);
                                 let Some(f) = furnace_at(level, pos) else {
                                     return;
                                 };
@@ -470,7 +470,7 @@ fn burn_event(
     Some(i32::try_from(ev.value.clamp(0, MAX_BURN_TIME)).unwrap_or(0))
 }
 
-/// `FURNACE_SMELT` before a furnace turns its input into `result`: the result as plugins
+/// `FURNACE_SMELT` before a furnace turns `input` into the result of `recipe`: the result as plugins
 /// change it, `None` when cancelled. The level is lent writable to the handlers.
 fn smelt_event(
     level: &mut Level,
@@ -478,13 +478,14 @@ fn smelt_event(
     pos: BlockPos,
     state: BlockState,
     input: &ItemStack,
-    result: &ItemStack,
+    recipe: &crate::recipe::Cooking,
 ) -> Option<ItemStack> {
     let mut ev = crate::hooks::Event {
         pos,
         state: Some(state),
         other_item: crate::hooks::item_snbt(input),
-        item: crate::hooks::item_snbt(result),
+        item: crate::hooks::item_snbt(&recipe.result),
+        key: recipe.id.clone(),
         ..crate::hooks::Event::new(crate::hooks::EventKind::FurnaceSmelt)
     };
     hooks.event_level(&mut crate::hooks::LentLevel::of(level), &mut ev);
@@ -492,7 +493,7 @@ fn smelt_event(
         return None;
     }
     let changed = ev.item_out.as_deref().and_then(crate::hooks::parse_item);
-    Some(changed.unwrap_or_else(|| result.clone()))
+    Some(changed.unwrap_or_else(|| recipe.result.clone()))
 }
 
 /// The experience the furnace at `pos` gives when its result is taken or it is removed: one
