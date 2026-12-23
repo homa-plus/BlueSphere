@@ -2,15 +2,17 @@
 //! rollbacks: a reusable buffer ([`ChunkSections`]) with a palette, indices and biomes per
 //! section and the chunk's block entities.
 //!
-//! [`WorldMut::read_chunk`] and [`WorldMut::write_chunk`] work in a callback,
-//! [`World::read_chunk_queued`] and [`World::write_chunk_queued`] on the plugin's own threads.
+//! [`WorldMut::read_chunk`] and [`WorldMut::write_chunk`] work in a task on the world (commands
+//! and most events can only read), [`World::read_chunk_queued`] and [`World::write_chunk_queued`]
+//! on the plugin's own threads.
 //! One call covers one chunk, so the number of calls bounds the work in a tick.
 //!
 //! ```no_run
 //! use soulshale_plugin::chunk::{ChunkRead, ChunkSections, ChunkWrite};
 //! use soulshale_plugin::{BlockState, Ctx, Result, WorldHandle};
 //!
-//! /// Replaces a block in the sections -4 to 3 of a chunk; `buf` is reused for every chunk.
+//! /// Replaces a block in the sections -4 to 3 of a chunk, in a task on the world; `buf` is
+//! /// reused for every chunk.
 //! fn replace(
 //!     ctx: &Ctx<'_>,
 //!     world: WorldHandle,
@@ -600,8 +602,8 @@ impl WorldMut<'_> {
     /// sections are read: an undo of some sections filters them by `y` before it writes them
     /// with [`ChunkWrite::replace_block_entities`]. Entities are not part of a chunk read.
     ///
-    /// In an event fired while the world ticks this reads a chunk that is loaded; one that
-    /// [`ChunkRead::load`] would have to load is [`ErrorCode::WrongOwner`] there.
+    /// In a command and in an event fired while the world ticks this reads a chunk that is
+    /// loaded; one that [`ChunkRead::load`] would have to load is [`ErrorCode::WrongOwner`] there.
     ///
     /// # Errors
     ///
@@ -628,8 +630,8 @@ impl WorldMut<'_> {
     /// changed section once. Without [`ChunkWrite::updates`] the contents of containers that
     /// are replaced by other blocks are lost, not dropped.
     ///
-    /// In an event fired while the world ticks this is [`ErrorCode::WrongOwner`]: schedule a
-    /// task on the world ([`crate::scheduler::run_on`]).
+    /// In a command and in an event fired while the world ticks this is
+    /// [`ErrorCode::WrongOwner`]: schedule a task on the world ([`crate::scheduler::run_on`]).
     ///
     /// # Errors
     ///
@@ -657,6 +659,9 @@ impl World {
     /// owner between its ticks while this call waits. [`ErrorCode::WrongOwner`] inside a
     /// callback, also in [`crate::scheduler::run_async`], so always in a WebAssembly plugin,
     /// which has no threads of its own.
+    ///
+    /// The world ticks on between two calls: a chunk that nothing keeps loaded may be unloaded
+    /// before the next one, which then needs [`ChunkRead::load`] or [`ChunkWrite::load`] too.
     pub fn read_chunk_queued(
         &self,
         x: i32,

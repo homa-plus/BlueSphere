@@ -131,7 +131,8 @@ the chunk. Reuse one buffer for many chunks, it keeps its memory.
 ```rust
 use soulshale_plugin::chunk::{ChunkRead, ChunkSections, ChunkWrite};
 
-// Replaces stone with air in the sections -4 to 3; `buf` is a ChunkSections.
+// In a task on the world (`scheduler::run_on`): replaces stone with air in the sections -4 to 3.
+// `buf` is a ChunkSections.
 let w = ctx.world(world);
 w.read_chunk(x, z, -4..=3, ChunkRead::new().block_entities(), &mut buf)?;
 undo.store(x, z, &buf); // the plugin's own: palette(), indices(), block_entities_nbt()
@@ -174,10 +175,13 @@ let plains = names.iter().position(|n| n == "minecraft:plains");
 
 | Where | `read_chunk`, `write_chunk` | `World::read_chunk_queued`, `write_chunk_queued` |
 |---|---|---|
-| Task, command or event that holds the world | at once | `WrongOwner` |
-| Event while its world ticks (read-only) | reads a loaded chunk, else `WrongOwner`: write in a task on the world | `WrongOwner` |
-| Callback of another owner | waits until the world is handed over | `WrongOwner` |
+| Task on the world | at once | `WrongOwner` |
+| Command, or event while its world ticks (read-only) | reads a loaded chunk, else `WrongOwner`: write in a task on the world | `WrongOwner` |
+| Task of another owner | waits until the world is handed over | `WrongOwner` |
 | The plugin's own thread | no `Ctx` there | runs between the world's ticks, the call waits |
+
+Between two queued calls the world ticks on: a chunk that nothing keeps loaded may be unloaded
+before the write, which then needs `load()` too.
 
 WebAssembly plugins have no threads of their own, so the queued calls are of no use to them.
 
