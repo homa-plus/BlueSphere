@@ -80,6 +80,91 @@ impl ChunkSystem {
         }
     }
 
+    /// Whether a waiting tick needs the step with this [`ChunkStatus::reach`] of a chunk
+    /// ([`Self::want`]).
+    #[inline]
+    pub(super) fn is_wanted(&self, pos: ChunkPos, reach: u8) -> bool {
+        !self.wanted.is_empty() && self.wanted.get(&pos).is_some_and(|&d| d <= reach)
+    }
+
+    /// The most jobs in flight at which a chunk's step still starts: the wanted steps do not
+    /// wait for the jobs queued before them.
+    pub(super) fn job_budget(&self, wanted: bool) -> usize {
+        self.settings.max_jobs * (1 + usize::from(wanted))
+    }
+
+    /// The tick waits for the chunk `center` to come as far as one `distance` chunks from a
+    /// full chunk (0: full). Until [`Self::want_nothing`], the steps it and the chunks around
+    /// need for that go before all other work: queued chunks move up, parked ones are checked
+    /// again, queued jobs that hold one of them are queued again in front. Only the order of
+    /// the work changes, never its result.
+    pub(in crate::chunks) fn want(
+        &mut self,
+        center: ChunkPos,
+        distance: u8,
+        port: &mut impl LivePort,
+    ) {
+        if self.wanted.is_empty() && !self.groups.is_empty() {
+            self.release_groups(port);
+        }
+        let radius = u8::try_from(RADIUS_AROUND_FULL).unwrap_or(u8::MAX);
+        let r = i32::from(radius.saturating_sub(distance));
+        for dz in -r..=r {
+            for dx in -r..=r {
+                let pos = ChunkPos::new(center.x.wrapping_add(dx), center.z.wrapping_add(dz));
+                let around = u8::try_from(dx.abs().max(dz.abs())).unwrap_or(u8::MAX);
+                let distance = distance.saturating_add(around);
+                let known = self.wanted.entry(pos).or_insert(u8::MAX);
+                if *known <= distance {
+                    continue;
+                }
+                *known = distance;
+                let busy = match self.protos.get(&pos) {
+                    Some(holder) if distance > holder.next_reach() => continue,
+                    Some(holder) => holder.busy,
+                    // A full chunk that waits to go live.
+                    None if self.queued.contains_key(&pos) => false,
+                    None => continue,
+                };
+                if busy {
+                    self.hurry(pos);
+                } else {
+                    self.dequeue(pos);
+                    self.enqueue(pos, port);
+                }
+            }
+        }
+    }
+
+    /// A wanted step waits for `on`: the job that holds it goes first, or what it still needs
+    /// (Vanilla's order of features steps leads out of the area of [`Self::want`]).
+    pub(super) fn want_blocker(&mut self, on: ChunkPos, port: &mut impl LivePort) {
+        let Some(holder) = self.protos.get(&on) else {
+            return;
+        };
+        if holder.busy {
+            self.hurry(on);
+        } else if !self.is_wanted(on, holder.next_reach()) {
+            self.want(on, ChunkStatus::Features.reach(), port);
+        }
+    }
+
+    /// The wait of [`Self::want`] ended: what is still queued goes back to its usual place.
+    pub(in crate::chunks) fn want_nothing(&mut self) {
+        let mut wanted = std::mem::take(&mut self.wanted);
+        for pos in wanted.keys() {
+            if let Some(queued) = self.queued.get_mut(pos)
+                && queued.wanted
+            {
+                self.check.remove(&queued.key(*pos));
+                queued.wanted = false;
+                self.check.insert(queued.key(*pos));
+            }
+        }
+        wanted.clear();
+        self.wanted = wanted;
+    }
+
     /// The place of a chunk in Vanilla's order of features steps (#388): Vanilla decorates
     /// through the generation task of every chunk that must become full (`ChunkGenerationTask`),
     /// which runs the features of its 3×3 area x first, then z (`scheduleLayer`) once the

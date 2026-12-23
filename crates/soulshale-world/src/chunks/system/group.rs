@@ -138,6 +138,7 @@ impl ChunkSystem {
         }
         self.protos.get(&pos).is_some_and(|holder| {
             !holder.urgent
+                && self.wanted.is_empty()
                 && !holder.retrogen
                 && holder.relit_from.is_none()
                 && holder.chunk.as_ref().is_some_and(|c| !c.biome_retrogen)
@@ -313,7 +314,8 @@ impl ChunkSystem {
             .max(1);
         self.groups.stats.jobs += 1;
         self.groups.stats.chunks += chunks.len();
-        self.spawn_generation(
+        let writes = written.clone();
+        let queued = self.spawn_generation(
             GenerationJob {
                 next,
                 targets: chunks,
@@ -327,5 +329,6 @@ impl ChunkSystem {
             false,
             priority,
         );
+        self.set_job(&positions, &writes, &queued);
     }
 }

@@ -11,7 +11,7 @@ use soulshale_chunk::slots::{Decoded, RecordMeta, StoreResult, TooOldRecord};
 use soulshale_chunk::{ChunkStatus, ProtoChunk};
 
 use super::{ChunkSystem, LivePort};
-use crate::chunks::order::{NOT_URGENT, job_priority, urgency};
+use crate::chunks::order::{NOT_URGENT, WANTED, job_priority, urgency};
 use crate::chunks::{LoadedRecords, MAX_LEVEL, finished, guard};
 
 /// A load waiting for the store: the chunk and the entities record.
@@ -106,7 +106,7 @@ impl ChunkSystem {
             self.waste.loads_cancelled += 1;
             self.in_flight -= 1;
             if let Some(holder) = self.protos.get_mut(&pos) {
-                holder.busy = false;
+                holder.job_done();
             }
             self.wake(pos, port);
             return;
@@ -129,11 +129,16 @@ impl ChunkSystem {
             (job_priority(MAX_LEVEL + NOT_URGENT, MAX_LEVEL, 0), false),
             |h| {
                 let reach = ChunkStatus::Empty.reach();
-                let priority = job_priority(urgency(h.level, reach, h.urgent), h.level, h.rank);
+                let urgency = if self.is_wanted(pos, reach) {
+                    WANTED
+                } else {
+                    urgency(h.level, reach, h.urgent)
+                };
+                let priority = job_priority(urgency, h.level, h.rank);
                 (priority, h.urgent)
             },
         );
-        super::step::spawn_step(
+        let queued = super::step::spawn_step(
             &self.slots,
             urgent,
             priority,
@@ -171,6 +176,7 @@ impl ChunkSystem {
                 tx.send(SystemDone::Loaded(pos, chunk, (entities, poi)));
             }),
         );
+        self.set_job(&[pos], &[], &queued);
     }
 
     /// A finished load: the chunk (or a new one) goes into its holder with its stored entities;
@@ -241,7 +247,7 @@ impl ChunkSystem {
             return;
         };
         holder.chunk = Some(Arc::new(chunk));
-        holder.busy = false;
+        holder.job_done();
         holder.saved.entities_stored = entities_stored;
         holder.relit_from = relit_from;
         holder.light_read = lit || relit_from.is_some();
@@ -297,7 +303,7 @@ impl ChunkSystem {
         let chunk = ProtoChunk::empty(pos, &self.info);
         if let Some(holder) = self.protos.get_mut(&pos) {
             holder.chunk = Some(Arc::new(chunk));
-            holder.busy = false;
+            holder.job_done();
             holder.refused = true;
             self.wake(pos, port);
         }
@@ -357,7 +363,7 @@ impl ChunkSystem {
                     self.count_unneeded(pos);
                     self.put_back(pos, Arc::new(target), port);
                     if let Some(holder) = self.protos.get_mut(&pos) {
-                        holder.busy = false;
+                        holder.job_done();
                         holder.unneeded = None;
                     }
                     self.wake(pos, port);
@@ -369,7 +375,7 @@ impl ChunkSystem {
                     }
                     self.put_back(pos, chunk, port);
                     if let Some(holder) = self.protos.get_mut(&pos) {
-                        holder.busy = false;
+                        holder.job_done();
                     }
                     self.wake(pos, port);
                 }
@@ -412,7 +418,7 @@ impl ChunkSystem {
                             current.noise_biomes.clone_from(&target.noise_biomes);
                         }
                         current.status = ChunkStatus::Light;
-                        holder.busy = false;
+                        holder.job_done();
                         holder.touch(pos, port);
                     }
                     self.wake(pos, port);
@@ -438,14 +444,14 @@ impl ChunkSystem {
                 self.waste.steps_skipped += 1;
                 for &pos in &targets {
                     if let Some(holder) = self.protos.get_mut(&pos) {
-                        holder.busy = false;
+                        holder.job_done();
                         holder.unneeded = None;
                     }
                     self.wake(pos, port);
                 }
                 for pos in written {
                     if let Some(holder) = self.protos.get_mut(&pos) {
-                        holder.busy = false;
+                        holder.job_done();
                     }
                     self.wake(pos, port);
                 }

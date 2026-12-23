@@ -139,6 +139,15 @@ use crate::ticks::LevelTicks;
 /// Most focus points a world orders its chunk work by ([`Chunks::set_focus`]).
 pub const MAX_FOCUS: usize = 16;
 
+/// The jobs an owner thread waits for ([`Executor::blocked`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Jobs {
+    /// The steps the chunks of a synchronous load need ([`order::WANTED`]).
+    Wanted,
+    /// Every job (a flush, a preparation).
+    Any,
+}
+
 /// Runs background jobs; the server's compute pool, or inline in tests.
 pub trait Executor: Send + Sync {
     /// Queues a job; lower `priority` runs first.
@@ -152,14 +161,20 @@ pub trait Executor: Send + Sync {
         self.spawn(priority, job);
     }
 
-    /// The owner thread starts (`true`) or stops (`false`) waiting for jobs (a synchronous
-    /// load): an executor that holds background work back during ticks must run it now.
-    fn blocked(&self, _blocked: bool) {}
+    /// The owner thread starts (`true`) or stops (`false`) waiting for `jobs` (a synchronous
+    /// load): an executor that holds background work back during ticks must run them now. The
+    /// other jobs may wait until the wait ends, so they take no core from those.
+    fn blocked(&self, _blocked: bool, _jobs: Jobs) {}
 
-    /// Runs one queued job that no worker has started yet on the calling thread, which waits
-    /// for jobs ([`Executor::blocked`]): a waiting owner never depends on workers of a lower
-    /// priority getting a core. `false` when there is none.
-    fn help(&self) -> bool {
+    /// Runs one of the queued `jobs` that no worker has started yet on the calling thread,
+    /// which waits for them ([`Executor::blocked`]): a waiting owner never depends on workers
+    /// of a lower priority getting a core. `false` when there is none.
+    fn help(&self, _jobs: Jobs) -> bool {
+        false
+    }
+
+    /// [`Executor::help`] with any job, on the calling thread alone.
+    fn help_alone(&self) -> bool {
         false
     }
 
@@ -832,7 +847,7 @@ impl Chunks {
         let dead = std::mem::take(&mut self.dead);
         self.slots
             .executor
-            .spawn(job_priority(0, 0, 0), Box::new(move || drop(dead)));
+            .spawn(order::SOON, Box::new(move || drop(dead)));
     }
 
     /// Moves the chunks that started waiting for the next tick to go live since the last call

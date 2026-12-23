@@ -1,4 +1,9 @@
 //! The order of chunk jobs on the compute pool: their urgency and priority.
+//!
+//! While the tick waits for a chunk (a synchronous load), the steps that chunk needs come
+//! before everything else ([`WANTED`]), and only they run ([`super::Jobs::Wanted`]): the chunk
+//! itself has the highest level of all full chunks, so in the usual order the tick would first
+//! generate everything the players' views still miss.
 
 /// The order of a chunk's next step (lower first): the level of the most urgent chunk that
 /// may wait for it, its own level less the step's [`soulshale_chunk::ChunkStatus::reach`].
@@ -8,11 +13,32 @@
 /// before the work for the chunks after them. Everything outside the urgent areas
 /// ([`super::Chunks::set_urgent`]) comes after the work inside them ([`NOT_URGENT`]).
 pub(super) fn urgency(level: u8, reach: u8, urgent: bool) -> u8 {
-    let urgency = level.saturating_sub(reach);
+    let urgency = level.saturating_sub(reach) + 1;
     if urgent {
         urgency
     } else {
         urgency.saturating_add(NOT_URGENT)
+    }
+}
+
+/// The [`urgency`] of the steps a waiting tick needs, before every other.
+pub(super) const WANTED: u8 = 0;
+
+/// The priority of the short jobs that go before loading and generation (light updates after
+/// block changes, freeing chunks, urgent saves), after the [`WANTED`] steps.
+pub(super) const SOON: u32 = 1 << URGENCY_SHIFT;
+
+/// The place of the urgency in a [`job_priority`].
+const URGENCY_SHIFT: u32 = 13;
+
+impl super::Jobs {
+    /// Whether a job of `priority` is one of these.
+    #[inline]
+    pub fn cover(self, priority: u32) -> bool {
+        match self {
+            super::Jobs::Wanted => priority < SOON,
+            super::Jobs::Any => true,
+        }
     }
 }
 
@@ -23,7 +49,9 @@ pub(super) const NOT_URGENT: u8 = 64;
 /// rank ([`super::Chunks::set_focus`]). Below `1 << 20`, where the plugins' background jobs
 /// start.
 pub(super) fn job_priority(urgency: u8, level: u8, rank: u8) -> u32 {
-    u32::from(urgency.min(127)) << 13 | u32::from(level.min(63)) << 7 | u32::from(rank.min(127))
+    u32::from(urgency.min(127)) << URGENCY_SHIFT
+        | u32::from(level.min(63)) << 7
+        | u32::from(rank.min(127))
 }
 
 use soulshale_base::ChunkPos;

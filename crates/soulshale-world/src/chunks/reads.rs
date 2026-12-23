@@ -3,6 +3,13 @@
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
 
+/// Most chunks at once a wait puts before all other work ([`system::ChunkSystem::want`]).
+const MAX_WANTED: usize = 32;
+
+/// How long a wait for wanted steps finds nothing to run before its thread also runs other
+/// jobs: longer than a worker takes for a step.
+const OTHER_JOBS_AFTER: Duration = Duration::from_millis(20);
+
 impl Chunks {
     /// Whether a chunk is accessible as a full chunk (ticket level up to full).
     #[inline]
@@ -203,7 +210,7 @@ impl Chunks {
             let id = self.insert_ticket(pos, FULL_LEVEL, TicketShape::Square);
             self.unknown.insert(pos, (id, AtomicBool::new(true)));
         }
-        if !self.run_blocking(true, |c, _| c.is_full_at(pos)) {
+        if !self.run_blocking(true, &[pos], |c, _| c.is_full_at(pos)) {
             log::error!(
                 "Couldn't load chunk {}, {} in {} synchronously",
                 pos.x,
@@ -217,23 +224,39 @@ impl Chunks {
     /// any more), then applies the visibility changes. `get_chunk`: Vanilla's synchronous
     /// `getChunk` on the server thread, whose changes count as in the tick while
     /// [`Chunks::set_sync_loads_in_tick`] says so ([`VisibilityChange::in_tick`]).
+    ///
+    /// The steps the chunks `wanted` need go first and the other jobs wait
+    /// ([`system::ChunkSystem::want`]); with none (or more than [`MAX_WANTED`]) all jobs run in
+    /// their usual order.
     #[cold]
     pub(super) fn run_blocking(
         &mut self,
         get_chunk: bool,
+        wanted: &[ChunkPos],
         done: impl Fn(&Self, &system::ChunkSystem) -> bool,
     ) -> bool {
         let tell = !self.off_tick;
+        let wanted = if wanted.len() > MAX_WANTED {
+            &[]
+        } else {
+            wanted
+        };
+        let jobs = if wanted.is_empty() {
+            Jobs::Any
+        } else {
+            Jobs::Wanted
+        };
         let done = self
             .with_system(|system, world| {
                 // What waits for the next tick is wanted now.
                 system.release_waiting(world);
                 if tell {
-                    world.slots.executor.blocked(true);
+                    world.slots.executor.blocked(true, jobs);
                 }
-                let done = world.block_on(system, tell, done);
+                let done = world.block_on(system, tell, wanted, done);
+                system.want_nothing();
                 if tell {
-                    world.slots.executor.blocked(false);
+                    world.slots.executor.blocked(false, jobs);
                 }
                 done
             })
@@ -247,15 +270,24 @@ impl Chunks {
         &mut self,
         system: &mut system::ChunkSystem,
         tell: bool,
+        wanted: &[ChunkPos],
         done: impl Fn(&Self, &system::ChunkSystem) -> bool,
     ) -> bool {
         let mut last_progress = soulshale_platform::time::now();
         let mut waiting = None;
+        let mut told = wanted.is_empty();
+        let jobs = if told { Jobs::Any } else { Jobs::Wanted };
         loop {
             let mut progress = self.drain_done(system);
             self.apply_level_changes(system);
             if done(self, system) {
                 return true;
+            }
+            if !told {
+                told = true;
+                for &pos in wanted {
+                    system.want(pos, 0, self);
+                }
             }
             progress |= system.dispatch(self);
             // A blocked check may add a generation ticket: its level changes come first.
@@ -268,7 +300,17 @@ impl Chunks {
             }
             // The tick waits anyway: it runs a queued job itself rather than waiting for a
             // worker (lower priority, maybe without a core on a busy machine).
-            if tell && self.slots.executor.help() {
+            if tell && self.slots.executor.help(jobs) {
+                last_progress = soulshale_platform::time::now();
+                continue;
+            }
+            // Workers run the last wanted jobs and get the cores for them. Should the chunk
+            // need another job after all, this thread works through the rest.
+            if tell
+                && jobs == Jobs::Wanted
+                && last_progress.elapsed() > OTHER_JOBS_AFTER
+                && self.slots.executor.help_alone()
+            {
                 last_progress = soulshale_platform::time::now();
                 continue;
             }

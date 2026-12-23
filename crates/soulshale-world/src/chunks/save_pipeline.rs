@@ -23,7 +23,7 @@ use super::{
 };
 
 /// The priority of encode jobs that run before generation.
-const FIRST: u32 = 0;
+const FIRST: u32 = super::order::SOON;
 
 /// The newest encode job (its token) whose record of each kind a chunk's pending snapshots
 /// submitted: a job that runs after a newer one skips the records that one already wrote.
