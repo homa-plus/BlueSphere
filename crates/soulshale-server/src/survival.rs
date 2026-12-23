@@ -44,7 +44,7 @@ mod player_ticks;
     reason = "re-exports the split-off items to the sibling modules"
 )]
 pub use deliver::*;
-pub(crate) use player_ticks::PortalRequests;
+pub(crate) use player_ticks::{GearUpdate, PortalRequests};
 pub(crate) use soulshale_command_exec::world_sync::{
     self, broadcast_time, change_difficulty, clock_update, full_time_sync, thunder_bits,
     weather_code,
@@ -112,6 +112,8 @@ pub(crate) struct WorldSurvival {
     /// Dead players whose trackers got Paper's untrack event at the death
     /// ([`crate::world::untrack_viewers`]): the tracker's later removal of them fires none.
     pub(crate) untracked_dead: Vec<EntityId>,
+    /// The equipment changes of the players' ticks, sent in the connection tick.
+    pub(crate) gear: Vec<GearUpdate>,
     /// The players of a tick (reused).
     ticking: Vec<EntityId>,
     /// What the players' ticks ask of the blocks, worked out ahead on the tick phase threads
@@ -374,6 +376,7 @@ impl WorldSurvival {
             receivers: Vec::new(),
             scratch: Vec::new(),
             untracked_dead: Vec::new(),
+            gear: Vec::new(),
             ticking: Vec::new(),
             ahead: Vec::new(),
             outgoing: Outgoing::default(),
