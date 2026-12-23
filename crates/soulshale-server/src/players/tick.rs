@@ -1183,11 +1183,15 @@ fn pick_up_items(
                 lists.thrown.push((id, thrower, stack));
             }
         }
-        let added = item.stack.count != count;
+        let took = count - item.stack.count;
         let emptied = item.stack.is_empty();
+        // What the handler drops of it again would be a second one.
+        if let Some(uuid) = detached.filter(|_| took > 0) {
+            level.entities.note_picked_up(uuid, took);
+        }
         // The inventory listener notices the stack at once (Paper's
         // `PlayerInventorySlotChangeEvent`, its handlers reading the players in the level).
-        if added && slot_hooks.is_some() {
+        if took != 0 && slot_hooks.is_some() {
             level.entities.restore_players(std::mem::take(players));
             soulshale_game::player::check_inventory_in(level, id);
             *players = level.entities.lend_players();

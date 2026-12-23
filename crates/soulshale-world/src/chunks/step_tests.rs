@@ -435,6 +435,12 @@ fn stored_ticks_survive_light_updates_before_promotion() {
         .unwrap();
     let saved = chunks.encoding(pos).unwrap();
     check(&saved);
+    match chunks.capture_for_reader(pos) {
+        super::ChunkCapture::Live(live) => check(&live.into_chunk()),
+        stored @ super::ChunkCapture::Stored { .. } => {
+            panic!("the store does not have this save yet: {stored:?}")
+        }
+    }
     chunks.adopt(
         pos,
         Adopted {

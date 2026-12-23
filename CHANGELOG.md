@@ -222,6 +222,10 @@ version shows its section.
 - Native and WebAssembly plugins read the server's version, its memory and CPU use, the settings of
   `soulshale.toml` and the facts about blocks, items, entity types and attributes already in `load`.
   Before, these calls failed there with `WrongPhase`.
+- A chunk a plugin captures (`capture_chunk`, `capture_chunks`) holds the current contents of chests
+  and other block entities, also of those placed a moment ago. Before, they were as of the last save.
+  A chunk that has just unloaded is captured with its last changes too. This also applies to Java
+  plugins that read chunks through `ChunkMap.read`, for example map plugins.
 
 ### Tunnel
 
@@ -265,6 +269,8 @@ version shows its section.
 
 - Items a plugin drops right after it removed an entity in an event (a projectile that hit, a potion,
   TNT, falling sand, a destroyed minecart) are no longer lost.
+- An item is no longer duplicated when a plugin removes it while a hopper, a hopper minecart or a
+  player picks it up and then drops the same item again. Everything else the plugin drops stays.
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many
   players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
   loaded area. That chunk is generated first now, before the players' views.

@@ -247,7 +247,7 @@ pub(crate) fn preload_snapshot(
 /// an offline copy) on first use.
 pub(crate) fn vanilla_pack() -> Result<PathBuf, String> {
     let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
+        || crate::golden::workspace_root().join("target/vanilla-cache"),
         PathBuf::from,
     );
     let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
@@ -344,7 +344,7 @@ fn command_server() -> &'static (Arc<soulshale_server::Global>, Arc<soulshale_se
         std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n")
             .expect("scenario server profile");
         let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
-            || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
+            || crate::golden::workspace_root().join("target/vanilla-cache"),
             PathBuf::from,
         );
         let cache = std::fs::canonicalize(&cache).unwrap_or(cache);

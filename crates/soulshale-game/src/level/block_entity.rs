@@ -25,6 +25,7 @@ use crate::block::bell::Bell;
 use crate::block::lectern::Lectern;
 use crate::block::sculk::SculkSensor;
 
+mod capture;
 mod chunk_tags;
 mod item_components;
 mod nbt;
@@ -63,6 +64,14 @@ impl Kept {
     /// `kept` without what is empty, `None` when nothing is left.
     fn pruned(kept: Kept) -> Option<Box<Kept>> {
         (!kept.components.is_empty() || !kept.foreign.is_empty()).then(|| Box::new(kept))
+    }
+
+    /// Adds them to the block entity's saved data.
+    fn add_to(&self, nbt: &mut Compound) {
+        if !self.components.is_empty() {
+            nbt.insert("components", Tag::Compound(self.components.clone()));
+        }
+        nbt.insert_all(&self.foreign);
     }
 }
 
@@ -357,13 +366,9 @@ impl BlockEntities {
 
     /// Adds what the block entity at `pos` keeps (components, foreign keys) to its saved data.
     fn add_kept(&self, pos: BlockPos, nbt: &mut Compound) {
-        let Some(kept) = self.entry(pos).and_then(|e| e.kept.as_deref()) else {
-            return;
-        };
-        if !kept.components.is_empty() {
-            nbt.insert("components", Tag::Compound(kept.components.clone()));
+        if let Some(kept) = self.entry(pos).and_then(|e| e.kept.as_deref()) {
+            kept.add_to(nbt);
         }
-        nbt.insert_all(&kept.foreign);
     }
 
     /// The number of block entities per chunk (`/soulshale chunks`).
@@ -1100,36 +1105,12 @@ impl Level {
     /// The block entity list [`Level::write_block_entities`] writes into `chunk`: `None` if
     /// the chunk keeps none. Reads only, so a save point works it out on several threads.
     pub(super) fn block_entity_list(&self, chunk: ChunkPos) -> Option<Vec<BlockEntityData>> {
-        let stored = self.chunks.stored_block_entities(chunk)?.to_vec();
-        let mut list: Vec<BlockEntityData> = stored
-            .into_iter()
-            .filter(|data| {
-                let state = self.block(data.pos);
-                data.kind == Some(state.block().info().block_entity) && !modelled(state)
-            })
-            .collect();
+        let mut list = self.stored_only(chunk)?;
         for (pos, entity) in self.block_entities.in_chunk(chunk) {
-            let state = self.block(pos);
-            let mut nbt = save(entity, state, pos);
+            let mut nbt = save(entity, self.block(pos), pos);
             self.listener_uuids(entity, &mut nbt);
             self.block_entities.add_kept(pos, &mut nbt);
-            let mut bytes = Vec::new();
-            if let Err(e) = soulshale_nbt::write::write_stored_compound(&nbt, &mut bytes) {
-                log::error!(
-                    "Cannot save the block entity {:?} at {pos:?}: {e}",
-                    nbt.get("id")
-                );
-                continue;
-            }
-            let kind = match nbt.get("id") {
-                Some(Tag::String(id)) => soulshale_data::registry::BLOCK_ENTITY_TYPE.id(id),
-                _ => None,
-            };
-            list.push(BlockEntityData {
-                pos,
-                kind,
-                nbt: bytes.into(),
-            });
+            list.extend(capture::record(pos, &nbt));
         }
         Some(list)
     }

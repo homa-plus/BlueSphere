@@ -515,7 +515,8 @@ pub const USAGE: &str = "usage:
       or just the machine selected by --host). A and B always run on the
       same machine; the summary names it and its noise (A/A spread). <A> and <B> are git
       revisions (built with release-fast in the worktree target/ab/tree on the build box through
-      buildbox-run, here when the box is not available; cached per commit in target/ab/bin) or
+      buildbox-run, here when the box is not available, or taken from soulshale-bin, the
+      machine's store of finished programs, where it exists; cached per commit in target/ab/bin) or
       server binaries. --a-rule/--b-rule add a server rule to one side only (loadtest --rule),
       so A and B may be the same build with different rules; --a-layer/--b-layer give one side
       an Open Bukkit Layer build (loadtest --layer, for its --bukkit plugins). A loadtest with

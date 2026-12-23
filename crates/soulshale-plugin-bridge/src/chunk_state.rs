@@ -9,7 +9,7 @@ use super::ReadWorld;
 use soulshale_abi::{chunks::chunk_state, status};
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
-use soulshale_game::level::FORCED_TICKET_LEVEL;
+use soulshale_game::level::{FORCED_TICKET_LEVEL, Level};
 use soulshale_world::chunks::{
     BLOCK_TICKING_LEVEL, Chunks, ENTITY_TICKING_LEVEL, TicketId, Visibility,
 };
@@ -40,17 +40,22 @@ pub(super) fn chunk_capture(
     x: i32,
     z: i32,
 ) -> Result<Box<dyn soulshale_plugin_host::api::chunks::ChunkCaptured>> {
-    let chunks = &w.level()?.chunks;
-    Ok(Box::new(Captured {
-        capture: chunks.capture_for_reader(ChunkPos::new(x, z)),
-        info: chunks.info().clone(),
-    }))
+    Ok(Box::new(Captured::of(w.level()?, ChunkPos::new(x, z))))
 }
 
 /// A captured chunk and its world's names and ids (for Vanilla's chunk NBT).
 struct Captured {
     capture: soulshale_world::chunks::ChunkCapture,
     info: soulshale_chunk::slots::WorldInfo,
+}
+
+impl Captured {
+    fn of(level: &Level, pos: ChunkPos) -> Self {
+        Captured {
+            capture: level.capture_for_reader(pos),
+            info: level.chunks.info().clone(),
+        }
+    }
 }
 
 impl soulshale_plugin_host::api::chunks::ChunkCaptured for Captured {
@@ -178,3 +183,94 @@ pub(super) fn plugin_disabled(
 }
 
 // --- World border -------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soulshale_base::BlockPos;
+    use soulshale_data::block::{BlockState, ids};
+    use soulshale_game::item::ItemStack;
+    use soulshale_game::level::BlockEntity;
+    use soulshale_game::level::update;
+    use soulshale_nbt::Tag;
+    use soulshale_plugin_host::api::chunks::ChunkCaptured;
+
+    /// The chests of a capture: position and the items' counts.
+    fn chests(level: &Level) -> Vec<(BlockPos, Vec<i32>)> {
+        let captured = Captured::of(level, ChunkPos::new(0, 0));
+        let nbt = Box::new(captured).nbt().unwrap().expect("captured");
+        let root = {
+            let mut budget = soulshale_nbt::Budget::record(nbt.len());
+            soulshale_nbt::read::read_named(&mut &nbt[..], &mut budget).unwrap()
+        };
+        let Some(Tag::List(list)) = root.get("block_entities") else {
+            return Vec::new();
+        };
+        let int = |tag: Option<&Tag>| match tag {
+            Some(Tag::Int(v)) => *v,
+            other => panic!("{other:?}"),
+        };
+        let mut chests: Vec<(BlockPos, Vec<i32>)> = list
+            .0
+            .iter()
+            .map(|tag| {
+                let Tag::Compound(nbt) = tag else {
+                    panic!("{tag:?}")
+                };
+                let pos = BlockPos::new(int(nbt.get("x")), int(nbt.get("y")), int(nbt.get("z")));
+                let counts = match nbt.get("Items") {
+                    Some(Tag::List(items)) => items
+                        .0
+                        .iter()
+                        .map(|item| match item {
+                            Tag::Compound(item) => int(item.get("count")),
+                            other => panic!("{other:?}"),
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                (pos, counts)
+            })
+            .collect();
+        chests.sort_unstable_by_key(|(p, _)| p.x);
+        chests
+    }
+
+    fn put(level: &mut Level, pos: BlockPos, count: i32) {
+        match level.block_entity_mut(pos) {
+            Some(BlockEntity::Container(c)) => {
+                c.items[0] = ItemStack::new(soulshale_data::item::ids::DIAMOND.0, count);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// A capture holds the chests as they are now, not as of the last save, and leaves the
+    /// chunk's save state alone.
+    #[test]
+    fn a_capture_holds_the_live_block_entities() {
+        let mut level = crate::test_level::flat_level();
+        let [changed, removed, placed] = [1, 3, 5].map(|x| BlockPos::new(x, -60, 1));
+        let chest = ids::CHEST.default_state();
+        for pos in [changed, removed] {
+            assert!(level.set_block(pos, chest, update::ALL));
+            put(&mut level, pos, 1);
+        }
+        level.save(true);
+        assert_eq!(
+            chests(&level),
+            [(changed, vec![1]), (removed, vec![1])],
+            "saved"
+        );
+
+        put(&mut level, changed, 7);
+        assert_eq!(level.chunks.save_state().0, 0);
+        assert_eq!(chests(&level), [(changed, vec![7]), (removed, vec![1])]);
+        assert_eq!(level.chunks.save_state().0, 0, "a capture changes nothing");
+
+        assert!(level.set_block(removed, BlockState::AIR, update::ALL));
+        assert!(level.set_block(placed, chest, update::ALL));
+        put(&mut level, placed, 9);
+        assert_eq!(chests(&level), [(changed, vec![7]), (placed, vec![9])]);
+    }
+}

@@ -981,11 +981,25 @@ impl EntitiesWrite for LevelView<'_> {
             return Ok(());
         }
         let level = self.world.level;
+        let uuid = entity.to_u128();
+        let entities = self
+            .lent_entities
+            .as_deref()
+            .ok_or_else(Error::wrong_owner)?;
+        // A player's pickup goes on with an item its event's handlers removed.
+        let item = entities.store.by_uuid(uuid);
+        let carried = item
+            .filter(|&id| entities.item(id).is_some())
+            .and_then(|_| Owned::carried(self, entity));
         let entities = self
             .lent_entities
             .as_deref_mut()
             .ok_or_else(Error::wrong_owner)?;
-        entity_ops::remove_in_event(entities, level, entity.to_u128()).map_err(err)
+        entity_ops::remove_in_event(entities, level, uuid).map_err(err)?;
+        if let (Some(behind), Some(carried)) = (self.write_behind(), carried) {
+            behind.note_removed(entity, carried);
+        }
+        Ok(())
     }
 
     fn set_name(&mut self, entity: Uuid, name: Text<'_>) -> Result<()> {

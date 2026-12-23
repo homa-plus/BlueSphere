@@ -294,30 +294,21 @@ pub(super) fn unreliable_result(r: &Value) -> bool {
 
 /// Builds and installs what the scenarios need.
 pub(super) fn prepare(ctx: &Ctx, scenarios: &[&Scenario], deploy: bool) -> Result<()> {
-    let mut build = vec![
-        "build",
-        "--locked",
-        "--profile",
-        "release-fast",
-        "-p",
-        "loadbot",
-    ];
+    let mut build = vec!["-p", "loadbot"];
+    let mut programs = vec!["loadbot"];
     if deploy {
         build.extend(["-p", "soulshale", "-p", "soulshale-proxy"]);
+        programs.extend(["soulshale", "soulshale-proxy"]);
     }
-    crate::devenv::run(crate::devenv::cargo(ctx.root).args(&build))?;
+    crate::devenv::build_programs(ctx.root, "release-fast", &build, &programs)?;
     install(&ctx.host, "loadbot", &ctx.bin_dir.join("loadbot"))?;
     if deploy && scenarios.iter().any(|s| matches!(s.kind, Kind::Pregen)) {
-        crate::devenv::run(crate::devenv::cargo(ctx.root).args([
-            "build",
-            "--locked",
-            "--profile",
+        crate::devenv::build_programs(
+            ctx.root,
             "release-fast",
-            "-p",
-            "soulshale-server",
-            "--example",
-            "chunk_bench",
-        ]))?;
+            &["-p", "soulshale-server", "--example", "chunk_bench"],
+            &["examples/chunk_bench"],
+        )?;
         install(
             &ctx.host,
             "chunk_bench",

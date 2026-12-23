@@ -15204,8 +15204,9 @@ struct SoulChunks {
      */
     SoulStatus (*set_ticket)(SoulContext *ctx, SoulWorldHandle world, int32_t x, int32_t z, SoulBool held);
     /**
-     * Captures a chunk for `capture_nbt`: a full chunk in memory as it is now (a shared
-     * copy, cheap), any other its saved record. Writes the capture's handle.
+     * Captures a chunk for `capture_nbt`: a full chunk in memory as it is now, with its
+     * current block entities (the blocks are a shared copy, only the block entities are
+     * copied on the owner), any other as it was last saved. Writes the capture's handle.
      * `status::INVALID_ARGUMENT` outside the world's coordinate limits.
      */
     /* Tier: extension. */
