@@ -7,11 +7,20 @@
 use super::BlockEntity;
 use soulshale_nbt::Compound;
 
+/// Paper's records of a container's loot stay unless the data brings a loot table.
+pub(super) fn keep_loot(old: &BlockEntity, new: &mut BlockEntity) {
+    use crate::block::chest_loot::{loot_mut, loot_ref};
+    if let (Some(old), Some(new)) = (loot_ref(old), loot_mut(new)) {
+        crate::state::block::loot::Loot::keep_records(old, new);
+    }
+}
+
 /// Takes the fields Vanilla's `loadAdditional` leaves alone from `old` (the live block entity at
 /// the position) into `new` (loaded from `nbt`). Items and other saved contents always come
 /// from `nbt`, so nothing is copied twice or lost.
 pub(super) fn keep(old: &BlockEntity, new: &mut BlockEntity, nbt: &Compound) {
     use BlockEntity as E;
+    keep_loot(old, new);
     match (old, new) {
         // `BellBlockEntity` saves and loads nothing.
         (E::Bell(o), E::Bell(n)) => *n = o.clone(),

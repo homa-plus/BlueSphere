@@ -289,7 +289,8 @@ fn open_plugin_menu(
 }
 
 /// What a block's menu does before a player sees it, for the [`open_bound`] of the same
-/// `session` (not 0) that follows: its lock and a crafter's first results, with their events.
+/// `session` (not 0) that follows: its lock, its loot table and a crafter's first results, with
+/// their events.
 /// Whether the block may open; `None` when it or the player is gone.
 pub fn prepare_bound(
     level: &mut Level,
@@ -673,6 +674,15 @@ pub fn open_entity(
         (menu.storage == storage).then_some(menu.state.container_id)
     })
     .flatten()
+}
+
+/// Rolls the loot table of a container entity ahead of [`open_entity`], so that the plugin's
+/// open event shows the loot. Whether it may open; `None` when the player is gone.
+pub fn prepare_entity(level: &mut Level, player: EntityId, owner: EntityId) -> Option<bool> {
+    with_player(level, player, |_, level, who, _, _, sink| {
+        let storage = Storage::Entity(owner);
+        super::unpack_loot(level, storage, Some(player), who.spectator, sink)
+    })
 }
 
 /// Opens storage directly on its owner. No slot is copied on open or close.

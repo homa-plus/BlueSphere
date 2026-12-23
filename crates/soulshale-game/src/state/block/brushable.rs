@@ -14,8 +14,6 @@ pub struct Brushable {
     pub item: ItemStack,
     /// `hit_direction`.
     pub hit_direction: Option<Direction>,
-    /// `LootTable` not rolled yet.
-    pub loot_table: Option<String>,
-    /// `LootTableSeed`.
-    pub loot_seed: i64,
+    /// The loot table that fills it.
+    pub loot: Option<Box<super::loot::Loot>>,
 }

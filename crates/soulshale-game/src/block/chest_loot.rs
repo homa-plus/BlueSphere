@@ -23,25 +23,128 @@ use soulshale_world::entity::EntityId;
 use crate::item::ItemStack;
 use crate::loot::{LootContext, LootRandom};
 use crate::map::search::{self, Asker, MapSearch};
+use crate::state::block::loot::{Loot, RECORDS_KEY};
 use crate::state::level::Level;
 use crate::state::level::block_entity::BlockEntity;
 
-/// `tryLoadLootTable`: `LootTable` and `LootTableSeed`. The stacks are read next to a table
-/// too, as Paper does ("table may still remain"): Paper keeps a table on filled containers
-/// (`lootables.auto-replenish`, plugins), and Vanilla never stores stacks next to one.
-pub fn load(nbt: &Compound) -> (Option<String>, i64) {
-    match nbt.get("LootTable") {
-        Some(Tag::String(table)) => (
-            Some(table.clone()),
-            nbt.get("LootTableSeed").and_then(Tag::as_i64).unwrap_or(0),
-        ),
-        _ => (None, 0),
+impl Loot {
+    /// A loot table that was never rolled.
+    pub fn of(table: String, seed: i64) -> Option<Box<Loot>> {
+        Some(Box::new(Loot {
+            table: Some(table),
+            seed,
+            ..Loot::default()
+        }))
+    }
+
+    /// `tryLoadLootTable`: `LootTable`, `LootTableSeed` (also without a table) and, next to a
+    /// table, Paper's records. The stacks are read next to a table too, as Paper does ("table
+    /// may still remain"): Paper keeps a table on filled containers
+    /// (`lootables.auto-replenish`, plugins), and Vanilla never stores stacks next to one.
+    pub fn load(nbt: &Compound) -> Option<Box<Loot>> {
+        let long = |c: &Compound, key: &str, default: i64| {
+            c.get(key).and_then(Tag::as_i64).unwrap_or(default)
+        };
+        let seed = long(nbt, "LootTableSeed", 0);
+        let Some(Tag::String(table)) = nbt.get("LootTable") else {
+            return (seed != 0).then(|| {
+                Box::new(Loot {
+                    seed,
+                    ..Loot::default()
+                })
+            });
+        };
+        let mut loot = Loot::of(table.clone(), seed)?;
+        if let Some(Tag::Compound(records)) = nbt.get(RECORDS_KEY) {
+            loot.last_fill = long(records, "lastFill", -1);
+            loot.next_refill = long(records, "nextRefill", -1);
+            let rest = records.filtered(|key, _| !matches!(key, "lastFill" | "nextRefill"));
+            loot.paper = (!rest.is_empty()).then(|| Box::new(rest));
+        }
+        Some(loot)
+    }
+
+    /// `trySaveLootTable`: whether there is a table (then only stacks that are there are saved,
+    /// see [`Loot::load`]). Without one nothing is saved, neither the seed nor Paper's records.
+    pub fn save(loot: Option<&Loot>, out: &mut Compound) -> bool {
+        let Some((loot, table)) = loot.and_then(|l| Some((l, l.table.as_ref()?))) else {
+            return false;
+        };
+        out.insert("LootTable", Tag::String(table.clone()));
+        if loot.seed != 0 {
+            out.insert("LootTableSeed", Tag::Long(loot.seed));
+        }
+        let mut records = loot.paper.as_deref().cloned().unwrap_or_default();
+        for (key, at) in [
+            ("lastFill", loot.last_fill),
+            ("nextRefill", loot.next_refill),
+        ] {
+            if at != -1 {
+                records.insert(key, Tag::Long(at));
+            }
+        }
+        if !records.is_empty() {
+            out.insert(RECORDS_KEY, Tag::Compound(records));
+        }
+        true
+    }
+
+    /// The table still to roll and its seed.
+    pub fn unrolled(&self) -> Option<(&str, i64)> {
+        Some((self.table.as_deref()?, self.seed))
+    }
+
+    /// [`Loot::unrolled`] of a container's loot.
+    #[inline]
+    pub fn unrolled_of(loot: &Option<Box<Loot>>) -> Option<(&str, i64)> {
+        loot.as_deref()?.unrolled()
+    }
+
+    /// Takes the table out, so that it is rolled once; the seed stays.
+    pub fn take(&mut self) -> Option<(String, i64)> {
+        Some((self.table.take()?, self.seed))
+    }
+
+    /// Notes when its table was rolled (Paper's `lastFill`).
+    fn filled_now(&mut self) {
+        self.last_fill = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    }
+
+    /// Data without a loot table read into a live container keeps `live`'s records, as Paper
+    /// reads them only next to a table.
+    pub(crate) fn keep_records(live: Option<&Loot>, new: &mut Option<Box<Loot>>) {
+        let Some(live) = live else {
+            return;
+        };
+        if Loot::unrolled_of(new).is_some()
+            || (live.last_fill, live.next_refill) == (-1, -1) && live.paper.is_none()
+        {
+            return;
+        }
+        let new = new.get_or_insert_default();
+        new.last_fill = live.last_fill;
+        new.next_refill = live.next_refill;
+        new.paper.clone_from(&live.paper);
+    }
+}
+
+impl Default for Loot {
+    fn default() -> Self {
+        Loot {
+            table: None,
+            seed: 0,
+            last_fill: -1,
+            next_refill: -1,
+            paper: None,
+        }
     }
 }
 
 /// Vanilla's `tryLoadLootTable` on a live load (commands, placed block entity data, templates):
 /// the stacks next to a table are not read (`Items`, a decorated pot's or brushable block's
-/// `item`). Only a stored world keeps them, like Paper ([`load`]).
+/// `item`). Only a stored world keeps them, like Paper ([`Loot::load`]).
 pub fn without_stacks_next_to_table(nbt: &Compound) -> std::borrow::Cow<'_, Compound> {
     if !matches!(nbt.get("LootTable"), Some(Tag::String(_))) {
         return std::borrow::Cow::Borrowed(nbt);
@@ -50,19 +153,6 @@ pub fn without_stacks_next_to_table(nbt: &Compound) -> std::borrow::Cow<'_, Comp
     out.remove("Items");
     out.remove("item");
     std::borrow::Cow::Owned(out)
-}
-
-/// `trySaveLootTable`: whether there is a table (then only stacks that are there are saved,
-/// see [`load`]).
-pub fn save(table: Option<&str>, seed: i64, out: &mut Compound) -> bool {
-    let Some(table) = table else {
-        return false;
-    };
-    out.insert("LootTable", Tag::String(table.to_owned()));
-    if seed != 0 {
-        out.insert("LootTableSeed", Tag::Long(seed));
-    }
-    true
 }
 
 /// A `container_loot` value (`SeededContainerLoot`; no stream codec, so one network NBT tag).
@@ -89,31 +179,52 @@ pub fn read_component(bytes: &[u8]) -> Option<(String, i64)> {
     Some((table, seed))
 }
 
-/// The loot table parts of a block entity that has them: table, seed and stacks.
-fn loot_parts(entity: &mut BlockEntity) -> Option<(&mut Option<String>, i64, &mut [ItemStack])> {
+/// The loot of a block entity that can have one, `None` for the others.
+pub fn loot_ref(entity: &BlockEntity) -> Option<Option<&Loot>> {
     match entity {
-        BlockEntity::Container(c) => Some((&mut c.loot_table, c.loot_seed, &mut c.items[..])),
-        BlockEntity::Hopper(h) => Some((&mut h.loot_table, h.loot_seed, &mut h.items[..])),
-        BlockEntity::Crafter(c) => Some((&mut c.loot_table, c.loot_seed, &mut c.items[..])),
-        BlockEntity::DecoratedPot(p) => Some((
-            &mut p.loot_table,
-            p.loot_seed,
-            std::slice::from_mut(&mut p.item),
-        )),
+        BlockEntity::Container(c) => Some(c.loot.as_deref()),
+        BlockEntity::Hopper(h) => Some(h.loot.as_deref()),
+        BlockEntity::Crafter(c) => Some(c.loot.as_deref()),
+        BlockEntity::DecoratedPot(p) => Some(p.loot.as_deref()),
+        BlockEntity::Brushable(b) => Some(b.loot.as_deref()),
+        _ => None,
+    }
+}
+
+/// [`loot_ref`], mutably.
+pub fn loot_mut(entity: &mut BlockEntity) -> Option<&mut Option<Box<Loot>>> {
+    match entity {
+        BlockEntity::Container(c) => Some(&mut c.loot),
+        BlockEntity::Hopper(h) => Some(&mut h.loot),
+        BlockEntity::Crafter(c) => Some(&mut c.loot),
+        BlockEntity::DecoratedPot(p) => Some(&mut p.loot),
+        BlockEntity::Brushable(b) => Some(&mut b.loot),
+        _ => None,
+    }
+}
+
+/// The stacks a loot table fills.
+fn loot_slots(entity: &mut BlockEntity) -> Option<&mut [ItemStack]> {
+    match entity {
+        BlockEntity::Container(c) => Some(&mut c.items[..]),
+        BlockEntity::Hopper(h) => Some(&mut h.items[..]),
+        BlockEntity::Crafter(c) => Some(&mut c.items[..]),
+        BlockEntity::DecoratedPot(p) => Some(std::slice::from_mut(&mut p.item)),
         _ => None,
     }
 }
 
 /// The loot table a block entity still has to roll: table, seed and stacks.
 fn loot_of(entity: &BlockEntity) -> Option<(&str, i64, &[ItemStack])> {
-    let (table, seed, items) = match entity {
-        BlockEntity::Container(c) => (&c.loot_table, c.loot_seed, &c.items[..]),
-        BlockEntity::Hopper(h) => (&h.loot_table, h.loot_seed, &h.items[..]),
-        BlockEntity::Crafter(c) => (&c.loot_table, c.loot_seed, &c.items[..]),
-        BlockEntity::DecoratedPot(p) => (&p.loot_table, p.loot_seed, std::slice::from_ref(&p.item)),
+    let (loot, items) = match entity {
+        BlockEntity::Container(c) => (&c.loot, &c.items[..]),
+        BlockEntity::Hopper(h) => (&h.loot, &h.items[..]),
+        BlockEntity::Crafter(c) => (&c.loot, &c.items[..]),
+        BlockEntity::DecoratedPot(p) => (&p.loot, std::slice::from_ref(&p.item)),
         _ => return None,
     };
-    Some((table.as_deref()?, seed, items))
+    let (table, seed) = Loot::unrolled_of(loot)?;
+    Some((table, seed, items))
 }
 
 /// Whether the block entity at `pos` still has a loot table to roll.
@@ -201,8 +312,14 @@ pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
         return;
     }
     let Some((table, seed, items)) = level.block_entity_mut(pos).and_then(|e| {
-        let (table, seed, items) = loot_parts(e)?;
-        Some((table.take()?, seed, items.to_vec()))
+        // Paper keeps no records of a decorated pot.
+        let records = !matches!(e, BlockEntity::DecoratedPot(_));
+        let loot = loot_mut(e)?.as_deref_mut()?;
+        let (table, seed) = loot.take()?;
+        if records {
+            loot.filled_now();
+        }
+        Some((table, seed, loot_slots(e)?.to_vec()))
     }) else {
         return;
     };
@@ -222,7 +339,7 @@ pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
                 crafter.set_item(slot, stack);
             }
         }
-    } else if let Some((_, _, slots)) = level.block_entity_mut(pos).and_then(loot_parts) {
+    } else if let Some(slots) = level.block_entity_mut(pos).and_then(loot_slots) {
         for (slot, stack) in slots.iter_mut().zip(items) {
             *slot = stack;
         }
@@ -238,9 +355,12 @@ pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
 /// `ContainerEntity.unpackChestVehicleLootTable(player)`: fills the chest minecart, hopper
 /// minecart or chest boat `id` from its loot table (once; the table is cleared first).
 pub fn unpack_entity(level: &mut Level, id: EntityId, player: Option<EntityId>) {
-    let Some((table, seed)) = level.entities.container_loot_mut(id).and_then(Option::take) else {
+    let Some((table, seed)) = level.entities.take_container_loot(id) else {
         return;
     };
+    if let Some(Some(loot)) = level.entities.container_loot_mut(id) {
+        loot.filled_now();
+    }
     let Some(origin) = level.entities.store.get(id).map(|e| e.pos()) else {
         return;
     };
@@ -322,11 +442,12 @@ fn loot_event(
 }
 
 /// Whether the container entity `id` still has a loot table to roll.
-pub fn entity_has_loot(level: &mut Level, id: EntityId) -> bool {
+pub fn entity_has_loot(level: &Level, id: EntityId) -> bool {
     level
         .entities
-        .container_loot_mut(id)
-        .is_some_and(|l| l.is_some())
+        .container_loot(id)
+        .flatten()
+        .is_some_and(|l| l.unrolled().is_some())
 }
 
 /// `CriteriaTriggers.GENERATE_LOOT` when a player unpacks the loot table `table`.

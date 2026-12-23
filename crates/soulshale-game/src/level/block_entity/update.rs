@@ -4,7 +4,9 @@ use super::{
     BlockEntity, BlockPos, BlockState, Compound, Level, Tag, foreign_key, foreign_of, load,
     new_block_entity, save, saved_components,
 };
+use crate::block::chest_loot::loot_mut;
 use crate::level::update;
+use crate::state::block::loot::RECORDS_KEY;
 use soulshale_item::item_nbt::{component_from_nbt, stack_from_nbt};
 use soulshale_protocol::components_nbt::type_by_name;
 
@@ -107,7 +109,7 @@ impl Level {
         }
         // The disk loader is tolerant: invalid slots, components and unknown fields may
         // silently disappear. Reject a lossy conversion before changing either object.
-        let entity = load(self.game_data(), state, &nbt)?;
+        let mut entity = load(self.game_data(), state, &nbt)?;
         let mut saved = save(&entity, state, pos);
         self.listener_uuids(&entity, &mut saved);
         if !matches!(entity, BlockEntity::CopperGolemStatue(_))
@@ -115,8 +117,11 @@ impl Level {
         {
             saved.insert("components", c);
         }
+        let table = saved.get("LootTable").is_some();
         for (key, value) in nbt.iter() {
-            if foreign_key(key) {
+            // Saved only next to a loot table, as on Paper.
+            let unsaved = !table && matches!(key, "LootTable" | "LootTableSeed" | RECORDS_KEY);
+            if foreign_key(key) || unsaved {
                 continue;
             }
             if let Some(actual) = saved.get(key) {
@@ -134,6 +139,13 @@ impl Level {
         soulshale_nbt::write::write_named("", &nbt, &mut bytes).ok()?;
         let mut budget = soulshale_nbt::Budget::input(bytes.len());
         soulshale_nbt::read::read_named(&mut bytes.as_slice(), &mut budget).ok()?;
+        // The seed of data without a table is not saved, so `BlockState.update` loses it.
+        if !table && let Some(Some(loot)) = loot_mut(&mut entity) {
+            loot.seed = 0;
+        }
+        if !replace && let Some(live) = self.block_entity(pos) {
+            super::runtime::keep_loot(live, &mut entity);
+        }
         Some((entity, nbt))
     }
 

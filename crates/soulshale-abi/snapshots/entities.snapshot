@@ -1,4 +1,4 @@
-abi 1.27
+abi 1.28
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3
@@ -236,6 +236,9 @@ const prop::CLEAR_BASE_POTION: u32 = 287
 const prop::FORGET_MEMORY: u32 = 288
 const prop::CREEPER_IGNITER: u32 = 289
 const prop::SITTING: u32 = 290
+const prop::LOOT_SEED: u32 = 291
+const prop::LOOT_LAST_FILLED: u32 = 292
+const prop::LOOT_NEXT_REFILL: u32 = 293
 const xp_orb_reason::UNKNOWN: u32 = 0
 const xp_orb_reason::PLAYER_DEATH: u32 = 1
 const xp_orb_reason::ENTITY_DEATH: u32 = 2
@@ -309,6 +312,7 @@ const entity_action::PROJECTILE_HIT: u32 = 94
 const entity_action::PROJECTILE_CAN_HIT: u32 = 95
 const entity_action::HOOK_RESET: u32 = 96
 const entity_action::HOOK_RETRIEVE: u32 = 97
+const entity_action::COMMAND_BLOCK_NAME: u32 = 98
 const entity_action::COMBAT_ENTRIES: u32 = 80
 const entity_action::COMBAT_DEATH_MESSAGE: u32 = 81
 const entity_action::COMBAT_FALL_LOCATION: u32 = 82

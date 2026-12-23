@@ -395,6 +395,9 @@ fn get(w: &impl ReadWorld, entity: Uuid, p: u32) -> Result<Value> {
     if let Some(r) = super::mob_more_props::get(w, entity.to_u128(), p) {
         return r.map_err(err);
     }
+    if let Some(r) = super::vehicle_props::get(w, entity.to_u128(), p) {
+        return r.map_err(err);
+    }
     let v = if player_prop(p) {
         player_props::player_get(w, entity.to_u128(), p)
     } else {
@@ -841,6 +844,10 @@ impl EntitiesWrite for PluginWorld<'_> {
         if let Some(r) = super::projectile_acts::act(self, entity.to_u128(), spec) {
             return r.map_err(err);
         }
+        if spec.action == soulshale_abi::entities::entity_action::COMMAND_BLOCK_NAME {
+            return super::vehicle_props::set_command_name(self, entity.to_u128(), spec)
+                .map_err(err);
+        }
         if spec.action == soulshale_abi::entities::entity_action::COLLIDABLE_EXEMPT {
             return super::paper_props::exempt(self, entity.to_u128(), spec).map_err(err);
         }
@@ -857,6 +864,9 @@ impl EntitiesWrite for PluginWorld<'_> {
         }
         if let Some(r) = super::mob_more_props::act_text(self, entity.to_u128(), spec) {
             return r.map_err(err);
+        }
+        if spec.action == soulshale_abi::entities::entity_action::COMMAND_BLOCK_NAME {
+            return super::vehicle_props::command_name(self, entity.to_u128()).map_err(err);
         }
         super::combat_props::act_text(self, entity.to_u128(), spec)
             .unwrap_or(Err(soulshale_abi::status::INVALID_ARGUMENT))

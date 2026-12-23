@@ -9,10 +9,8 @@ pub struct Hopper {
     pub cooldown_time: i32,
     /// `tickedGameTime`: the game time of the last tick.
     pub ticked_game_time: i64,
-    /// `LootTable` not rolled yet.
-    pub loot_table: Option<String>,
-    /// `LootTableSeed`.
-    pub loot_seed: i64,
+    /// The loot table that fills it.
+    pub loot: Option<Box<super::loot::Loot>>,
     /// `lock` (`LockCode`).
     pub lock: Option<soulshale_nbt::Tag>,
     /// What the hopper waits for while it sleeps (runtime only).

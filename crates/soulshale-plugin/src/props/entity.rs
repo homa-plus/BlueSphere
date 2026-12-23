@@ -862,4 +862,20 @@ crate::props::prop_methods! {
     get sitting: bool = prop::SITTING;
     /// Sets [`sitting`](Self::sitting).
     set set_sitting: bool = prop::SITTING;
+    /// Since 1.28. The loot table seed of a chest or hopper minecart or chest boat, an
+    /// INT. It stays when the table is rolled or removed, but is saved only next to a
+    /// table.
+    get loot_seed: i64 = prop::LOOT_SEED;
+    /// Sets [`loot_seed`](Self::loot_seed).
+    set set_loot_seed: i64 = prop::LOOT_SEED;
+    /// Since 1.28. When such a vehicle last rolled a loot table (Paper's `lastFilled`),
+    /// an INT of milliseconds since 1970, -1 never; read only. Saved in
+    /// `Paper.LootableData`, as on Paper only next to a table.
+    get loot_last_filled: i64 = prop::LOOT_LAST_FILLED;
+    /// Since 1.28. When such a vehicle may be filled again (Paper's `nextRefill`), an
+    /// INT of milliseconds since 1970, -1 for none. Only kept and saved like
+    /// `LOOT_LAST_FILLED`: the server refills nothing.
+    get loot_next_refill: i64 = prop::LOOT_NEXT_REFILL;
+    /// Sets [`loot_next_refill`](Self::loot_next_refill).
+    set set_loot_next_refill: i64 = prop::LOOT_NEXT_REFILL;
 }

@@ -125,11 +125,8 @@ pub fn collect_component(entity: &BlockEntity, id: u16) -> Option<Box<[u8]>> {
             } else if id == components::CUSTOM_NAME {
                 encode_name(crafter.custom_name.as_ref())
             } else if id == components::CONTAINER_LOOT {
-                let table = crafter.loot_table.as_deref()?;
-                Some(crate::block::chest_loot::component(
-                    table,
-                    crafter.loot_seed,
-                ))
+                let (table, seed) = crafter.loot.as_deref()?.unrolled()?;
+                Some(crate::block::chest_loot::component(table, seed))
             } else {
                 None
             }
@@ -305,8 +302,7 @@ fn apply_item_components(level: &mut Level, pos: BlockPos, stack: &ItemStack) {
                 .component(components::CONTAINER_LOOT)
                 .and_then(crate::block::chest_loot::read_component)
             {
-                crafter.loot_table = Some(table);
-                crafter.loot_seed = seed;
+                crafter.loot = crate::state::block::loot::Loot::of(table, seed);
             }
         }
         _ => {

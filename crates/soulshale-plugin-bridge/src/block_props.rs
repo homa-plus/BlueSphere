@@ -1,7 +1,7 @@
 //! The block position properties of blocks 1.6 and 1.7: the height adjusted temperature, a
 //! sign's editor, a container lid a plugin keeps open, whether a chest or ender chest is
 //! blocked, and the Paper state of furnaces, campfires, brewing stands, sculk sensors and
-//! creaking hearts.
+//! creaking hearts; the seed and the records of a container's loot (blocks 1.16).
 
 use soulshale_abi::blocks::block_prop;
 use soulshale_abi::{BlockPos, Uuid, Value, value_tag};
@@ -56,6 +56,9 @@ pub(super) fn get(w: &impl ReadWorld, pos: BlockPos, prop: u32) -> Result<Value>
     }
 }
 
+/// The properties of a container's loot (blocks 1.16).
+const LOOT: std::ops::RangeInclusive<u32> = block_prop::LOOT_SEED..=block_prop::LOOT_NEXT_REFILL;
+
 /// The Paper state of block entities (blocks 1.7).
 fn paper_state(level: &Level, pos: soulshale_base::BlockPos, prop: u32) -> Result<Value> {
     let entity = level.block_entity(pos);
@@ -77,6 +80,14 @@ fn paper_state(level: &Level, pos: soulshale_base::BlockPos, prop: u32) -> Resul
         (block_prop::ENDER_CHEST_BLOCKED, Some(BlockEntity::EnderChest { .. })) => Ok(flag(
             Level::is_redstone_conductor(level.block(pos.offset(0, 1, 0))),
         )),
+        (_, Some(entity)) if LOOT.contains(&prop) => {
+            let loot = block::loot_ref(entity).ok_or_else(no_prop)?;
+            Ok(int(match prop {
+                block_prop::LOOT_SEED => loot.map_or(0, |l| l.seed),
+                block_prop::LOOT_LAST_FILLED => loot.map_or(-1, |l| l.last_fill),
+                _ => loot.map_or(-1, |l| l.next_refill),
+            }))
+        }
         _ => Err(no_prop()),
     }
 }
@@ -157,6 +168,14 @@ fn set_paper_state(
     prop: u32,
     value: &Value,
 ) -> Result<()> {
+    if prop == block_prop::LOOT_SEED || prop == block_prop::LOOT_NEXT_REFILL {
+        let v = super::vehicle_props::long(value).map_err(|_| Error::invalid("not an integer"))?;
+        let entity = level.block_entity_mut(pos).ok_or_else(no_prop)?;
+        let loot = block::loot_mut(entity).ok_or_else(no_prop)?;
+        super::vehicle_props::set_loot(loot, prop == block_prop::LOOT_SEED, v);
+        level.block_entities.touch(pos.chunk());
+        return Ok(());
+    }
     let level_data = level.game_data_arc().cloned();
     let (key, tag) = match (prop, level.block_entity_mut(pos)) {
         (block_prop::FURNACE_COOK_SPEED, Some(BlockEntity::Furnace(f))) => {

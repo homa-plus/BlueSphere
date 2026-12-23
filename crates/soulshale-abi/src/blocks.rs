@@ -88,6 +88,17 @@ decl! {
             CLEAR_EXIT_PORTAL = 14,
             /// Since 1.11. Write true to clear a beehive's flower position.
             CLEAR_FLOWER = 15,
+            /// Since 1.16. The loot table seed of a container or brushable block, an INT. It
+            /// stays when the table is rolled or removed, but is saved only next to a table.
+            LOOT_SEED = 16,
+            /// Since 1.16. When a container last rolled a loot table (Paper's `lastFilled`),
+            /// an INT of milliseconds since 1970, -1 never; read only. Saved in
+            /// `Paper.LootableData`, as on Paper only next to a table.
+            LOOT_LAST_FILLED = 17,
+            /// Since 1.16. When a container may be filled again (Paper's `nextRefill`), an INT
+            /// of milliseconds since 1970, -1 for none. Only kept and saved like
+            /// `LOOT_LAST_FILLED`: the server refills nothing.
+            LOOT_NEXT_REFILL = 18,
         }
         /// Since 1.7. Actions of [`Blocks::act`] on the block at a position. Each says what it
         /// takes from [`BlockActionSpec`] and what it writes; [`status::INVALID_ARGUMENT`] for
@@ -245,7 +256,7 @@ interface! {
     /// Blocks on their owner. States are numeric ([`BlockState`]); `parse_state` and
     /// `state_text` convert them from and to text. Block arrays over a [`BlockBox`] are indexed
     /// `((y - min.y) * size_z + (z - min.z)) * size_x + (x - min.x)`.
-    pub interface Blocks = "soulshale.blocks" (1, 15), export soulshale_blocks {
+    pub interface Blocks = "soulshale.blocks" (1, 16), export soulshale_blocks {
         /// The state of a text (`minecraft:stone`, `minecraft:oak_log[axis=x]`).
         fn parse_state(plugin: PluginId, text: Str) -> BlockState [global];
         /// The text of a state, e.g. `minecraft:oak_log[axis=y]`.

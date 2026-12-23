@@ -129,6 +129,7 @@ mod teleport_tests;
 #[cfg(test)]
 mod test_level;
 mod trim;
+mod vehicle_props;
 mod wasm_layer;
 mod world_broadcast;
 mod world_effects;
