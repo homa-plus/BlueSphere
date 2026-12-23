@@ -240,7 +240,7 @@ jobs:
           curl -fsSL --retry 5 -o nasm.zip \
               "https://www.nasm.us/pub/nasm/releasebuilds/${NASM#nasm-}/win64/$NASM-win64.zip"
           echo "$NASM_SHA256 *nasm.zip" | sha256sum -c
-          unzip -q nasm.zip
+          7z x -y nasm.zip > /dev/null
           "$NASM/nasm.exe" -v
           cygpath -w "$PWD/$NASM" >> "$GITHUB_PATH"
       # The third-party licences of the platform's targets: into the archive and embedded in the
