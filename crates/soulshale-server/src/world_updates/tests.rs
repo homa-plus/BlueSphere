@@ -66,7 +66,7 @@ fn sent(
             changed: std::mem::take(&mut updates.ready),
             ..LevelOutput::default()
         };
-        updates.encode_chunks(&level, &mut output);
+        updates.encode_chunks(&level, &mut output, |_| true);
         let mut chunks: Vec<_> = updates.per_chunk.drain().collect();
         chunks.sort_unstable_by_key(|(pos, _)| *pos);
         ticks.push(
@@ -85,8 +85,8 @@ fn assert_same_packets(
     later: impl Fn(&mut Level, usize) + Copy,
 ) -> Vec<Vec<Vec<u8>>> {
     let expected = sent(128, anti_xray, change, later);
-    assert!(!expected[0].is_empty());
-    assert!(sent(4096, anti_xray, change, later) == expected);
+    assert_ne!(expected[0].len(), 0);
+    assert_eq!(sent(4096, anti_xray, change, later), expected);
     expected
 }
 
@@ -107,7 +107,7 @@ fn sections_written_at_once_send_the_same_packets() {
             "minecraft:chest",
             "minecraft:air",
         ];
-        (i % 7 != 0).then(|| state(names[i % 4]))
+        (!i.is_multiple_of(7)).then(|| state(names[i % 4]))
     };
     let stone = |_| Some(state("minecraft:stone"));
     let nothing = |_: &mut Level, _| {};
@@ -136,9 +136,9 @@ fn sections_written_at_once_send_the_same_packets() {
     assert_same_packets(false, twice, nothing);
     // Changed after the chunk source tick: goes out with the next one.
     let ticks = assert_same_packets(false, whole, some);
-    assert!(!ticks[1].is_empty());
+    assert_ne!(ticks[1].len(), 0);
     let ticks = assert_same_packets(false, whole, twice);
-    assert!(!ticks[1].is_empty());
+    assert_ne!(ticks[1].len(), 0);
 }
 
 #[test]
@@ -156,4 +156,26 @@ fn anti_xray_reveals_the_same_blocks_around_a_section() {
     let ticks = assert_same_packets(true, dig, |_, _| {});
     // The neighbours' ores became visible.
     assert!(ticks[0].len() > 1);
+}
+
+#[test]
+fn a_section_nobody_sees_makes_no_packets() {
+    for seen in [true, false] {
+        let mut level = level();
+        write(&mut level, 0, 4096, |_| Some(state("minecraft:oak_sign")));
+        single(&mut level, 1, 40, 1, "minecraft:oak_sign");
+        let mut updates = WorldUpdates::default();
+        updates.chunk_source_tick(&mut level);
+        let mut output = std::mem::take(level.output());
+        output.changed = std::mem::take(&mut updates.ready);
+        assert_eq!(output.block_entity_updates.len(), 4097);
+        updates.encode_chunks(&level, &mut output, |chunk| {
+            assert_eq!(chunk, CHUNK);
+            seen
+        });
+        // A block changed alone is made ready either way: with its block entity two packets.
+        let packets = updates.per_chunk[&CHUNK].blocks.len();
+        assert_eq!(packets, if seen { 1 + 4096 + 2 } else { 2 });
+        assert_eq!(output.block_entity_updates.len(), 0);
+    }
 }

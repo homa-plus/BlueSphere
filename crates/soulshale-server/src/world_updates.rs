@@ -118,7 +118,13 @@ impl WorldUpdates {
     ) {
         let mut output = std::mem::take(level.output());
         let later = std::mem::replace(&mut output.changed, std::mem::take(&mut self.ready));
-        self.encode_chunks(level, &mut output);
+        self.encode_chunks(level, &mut output, |chunk| {
+            let mut players = level.entities.all_players();
+            players.any(|(_, player)| {
+                let chunks = &player.connection.chunks;
+                chunks.view().is_some() && !chunks.lacks_terrain(chunk)
+            })
+        });
         // `sendBlockUpdated` after `broadcastChangedChunks`: the block entity's data goes out
         // with its block in the next tick's broadcast.
         output
@@ -296,8 +302,15 @@ impl WorldUpdates {
     }
 
     /// Light updates first, then the changed blocks of each section, per chunk, each followed
-    /// by the data of its block entities (`ChunkHolder.broadcastBlockEntityIfNeeded`).
-    fn encode_chunks(&mut self, level: &Level, output: &mut LevelOutput) {
+    /// by the data of its block entities (`ChunkHolder.broadcastBlockEntityIfNeeded`). For a
+    /// section written at once `tracked` tells whether a player has its chunk; without one no
+    /// packets are made.
+    fn encode_chunks(
+        &mut self,
+        level: &Level,
+        output: &mut LevelOutput,
+        tracked: impl Fn(ChunkPos) -> bool,
+    ) {
         self.hold_light(level);
         for (pos, change) in self.light.drain(..) {
             // Kept layers that only came or went change no levels: nothing to send.
@@ -329,12 +342,26 @@ impl WorldUpdates {
         let mut by_place = Box::new([BlockState::AIR; 4096]);
         // The block entities sent with their blocks.
         let mut inline = FxHashSet::default();
+        // Sections nobody gets, and the answer for the current chunk.
+        let mut unseen = FxHashSet::default();
+        let mut asked = None;
         // By section: a chunk's sections from the bottom up.
         sections.sort_unstable_by_key(|(s, _)| (s.x, s.z, s.y));
         for (section, positions) in sections {
             let chunk = section.chunk();
             if !level.chunks.is_loaded_full(chunk) || positions.is_empty() {
                 continue;
+            }
+            if positions.is_bulk() {
+                let seen = match asked {
+                    Some((pos, seen)) if pos == chunk => seen,
+                    _ => tracked(chunk),
+                };
+                asked = Some((chunk, seen));
+                if !seen {
+                    unseen.insert(section);
+                    continue;
+                }
             }
             let known = states.remove(&section).unwrap_or_default();
             for (i, pos) in positions.positions().enumerate() {
@@ -360,10 +387,10 @@ impl WorldUpdates {
                 }
             }
         }
-        if !inline.is_empty() {
+        if !inline.is_empty() || !unseen.is_empty() {
             output
                 .block_entity_updates
-                .retain(|pos| !inline.contains(pos));
+                .retain(|pos| !inline.contains(pos) && !unseen.contains(&pos.section()));
         }
     }
 }
