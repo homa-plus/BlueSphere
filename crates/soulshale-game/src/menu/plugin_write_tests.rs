@@ -1354,13 +1354,15 @@ fn replaced_contents_show_in_the_open_menu() {
     let viewer = add_player(&mut level, Vec3::new(0.5, -60.0, 0.5), GameMode::Survival);
     assert!(level.load_entity(parse(
         "{id:\"minecraft:chest_minecart\",UUID:[I;0,0,0,9],Pos:[1.5d,-60.0d,1.5d],\
-         Items:[{Slot:0b,id:\"minecraft:diamond\",count:2}]}",
+         Items:[{Slot:0b,id:\"minecraft:diamond\",count:2},\
+         {Slot:5b,id:\"minecraft:diamond\",count:2}]}",
     )));
     let cart = level.entities.store.by_uuid(9).expect("cart");
     let title = Component::text("cart");
     assert!(super::open_entity(&mut level, viewer, cart, false, title).is_some());
     let minecart = level.entities.minecart_mut(cart).expect("cart");
     crate::mob::apply_minecart(minecart, &emeralds);
+    assert_eq!(minecart.items.iter().filter(|s| !s.is_empty()).count(), 1);
     assert_eq!(
         super::open_menu_item(&level, viewer, 0),
         Some(stack("emerald", 3))

@@ -167,6 +167,7 @@ version shows its section.
   open event, which shows the loot as on Paper instead of an empty container.
 - `/say`, `/me`, `/msg` and `/teammsg` name an entity a selector finds like Vanilla: with its own type and
   its team's colours when you point at it, not as a player you can message.
+- `/data merge` that takes stacks out of a chest or hopper minecart's `Items` removes them, as in Vanilla.
 - Plugins name the command block of a command block minecart without renaming the minecart
   (`COMMAND_BLOCK_NAME`), and changing other data of the minecart no longer mixes up the two names.
 - Plugins can change the message of `/say`, `/me`, `/msg` and `/teammsg` also when another command

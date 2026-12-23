@@ -875,9 +875,6 @@ pub fn apply_boat(b: &mut crate::state::vehicle::BoatData, tag: &Compound) {
     b.custom_name = tag.get("CustomName").and_then(tag_component);
     b.fire_ticks = int(tag, "Fire").unwrap_or(0);
     if b.kind.chest {
-        b.items
-            .iter_mut()
-            .for_each(|s| *s = crate::item::ItemStack::EMPTY);
         *b.loot = load_chest_vehicle(tag, b.loot.as_deref(), &mut b.items);
     }
 }
@@ -898,6 +895,7 @@ fn load_chest_vehicle(
     live: Option<&Loot>,
     items: &mut [crate::item::ItemStack],
 ) -> Option<Box<Loot>> {
+    items.fill(crate::item::ItemStack::EMPTY);
     // The stacks also next to a table, like Paper (`Loot::load`).
     crate::block::container::load_items(tag, items);
     let mut loot = Loot::load(tag);

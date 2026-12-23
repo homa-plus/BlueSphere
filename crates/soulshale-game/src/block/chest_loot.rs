@@ -23,12 +23,9 @@ use soulshale_world::entity::EntityId;
 use crate::item::ItemStack;
 use crate::loot::{LootContext, LootRandom};
 use crate::map::search::{self, Asker, MapSearch};
-use crate::state::block::loot::Loot;
+use crate::state::block::loot::{Loot, RECORDS_KEY};
 use crate::state::level::Level;
 use crate::state::level::block_entity::BlockEntity;
-
-/// The key Paper saves its records of a container's loot under, only next to a loot table.
-pub const RECORDS_KEY: &str = "Paper.LootableData";
 
 impl Loot {
     /// A loot table that was never rolled.

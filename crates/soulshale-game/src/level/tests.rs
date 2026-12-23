@@ -1272,7 +1272,8 @@ fn loot_table_container_keeps_its_items() {
 /// the table is not rolled again. Paper's records are saved next to a table.
 #[test]
 fn rolled_loot_leaves_its_seed_and_time() {
-    use crate::block::chest_loot::{RECORDS_KEY, loot_ref, unpack, unpack_entity};
+    use crate::block::chest_loot::{loot_ref, unpack, unpack_entity};
+    use crate::state::block::loot::RECORDS_KEY;
     let mut level = flat_level();
     let pos = BlockPos::new(5, -60, 5);
     level.set_block(pos, ids::BARREL.default_state(), update::CLIENTS);

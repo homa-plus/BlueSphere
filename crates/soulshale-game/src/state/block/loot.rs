@@ -1,3 +1,6 @@
+/// The key Paper saves its records of a container's loot under, only next to a loot table.
+pub const RECORDS_KEY: &str = "Paper.LootableData";
+
 /// The loot of a container that has, or had, a loot table (`RandomizableContainer` and
 /// `ContainerEntity`). Containers hold it boxed and only while there is something in it, so one
 /// that never had a table costs a null pointer.

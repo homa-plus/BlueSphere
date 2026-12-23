@@ -4,8 +4,9 @@ use super::{
     BlockEntity, BlockPos, BlockState, Compound, Level, Tag, foreign_key, foreign_of, load,
     new_block_entity, save, saved_components,
 };
-use crate::block::chest_loot::{RECORDS_KEY, loot_mut};
+use crate::block::chest_loot::loot_mut;
 use crate::level::update;
+use crate::state::block::loot::RECORDS_KEY;
 use soulshale_item::item_nbt::{component_from_nbt, stack_from_nbt};
 use soulshale_protocol::components_nbt::type_by_name;
 

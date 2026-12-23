@@ -72,7 +72,7 @@ impl Kept {
 pub fn foreign_key(key: &str) -> bool {
     key == "PublicBukkitValues"
         || key.starts_with("Bukkit.")
-        || key.starts_with("Paper.") && key != crate::block::chest_loot::RECORDS_KEY
+        || key.starts_with("Paper.") && key != crate::state::block::loot::RECORDS_KEY
         || key.starts_with("Spigot.")
         || crate::state::entities::mod_data_key(key)
 }
