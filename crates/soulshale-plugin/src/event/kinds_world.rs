@@ -1438,3 +1438,19 @@ impl EventKind for ResourcesReloaded {
     const KIND: u32 = abi::events::event::RESOURCES_RELOADED;
     type Event<'a> = ReloadEvent<'a>;
 }
+
+///  Since 1.66. The first armed handler of another plugin came for a plugin event
+///  (`kind_of`), or the last one went or rests
+///  (`HandlersEvent`). Told once per tick, before the
+///  global tasks: what comes and goes within a tick is not told. Each plugin hears
+///  it as `Events::has_handlers` answers it,
+///  so its own handlers do not count. The handlers added while the server starts are
+///  told in the first tick; a handler added later asks `has_handlers` once for the
+///  state so far. Runs on the global owner.
+#[derive(Debug)]
+pub enum HandlersChanged {}
+
+impl EventKind for HandlersChanged {
+    const KIND: u32 = abi::events::event::HANDLERS_CHANGED;
+    type Event<'a> = HandlersEvent<'a>;
+}

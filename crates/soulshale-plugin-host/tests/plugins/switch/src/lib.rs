@@ -39,6 +39,10 @@ struct Switchy;
 /// Held by every command added while the server runs: its count tells how many are left.
 static HELD: std::sync::LazyLock<Arc<()>> = std::sync::LazyLock::new(Arc::default);
 
+fn kind_of(name: &str) -> Result<u32> {
+    soulshale_plugin::raw::events::kind_of(name)
+}
+
 /// Completes the last word of `/<name> <line>` with `two`.
 fn last_word(request: &SuggestRequest<'_>) -> Result<Vec<String>> {
     let typed = request.remaining();
@@ -78,6 +82,11 @@ fn change_commands(ctx: &Ctx<'_>, message: &str) -> Result<()> {
     match what {
         "add" => ctx.command(command(name))?,
         "remove" => note(&format!("removed {}", ctx.remove_command(name)?)),
+        "taken" => note(&format!("{:?}", soulshale_plugin::taken_commands()?)),
+        "listened" => note(&format!(
+            "{}",
+            soulshale_plugin::has_handlers(kind_of(name)?)?
+        )),
         "toggle" => {
             for _ in 0..2_000 {
                 ctx.command(command(name))?;

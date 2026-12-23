@@ -735,7 +735,6 @@ impl PluginHost {
             Next::Left(plugin, again) => {
                 // What its last calls still registered.
                 self.inner.forget(plugin.local);
-                self.inner.commands.drop_plugin(plugin.local);
                 if let Some(package) = again {
                     let stage = self.start_loading(package);
                     let list = self.inner.switches.list.lock();

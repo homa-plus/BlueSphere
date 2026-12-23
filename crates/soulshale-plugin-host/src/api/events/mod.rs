@@ -128,6 +128,29 @@ impl EventsHost for crate::api::HostCall<'_> {
         }
     }
 
+    fn has_handlers(&self, kind: u32) -> crate::api::Result<bool> {
+        let events = &self.inner.events;
+        let index = kind
+            .checked_sub(event::FIRST_CUSTOM)
+            .and_then(|i| usize::try_from(i).ok())
+            .filter(|i| events.is_custom(*i))
+            .ok_or_else(|| {
+                crate::api::Error::invalid("not a plugin event kind (events.kind_of)")
+            })?;
+        // Only a sandboxed plugin needs the name.
+        if self.plugin.parent.is_some()
+            && !events
+                .custom_name(index)
+                .is_some_and(|name| self.plugin.hears_of_handlers(&name))
+        {
+            return Err(crate::api::Error::new(
+                soulshale_abi::status::DENIED,
+                "a sandboxed plugin asks only about events named after itself",
+            ));
+        }
+        Ok(events.listeners(index).others(self.plugin.local))
+    }
+
     fn fire_voice(&self, kind: u32, player: Uuid, whispering: bool) -> crate::api::Result<bool> {
         if !matches!(
             kind,

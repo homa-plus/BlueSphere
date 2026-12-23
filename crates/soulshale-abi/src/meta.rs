@@ -515,6 +515,7 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::TICK_END, "TickEvent"),
     record(event::PLUGIN_ENABLE, "PluginStateEvent"),
     record(event::PLUGIN_DISABLE, "PluginStateEvent"),
+    record(event::HANDLERS_CHANGED, "HandlersEvent"),
     record(event::RESOURCES_RELOADED, "ReloadEvent"),
 ];
 

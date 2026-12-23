@@ -30,8 +30,8 @@ load.on::<event::BlockBreak>()
   caused on the same thread; `nested()` lets it.
 - **Later**: through the C ABI (`events.subscribe`, `soulshale.events` 1.14) a handler can also
   be added while the plugin is enabled, from any thread; the next event of its kind reaches it.
-- **Resting**: `events.set_armed` (`soulshale.events` 1.40) rests a handler by its handle and
-  arms it again, at any time. While every handler of a kind rests, the server builds no event
+- **Resting**: `Subscription::set_armed` (`events.set_armed`, `soulshale.events` 1.40) rests a
+  handler by what `handle` returned and arms it again, at any time. While every handler of a kind rests, the server builds no event
   of it, as if nobody had subscribed; a layer that subscribes for listeners of its own rests
   its handlers while it has none.
 - **Watched removals**: `entities.watch_removal` (`soulshale.entities` 1.22) makes the server
@@ -220,3 +220,38 @@ let cancelled = ctx.fire(kind, &payload)?;
 ```
 
 Handlers of a plugin event run on the firing context, so they may touch what it owns.
+
+### Only when somebody listens
+
+Some events are costly to prepare, such as "a player enters a region", which needs work for every
+step of every player. `soulshale_plugin::has_handlers(kind)` (events 1.66) tells whether another
+plugin has an armed handler for a plugin event. It is cheap and works from any thread.
+`event::HandlersChanged` tells when the first such handler comes and when the last one goes or
+rests. So the plugin can rest its own handlers while nobody listens:
+
+```rust
+fn load(load: &mut Load<Self>) -> Result<Self> {
+    let enter = load.event_kind("guard:enter")?;
+    let moves = load.on::<event::PlayerMove>().handle(|this, ctx, e| this.moved(ctx, e))?;
+    load.on::<event::HandlersChanged>().handle(|this, _, e| {
+        if e.kind() == this.enter {
+            this.moves.set_armed(e.handled())?;
+        }
+        Ok(())
+    })?;
+    Ok(Guard { enter, moves })
+}
+
+fn enable(&mut self, _ctx: &Ctx<'_>) -> Result<()> {
+    // The state so far; the event tells what changes from here on.
+    self.moves.set_armed(soulshale_plugin::has_handlers(self.enter)?)
+}
+```
+
+- The plugin's own handlers do not count, because `ctx.fire` does not call them either.
+- The event comes at the start of the next tick. What comes and goes within a tick is not told. A
+  plugin that is turned off or reloaded takes its handlers along.
+- A handler may be there before the plugin that fires the event is loaded: the name is the same for
+  all. In `load`, `has_handlers` knows only the plugins loaded before, so ask in `enable`.
+- A WebAssembly plugin asks and hears only about events whose name begins with its own id
+  (`myplugin:...`).

@@ -420,6 +420,7 @@ static void conf_push_ServerVersion(void *state, const SoulServerVersion *item) 
 static void conf_push_ServiceProvider(void *state, const SoulServiceProvider *item) { conf_pushed(state, item); }
 static void conf_push_Str(void *state, const SoulStr *item) { conf_pushed(state, item); }
 static void conf_push_StructureRef(void *state, const SoulStructureRef *item) { conf_pushed(state, item); }
+static void conf_push_TakenCommand(void *state, const SoulTakenCommand *item) { conf_pushed(state, item); }
 static void conf_push_TeamInfo(void *state, const SoulTeamInfo *item) { conf_pushed(state, item); }
 static void conf_push_TrimArea(void *state, const SoulTrimArea *item) { conf_pushed(state, item); }
 static void conf_push_TrimChunk(void *state, const SoulTrimChunk *item) { conf_pushed(state, item); }
@@ -1800,6 +1801,16 @@ static SoulStatus conf_call_Events_set_armed(ConfCall *c, const void *table) {
     return conf_done(c, t->set_armed(c->plugin, a1, a2));
 }
 
+static SoulStatus conf_call_Events_has_handlers(ConfCall *c, const void *table) {
+    const SoulEvents *t = (const SoulEvents *)table;
+    uint32_t a1;
+    a1 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    struct { SoulBool v; uint8_t canary[CONF_CANARY]; } o;
+    SoulBool *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->has_handlers(c->plugin, a1, out));
+}
+
 static SoulStatus conf_call_Commands_add(ConfCall *c, const void *table) {
     const SoulCommands *t = (const SoulCommands *)table;
     const SoulCommandSpec *a1;
@@ -1960,6 +1971,13 @@ static SoulStatus conf_call_Commands_permission_state(ConfCall *c, const void *t
     uint32_t *out = &o.v;
     conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
     return conf_done(c, t->permission_state(c->plugin, a1, a2, out));
+}
+
+static SoulStatus conf_call_Commands_taken_commands(ConfCall *c, const void *table) {
+    const SoulCommands *t = (const SoulCommands *)table;
+    SoulListSink_TakenCommand sink = {(uint32_t)sizeof sink, c, conf_push_TakenCommand};
+    const SoulListSink_TakenCommand *out = &sink;
+    return conf_done(c, t->taken_commands(c->plugin, out));
 }
 
 static SoulStatus conf_call_Players_online(ConfCall *c, const void *table) {
@@ -8370,7 +8388,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.translations", SOUL_TRANSLATIONS_MAJOR, SOUL_TRANSLATIONS_MINOR, sizeof(SoulTranslations), CONF_TIER_COMMON},
 };
 
-#define CONF_FUNCTIONS 651
+#define CONF_FUNCTIONS 653
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -8410,6 +8428,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {2, "take_stages", offsetof(SoulEvents, take_stages), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Events_take_stages},
     {2, "fire_voice", offsetof(SoulEvents, fire_voice), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Events_fire_voice},
     {2, "set_armed", offsetof(SoulEvents, set_armed), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Events_set_armed},
+    {2, "has_handlers", offsetof(SoulEvents, has_handlers), CONF_TIER_CORE, CONF_OWNER_HOST, 0, conf_call_Events_has_handlers},
     {3, "add", offsetof(SoulCommands, add), CONF_TIER_CORE, CONF_OWNER_HOST, 0, conf_call_Commands_add},
     {3, "run_console", offsetof(SoulCommands, run_console), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Commands_run_console},
     {3, "update", offsetof(SoulCommands, update), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Commands_update},
@@ -8427,6 +8446,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {3, "hold_answer", offsetof(SoulCommands, hold_answer), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Commands_hold_answer},
     {3, "release_answer", offsetof(SoulCommands, release_answer), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Commands_release_answer},
     {3, "permission_state", offsetof(SoulCommands, permission_state), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Commands_permission_state},
+    {3, "taken_commands", offsetof(SoulCommands, taken_commands), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Commands_taken_commands},
     {4, "online", offsetof(SoulPlayers, online), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Players_online},
     {4, "find", offsetof(SoulPlayers, find), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Players_find},
     {4, "name", offsetof(SoulPlayers, name), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_OUT, conf_call_Players_name},

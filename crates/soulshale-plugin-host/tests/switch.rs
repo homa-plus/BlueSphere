@@ -184,6 +184,15 @@ fn commands_come_and_go(test: &Test) {
     assert_eq!(test.calls(), ["ran once, 1 held", "removed true"]);
     assert_eq!(test.commands(), ["switchy"]);
 
+    // A name it does not get: the plugin can tell who has it.
+    assert_eq!(test.chat_calls("taken"), ["[]"]);
+    test.chat("add help");
+    let taken = r#"[TakenCommand { name: "help", owner: None, given: None }]"#;
+    assert_eq!(test.chat_calls("taken"), [taken]);
+    assert_eq!(test.commands(), ["switchy"]);
+    test.chat("remove help");
+    assert_eq!(test.chat_calls("listened switchy:own"), ["false"]);
+
     assert_eq!(test.chat_calls("wrong"), ["wrong Err(InvalidArgument)"; 2]);
     assert_eq!(test.commands(), ["switchy"]);
 
@@ -243,6 +252,7 @@ fn a_native_plugin_is_turned_off_and_on() {
         data_version: 1,
         development: true,
         required: vec!["Switchy".to_owned()],
+        server_commands: ["help", "minecraft:help"].map(str::to_owned).to_vec(),
         ..Settings::default()
     };
     let mut test = Test {

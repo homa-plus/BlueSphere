@@ -1293,6 +1293,7 @@ impl PluginHost {
     /// time between ticks and before the time advances, as Paper's scheduler runs).
     pub fn run_global_tasks(&self, tick: u64, worlds: &mut dyn GlobalWorlds) {
         self.inner.tick.store(tick, Ordering::Release);
+        self.inner.tell_handler_changes();
         self.inner.tasks.run_global(&self.inner, tick, worlds);
     }
 
@@ -1453,6 +1454,7 @@ impl Inner {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|(p, _)| *p != local);
+        self.commands.forget_plugin(local);
         self.events.remove_plugin(self, local);
         self.registry_modifiers.remove_plugin(local);
         self.packets.forget_plugin(local);
