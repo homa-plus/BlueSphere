@@ -226,7 +226,8 @@ impl EventKind for StructureGrow {
     type Event<'a> = StructureGrowEvent<'a>;
 }
 
-///  A piston extends or retracts (`PistonEvent`); cancellable.
+///  A piston extends or retracts (`PistonEvent`); cancellable:
+///  it stays as it is.
 #[derive(Debug)]
 pub enum BlockPiston {}
 
@@ -422,7 +423,8 @@ impl EventKind for BlockRedstone {
     type Event<'a> = RedstoneEvent<'a>;
 }
 
-///  Since 1.7. An entity forms a block: snow golems' snow, frost walker's ice
+///  Since 1.7. An entity forms a block: snow golems' snow, frost walker's ice, the rose
+///  of a wither's victim (cancelled, the rose drops as an item)
 ///  (`EntityBlockFormEvent`); cancellable.
 #[derive(Debug)]
 pub enum EntityBlockForm {}

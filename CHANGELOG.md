@@ -59,6 +59,13 @@ version shows its section.
 
 ### Plugins
 
+- **Protection plugins see every block a sticky piston pulls.** The event of a retracting piston
+  named no blocks. Now it names exactly those that move or break.
+- **Plugins can keep an ender dragon from destroying blocks.** The blocks it flies through come as
+  an explosion event of the dragon (`EntityExplodeEvent` for Java plugins): cancel it, or keep
+  single blocks. The same goes for changes that had no event yet: crops a ravager tramples, a
+  copper golem that becomes a statue, frogspawn, cobwebs of the Weaving effect and the rose of a
+  wither's victim.
 - **Rust SDK 2.0: safe plugin code can no longer damage the server's memory.** Functions of
   `soulshale_plugin::raw` that take pointers are now `unsafe`, and nearly all of them have a safe
   call. Plugins that are already built keep running without a change. Who rebuilds a plugin with the

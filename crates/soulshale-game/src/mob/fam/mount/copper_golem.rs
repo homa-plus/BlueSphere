@@ -218,6 +218,9 @@ fn turn_to_statue(t: &mut Tick<'_, '_>) {
     if let Some(s) = state.with(FACING, facing) {
         state = s;
     }
+    if !t.may_change_block(pos, state) {
+        return;
+    }
     t.cx.actions
         .push(WorldAction::SetBlock(pos, state, crate::level::update::ALL));
     let name = t.mob_ref().custom_name.clone();

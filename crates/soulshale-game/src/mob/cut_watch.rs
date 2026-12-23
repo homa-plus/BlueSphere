@@ -60,6 +60,7 @@ pub(crate) fn action_changes_items(action: &crate::state::mob::world_action::Wor
         | WorldAction::TrampleTurtleEgg { .. }
         | WorldAction::TrampleFarmland(..)
         | WorldAction::DestroyBlockBy(..)
+        | WorldAction::DragonWalls { .. }
         | WorldAction::Enchant(_)
         | WorldAction::PearlLanding(_) => true,
         WorldAction::LevelEvent(..)
