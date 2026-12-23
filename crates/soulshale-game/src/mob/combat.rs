@@ -165,9 +165,9 @@ fn within_cooldown(
 
 /// `HANGING_BREAK` (Bukkit's `HangingBreakEvent`) of the hanging entity `id` broken by
 /// `source` (`None`: it lost its support, `obstructed`: a block took its place): whether it
-/// may break.
+/// may break. The handlers may change it (its item) at once.
 pub(crate) fn hanging_break(
-    ents: &Entities,
+    ents: &mut Entities,
     env: &Env<'_>,
     id: EntityId,
     source: Option<&DamageSource>,
@@ -181,10 +181,14 @@ pub(crate) fn hanging_break(
         Some(s) if s.cause.is_some() => hanging_cause::ENTITY,
         Some(_) => hanging_cause::DEFAULT,
     };
-    crate::gameplay_actions::allowed(ents, action::HANGING_BREAK, id, |a| {
-        a.cause(cause)
-            .other_of(ents, source.and_then(|s| s.cause.or(s.direct)))
-    })
+    let by = source.and_then(|s| s.cause.or(s.direct));
+    crate::gameplay_actions::allowed_lent(
+        env.hook_world.level,
+        ents,
+        action::HANGING_BREAK,
+        id,
+        |a, ents| a.cause(cause).other_of(ents, by),
+    )
 }
 
 /// `hurtServer` of any living entity, decoration or vehicle: players go through the survival

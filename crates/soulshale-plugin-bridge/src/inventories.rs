@@ -828,7 +828,13 @@ impl InventoriesRead for LevelView<'_> {
         out: &mut [SlotContent],
     ) -> Result<()> {
         if self.lent_holder(holders::checked(holder)?).is_none() {
-            holders::rolled(self.level()?, holder, first, out.len())?;
+            match self.lent_container(holder) {
+                Some((entities, id)) if loot_waits(entities, id) => {
+                    return Err(Error::code(status::WRONG_PHASE));
+                }
+                Some(_) => {}
+                None => holders::rolled(self.level()?, holder, first, out.len())?,
+            }
         }
         self.slot_contents(holder, first, out)
     }
@@ -890,8 +896,51 @@ impl LevelView<'_> {
                 slots.map(|i| lent.slots().item(i).clone()).collect()
             }
             Some(_) => return Err(Error::invalid("the slots go beyond the holder")),
-            None => holders::read(self.level()?, self.stacks, holder, first, len)?,
+            None => match self.lent_container(holder) {
+                Some((entities, id)) => entities
+                    .container_items(id)
+                    .and_then(|items| items.get(slots))
+                    .ok_or_else(|| Error::invalid("the slots go beyond the holder"))?
+                    .to_vec(),
+                None => holders::read(self.level()?, self.stacks, holder, first, len)?,
+            },
         })
+    }
+
+    /// The minecart or boat with slots `holder` names among the entities the event lends apart
+    /// from their level.
+    fn lent_container(&self, holder: &Holder) -> Option<(&Entities, EntityId)> {
+        if holder.kind != soulshale_abi::inventories::holder::ENTITY || self.peers.is_some() {
+            return None;
+        }
+        let entities = self.lent_entities.as_deref()?;
+        let id = entities.store.by_uuid(holder.entity.to_u128())?;
+        entities.container_items(id)?;
+        Some((entities, id))
+    }
+
+    /// Writes slots of a [`Self::lent_container`]; its loot table needs the level to be rolled.
+    fn write_lent_container(
+        &mut self,
+        id: EntityId,
+        first: usize,
+        new: Vec<ItemStack>,
+    ) -> Result<()> {
+        let entities = self.event_entities()?;
+        if loot_waits(entities, id) {
+            return Err(Error::wrong_owner());
+        }
+        let slots = entities
+            .container_items_mut(id)
+            .and_then(|items| items.get_mut(first..first.saturating_add(new.len())))
+            .ok_or_else(|| Error::invalid("the slots go beyond the holder"))?;
+        for (slot, mut stack) in slots.iter_mut().zip(new) {
+            stack.count = stack
+                .count
+                .min(soulshale_game::item::max_stack_size(&stack));
+            *slot = stack;
+        }
+        Ok(())
     }
 
     /// Writes the stacks into `new.len()` slots of a holder from `first` on.
@@ -910,6 +959,10 @@ impl LevelView<'_> {
         let uuid = holder.entity.to_u128();
         match holder.kind {
             soulshale_abi::inventories::holder::ENTITY => {
+                if let Some((_, id)) = self.lent_container(holder) {
+                    store.link_inventory(world);
+                    return self.write_lent_container(id, start, new);
+                }
                 if let Some(id) = holders::container_entity(self, holder) {
                     return holders::write_container(self, id, first, new);
                 }
@@ -953,6 +1006,12 @@ impl LevelView<'_> {
 
 /// The slots of a player's inventory as Vanilla's `Inventory` numbers them.
 const PLAYER_INVENTORY_SLOTS: usize = 41;
+
+/// Whether the loot table of the container entity `id` is not rolled yet.
+fn loot_waits(entities: &Entities, id: EntityId) -> bool {
+    let loot = entities.container_loot(id).flatten();
+    loot.is_some_and(|l| l.unrolled().is_some())
+}
 
 /// A holder an event lends with its acting player.
 enum Lent<'a> {
@@ -1008,7 +1067,10 @@ impl LevelView<'_> {
         if self.lent_play(player).is_some() {
             return Ok(self.acting_player(player)?.inventory_mut());
         }
-        if matches!(self.writes, LentWrites::Slots { player: true, .. }) {
+        if matches!(
+            self.writes,
+            LentWrites::Slots { player: true, .. } | LentWrites::WorldAndPlayer
+        ) {
             let level = self.level_mut.as_deref_mut();
             return level
                 .and_then(|level| level.entities.acting_inventory_mut(player))

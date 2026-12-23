@@ -145,6 +145,7 @@ pub fn base_keys(tag: &Compound) -> Compound {
     let mut out = Compound::new();
     let keys = FLAG_KEYS.iter().map(|(k, _)| *k).chain([
         "PortalCooldown",
+        "Fire",
         "data",
         "attributes",
         "DeathLootTable",
@@ -207,6 +208,11 @@ pub fn load_base(ents: &mut Entities, id: EntityId, tag: &Compound, complete: bo
             p.cooldown = 0;
         }
     }
+    let fire = get_int(tag, "Fire");
+    if complete || fire.is_some() {
+        // `getShortOr("Fire", 0)`.
+        crate::entity_fire::set_ticks(ents, id, i32::from(fire.unwrap_or(0) as i16));
+    }
     let mut extra = ents.extra(id).cloned().unwrap_or_default();
     match tag.get("data") {
         Some(Tag::Compound(c)) => extra.data = (!c.is_empty()).then(|| c.clone()),
@@ -256,6 +262,9 @@ pub fn save_base(ents: &Entities, id: EntityId, out: &mut Compound) {
         .and_then(|p| p.portals.get(&id))
         .map_or(0, |p| p.cooldown);
     out.insert("PortalCooldown", cooldown);
+    if let Some(fire) = crate::entity_fire::ticks(ents, id) {
+        out.insert("Fire", fire as i16);
+    }
     let extra = ents.extra(id);
     match extra.and_then(|x| x.data.clone()) {
         Some(data) => out.insert("data", data),

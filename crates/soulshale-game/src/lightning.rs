@@ -318,6 +318,7 @@ pub(crate) fn alive(ents: &Entities, id: EntityId) -> bool {
 pub fn tick(level: &mut Level, id: EntityId, hits: &mut Vec<EntityId>) {
     let level_data = level.game_data_arc().cloned();
     hits.clear();
+    crate::entity_fire::tick_base_only(&mut level.entities, id);
     let Some(pos) = level.entities.store.get(id).map(|e| e.pos()) else {
         return;
     };

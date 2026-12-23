@@ -27,7 +27,7 @@ use crate::state::context::Env;
 use crate::state::damage::DamageSource;
 
 mod item;
-use crate::minecart::fire;
+use crate::entity_fire as fire;
 pub use item::{apply_stack_entity_data, use_boat_item};
 
 pub use crate::state::vehicle::{BoatData, BoatKind, Status};

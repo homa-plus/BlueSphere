@@ -141,6 +141,7 @@ fn on_fire(level: &Level, projectile: EntityId) -> bool {
             .store
             .get(projectile)
             .is_some_and(|e| e.flags().contains(EntityFlags::ON_FIRE))
+        || crate::entity_fire::burning(ents, projectile)
 }
 
 /// Whether plugins let the burning projectile light the block at `pos`.

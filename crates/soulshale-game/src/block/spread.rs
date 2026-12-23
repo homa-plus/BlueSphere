@@ -139,8 +139,9 @@ pub(super) fn leaves_random_tick(level: &mut Level, state: BlockState, pos: Bloc
                 state: Some(state),
                 ..crate::hooks::Event::new(EventKind::LeavesDecay)
             };
-            hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
-            if ev.cancelled {
+            hooks.event_level(&mut crate::hooks::LentLevel::of(level), &mut ev);
+            // As Paper: a handler that replaced the leaves keeps its block.
+            if ev.cancelled || !level.block(pos).is(state.block()) {
                 return;
             }
         }

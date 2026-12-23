@@ -29,6 +29,8 @@ mod event_change_tests;
 #[cfg(test)]
 mod fuzz_tests;
 #[cfg(test)]
+mod lectern_event_tests;
+#[cfg(test)]
 mod merchant_tests;
 #[cfg(test)]
 mod plugin_write_tests;

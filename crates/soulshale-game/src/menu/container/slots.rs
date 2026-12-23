@@ -452,7 +452,7 @@ impl MenuSlots for ContainerView<'_> {
 
     fn on_quick_craft(
         &mut self,
-        game_data: Option<&soulshale_gamedata::GameData>,
+        _game_data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         count: i32,
     ) {
@@ -466,13 +466,6 @@ impl MenuSlots for ContainerView<'_> {
         {
             let item = self.item(slot).item;
             crate::inventory::quick_crafted(&mut self.inv.awards, item, count);
-            self.menu.quick_crafted = true;
-        }
-        if let (MenuKind::Furnace(_), Some(Source::Container(2))) =
-            (self.menu.kind, self.menu.source(slot))
-        {
-            let item = self.item(slot).item;
-            self.furnace_take(game_data, item, count);
             self.menu.quick_crafted = true;
         }
     }
@@ -588,13 +581,10 @@ impl MenuSlots for ContainerView<'_> {
                 self.brewing_quick_move(game_data, index, ctx, drops, &original, stack)
             }
             MenuKind::Furnace(_) => {
-                let moved = if index == 2 {
-                    let moved = super::super::move_to(game_data, self, &mut stack, 3, 39, true);
-                    if moved {
-                        self.on_quick_craft(game_data, index, original.count - stack.count);
-                    }
-                    moved
-                } else if index != 1 && index != 0 {
+                if index == 2 {
+                    return self.furnace_quick_take(game_data, original, stack, ctx, drops);
+                }
+                let moved = if index != 1 && index != 0 {
                     if self.can_smelt(game_data, &stack) {
                         super::super::move_to(game_data, self, &mut stack, 0, 1, false)
                     } else if self.is_fuel(game_data, &stack) {
@@ -681,6 +671,34 @@ impl ContainerView<'_> {
             moved |= super::super::move_to(game_data, self, stack, mid + 1, hi, reverse);
         }
         moved
+    }
+
+    /// The result slot of `AbstractFurnaceMenu.quickMoveStack`. The slot keeps only the rest
+    /// before the extract event, whose handlers see and may change it.
+    fn furnace_quick_take(
+        &mut self,
+        game_data: Option<&soulshale_gamedata::GameData>,
+        original: ItemStack,
+        mut stack: ItemStack,
+        ctx: ClickContext,
+        drops: &mut Vec<Drop>,
+    ) -> ItemStack {
+        const RESULT: usize = 2;
+        if !super::super::move_to(game_data, self, &mut stack, 3, 39, true) {
+            return ItemStack::EMPTY;
+        }
+        if let Some(slot) = self.item_mut(RESULT) {
+            *slot = stack.clone();
+        }
+        self.furnace_take(game_data, original.item, original.count - stack.count);
+        self.menu.quick_crafted = true;
+        if stack.is_empty() {
+            super::super::set_by_player(game_data, self, RESULT, ItemStack::EMPTY);
+        } else {
+            self.set_changed(game_data, RESULT);
+        }
+        self.on_take(game_data, RESULT, &mut stack, ctx, drops);
+        original
     }
 
     /// `CraftingMenu.quickMoveStack`.

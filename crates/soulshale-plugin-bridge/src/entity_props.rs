@@ -252,8 +252,18 @@ fn object_base(w: &impl ReadWorld, entities: &Entities, id: EntityId, prop: u32)
         .unwrap_or(0.0))
 }
 
-/// The fire, fall and age of an item, minecart or boat as the server keeps them.
+/// The fire, fall and age of an item, minecart or boat as the server keeps them, and the fire
+/// of every other kind but decorations.
 fn object_field(entities: &Entities, id: EntityId, prop: u32) -> Option<f64> {
+    if prop == p::FIRE_TICKS {
+        // The saved data keeps only a short.
+        let fire = soulshale_game::entity_fire::ticks(entities, id)
+            .or_else(|| entities.experience_orb(id).map(|o| o.fire_ticks))
+            .or_else(|| entities.arrow(id).map(|a| a.fire));
+        if let Some(fire) = fire {
+            return Some(f64::from(fire));
+        }
+    }
     let (fire, fall, ticks) = if let Some(i) = entities.item(id) {
         (i.fire_ticks, i.fall_distance, f64::from(i.tick_count))
     } else if let Some(m) = entities.minecart(id) {
@@ -271,7 +281,8 @@ fn object_field(entities: &Entities, id: EntityId, prop: u32) -> Option<f64> {
 }
 
 /// `setFireTicks`, `setFallDistance`, `setTicksLived` and `setInvulnerable` of an item,
-/// minecart or boat, `setFireTicks` of an arrow (`None`: not one of them, or another field).
+/// minecart or boat, `setFireTicks` of every other kind (`None`: not one of them, or another
+/// field).
 pub(super) fn set_object(
     entities: &mut Entities,
     id: EntityId,
@@ -290,6 +301,16 @@ pub(super) fn set_object(
         && let Some(a) = entities.arrow_mut(id)
     {
         return Some(whole(value, i32::MIN..=i32::MAX).map(|fire| a.fire = fire));
+    }
+    if prop == p::FIRE_TICKS
+        && let Some(o) = entities.experience_orb_mut(id)
+    {
+        return Some(whole(value, i32::MIN..=i32::MAX).map(|fire| o.fire_ticks = fire));
+    }
+    if prop == p::FIRE_TICKS && soulshale_game::entity_fire::ticks(entities, id).is_some() {
+        return Some(whole(value, i32::MIN..=i32::MAX).map(|fire| {
+            soulshale_game::entity_fire::set_ticks(entities, id, fire);
+        }));
     }
     if !matches!(
         prop,
@@ -486,6 +507,38 @@ fn items_and_vehicles_answer_their_entity_fields() {
             Some(Err(status::INVALID_ARGUMENT))
         );
         assert_eq!(set_object(&mut level.entities, id, p::SILENT, 1.0), None);
+    }
+    // The kinds without a field for it keep their fire too, beyond the short they save.
+    for (uuid, id) in (10..).zip([
+        "tnt",
+        "falling_block",
+        "experience_orb",
+        "arrow",
+        "snowball",
+        "fireball",
+        "wither_skull",
+        "area_effect_cloud",
+    ]) {
+        let tag = crate::entities::parse_snbt(&format!(
+            "{{id:\"minecraft:{id}\",Pos:[0.5d,-50.0d,0.5d],Fire:12s}}"
+        ))
+        .expect("entity")
+        .with("UUID", Tag::uuid(uuid));
+        assert!(level.load_entity(tag), "{id}");
+        let entity = level.entities.store.by_uuid(uuid).expect("spawned");
+        let view = crate::LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
+        assert_eq!(entity_get(&view, uuid, p::FIRE_TICKS), Ok(12.0), "{id}");
+        for value in [-5.0, 100_000.0, 30.0] {
+            assert_eq!(
+                set_object(&mut level.entities, entity, p::FIRE_TICKS, value),
+                Some(Ok(())),
+                "{id}"
+            );
+            let view = crate::LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
+            assert_eq!(entity_get(&view, uuid, p::FIRE_TICKS), Ok(value), "{id}");
+        }
+        let saved = level.save_entity(entity).expect("saved");
+        assert_eq!(saved.get("Fire").and_then(Tag::as_f64), Some(30.0), "{id}");
     }
     let display = level.entities.store.by_uuid(4).expect("spawned");
     assert_eq!(

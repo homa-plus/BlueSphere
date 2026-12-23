@@ -372,6 +372,26 @@ pub fn fire_split(
     Some(a.fire(&*hooks, HookWorld::split(level, entities)))
 }
 
+/// [`allowed`] with `entities` lent to the handlers, who may change them at once, and `level`
+/// readable: the caller reads again what it goes on with.
+pub(crate) fn allowed_lent(
+    level: Option<&crate::state::Level>,
+    entities: &mut crate::state::Entities,
+    action: u32,
+    id: soulshale_world::entity::EntityId,
+    build: impl FnOnce(Action, &crate::state::Entities) -> Action,
+) -> bool {
+    let Some(hooks) = entities.hooks_for(kind_of(action)) else {
+        return true;
+    };
+    let Some(a) = Action::of(entities, action, id) else {
+        return true;
+    };
+    let mut a = build(a, entities);
+    hooks.event_entities(level, entities, &mut a.ev);
+    !a.ev.cancelled
+}
+
 /// [`allowed`] with `level` readable by the handlers too ([`fire_split`]).
 pub fn allowed_split(
     level: &crate::state::Level,

@@ -510,8 +510,6 @@ impl ContainerView<'_> {
         item: u16,
         count: i32,
     ) {
-        /// The most experience a plugin may give.
-        const MAX_XP: i64 = 100_000;
         if count > 0 && item != 0 {
             let stat = crate::stats::Stat::of(crate::stats::StatType::Crafted, item);
             self.inv.awards.push(Award::Stat(stat, count));
@@ -534,39 +532,7 @@ impl ContainerView<'_> {
                 .filter(|id| d.recipes.cooking.iter().any(|r| r.id == *id))
                 .collect()
         });
-        // Bukkit's `FurnaceExtractEvent`: plugins may change the (summed) experience.
-        if let Some(hooks) = self
-            .level
-            .hooks_for(crate::hooks::EventKind::FurnaceExtract)
-        {
-            let mut rewards = crate::block::furnace::pop_experience(self.level, pos);
-            let taken = if item == 0 || count <= 0 {
-                ItemStack::EMPTY
-            } else {
-                ItemStack::new(item, count)
-            };
-            let mut ev = crate::hooks::Event {
-                entity: self.menu.player,
-                pos,
-                state: Some(self.level.block(pos)),
-                item: crate::hooks::item_snbt(&taken),
-                value: rewards.iter().map(|&x| i64::from(x)).sum(),
-                ..crate::hooks::Event::new(crate::hooks::EventKind::FurnaceExtract)
-            };
-            hooks.event(crate::hooks::HookWorld::of(self.level), &mut ev);
-            rewards = vec![i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0)];
-            let at = self.player_pos;
-            let cause = crate::output::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
-            for xp in rewards {
-                self.level.award_experience_by(at, xp, cause);
-            }
-        } else {
-            let cause = crate::output::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
-            let player_pos = self.player_pos;
-            self.level.with_orb_cause(cause, |level| {
-                crate::block::furnace::award_experience(level, pos, player_pos);
-            });
-        }
+        self.furnace_experience(pos, item, count);
         if !known.is_empty() {
             self.inv.awards.push(Award::Recipes(known.clone()));
             for id in known {
@@ -574,6 +540,40 @@ impl ContainerView<'_> {
                     .awards
                     .push(Award::Trigger(Event::RecipeCrafted(id, items.clone())));
             }
+        }
+    }
+
+    /// `getRecipesToAwardAndPopExperience` with Paper's `FurnaceExtractEvent`: for `count` items
+    /// taken one event per used recipe, whose handlers may change its experience, the furnace
+    /// and the inventory.
+    fn furnace_experience(&mut self, pos: BlockPos, item: u16, count: i32) {
+        /// The most experience a plugin may give.
+        const MAX_XP: i64 = 100_000;
+        let player = self.menu.player;
+        let at = self.player_pos;
+        let cause = crate::output::orb_cause(xp_orb_reason::FURNACE, 0, player);
+        let hooks = self
+            .level
+            .hooks_for(crate::hooks::EventKind::FurnaceExtract)
+            .filter(|_| count > 0 && item != 0);
+        let Some(hooks) = hooks else {
+            self.level.with_orb_cause(cause, |level| {
+                crate::block::furnace::award_experience(level, pos, at);
+            });
+            return;
+        };
+        for reward in crate::block::furnace::pop_experience(self.level, pos) {
+            let mut ev = crate::hooks::Event {
+                entity: player,
+                pos,
+                state: Some(self.level.block(pos)),
+                item: crate::hooks::item_snbt(&ItemStack::new(item, count)),
+                value: i64::from(reward),
+                ..crate::hooks::Event::new(crate::hooks::EventKind::FurnaceExtract)
+            };
+            hooks.event_lent(crate::hooks::HookWorld::NONE, &mut ev, player, self);
+            let xp = i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0);
+            self.level.award_experience_by(at, xp, cause);
         }
     }
 

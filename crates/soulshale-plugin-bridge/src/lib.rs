@@ -498,7 +498,9 @@ impl LevelWrite for LevelView<'_> {
     }
 
     fn level_mut(&mut self) -> Result<&mut Level, i32> {
-        if self.level_mut.is_some() && self.writes != LentWrites::World {
+        if self.level_mut.is_some()
+            && !matches!(self.writes, LentWrites::World | LentWrites::WorldAndPlayer)
+        {
             return Err(soulshale_abi::status::WRONG_OWNER);
         }
         let level = self.plugin_data_level()?;

@@ -232,6 +232,9 @@ pub enum LentWrites {
     /// Blocks, block entities, block containers and the plugin data of loaded chunks. The
     /// site re-validates its running action when [`crate::state::Level::plugin_writes`] moved.
     World,
+    /// As `World`, and the acting player's inventory (`Entities::acting`): the site keeps no
+    /// copy of its stacks that it writes back over a change.
+    WorldAndPlayer,
     /// Only the plugin data of loaded chunks (`Chunk.getPersistentDataContainer`), which the
     /// game never reads: the site's running action needs no re-validation, so any site that
     /// holds the level exclusively may lend it this way (block change and fluid flow events).

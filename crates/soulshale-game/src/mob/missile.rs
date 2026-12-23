@@ -390,6 +390,7 @@ pub fn tick(
     {
         d.owner = resolved;
     }
+    let fire_from = super::missile_fire::before_tick(ents, id);
     {
         let mut t = MissileTick {
             level,
@@ -428,6 +429,9 @@ pub fn tick(
             d.life += 1;
         }
         super::fam::missile_tick(&mut t, kind);
+    }
+    if let Some(from) = fire_from {
+        super::missile_fire::tick(level, ents, env, cx, id, from);
     }
     if ents.missile(id).is_some_and(|d| d.removed) {
         cx.discarded.push(id);

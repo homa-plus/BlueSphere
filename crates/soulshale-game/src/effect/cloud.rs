@@ -721,6 +721,7 @@ pub fn tick(
     cx: &mut MobContext,
     id: EntityId,
 ) {
+    crate::entity_fire::tick_base_only(ents, id);
     let Some(c) = ents.cloud_mut(id) else {
         return;
     };
