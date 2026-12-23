@@ -8,10 +8,11 @@ use soulshale_base::jcast;
 use std::collections::HashMap;
 
 use serde_json::json;
-use soulshale_base::ChunkPos;
+use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::slots::{
     FeatureSteps, StructureDecision, StructureHook, StructurePart, StructureTransform,
 };
+use soulshale_data::block::{BlockState, ids};
 use soulshale_worldgen::generator::regions::Surroundings;
 use soulshale_worldgen::{
     DimensionSpec, NeighbourBiomes, NeighbourStarts, ProtoChunk, ReferencedStarts,
@@ -19,6 +20,14 @@ use soulshale_worldgen::{
 };
 
 fn generator(dimension: &str, seed: i64) -> TerrainGenerator {
+    generator_of(common::packs(), dimension, seed)
+}
+
+fn generator_of(
+    packs: &soulshale_datapack::LoadedPacks,
+    dimension: &str,
+    seed: i64,
+) -> TerrainGenerator {
     let (biome_source, min_y, height) = match dimension {
         "minecraft:overworld" => (
             json!({"type": "minecraft:multi_noise", "preset": "minecraft:overworld"}),
@@ -39,7 +48,7 @@ fn generator(dimension: &str, seed: i64) -> TerrainGenerator {
         height,
         has_sky_light: dimension == "minecraft:overworld",
     };
-    TerrainGenerator::new(common::packs(), spec, seed).expect("generator with structures")
+    TerrainGenerator::new(packs, spec, seed).expect("generator with structures")
 }
 
 /// Chunks of one dimension, generated stage by stage on demand.
@@ -93,6 +102,21 @@ impl<'g> World<'g> {
         place_structures: bool,
         hook: Option<&dyn StructureHook>,
     ) -> Vec<ProtoChunk> {
+        let surroundings = Surroundings {
+            hook,
+            ..Surroundings::default()
+        };
+        self.decorate_in(center, place_structures, surroundings).0
+    }
+
+    /// [`Self::decorate_with`] with these `surroundings`; also returns the blocks written into
+    /// finished chunks.
+    fn decorate_in(
+        &mut self,
+        center: ChunkPos,
+        place_structures: bool,
+        surroundings: Surroundings<'_>,
+    ) -> (Vec<ProtoChunk>, Vec<(BlockPos, BlockState)>) {
         self.ensure_starts(center, 9);
         let generator = self.generator;
         // References for the 3×3 area, biomes for 5×5.
@@ -142,16 +166,9 @@ impl<'g> World<'g> {
             .collect::<Vec<_>>()
             .try_into()
             .expect("nine chunks");
-        generator.generate_features_steps(
-            region,
-            &structures,
-            FeatureSteps::ALL,
-            Surroundings {
-                hook,
-                ..Surroundings::default()
-            },
-        );
-        area
+        let into_finished =
+            generator.generate_features_steps(region, &structures, FeatureSteps::ALL, surroundings);
+        (area, into_finished)
     }
 }
 
@@ -422,12 +439,7 @@ impl StructureHook for Probe {
 struct Identity(std::sync::Arc<[std::sync::atomic::AtomicUsize; 2]>);
 
 impl StructureTransform for Identity {
-    fn block(
-        &mut self,
-        _: soulshale_base::BlockPos,
-        state: soulshale_data::block::BlockState,
-        _: soulshale_data::block::BlockState,
-    ) -> soulshale_data::block::BlockState {
+    fn block(&mut self, _: BlockPos, state: BlockState, _: BlockState) -> BlockState {
         self.0[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         state
     }
@@ -526,10 +538,7 @@ const WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 /// The hook that gives each part of the structure with the box `bounds` a [`Meet`]
 /// transformer.
 #[derive(Debug)]
-struct MeetingHook(
-    std::sync::Arc<Meeting>,
-    (soulshale_base::BlockPos, soulshale_base::BlockPos),
-);
+struct MeetingHook(std::sync::Arc<Meeting>, (BlockPos, BlockPos));
 
 impl StructureHook for MeetingHook {
     fn wants(&self) -> bool {
@@ -549,12 +558,7 @@ impl StructureHook for MeetingHook {
 struct Meet(Option<std::sync::Arc<Meeting>>);
 
 impl StructureTransform for Meet {
-    fn block(
-        &mut self,
-        _: soulshale_base::BlockPos,
-        state: soulshale_data::block::BlockState,
-        _: soulshale_data::block::BlockState,
-    ) -> soulshale_data::block::BlockState {
+    fn block(&mut self, _: BlockPos, state: BlockState, _: BlockState) -> BlockState {
         if let Some(meeting) = self.0.take() {
             let mut arrived = meeting.arrived.lock().unwrap();
             *arrived += 1;
@@ -618,8 +622,8 @@ fn structure_transformers_of_one_structure_run_on_two_threads_at_once() {
         (copy, chunk)
     });
     let bounds = (
-        soulshale_base::BlockPos::new(bb.min_x(), bb.min_y(), bb.min_z()),
-        soulshale_base::BlockPos::new(bb.max_x(), bb.max_y(), bb.max_z()),
+        BlockPos::new(bb.min_x(), bb.min_y(), bb.min_z()),
+        BlockPos::new(bb.max_x(), bb.max_y(), bb.max_z()),
     );
     let meeting = std::sync::Arc::new(Meeting::default());
     std::thread::scope(|scope| {
@@ -629,4 +633,134 @@ fn structure_transformers_of_one_structure_run_on_two_threads_at_once() {
         }
     });
     assert_eq!(*meeting.arrived.lock().unwrap(), 2);
+}
+
+/// Turns the sponge a structure places into gold at even X and takes it out at odd X.
+#[derive(Debug)]
+struct SpongeHook;
+
+impl StructureHook for SpongeHook {
+    fn wants(&self) -> bool {
+        true
+    }
+
+    fn placing(&self, _: &StructurePart<'_>) -> StructureDecision {
+        StructureDecision::Transform(Box::new(SpongeHook))
+    }
+}
+
+impl StructureTransform for SpongeHook {
+    fn block(&mut self, pos: BlockPos, state: BlockState, world: BlockState) -> BlockState {
+        if state != ids::SPONGE.default_state() {
+            state
+        } else if pos.x % 2 == 0 {
+            ids::GOLD_BLOCK.default_state()
+        } else {
+            world
+        }
+    }
+
+    fn entity(&mut self, _: &mut String) -> bool {
+        true
+    }
+}
+
+/// A data pack whose structure `test:ore` is one piece, an ore feature of sponge, in every chunk.
+fn ore_structure_pack() -> soulshale_datapack::LoadedPacks {
+    let dir = std::env::temp_dir().join(format!("ss-ore-structure-{}", std::process::id()));
+    for (path, json) in [
+        (
+            "structure_set",
+            json!({
+                "structures": [{"structure": "test:ore", "weight": 1}],
+                "placement": {
+                    "type": "minecraft:random_spread", "spacing": 1, "separation": 0, "salt": 1
+                }
+            }),
+        ),
+        (
+            "structure",
+            json!({
+                "type": "minecraft:jigsaw", "biomes": "#minecraft:is_overworld",
+                "step": "top_layer_modification", "spawn_overrides": {},
+                "start_pool": "test:ore", "size": 1, "start_height": {"absolute": 20},
+                "max_distance_from_center": 80, "use_expansion_hack": false
+            }),
+        ),
+        (
+            "template_pool",
+            json!({
+                "fallback": "minecraft:empty",
+                "elements": [{"weight": 1, "element": {
+                    "element_type": "minecraft:feature_pool_element", "projection": "rigid",
+                    "feature": {"placement": [], "feature": {
+                        "type": "minecraft:ore", "size": 33, "discard_chance_on_air_exposure": 0.0,
+                        "targets": [{
+                            "target": {"predicate_type": "minecraft:always_true"},
+                            "state": "minecraft:sponge"
+                        }]
+                    }}
+                }}]
+            }),
+        ),
+    ] {
+        let folder = dir.join("data/test/worldgen").join(path);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("ore.json"), json.to_string()).unwrap();
+    }
+    let packs = common::packs_with(&dir);
+    std::fs::remove_dir_all(&dir).unwrap();
+    packs
+}
+
+/// Transformers see the blocks an ore feature of a structure piece writes straight into the
+/// sections, with the block there before, and what they return is placed: also in finished
+/// neighbour chunks, which only such writes reach.
+#[test]
+fn structure_transformers_see_ores_of_pieces() {
+    let generator = generator_of(&ore_structure_pack(), "minecraft:overworld", 42);
+    let sponge = ids::SPONGE.default_state();
+    for finished in [false, true] {
+        let run = |structures: bool, hook: Option<&dyn StructureHook>| {
+            let surroundings = Surroundings {
+                hook,
+                finished: std::array::from_fn(|i| finished && i != 4),
+                ..Surroundings::default()
+            };
+            World::new(&generator).decorate_in(ChunkPos::new(0, 0), structures, surroundings)
+        };
+        let ((without, _), (plain, plain_writes)) = (run(false, None), run(true, None));
+        let (changed, writes) = run(true, Some(&SpongeHook));
+        // Both sides of X and Z 0, where the piece is: the ore reaches into the neighbours.
+        let mut ores = [0; 2];
+        for (i, plain) in plain.iter().enumerate() {
+            let pos = plain.pos();
+            for at in 0..16 * 16 * 64 {
+                let (x, y, z) = (
+                    pos.min_block_x() + at % 16,
+                    at / 256,
+                    pos.min_block_z() + at / 16 % 16,
+                );
+                if plain.block(x, y, z) != sponge {
+                    continue;
+                }
+                ores[usize::from(i != 4)] += 1;
+                let expected = if x % 2 == 0 {
+                    ids::GOLD_BLOCK.default_state()
+                } else {
+                    without[i].block(x, y, z)
+                };
+                assert_eq!(changed[i].block(x, y, z), expected, "{x} {y} {z}");
+                if finished && i != 4 {
+                    let last = |writes: &[(BlockPos, BlockState)]| {
+                        let at = BlockPos::new(x, y, z);
+                        writes.iter().rfind(|w| w.0 == at).map(|w| w.1)
+                    };
+                    assert_eq!(last(&plain_writes), Some(sponge), "{x} {y} {z}");
+                    assert_eq!(last(&writes), Some(expected), "{x} {y} {z}");
+                }
+            }
+        }
+        assert!(ores[0] > 0 && ores[1] > 0, "ores placed: {ores:?}");
+    }
 }
