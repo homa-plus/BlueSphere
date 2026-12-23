@@ -621,7 +621,7 @@ fn with_rotation(mut nbt: Compound, yaw: f32, pitch: f32) -> Result<Compound> {
     Ok(nbt)
 }
 
-fn spawn_data(spec: &SpawnSpec) -> Result<(&'static str, [f64; 3], Compound)> {
+pub(super) fn spawn_data(spec: &SpawnSpec) -> Result<(&'static str, [f64; 3], Compound)> {
     if (spec.size as usize) < size_of::<SpawnSpec>() {
         return Err(Error::invalid("the spawn spec is too small"));
     }

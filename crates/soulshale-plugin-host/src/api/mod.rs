@@ -310,6 +310,21 @@ pub trait Owned {
     fn stack_stamp(&self, _stack: abi::ItemStack) -> Option<u64> {
         None
     }
+    /// The names of the items, blocks and the entity type `entity` is or carries now, which the game
+    /// may turn it into; `None` when this world cannot tell (a mob: its loot is not known).
+    fn carried(&self, _entity: Uuid) -> Option<Vec<String>> {
+        None
+    }
+    /// What the game left of `entity`, which it took out of this world since the last phase of the
+    /// tick; `None` when it did not, or when the entity lives on (unloaded, in another world).
+    fn remains(&self, _entity: Uuid) -> Option<write_behind::Remains> {
+        None
+    }
+    /// Whether `write` hands out something of `carried` ([`Self::carried`]): it runs on a view that
+    /// takes no write. A world that cannot tell answers that it does.
+    fn hands_out(&self, _write: &mut write_behind::QueuedWrite, _carried: &[String]) -> bool {
+        true
+    }
     /// The UUID of an entity a queued spawn adds, drawn now as the world draws a new entity's;
     /// `None` when this world queues no spawn.
     fn new_uuid(&self) -> Option<Uuid> {

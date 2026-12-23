@@ -87,6 +87,7 @@ impl ServerWorld {
             let frame = Arc::clone(&self.frame);
             slot.safe_point(&mut crate::plugins::PluginWorld(self, &*frame), true, None);
         }
+        self.level.entities.forget_remains();
     }
 
     /// Lends this world whole to the threads that wait for it (H): between ticks, and in the
