@@ -37,6 +37,14 @@ impl LevelView<'_> {
             return Err(Error::wrong_owner());
         }
         let uuid = entity.to_u128();
+        // `Item.setItemStack` with no item, at once as a load of another item.
+        if nbt.get("Item").is_some()
+            && let Ok(entities) = self.event_entities()
+            && let Some(id) = entities.store.by_uuid(uuid)
+            && entity_ops::empties_item(entities, id, nbt)
+        {
+            return Ok(());
+        }
         if let Some(tag) = nbt.get("respawn") {
             let respawn = entity_ops::respawn_config(tag).map_err(Error::code)?;
             let survival = if self.lent_play(uuid).is_some() {

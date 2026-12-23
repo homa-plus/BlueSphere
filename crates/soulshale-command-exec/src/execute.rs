@@ -660,6 +660,9 @@ pub fn summon_for(
     Ok(target)
 }
 
+/// The error key of a plugin's spawn that a listener cancelled; never shown to a player.
+pub const SPAWN_CANCELLED: &str = "soulshale.spawn.cancelled";
+
 /// Spawn a single item or armor stand during a player action. The action lends only
 /// its level, so passengers and scoreboard membership cannot be applied here.
 pub fn summon_in_level(
@@ -667,12 +670,13 @@ pub fn summon_in_level(
     kind: EntityTypeId,
     pos: Vec3,
     nbt: &soulshale_nbt::Compound,
-) -> Option<u128> {
+) -> Result<u128, CommandError> {
+    let failed = || CommandError::new("commands.summon.failed", vec![]);
     if !super::exec::in_spawnable_bounds(pos)
         || nbt.get("Passengers").is_some()
         || nbt.get("Team").is_some()
     {
-        return None;
+        return Err(failed());
     }
     let given = nbt.get_uuid("UUID");
     let id = match kind {
@@ -680,19 +684,20 @@ pub fn summon_in_level(
             let (uuid, seed) = level.new_uuid_and_seed();
             let uuid = given.unwrap_or(uuid);
             if select::find_uuid(&level.entities, uuid).is_some() {
-                return None;
+                return Err(CommandError::new("commands.summon.failed.uuid", vec![]));
             }
-            load_plain(level, kind, uuid, pos, nbt, Some(seed)).ok()?
+            load_plain(level, kind, uuid, pos, nbt, Some(seed))?
         }
-        ids::ARMOR_STAND => load_decor(level, kind, given, pos, nbt).ok()?,
-        _ => return None,
+        ids::ARMOR_STAND => load_decor(level, kind, given, pos, nbt)?,
+        _ => return Err(failed()),
     };
     let reason = soulshale_abi::events::spawn_reason::PLUGIN;
     plugin_data(&mut level.entities, id, reason, nbt);
     if !level.spawned(id, reason, 0) {
-        return None;
+        return Err(CommandError::new(SPAWN_CANCELLED, vec![]));
     }
-    Some(level.entities.store.get(id)?.uuid())
+    let entity = level.entities.store.get(id).ok_or_else(failed)?;
+    Ok(entity.uuid())
 }
 
 /// Insert one finalized plugin mob with its additional spawn data.
@@ -1144,10 +1149,10 @@ fn spawned(
 
 /// A summoned entity whose spawn a plugin cancelled: Paper's `tryAddFreshEntityWithPassengers`
 /// still counts it as added, so `/summon` reports the entity it made (no longer in the world);
-/// a plugin's own spawn fails.
+/// a plugin's own spawn fails with [`SPAWN_CANCELLED`].
 fn cancelled(made: Target, reason: u32) -> Result<Target, CommandError> {
     if reason != soulshale_abi::events::spawn_reason::COMMAND {
-        return Err(CommandError::new("commands.summon.failed", vec![]));
+        return Err(CommandError::new(SPAWN_CANCELLED, vec![]));
     }
     Ok(Target {
         entity: None,
