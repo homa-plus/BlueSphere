@@ -112,6 +112,10 @@ version shows its section.
   name, in one line per plugin. Plugins can ask for these names (`taken_commands`) and see which
   plugin each command belongs to (`server_commands`, plugin ABI `soulshale.commands` 1.11). More in
   [When a name is taken](docs/plugins-commands.md#when-a-name-is-taken).
+- A native plugin that brings a command with the name of a Vanilla command, such as `/tp`, gets the
+  name, as on Paper. The server's command stays as `/minecraft:tp`, and functions of data packs keep
+  running it. Before, the plugin's command had no name while `commands.bukkit-commands` was on. That
+  is still so for the commands that run the server, such as `/stop`, `/op` and `/ban`.
 - A native plugin that fails to start no longer keeps the names of its commands from other plugins.
 - `soulshale plugin reload <id>` (development) leaves nothing of the old build behind: its recipes,
   granted permissions, chunk tickets, boss bars and structure templates go before the new build

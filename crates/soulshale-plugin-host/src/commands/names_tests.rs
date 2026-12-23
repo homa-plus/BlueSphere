@@ -8,9 +8,18 @@ use crate::api::route::tests::plugin_named;
 use crate::children::tests::Hosted;
 use crate::{Plugin, Settings};
 
-/// A server with `/tp`, and with `/help` also as `/minecraft:help`.
+/// A server with `/tp`, and with `/help` also as `/minecraft:help` (`commands.bukkit-commands`).
 fn server(name: &str) -> Hosted {
-    let server_commands = ["tp", "help", "minecraft:help"].map(str::to_owned).to_vec();
+    let server_commands = [
+        "tp",
+        "help",
+        "op",
+        "stop",
+        "minecraft:help",
+        "minecraft:stop",
+    ]
+    .map(str::to_owned)
+    .to_vec();
     Hosted::with(
         name,
         Settings {
@@ -58,34 +67,59 @@ fn a_plugin_learns_which_names_it_did_not_get() {
         "its own second `tp` is no loss, the server's one gave way"
     );
     // Known at once, also in `load`.
-    assert_eq!(
-        taken(&hosted, &second),
-        ["br builder ", "tp builder ", "help  "]
-    );
+    assert_eq!(taken(&hosted, &second), ["br builder ", "tp builder "]);
     assert_eq!(
         losses(&hosted),
         [
             "[edit] Command names that were taken already: /br (builder has it), \
-             /tp (builder has it), /help (the server has it)"
+             /tp (builder has it)"
         ]
     );
     assert_eq!(losses(&hosted), [] as [&str; 0], "each name once");
 
     let trees = names(hosted.host.command_trees());
-    assert_eq!(trees, ["br builder", "tp builder", "tree edit"]);
+    assert_eq!(
+        trees,
+        ["br builder", "tp builder", "help edit", "tree edit"]
+    );
     let owners = hosted.host.command_owners();
     assert_eq!(owners.get("tp").map(String::as_str), Some("builder"));
     assert_eq!(owners.get("tree").map(String::as_str), Some("edit"));
     assert_eq!(owners.get("minecraft:tp"), None);
-    assert_eq!(owners.get("help"), None);
+    assert_eq!(owners.get("help").map(String::as_str), Some("edit"));
+    assert_eq!(owners.get("minecraft:help"), None);
 
     // The names of a plugin that goes are free for the one that waits.
     hosted.host.inner.unload(&first);
-    assert_eq!(taken(&hosted, &second), ["help  "]);
+    assert_eq!(taken(&hosted, &second), [] as [&str; 0]);
     assert!(hosted.host.take_commands_rebuild());
     let trees = names(hosted.host.command_trees());
-    assert_eq!(trees, ["br edit", "tp edit", "tree edit"]);
-    assert_eq!(hosted.host.command_owners().len(), 3);
+    assert_eq!(trees, ["br edit", "tp edit", "help edit", "tree edit"]);
+    assert_eq!(hosted.host.command_owners().len(), 4);
+    // Without plugins the server has its names again.
+    hosted.host.inner.unload(&second);
+    assert!(hosted.host.take_commands_rebuild());
+    assert_eq!(names(hosted.host.command_trees()), [] as [&str; 0]);
+    assert_eq!(hosted.host.command_owners().len(), 0);
+}
+
+#[test]
+fn the_server_keeps_what_runs_it_while_it_has_the_namespaced_name_too() {
+    let hosted = server("kept");
+    let first = plugin_named(&hosted.host, "builder", None);
+    hosted.command(&first, "stop");
+    hosted.command(&first, "op");
+    assert_eq!(taken(&hosted, &first), ["stop  "]);
+    assert_eq!(names(hosted.host.command_trees()), ["op builder"]);
+}
+
+#[test]
+fn the_server_keeps_a_name_when_a_plugin_has_the_namespaced_one() {
+    let hosted = server("namespaced");
+    let first = plugin_named(&hosted.host, "builder", None);
+    hosted.command(&first, "minecraft:help");
+    hosted.command(&first, "help");
+    assert_eq!(taken(&hosted, &first), ["help  "]);
 }
 
 #[test]
