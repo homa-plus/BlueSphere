@@ -191,3 +191,26 @@ fn stacks_of_a_handler_are_not_overwritten_or_grown() {
         assert_eq!(counts(&gone.crafts), [4, 2]);
     }
 }
+
+/// While plugins watch stacks fall, Ctrl+Q stops after each: one craft and one stack a step, until
+/// the grid is empty or makes something else.
+#[test]
+fn a_throw_in_steps_makes_one_stack_each() {
+    use crate::slots::throw_on;
+    let data = install_data();
+    let data = Some(&*data);
+    let mut inv = PlayerInventory::default();
+    inv.set_item(data, 1, stack("oak_log", 3));
+    inv.menu.throw_steps = true;
+    let mut drops = Vec::new();
+    click(data, &mut inv, 0, 1, Throw, SURVIVAL, &mut drops);
+    assert_eq!((drops.len(), inv.item(1).count), (1, 2));
+    assert!(throw_on(data, &mut inv, SURVIVAL, &mut drops));
+    assert_eq!((drops.len(), inv.item(1).count), (2, 1));
+    // A handler of the second stack's drop changed the grid.
+    inv.set_item(data, 1, stack("birch_log", 1));
+    assert!(!throw_on(data, &mut inv, SURVIVAL, &mut drops));
+    assert!(!throw_on(data, &mut inv, SURVIVAL, &mut drops));
+    assert_eq!((drops.len(), inv.item(1).count), (2, 1));
+    assert!(drops.iter().all(|d| d.stack == stack("oak_planks", 4)));
+}

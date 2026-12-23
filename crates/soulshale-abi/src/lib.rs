@@ -33,7 +33,8 @@
 //! # Owners
 //!
 //! Functions annotated `[global]` take the calling [`PluginId`], are thread-safe and may be
-//! called from any thread after `load`. Functions annotated `[read(x)]` or `[write(x)]` take the
+//! called from any thread after `load`; the ones whose docs say so answer in `load` too, the
+//! others with [`status::WRONG_PHASE`]. Functions annotated `[read(x)]` or `[write(x)]` take the
 //! [`Ctx`] of the callback that runs and touch state of the owner of their subject `x` (an
 //! entity, a world, a block): they answer [`status::WRONG_OWNER`] when the context does not
 //! own it (schedule a task on its owner instead, [`scheduler`]). Contracts name "the owner of

@@ -216,6 +216,7 @@ group) and `Undefined` for everything else, also when you cannot tell: other plu
 `Player::permission_state` whether a node was set. A provider that keeps defaults of its own
 answers `ALLOW_BY_DEFAULT` or `DENY_BY_DEFAULT` (`raw::slots::permissions`, commands 1.10; an older
 server takes both as a denial).
+`slots::permission_provider_at` also gets where the player runs the checked command.
 
 ## Player data store
 

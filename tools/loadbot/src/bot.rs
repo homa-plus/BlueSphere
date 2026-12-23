@@ -380,6 +380,7 @@ impl Bot {
             sequence,
             screen,
             dead,
+            lies: false,
             cheat,
             teleported,
             transferred: self.transfer.is_some(),

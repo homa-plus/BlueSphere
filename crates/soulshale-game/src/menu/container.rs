@@ -19,16 +19,15 @@ use soulshale_protocol::packets::play::clientbound::{
 };
 use soulshale_world::entity::EntityId;
 
-use super::{ClickContext, MenuState};
+use super::{ClickContext, MenuSlots, MenuState};
 use crate::actions::{Game, PlayerActions};
-use crate::advancements::award::Award;
 use crate::block::container as blocks;
-use crate::inventory::{Drop, PlayerInventory};
+use crate::inventory::crafting::CraftingSlots;
+use crate::inventory::{Crafted, Drop, PlayerInventory};
 use crate::item::{self, ItemStack};
 use crate::level::{BlockEntity, Level};
 use crate::recipe::{CookingKind, CraftingInput};
 use crate::sink::PacketSink;
-use crate::state::advancements::trigger::Event;
 
 pub mod data;
 mod detached;
@@ -511,8 +510,7 @@ impl ContainerView<'_> {
         count: i32,
     ) {
         // Also when nothing is left to count, as Vanilla.
-        let stat = crate::stats::Stat::of(crate::stats::StatType::Crafted, item);
-        self.inv.awards.push(Award::Stat(stat, count));
+        CraftingSlots::award(self, item, count);
         let Storage::Block(pos) = self.menu.storage else {
             return;
         };
@@ -532,46 +530,56 @@ impl ContainerView<'_> {
                 .collect()
         });
         self.furnace_experience(pos, item, count);
-        if !known.is_empty() {
-            self.inv.awards.push(Award::Recipes(known.clone()));
-            for id in known {
-                self.inv
-                    .awards
-                    .push(Award::Trigger(Event::RecipeCrafted(id, items.clone())));
-            }
+        let Some(data) = game_data else {
+            return;
+        };
+        for id in known {
+            self.award_recipe(
+                data,
+                Crafted {
+                    recipe: Some(id),
+                    ingredients: items.clone(),
+                    unlocked: None,
+                },
+            );
         }
     }
 
-    /// `getRecipesToAwardAndPopExperience` with Paper's `FurnaceExtractEvent`: for `count` items
-    /// taken one event per used recipe, whose handlers may change its experience, the furnace
-    /// and the inventory.
+    /// `getRecipesToAwardAndPopExperience` with an event per used recipe, whose handlers may
+    /// change its experience, the furnace and the inventory: Paper's `FurnaceExtractEvent` of
+    /// the `count` items taken, its `BlockExpEvent` where the slot counted none (a number key).
     fn furnace_experience(&mut self, pos: BlockPos, item: u16, count: i32) {
-        /// The most experience a plugin may give.
-        const MAX_XP: i64 = 100_000;
+        use crate::hooks::EventKind;
         let player = self.menu.player;
         let at = self.player_pos;
         let cause = crate::output::orb_cause(xp_orb_reason::FURNACE, 0, player);
-        let hooks = self
-            .level
-            .hooks_for(crate::hooks::EventKind::FurnaceExtract)
-            .filter(|_| count > 0 && item != 0);
-        let Some(hooks) = hooks else {
+        let counted = count > 0 && item != 0;
+        let kind = if counted {
+            EventKind::FurnaceExtract
+        } else {
+            EventKind::BlockExp
+        };
+        let Some(hooks) = self.level.hooks_for(kind) else {
             self.level.with_orb_cause(cause, |level| {
                 crate::block::furnace::award_experience(level, pos, at);
             });
             return;
         };
         for reward in crate::block::furnace::pop_experience(self.level, pos) {
-            let mut ev = crate::hooks::Event {
-                entity: player,
-                pos,
-                state: Some(self.level.block(pos)),
-                item: crate::hooks::item_snbt(&ItemStack::new(item, count)),
-                value: i64::from(reward),
-                ..crate::hooks::Event::new(crate::hooks::EventKind::FurnaceExtract)
+            let xp = if counted {
+                let mut ev = crate::hooks::Event {
+                    entity: player,
+                    pos,
+                    state: Some(self.level.block(pos)),
+                    item: crate::hooks::item_snbt(&ItemStack::new(item, count)),
+                    value: i64::from(reward),
+                    ..crate::hooks::Event::new(kind)
+                };
+                hooks.event_lent(crate::hooks::HookWorld::NONE, &mut ev, player, self);
+                crate::block::furnace::event_experience(&ev)
+            } else {
+                super::crafting::block_exp(&*hooks, self, reward)
             };
-            hooks.event_lent(crate::hooks::HookWorld::NONE, &mut ev, player, self);
-            let xp = i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0);
             self.level.award_experience_by(at, xp, cause);
         }
     }
@@ -999,12 +1007,45 @@ fn with_player<R>(
     Some(result)
 }
 
+/// Bukkit's `PrepareItemCraftEvent` of the open crafter menus whose slots changed
+/// (`CrafterMenu.slotChanged`), ahead of the broadcast that takes the players out of the level:
+/// its handlers read and change them all. `only`: these players, all without.
+pub fn prepare_crafters(level: &mut Level, only: Option<&[EntityId]>) {
+    if !level.wants_hook(crate::hooks::EventKind::CraftPrepare) {
+        return;
+    }
+    let players = level.entities.lend_players();
+    let open: Vec<EntityId> = players
+        .rows()
+        .0
+        .iter()
+        .zip(0u32..)
+        .filter(|&(id, row)| {
+            only.is_none_or(|ids| ids.contains(id))
+                && players
+                    .get(row)
+                    .and_then(|p| p.inventory.container.as_ref())
+                    .is_some_and(|menu| menu.kind == MenuKind::Crafter)
+        })
+        .map(|(&id, _)| id)
+        .collect();
+    level.entities.restore_players(players);
+    for player in open {
+        with_player(level, player, |inv, level, _, pos, _, _| {
+            with_view(inv, level, pos, None, None, |view| {
+                view.trigger_slot_listeners();
+            });
+        });
+    }
+}
+
 /// `containerMenu.broadcastChanges()` of `ServerPlayer.tick`, at the player's place in the
 /// entity walk: the slots of the open menu's container. Its inventory slots, carried stack
 /// and data slots follow in the tick's late broadcast ([`broadcast_rest`]), after the
 /// inventory triggers; what entities later in the walk or block entities change in the
 /// container goes out with the next tick's walk, as in Vanilla.
 pub fn broadcast_container_slots(level: &mut Level, player: EntityId) {
+    prepare_crafters(level, Some(&[player]));
     let Some(row) = level.entities.player_row(player) else {
         return;
     };

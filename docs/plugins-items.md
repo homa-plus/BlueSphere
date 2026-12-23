@@ -68,7 +68,7 @@ jukebox code of its own:
    `{"my_song": {"sounds": [{"name": "myplugin:my_song", "stream": true}]}}` and the audio as
    `assets/myplugin/sounds/my_song.ogg` (Ogg Vorbis, mono so that it fades with distance).
    Players get the pack from `resource-pack` and `resource-pack-sha1` in `server.properties`, or
-   from the plugin with `raw::players::push_resource_pack`; the plugin can serve the file on the
+   from the plugin with `Player::push_resource_pack`; the plugin can serve the file on the
    game port itself ([HTTP on the game port](plugins-packets.md#http-on-the-game-port)). Without
    the pack the client plays nothing.
 3. **The disc:**
@@ -80,9 +80,29 @@ jukebox code of its own:
    ctx.player(player).give(&disc)?;
    ```
 
-The same sound plays without a jukebox through `Player::sound` or `raw::worlds::play_sound`.
+The same sound plays without a jukebox through `Player::play_sound` or `World::play_sound`.
 Audio that is not in a resource pack (files downloaded at runtime, streams) cannot be played to
 players yet: the voice chat plugin passes no audio to other plugins ([Voice chat](voice.md#plugins)).
+
+## Recipes
+
+A plugin adds recipes from `enable` on; they go when it is disabled. There is one constructor per
+kind (`shaped`, `shapeless`, `transmute`, `smelting`, `blasting`, `smoking`, `campfire`,
+`stonecutting`, `smithing`, `smithing_trim`, `brewing`):
+
+```rust
+Recipe::shaped("saddle", ItemStack::of("minecraft:saddle", 1)?)
+    .pattern(["LLL", "I I"])
+    .symbol('L', "minecraft:leather")
+    .symbol('I', "minecraft:iron_ingot")
+    .add()?;
+```
+
+An ingredient is an item, a tag (`"#minecraft:planks"`), one of several items
+(`Ingredient::any_of`) or exact stacks with their components (`Ingredient::exact`). `Recipe::remove`
+also takes a data pack's recipe away until the server stops. `ctx.player(uuid).discover_recipe(key,
+true)` puts one into a player's recipe book. Recipes that never change are simpler in the
+[plugin's data pack](plugins.md#plugin-data-packs).
 
 ## Inventories
 

@@ -235,6 +235,53 @@ fn chunks_of_26_3_keep_noise_biomes_until_zoomed() {
     }
 }
 
+/// A chunk whose overworld ended at Y 0 waits at the status `empty` until its depth is built:
+/// both formats keep the steps it has to run, and the end of them drops the tag.
+#[test]
+fn chunks_without_depth_keep_their_steps() {
+    use crate::own_codec::{DEFAULT_LEVEL, OwnCodec};
+    use soulshale_chunk::store::ChunkCodec as _;
+    let chunks = golden();
+    let codec = codec(&chunks);
+    let (pos, _, root) = &chunks[0];
+    let steps = ["structure_starts", "biomes", "terrain", "features"];
+    let retrogen = Compound::new()
+        .with("target_status", "minecraft:features")
+        .with("has_below_zero_retrogen", true)
+        .with("missing_bedrock", Tag::LongArray(vec![1 << 7, 0, 0, 1]))
+        .with(
+            "statuses_to_rerun",
+            List(steps.map(|s| Tag::from(format!("minecraft:{s}"))).to_vec()),
+        );
+    let mut root = root.clone();
+    root.insert("status", "minecraft:empty");
+    root.insert("retrogen", retrogen.clone());
+    let chunk = codec.read(*pos, &root).unwrap();
+    assert_eq!(chunk.status, ChunkStatus::Empty);
+    let steps = chunk.retrogen.as_ref().unwrap();
+    assert_eq!(steps.target, ChunkStatus::Features);
+    assert!(steps.has_bedrock_hole(7, 0) && !steps.has_bedrock_hole(8, 0));
+    let written = codec.write(&chunk).unwrap();
+    assert_eq!(written.get("status"), Some(&Tag::from("minecraft:empty")));
+    assert_eq!(written.get("retrogen"), Some(&Tag::Compound(retrogen)));
+    let own = OwnCodec::new(codec.info(), DEFAULT_LEVEL);
+    let (meta, record) = own.encode(&chunk).unwrap();
+    let back = own.decode(*pos, &meta, &record).unwrap().value;
+    assert_eq!(
+        (back.status, &back.retrogen),
+        (chunk.status, &chunk.retrogen)
+    );
+    assert_eq!(codec.write(&back).unwrap(), written);
+
+    let mut done = chunk;
+    done.reach(ChunkStatus::Features);
+    let written = codec.write(&done).unwrap();
+    assert_eq!(written.get("retrogen"), None);
+    let (meta, record) = own.encode(&done).unwrap();
+    let back = own.decode(*pos, &meta, &record).unwrap().value;
+    assert_eq!(back.extra, codec.read(*pos, &written).unwrap().extra);
+}
+
 /// The biome retrogen of a chunk reads a neighbour's noise biomes also once that neighbour
 /// was zoomed itself or became full: Vanilla zooms every such chunk before a neighbour can be
 /// full, so it never reads their biomes per block instead.

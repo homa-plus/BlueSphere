@@ -13,6 +13,9 @@ use soulshale_protocol::sets::ServerboundPlay as Packet;
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
 
+mod respawn;
+pub use respawn::{follow, park};
+
 /// Slot owner resolved under both world borrows.
 #[derive(Clone, Copy, Debug)]
 pub enum Owner {

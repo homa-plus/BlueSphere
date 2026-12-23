@@ -731,7 +731,7 @@ pub enum WorldBorderOp {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CommandId {
     /// A command of a plugin: the plugin host's command key.
-    Plugin(u32),
+    Plugin(u64),
     /// `advancement (grant|revoke) <targets> ...` (`grant` = true).
     Advancement { grant: bool, mode: AdvancementMode },
     /// `gamemode <gamemode>` for the source.

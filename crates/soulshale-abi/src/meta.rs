@@ -74,6 +74,11 @@ pub const HANDLE_KINDS: &[HandleKind] = &[
         none: None,
         release: ("soulshale.structures", "release"),
     },
+    HandleKind {
+        name: "structure-placement",
+        none: None,
+        release: ("soulshale.structures", "place_release"),
+    },
 ];
 
 /// Every place a handle of a kind other than item stacks appears.
@@ -181,6 +186,30 @@ pub const HANDLE_SITES: &[HandleSite] = &[
         "soulshale.structures",
         "release",
         "template",
+    )),
+    site(
+        "structure-template",
+        "soulshale.structures",
+        "place_begin",
+        "template",
+    ),
+    site(
+        "structure-placement",
+        "soulshale.structures",
+        "place_begin",
+        RESULT,
+    ),
+    site(
+        "structure-placement",
+        "soulshale.structures",
+        "place_part",
+        "placement",
+    ),
+    consumed(site(
+        "structure-placement",
+        "soulshale.structures",
+        "place_release",
+        "placement",
     )),
 ];
 
@@ -409,6 +438,7 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::TRADE_RESULT_UPDATE, "ResultPrepareEvent"),
     record(event::MENU_LOCK, "MenuLockEvent"),
     record(event::ITEM_CRAFTED, "PlayerItemEvent"),
+    record(event::BLOCK_EXP, "BlockExpEvent"),
     record(event::ENCHANT_PREPARE, "EnchantPrepareEvent"),
     record(event::FURNACE_START_SMELT, "CookStartEvent"),
     record(event::CAMPFIRE_START, "CookStartEvent"),

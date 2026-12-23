@@ -1,18 +1,43 @@
 //! `/place` on the live world: the live chunks around a placement are copied into generation
-//! chunks, the generation runs there with its `setBlock` calls recorded, and the record is
-//! replayed on the level (every `setBlock` in call order with its flags), followed by the block
+//! chunks, the generation runs there with its block writes recorded, and the record is
+//! replayed on the level (every write in call order with its flags), followed by the block
 //! entity data, the entities and the scheduled ticks the generation left. Chunks of the area
 //! that are not loaded take part as empty chunks and keep nothing.
 
+use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos};
-use soulshale_data::block::BlockState;
-use soulshale_nbt::Tag;
+use soulshale_data::block::BlockId;
+use soulshale_nbt::{Compound, Tag};
 use soulshale_worldgen::feature::WorldGenRegion;
-use soulshale_worldgen::feature::region::NewEntity;
+use soulshale_worldgen::feature::region::{NewEntity, Write};
 use soulshale_worldgen::generator::TerrainGenerator;
 use soulshale_worldgen::proto::ProtoChunk;
 
 use crate::{state::Level, update};
+
+/// What the placement of a template did on its copy ([`PlaceArea::into_recorded`]).
+#[derive(Debug, Default)]
+pub(crate) struct Recorded {
+    /// Every `setBlock` in call order.
+    pub writes: Vec<Write>,
+    /// How many of them placed the template's own blocks (the first ones).
+    pub template_writes: usize,
+    /// The template's data of the block entities it placed.
+    pub block_entities: FxHashMap<BlockPos, Compound>,
+    /// The scheduled ticks.
+    pub ticks: Vec<(BlockPos, RecordedTick)>,
+    /// The entities in placement order.
+    pub entities: Vec<NewEntity>,
+}
+
+/// A scheduled tick of a placement.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RecordedTick {
+    /// Of a block.
+    Block(BlockId),
+    /// Of a fluid, by its id.
+    Fluid(u16),
+}
 
 /// A square of chunks copied from a level for one placement.
 #[derive(Debug)]
@@ -22,7 +47,9 @@ pub struct PlaceArea {
     chunks: Vec<ProtoChunk>,
     /// Which chunks are live in the level.
     live: Vec<bool>,
-    writes: Vec<(BlockPos, BlockState, i32)>,
+    writes: Vec<Write>,
+    /// How many of the writes placed a template's own blocks (the first ones).
+    template_writes: usize,
     entities: Vec<NewEntity>,
 }
 
@@ -77,6 +104,7 @@ impl PlaceArea {
             chunks,
             live,
             writes: Vec::new(),
+            template_writes: 0,
             entities: Vec::new(),
         }
     }
@@ -109,14 +137,53 @@ impl PlaceArea {
         );
         region.record_writes();
         let result = f(&mut region);
+        self.template_writes = self.writes.len() + region.template_writes();
         self.writes.extend(region.take_writes());
         self.entities.extend(region.take_entities());
         result
     }
 
+    /// What a template's placement did, for the chunks that are live: the rest of the copy goes.
+    pub(crate) fn into_recorded(self) -> Recorded {
+        let live: FxHashSet<ChunkPos> = self
+            .chunks
+            .iter()
+            .zip(&self.live)
+            .filter(|(_, live)| **live)
+            .map(|(c, _)| c.pos())
+            .collect();
+        let mut writes = self.writes;
+        let mut template_writes = self.template_writes;
+        if live.len() < self.chunks.len() {
+            let kept = |w: &Write| live.contains(&w.pos.chunk());
+            template_writes = writes[..template_writes].iter().filter(|w| kept(w)).count();
+            writes.retain(kept);
+        }
+        let mut block_entities = FxHashMap::default();
+        let mut ticks = Vec::new();
+        for (chunk, _) in self.chunks.iter().zip(&self.live).filter(|(_, l)| **l) {
+            for (&pos, nbt) in chunk.block_entities() {
+                if !matches!(nbt.get("id"), Some(Tag::String(id)) if id == "DUMMY") {
+                    block_entities.insert(pos, nbt.clone());
+                }
+            }
+            let blocks = chunk.block_ticks().ticks().iter();
+            ticks.extend(blocks.map(|t| (t.pos, RecordedTick::Block(t.kind))));
+            let fluids = chunk.fluid_ticks().ticks().iter();
+            ticks.extend(fluids.map(|t| (t.pos, RecordedTick::Fluid(t.kind))));
+        }
+        Recorded {
+            writes,
+            template_writes,
+            block_entities,
+            ticks,
+            entities: self.entities,
+        }
+    }
+
     /// Replays what generation did on the level; returns whether anything was written.
     pub fn apply(self, level: &mut Level) -> bool {
-        let live: soulshale_base::hash::FxHashSet<ChunkPos> = self
+        let live: FxHashSet<ChunkPos> = self
             .chunks
             .iter()
             .zip(&self.live)
@@ -124,7 +191,10 @@ impl PlaceArea {
             .map(|(c, _)| c.pos())
             .collect();
         let mut any = false;
-        for (pos, state, flags) in self.writes {
+        for Write {
+            pos, state, flags, ..
+        } in self.writes
+        {
             if live.contains(&pos.chunk()) {
                 level.set_block(pos, state, u32::try_from(flags).unwrap_or(update::ALL));
                 any = true;

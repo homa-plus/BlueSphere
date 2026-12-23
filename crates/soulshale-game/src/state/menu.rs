@@ -12,6 +12,14 @@ pub struct ClickContext {
     pub infinite: bool,
 }
 
+/// A Ctrl+Q click between two stacks: the slot is taken again while it has the same item.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Throwing {
+    pub slot: usize,
+    pub amount: i32,
+    pub item: u16,
+}
+
 /// What the client last saw in a slot (`RemoteSlot`).
 #[derive(Clone, Debug, Default)]
 pub(crate) enum Remote {
@@ -58,6 +66,11 @@ pub struct MenuState {
     pub(crate) quickcraft_cursor: Option<ItemStack>,
     /// `suppressRemoteUpdates` (while a recipe is placed).
     pub suppress_remote: bool,
+    /// Clicks that throw one stack after the other (Ctrl+Q) stop after each
+    /// ([`Self::throwing`]), so that its drop comes before the next is taken.
+    pub(crate) throw_steps: bool,
+    /// The click that goes on throwing.
+    pub(crate) throwing: Option<Throwing>,
     /// Whether the player has infinite materials (creative), as of the last click.
     pub creative: bool,
     /// Bundle sounds of the last clicks, for the players around.

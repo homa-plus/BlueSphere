@@ -12,7 +12,7 @@ use crate::api::{Error, Result, keys};
 const NODES: usize = 4096;
 /// Permission grants that have not ended.
 pub(crate) const GRANTS: usize = 4096;
-/// Command trees until it is loaded again: a removed tree keeps its place.
+/// Command trees at once.
 const TREES: usize = 1024;
 /// Names it brings into the table of keys.
 pub(crate) const KEYS: u32 = 16_384;
@@ -35,7 +35,7 @@ pub(crate) fn node(plugin: &Plugin, count: impl FnOnce() -> usize) -> Result<()>
 
 /// Room for one more command tree.
 pub(crate) fn tree(plugin: &Plugin, count: impl FnOnce() -> usize) -> Result<()> {
-    check(plugin, count, TREES, "commands, removed ones included")
+    check(plugin, count, TREES, "commands")
 }
 
 /// Room for `name` in the table of keys.

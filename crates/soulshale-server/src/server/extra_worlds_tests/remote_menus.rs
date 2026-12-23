@@ -1,6 +1,7 @@
 //! What a plugin's handler of a click in a menu over another world's slots changes of the
 //! viewer, whose world is not the one the click runs in.
 
+use super::travel::on;
 use super::*;
 use soulshale_abi::menu_targets::{MenuTarget, menu_owner};
 use soulshale_plugin_host::{GlobalWorlds as _, Text};
@@ -122,6 +123,145 @@ fn a_click_across_worlds_changes_its_viewer() {
     let home = worlds.world(0).unwrap().entities_mut();
     assert_eq!(home.player(viewer).unwrap().survival.food.food_level, 7);
     drop(worlds);
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// Two players look into the inventory of a third that is dead in the Nether, one from there and
+/// one from the overworld, and it respawns in the overworld: both menus stay open over the slots
+/// of the respawned player, one across worlds now and one within. What a viewer clicks before
+/// the server handed its menu over does nothing, a click after that takes the one stack there
+/// is, and nothing is lost or doubled.
+#[test]
+fn menus_over_a_player_that_respawns_stay_open() {
+    use soulshale_game::menu::Storage;
+    const NEAR: u128 = 0xd1ed;
+    const FAR: u128 = 0xd1ee;
+    const OWNER: u128 = 0xd1ef;
+    let (dir, mut server) = start("respawn-menus", "");
+    let _players = [("Near", NEAR), ("Far", FAR), ("Owner", OWNER)].map(|(name, uuid)| {
+        let sender = server.join_unread(name, uuid, None, 2);
+        server.step_until_held(WorldId(0), uuid);
+        sender
+    });
+    let mut nether = to(&server.services(), WorldId(1));
+    nether.pos.y = 95.0;
+    let pos = soulshale_abi::BlockPos { x: 0, y: 0, z: 0 };
+    let spec = MenuTarget {
+        size: soulshale_abi::size_of::<MenuTarget>(),
+        kind: menu_owner::PLAYER,
+        world: nether.world,
+        entity: Uuid::from_u128(OWNER),
+        pos,
+        other: pos,
+        first: 0,
+        second: 0,
+        reachable: 0,
+        session: 1,
+    };
+    let gold = soulshale_data::item::ids::GOLD_INGOT.0;
+    let mut worlds = lent::LentWorlds::new(&mut server);
+    worlds.lend();
+    worlds.move_player_now(OWNER, &nether).unwrap();
+    worlds.move_player_now(NEAR, &nether).unwrap();
+    worlds
+        .open_remote(FAR, &spec, "minecraft:generic_9x4", Text::Plain("Items"))
+        .unwrap();
+    let level = worlds.world(1).unwrap().level_mut();
+    let [near, owner] = [NEAR, OWNER].map(|p| level.entities.player_by_uuid(p).unwrap());
+    let title = soulshale_protocol::text::Component::text("Items");
+    soulshale_game::menu::open_player_storage(level, near, owner, false, title).unwrap();
+    let menu = &mut level.entities.player_mut(near).unwrap().inventory.container;
+    menu.as_mut().unwrap().session = 2;
+    let dead = level.entities.player_mut(owner).unwrap();
+    dead.survival.health = 0.0;
+    dead.survival.keep_inventory_override = Some(true);
+    dead.inventory.items[0] = soulshale_game::item::ItemStack::new(gold, 5);
+    worlds
+        .world(1)
+        .unwrap()
+        .players
+        .request_respawn(owner, true);
+    drop(worlds);
+
+    // Its first slot, taken with a click.
+    let click = |server: &mut Server, world: WorldId, viewer: u128| {
+        on(server, world, |w| {
+            let entities = w.entities_mut();
+            let id = entities.player_by_uuid(viewer).unwrap();
+            let menu = entities
+                .player_mut(id)
+                .unwrap()
+                .inventory
+                .container
+                .as_mut();
+            let menu = menu.expect("the menu stays open");
+            let packet = ServerboundPlay::ContainerClick(Box::new(ContainerClick {
+                container_id: menu.state.container_id,
+                state_id: 0,
+                slot: 0,
+                button: 0,
+                input: ContainerInput::Pickup,
+                changed: Vec::new(),
+                carried: HashedStack { item: None },
+            }));
+            menu.remote.as_mut().expect("parked").push(packet);
+        });
+    };
+    let golds = |server: &mut Server| {
+        [(WorldId(0), OWNER), (WorldId(0), FAR), (WorldId(1), NEAR)].map(|(world, player)| {
+            on(server, world, |w| {
+                let id = w.entities().player_by_uuid(player).unwrap();
+                let inventory = &w.entities().player(id).unwrap().inventory;
+                let slots = inventory.items.iter().chain([inventory.carried()]);
+                slots
+                    .filter(|s| s.item == gold)
+                    .map(|s| s.count)
+                    .sum::<i32>()
+            })
+        })
+    };
+    let deadline = Instant::now() + WAIT;
+    while server.world_of(OWNER) != Some(WorldId(0)) {
+        assert!(Instant::now() < deadline, "the player never respawned");
+        server.step_once();
+    }
+    assert_eq!(golds(&mut server), [5, 0, 0]);
+    let storage = |server: &mut Server, world: WorldId, viewer: u128| {
+        on(server, world, |w| {
+            let id = w.entities().player_by_uuid(viewer).unwrap();
+            let menu = w
+                .entities()
+                .player(id)
+                .unwrap()
+                .inventory
+                .container
+                .as_ref();
+            let menu = menu.expect("the menu stays open");
+            (menu.remote.is_some(), menu.storage)
+        })
+    };
+    if storage(&mut server, WorldId(1), NEAR).0 && storage(&mut server, WorldId(0), FAR).0 {
+        // Not handed over yet.
+        click(&mut server, WorldId(1), NEAR);
+        click(&mut server, WorldId(0), FAR);
+    }
+    server.step_once();
+    server.step_once();
+    assert_eq!(golds(&mut server), [5, 0, 0]);
+    let respawned = on(&mut server, WorldId(0), |w| {
+        w.entities().player_by_uuid(OWNER)
+    });
+    let here = Storage::Player(respawned.unwrap(), false);
+    assert_eq!(storage(&mut server, WorldId(0), FAR), (false, here));
+    assert_eq!(
+        storage(&mut server, WorldId(1), NEAR),
+        (true, Storage::Local)
+    );
+    click(&mut server, WorldId(1), NEAR);
+    server.step_once();
+    server.step_once();
+    assert_eq!(golds(&mut server), [0, 0, 5]);
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }

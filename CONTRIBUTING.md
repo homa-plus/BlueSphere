@@ -1,23 +1,32 @@
 # Contributing to Soulshale
 
-Thank you for helping. Issues and pull requests are welcome. Please read the
-[Code of Conduct](CODE_OF_CONDUCT.md) first, and report security problems privately as described
-in [SECURITY.md](SECURITY.md), never in a public issue.
+Thank you for helping. Please read the [Code of Conduct](CODE_OF_CONDUCT.md) first.
 
-## What gets in
+## Choose your way
 
-The project owner ([@hthoene](https://github.com/hthoene)) decides what goes into Soulshale and
-how it changes.
+| You want to | Do this |
+|---|---|
+| Report a security problem | Report it privately: [SECURITY.md](SECURITY.md). Never in a public issue. |
+| Report a bug | [Open a bug report](https://github.com/hthoene/soulshale/issues/new?template=bug_report.yml) |
+| Fix a bug | Open a pull request directly. Bug fixes are always welcome. |
+| Add or change a feature | [Open a feature request](https://github.com/hthoene/soulshale/issues/new?template=feature_request.yml) first |
+| Ask a question | [Discord](https://discord.soulshale.org) or the [documentation](https://docs.soulshale.org) |
 
-- **Bug fixes** are always welcome: open a pull request directly.
-- **Features and other changes** (new behaviour, new commands or options, changes to existing
-  behaviour, larger refactors) need agreement first: open an issue and describe what you want to
-  change. Pull requests for such changes without prior agreement may be closed.
+The project owner decides what goes into Soulshale and how it changes. New behaviour, new commands
+or options, changes to existing behaviour and larger refactors need agreement first. Pull requests
+for them without that agreement may be closed.
 
-## Branches
+## Your pull request, step by step
 
-`dev` is the development branch: base every pull request on `dev`. `main` is the release branch
-and only moves when a release is made.
+1. Fork the repository and start your branch from `dev`. Every pull request goes to `dev`; `main` is
+   the release branch and only moves when a release is made.
+2. [Build the server](#building).
+3. Make your change. One topic per pull request.
+4. [Test it](#testing).
+5. Run `scripts/quick-check.sh` ([what it checks](#quick-check)).
+6. Open the pull request and fill in its checklist.
+
+The rest of this page has the details and the rules that the checks enforce.
 
 ## Building
 

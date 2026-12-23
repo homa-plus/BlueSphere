@@ -420,7 +420,7 @@ impl WorldPlayers {
         match how {
             Leave::Kick(reason) => {
                 let shown = style::console(style::NAME, &name);
-                log::info!("{shown} lost connection: {}", reason.plain());
+                log::info!("{shown} lost connection: {}", global.edge.english(&reason));
                 player.connection.sink.kick(*reason);
             }
             Leave::Disconnected => log::info!(
@@ -1419,6 +1419,7 @@ fn broadcast_menus(
         &dyn soulshale_game::player::PacketSink,
     ),
 ) {
+    soulshale_game::menu::prepare_crafters(level, only);
     let mut players = level.entities.lend_players();
     for row in 0..players.len() {
         let Some(&id) = players.rows().0.get(row) else {

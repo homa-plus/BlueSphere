@@ -40,6 +40,8 @@ pub struct Stacks {
     pub containers: super::inventories::Containers,
     /// The structure templates plugins hold (`structures.load`, `capture`, `find`).
     pub templates: super::structures::Templates,
+    /// The templates plugins place in parts (`structures.place_begin`).
+    pub(super) placements: super::placements::Placements,
     pub(super) drafts: super::prepared::Drafts,
     /// The server, for the events a level's own hooks fire ([`crate::WorldHooks`]).
     pub(super) frame: std::sync::OnceLock<std::sync::Weak<dyn super::PluginFrame>>,
@@ -73,6 +75,7 @@ impl Stacks {
             next_shard: AtomicUsize::new(0),
             containers: super::inventories::Containers::default(),
             templates: super::structures::Templates::default(),
+            placements: super::placements::Placements::default(),
             drafts: super::prepared::Drafts::default(),
             frame: std::sync::OnceLock::new(),
         }

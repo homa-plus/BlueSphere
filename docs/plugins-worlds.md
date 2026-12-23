@@ -169,9 +169,16 @@ Since `soulshale.entities` 1.17 `get_many` reads several properties in one call,
 `load_nbt_bytes` replaces the data as Vanilla's `Entity.load` does: what the NBT leaves out gets
 its default, only the UUID and the passengers stay.
 
-Since `soulshale.worlds` 1.17 `particles` and `play_sound` show particles or play a sound to the
-players of a world in range (Vanilla's range, or a `Broadcast::range` of the plugin's) in one
-call from any thread, as Bukkit's `World.spawnParticle` and `playSound` do.
+`World::play_sound` and `World::show_particles` (`soulshale.worlds` 1.17) play a `Sound` or show
+`Particles` to the players of a world in range (Vanilla's range, or the plugin's with `range`) in
+one call from any thread, as Bukkit's `World.playSound` and `spawnParticle` do. The same values go
+to one player with `Player::play_sound` and `Player::show_particles`:
+
+```rust
+let ding = Sound::new("minecraft:block.note_block.pling").pitch(2.0);
+World::find("world")?.play_sound(&ding, pos)?;
+player.show_particles(&Particles::new("minecraft:flame").count(20).speed(0.1), pos)?;
+```
 
 Players are entities too: `ctx.player(uuid)` adds their movement state, statistics,
 advancements, inventories and menus; `Player::new(uuid)` works from any thread for messages,
@@ -181,7 +188,7 @@ criterion in one call, as JSON.
 
 ### Players without a client
 
-`raw::fakeplayers::place` (`soulshale.fakeplayers` 1.0) joins a player that has no client, as
+`FakePlayer::new(uuid, "Bot").place(ctx, &at)` (`soulshale.fakeplayers` 1.0) joins a player that has no client, as
 bot plugins do with `PlayerList.placeNewPlayer` on Paper: a real player in every respect (saved
 data, join and quit events, tab list, player count, chunk loading and ticking, mobs and
 redstone see them) without the login checks. It works from every context: global events and
@@ -216,7 +223,7 @@ and heroes, and sets a raid's bad omen level.
 
 ## Structure templates
 
-`raw::structures` (`soulshale.structures` 1.0) works with structure templates, the format of
+`raw::structures` (`soulshale.structures` 1.1) works with structure templates, the format of
 structure blocks and Vanilla's `.nbt` files, each step in one call: `load` reads template NBT
 (gzip or not), `capture` copies an area of a world (up to 512×384×512 blocks, with its
 entities on request), `find` takes one of the data packs or the world's `generated` folder,
@@ -226,6 +233,28 @@ integrity with a seed, a palette and the entities. Block entities placed get the
 data, entities a new UUID each; what stood there before is replaced without dropping its
 contents. `info` tells the size, palettes, blocks and entities, `save` the template's NBT.
 A template handle belongs to the plugin until `release`.
+
+`capture` and `place` stop their world until they are done: roughly 0.2 µs per block to capture
+and 0.3 to 0.6 µs to place, so 64×64×64 blocks can take longer than a tick. Two ways around that:
+
+- `place_begin` plans the placement on a thread of the server, then `place_part` places about as
+  many blocks per call as you say, e.g. once per tick until it returns true. All parts together
+  give the same result as one `place`, however you cut them.
+- [`raw::chunks::read` and `write`](#chunks) move plain blocks of large areas faster and chunk by
+  chunk.
+
+```rust
+let placement = raw::structures::place_begin(ctx, world, template, &spec)?;
+// Then once per tick:
+if raw::structures::place_part(ctx, world, placement, 20_000)? {
+    raw::structures::place_release(placement)?;
+}
+```
+
+The world goes on between two parts: water flows and sand falls. Place with `place_flag::STRICT`
+where that matters. `place_release` before the end leaves out the
+rest; what was placed stays. A placement that
+is not complete when the server stops is not continued.
 
 To turn block states without a template (clipboards, palettes), use
 `raw::blocks::transform_states(states, rotation, mirror, &mut out)` (`soulshale.blocks` 1.17) for
@@ -241,7 +270,7 @@ states turn: move the positions, block entity data (such as a jigsaw's) and enti
 creates maps, reads their colours and the players their updates go to. A plugin that draws a
 map itself (Bukkit's `MapRenderer`s) sets `set_plugin_drawn`: the server then sends no
 colours of its own for that map, and the plugin sends its pixels and cursors with
-`raw::client::map_update` ([Client views](plugins-packets.md#client-views)).
+`player.view().map(id, &MapCanvas::new().pixels(x, z, width, &colors))` ([Client views](plugins-packets.md#client-views)).
 
 ## Trimming chunks
 
@@ -264,4 +293,9 @@ Worlds of plugin generators are refused.
 Mobs follow goals: `ctx.entity(mob).add_goal(Goal::new(priority, flags, can_use, tick))` adds
 one that reads the mob's state each tick and answers with actions (move, look, jump, target).
 `set_target`, `navigate`, `move_to`, `attack` and `clear_goals` steer a mob directly;
-`raw::ai::spawn_npc` spawns a player-like NPC. See the example `npc`.
+A goal that has to ask the API implements `MobGoal`: its functions get a context that reads the
+world and steers the mob (`add_context_goal(ContextGoal::new(key, priority, flags, goal))`).
+
+`ctx.world(world).spawn_npc(&Npc::player("Guard").ai(true), pos, yaw, pitch)` spawns an NPC that
+clients see as a player (with a `skin`), `Npc::mob(kind)` one of another type. See the example
+`npc`.

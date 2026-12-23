@@ -1084,7 +1084,19 @@ impl EntitiesWrite for LevelView<'_> {
             names::entity_type::ARMOR_STAND => ids::ARMOR_STAND,
             _ => return Err(err(soulshale_abi::status::WRONG_OWNER)),
         };
-        let level = self.event_level()?;
+        let level = if self.level_mut.is_some() {
+            // Like the drops of a block a handler breaks. Behind a write that waits it waits too:
+            // a take that comes too late must not leave what was made of it.
+            if self
+                .write_behind()
+                .is_some_and(soulshale_plugin_host::api::write_behind::WriteBehind::is_pending)
+            {
+                return Err(Error::wrong_owner());
+            }
+            crate::LevelWrite::level_mut(self).map_err(err)?
+        } else {
+            self.event_level()?
+        };
         spawn_in_play(level, kind, pos, &nbt).map(Uuid::from_u128)
     }
 

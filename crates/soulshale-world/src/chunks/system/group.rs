@@ -141,7 +141,10 @@ impl ChunkSystem {
                 && self.wanted.is_empty()
                 && !holder.retrogen
                 && holder.relit_from.is_none()
-                && holder.chunk.as_ref().is_some_and(|c| !c.biome_retrogen)
+                && holder
+                    .chunk
+                    .as_ref()
+                    .is_some_and(|c| !c.biome_retrogen && c.retrogen.is_none())
                 && port.pregen().is_some_and(|levels| {
                     levels.level(pos) <= crate::chunks::FULL_LEVEL + next.reach()
                 })

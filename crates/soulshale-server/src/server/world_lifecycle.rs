@@ -383,6 +383,7 @@ impl Server {
                 &self.dir,
                 &relative,
                 &[info],
+                world_gen,
                 self.compute.scheduler().workers(),
             )
         } else {

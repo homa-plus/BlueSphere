@@ -68,8 +68,9 @@ pub struct ServerVersion {
     pub software_version: String,
 }
 
-/// The Minecraft version and the software the server runs. From any thread; it stays the same
-/// while the server runs.
+/// The Minecraft version and the software the server runs. From any thread, also in `load`; it
+/// stays the same while the server runs. Servers up to 0.1.0-beta.38 answer
+/// [`ErrorCode::WrongPhase`] in `load`: read it in `enable` there.
 pub fn version() -> Result<ServerVersion> {
     let mut found = None;
     raw::server::version(&mut |v| {

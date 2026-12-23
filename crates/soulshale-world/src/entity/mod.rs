@@ -51,6 +51,13 @@ pub struct NetworkId(pub i32);
 #[derive(Debug, Default)]
 pub struct NetworkIds(AtomicI32);
 
+impl NetworkId {
+    /// Whether this id was handed out after `last` (the ids wrap like Java's).
+    pub const fn is_after(self, last: NetworkId) -> bool {
+        self.0.wrapping_sub(last.0) > 0
+    }
+}
+
 impl NetworkIds {
     /// A fresh counter.
     pub const fn new() -> NetworkIds {
@@ -66,6 +73,12 @@ impl NetworkIds {
     /// The next id (`incrementAndGet`, wrapping like Java).
     pub fn next(&self) -> NetworkId {
         NetworkId(self.0.fetch_add(1, Ordering::Relaxed).wrapping_add(1))
+    }
+
+    /// The last id handed out: the entities made from now on have later ones
+    /// ([`NetworkId::is_after`]).
+    pub fn last(&self) -> NetworkId {
+        NetworkId(self.0.load(Ordering::Relaxed))
     }
 
     /// Makes `last` the last id handed out, so the next is `last + 1` (`ENTITY_COUNTER.set`):

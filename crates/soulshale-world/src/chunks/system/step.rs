@@ -213,7 +213,9 @@ impl ChunkSystem {
             && let Some(chunk) = holder.chunk.as_mut()
         {
             let chunk = Arc::make_mut(chunk);
-            chunk.status = next;
+            // The animals around old terrain are there already (`ChunkStatusTasks.generateSpawn`).
+            let upgrading = chunk.retrogen.is_some();
+            chunk.reach(next);
             // A loaded chunk lit again had this step before.
             let stored = holder.relit_from.is_some_and(|status| status >= next);
             if next == ChunkStatus::Full {
@@ -235,7 +237,10 @@ impl ChunkSystem {
                 full = true;
             }
             holder.touch(pos, port);
-            if next == ChunkStatus::Spawn && !stored && self.slots.generator.spawns_original_mobs()
+            if next == ChunkStatus::Spawn
+                && !stored
+                && !upgrading
+                && self.slots.generator.spawns_original_mobs()
             {
                 port.generated(pos);
             }

@@ -337,7 +337,7 @@ impl ServerBuilder {
         let world_gen = prepared.world_gen.clone();
         let (behaviours, spawn_table) = behaviours_and_spawns(&config, pack_set, &mut phases);
         let (world_format, upgrades) =
-            world_format(env, format_plan, &dimensions, pack_set, seed, workers)?;
+            world_format(env, format_plan, &dimensions, pack_set, &world_gen, workers)?;
         phases.lap("world format");
         let builder_slots = BuilderSlots {
             storage: self.chunk_storage,
@@ -564,7 +564,7 @@ fn world_format(
     format_plan: crate::world_format::FormatPlan,
     dimensions: &crate::dimensions::Dimensions,
     packs: Option<&LoadedPacks>,
-    seed: i64,
+    world_gen: &crate::world_setup::WorldGen,
     workers: usize,
 ) -> Result<(WorldFormat, Arc<soulshale_storage::upgrade::Upgrades>), StartError> {
     let (dir, level_name, layout) = (env.dir, env.level_name, env.layout);
@@ -577,7 +577,7 @@ fn world_format(
                     layout.dimension_dir(dir, level_name, d),
                     d,
                     kind,
-                    seed,
+                    world_gen.seed,
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -587,6 +587,7 @@ fn world_format(
             dir,
             level_name,
             &infos,
+            world_gen,
             workers,
         )
     } else {
@@ -965,6 +966,7 @@ fn new_global(
             players: PlayerList::new(max_players),
             access: crate::access::Access::load(
                 dir,
+                env.writer.clone(),
                 config.properties.white_list,
                 config.properties.op_permission_level,
                 config.properties.enforce_whitelist,
@@ -1018,7 +1020,7 @@ fn new_global(
         },
         plugin: crate::global::PluginParts::new(
             config.server.proxy.bungeecord || !config.server.proxy.velocity_secret.is_empty(),
-            parts.plugins,
+            parts.plugins.clone(),
             parts.net_hooks,
             journal,
             tags,
@@ -1038,12 +1040,14 @@ fn new_global(
                 soulshale_game::player::install_language(Arc::clone(&language));
                 language
             },
+            plugins: parts.plugins.clone(),
             broadcast_console_to_ops: config.properties.broadcast_console_to_ops,
             broadcast_rcon_to_ops: config.properties.broadcast_rcon_to_ops,
         },
         host: parts.host.clone(),
         departures: crate::world::travel::Departures::default(),
         returning: crate::world::travel::Returning::default(),
+        respawns: crate::world::travel::Respawns::default(),
         server_tick: std::sync::atomic::AtomicU64::new(0),
         this: this.clone(),
     });

@@ -23,13 +23,13 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use soulshale_base::ChunkPos;
-use soulshale_data::registry::{BLOCK, BLOCK_ENTITY_TYPE, ENTITY_TYPE};
 use soulshale_data::version::DATA_VERSION;
 use soulshale_nbt::{Compound, Tag};
 
 use crate::datafix::pre120::{self, ChunkContext, LegacyStructures, Refusal};
 use crate::datafix::{self, data_version};
 use crate::files;
+use crate::old_chunks::{check_chunk, check_entities, list, poi_version};
 use crate::region::RegionFile;
 
 /// Written into a copy once every file is in it; the copy may then replace the original.
@@ -518,10 +518,7 @@ impl Job {
         root: &mut Compound,
     ) -> Result<(), Refusal> {
         let version = match task.kind {
-            Kind::Poi => root
-                .get("DataVersion")
-                .and_then(Tag::as_i64)
-                .unwrap_or(1945),
+            Kind::Poi => poi_version(root),
             _ => data_version(root),
         };
         if version > i64::from(DATA_VERSION) {
@@ -604,61 +601,6 @@ fn generators(data: &Compound) -> BTreeMap<String, String> {
     };
     out.insert(names::dimension::OVERWORLD.to_owned(), overworld.to_owned());
     out
-}
-
-fn list<'a>(c: &'a Compound, key: &str) -> &'a [Tag] {
-    match c.get(key) {
-        Some(Tag::List(list)) => &list.0,
-        _ => &[],
-    }
-}
-
-/// The name of a block state, entity or block entity id (`id`, before 26.2 `Name`).
-fn name_of<'a>(c: &'a Compound, key: &str) -> &'a str {
-    c.get(key).and_then(Tag::as_str).unwrap_or("")
-}
-
-/// Refuses a chunk of the current version with blocks, block entities or entities this server
-/// does not know: they would be lost (a modded world, or data no fix covers).
-fn check_chunk(root: &Compound) -> Result<(), Refusal> {
-    for section in list(root, "sections").iter().filter_map(Tag::as_compound) {
-        let palette = section
-            .get("block_states")
-            .and_then(Tag::as_compound)
-            .map_or(&[][..], |states| list(states, "palette"));
-        for state in palette.iter().filter_map(Tag::as_compound) {
-            let name = match name_of(state, "id") {
-                "" => name_of(state, "Name"),
-                name => name,
-            };
-            if BLOCK.id(name).is_none() {
-                return Err(Refusal(format!("unknown block {name:?}")));
-            }
-        }
-    }
-    for block_entity in list(root, "block_entities")
-        .iter()
-        .filter_map(Tag::as_compound)
-    {
-        let id = name_of(block_entity, "id");
-        // `DUMMY` marks a block entity a proto chunk creates from its block later.
-        if id != "DUMMY" && BLOCK_ENTITY_TYPE.id(id).is_none() {
-            return Err(Refusal(format!("unknown block entity {id:?}")));
-        }
-    }
-    check_entities(list(root, "entities"))
-}
-
-/// Refuses entities (with their passengers) of types this server does not know.
-fn check_entities(entities: &[Tag]) -> Result<(), Refusal> {
-    for entity in entities.iter().filter_map(Tag::as_compound) {
-        let id = name_of(entity, "id");
-        if ENTITY_TYPE.id(id).is_none() {
-            return Err(Refusal(format!("unknown entity {id:?}")));
-        }
-        check_entities(list(entity, "Passengers"))?;
-    }
-    Ok(())
 }
 
 /// A data version as an NBT int.

@@ -1001,6 +1001,18 @@ impl EventKind for ItemCrafted {
     type Event<'a> = PlayerItemEvent<'a>;
 }
 
+///  Since 1.65. A furnace or grindstone is about to drop experience no
+///  `FURNACE_EXTRACT` tells about: a furnace that is broken or whose result a number
+///  key takes, a grindstone whose result a player takes
+///  (`BlockExpEvent`).
+#[derive(Debug)]
+pub enum BlockExp {}
+
+impl EventKind for BlockExp {
+    const KIND: u32 = abi::events::event::BLOCK_EXP;
+    type Event<'a> = BlockExpEvent<'a>;
+}
+
 ///  A chunk was loaded (`ChunkEvent`).
 #[derive(Debug)]
 pub enum ChunkLoad {}

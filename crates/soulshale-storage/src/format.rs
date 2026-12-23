@@ -46,7 +46,7 @@ use crate::own_codec::OwnCodec;
 use crate::region::{RecordRead, RegionFile};
 use crate::service::OpenFile;
 use crate::upgrade::{Upgrades, id_table_path, id_table_text};
-use crate::{AnvilCodec, files};
+use crate::{AnvilCodec, OldChunks, files};
 
 mod light;
 
@@ -584,6 +584,9 @@ pub struct ConvertSettings {
     /// Lights chunks whose stored light is not trusted when Anvil is converted to the own
     /// format ([`light`]); `None` keeps them as they are (lit when they load).
     pub light: Option<OfflineLight>,
+    /// What is done with Anvil chunks from before 1.20; one that is refused fails the
+    /// conversion.
+    pub old_chunks: OldChunks,
 }
 
 /// What a conversion did.
@@ -1031,7 +1034,8 @@ fn run_jobs(
     let codecs: Vec<Codecs> = dimensions
         .iter()
         .map(|info| Codecs {
-            anvil: AnvilCodec::new(info, settings.anvil_compression),
+            anvil: AnvilCodec::new(info, settings.anvil_compression)
+                .with_old_chunks(settings.old_chunks.clone()),
             own: OwnCodec::new(info, settings.level).with_upgrades(upgrades.clone()),
             light: settings
                 .light

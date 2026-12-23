@@ -48,7 +48,8 @@ world) reaches the world it is in, like any other player's.
      taken. A handler may send it elsewhere: within the target it lands there, into another world
      the departure's target changes and the step runs again at once with that world. An anchor's
      charge is used only when nobody moved the player; what a death does not leave the player goes
-     before the handlers, so it keeps what they give it. An unusable place counts as unchanged; a
+     before the handlers, so it keeps what they give it (with Paper plugins nothing goes at a
+     respawn: the death emptied the inventory, what reached it since stays). An unusable place counts as unchanged; a
      world that goes between the choice and the step makes the player ask again
      (`ServerWorld::target_gone`). A bed or anchor that is gone in another world than the default
      spawn's sends the departure to that one the same way, before the plugins are asked. Nobody
@@ -60,6 +61,12 @@ world) reaches the world it is in, like any other player's.
      Events after placement run in the target, the source held: `PlayerChangedWorldEvent`
      first, then the rest of a portal's player tick (its portal events in the target). A
      command tree held back for plugins goes out in the next server tick, as on Paper.
+   - *Menus over the slots of a player that respawns after a death* stay open, as on Paper, and
+     move no item: they only name the new entity. Menus in the same world do it in `place`
+     (`hand_over_menus`); menus elsewhere are parked, take no click, and the server's common
+     phase hands them over (`Respawns`, `LentWorlds::follow_owners`): an ordinary menu where
+     viewer and owner share a world now, else a remote one. Any other change of world, a leave
+     and the End's exit portal close them.
 4. Same-world departures (`target == source`) run the same step on one world.
 
 `move_player_now` (a plugin task with both worlds lent) is a call of the same step after its

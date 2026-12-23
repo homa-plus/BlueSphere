@@ -688,6 +688,11 @@ decl! {
             /// the click `CRAFT_ITEM` asked about, once per craft of a shift-click, once more
             /// for the part of a stack that found no room.
             ITEM_CRAFTED = 0x62A,
+            /// Since 1.65. A furnace or grindstone is about to drop experience no
+            /// `FURNACE_EXTRACT` tells about: a furnace that is broken or whose result a number
+            /// key takes, a grindstone whose result a player takes
+            /// ([`BlockExpEvent`](crate::events::BlockExpEvent)).
+            BLOCK_EXP = 0x62B,
             /// A chunk was loaded ([`ChunkEvent`](crate::events::ChunkEvent)).
             CHUNK_LOAD = 0x701,
             /// A chunk is about to be unloaded ([`ChunkEvent`](crate::events::ChunkEvent)).

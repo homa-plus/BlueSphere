@@ -100,6 +100,7 @@ impl Templates {
 /// A disabled plugin's templates are freed.
 pub(super) fn plugin_disabled(services: &Services, plugin: &str) {
     services.stacks().templates.plugin_disabled(plugin);
+    services.stacks().placements.plugin_disabled(plugin);
 }
 
 impl HeldStacks for Services {
@@ -175,6 +176,10 @@ impl StructuresGlobal for Services {
 
     fn release(&self, caller: &Caller<'_>, template: u64) -> Result<()> {
         self.stacks().templates.release(caller.id(), template)
+    }
+
+    fn place_release(&self, caller: &Caller<'_>, placement: u64) -> Result<()> {
+        self.stacks().placements.release(caller.id(), placement)
     }
 
     fn store(&self, _caller: &Caller<'_>, key: &str, template: u64, flags: u32) -> Result<()> {
@@ -260,15 +265,39 @@ fn capture<W: ReadWorld + HeldStacks + ?Sized>(
     world.stacks().templates.add(&plugin, Arc::new(template))
 }
 
+/// Copies the area of a placement in parts and has it planned.
+fn place_begin<W: ReadWorld + HeldStacks + ?Sized>(
+    view: &W,
+    world: WorldHandle,
+    template: u64,
+    spec: &PlaceSpec,
+) -> Result<u64> {
+    let template = view.stacks().templates.get(template)?;
+    let (pos, settings) = settings(spec, &template)?;
+    let plugin = soulshale_plugin_host::api::calling_plugin_id().ok_or_else(Error::wrong_phase)?;
+    view.stacks().placements.begin(&plugin, world, || {
+        let draft = view.level()?.draft_placement(&template, pos, &settings);
+        Ok(Box::new(move || draft.plan(&template).in_parts()))
+    })
+}
+
 impl StructuresRead for PluginWorld<'_> {
     fn capture(&self, _world: WorldHandle, area: BlockBox, flags: u32) -> Result<u64> {
         capture(self, area, flags)
+    }
+
+    fn place_begin(&self, world: WorldHandle, template: u64, spec: &PlaceSpec) -> Result<u64> {
+        place_begin(self, world, template, spec)
     }
 }
 
 impl StructuresRead for LevelView<'_> {
     fn capture(&self, _world: WorldHandle, area: BlockBox, flags: u32) -> Result<u64> {
         capture(self, area, flags)
+    }
+
+    fn place_begin(&self, world: WorldHandle, template: u64, spec: &PlaceSpec) -> Result<u64> {
+        place_begin(self, world, template, spec)
     }
 }
 
@@ -339,6 +368,21 @@ impl StructuresWrite for PluginWorld<'_> {
             .0
             .level_mut()
             .place_structure(&template, pos, &settings))
+    }
+
+    fn place_part(&mut self, world: WorldHandle, placement: u64, max_blocks: u32) -> Result<bool> {
+        let plugin =
+            soulshale_plugin_host::api::calling_plugin_id().ok_or_else(Error::wrong_phase)?;
+        let max = usize::try_from(max_blocks).unwrap_or(usize::MAX);
+        if max == 0 {
+            return Err(Error::invalid("a part has at least one block"));
+        }
+        let Some(mut planned) = self.stacks().placements.take(&plugin, world, placement)? else {
+            return Ok(false);
+        };
+        let done = planned.place_part(self.0.level_mut(), max);
+        self.stacks().placements.give_back(placement, planned);
+        Ok(done)
     }
 }
 
