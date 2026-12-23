@@ -128,6 +128,14 @@ flowchart TD
   Events fired by the applied writes fire there, on the owner, as their own events. Writes the
   handlers of those events queue apply in the same apply point, at most 64 rounds; the rest is
   dropped with an error line.
+- **Subjects that leave.** Writes that wait apply before their subject leaves the world with a copy
+  of its data: before a player is saved at its quit (`WorldPlayers::leave_end`), and before a
+  player or entity goes to another world (`ServerWorld::apply_writes_before_leaving`,
+  `take_entity`). Of a vehicle stack they apply before its first entity is copied, so nothing can
+  move out of a copy (no dupes). A write to an entity that is in no world any more (removed,
+  unloaded, quit) is dropped with a debug line, as on Paper it changes only the object the plugin
+  holds. Every other failed write, also one to a player that is in another world by then, is
+  reported as a warning.
 - **Why this is safe.** The step that fired the event finishes on the state it started with, as
   every entity's step does under Rule 1. No hook site needs re-validation code, and a write can
   never break the invariants of the code that is suspended in the event.
@@ -162,7 +170,8 @@ flowchart TD
   game changed the aspect by the apply point, the write is dropped with a debug line, and so
   are the later queued writes of that aspect in the same apply point. Changes of the writes
   applied before in the same apply point do not count as the game's. A write whose aspects
-  already have its values (in the view, or by a queued write) is not queued at all, as on Paper
+  already have its values (in the view, or by a queued write; numbers compare by value, whether
+  written as an integer or a float) is not queued at all, as on Paper
   it changes nothing. The removal of an entity applies also when the game moved the entity
   after it (a seat whose carrier gets off its own vehicle in the same step): on Paper it was
   gone by then. Only its transfer guard (below) stops it.
