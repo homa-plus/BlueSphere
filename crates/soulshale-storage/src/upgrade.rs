@@ -26,7 +26,7 @@ use soulshale_data::registry::{BLOCK, BLOCK_ENTITY_TYPE, FLUID, Registry};
 use soulshale_data::version::DATA_VERSION;
 
 use crate::compression::zstd_decompress;
-use crate::datafix;
+use crate::datafix::{self, RecordError};
 
 /// `<level>/soulshale/ids-<data version>.txt.zst`.
 pub fn id_table_path(level_dir: &Path, data_version: i32) -> PathBuf {
@@ -217,6 +217,15 @@ fn map_state(data_version: u32, line: &str) -> (Option<u16>, bool) {
         .split(',')
         .filter(|p| !p.is_empty())
         .map(|pair| pair.split_once('=').unwrap_or((pair, "")));
+    current_state(data_version, name, properties)
+}
+
+/// [`map_state`] of the parts of the text.
+fn current_state<'a>(
+    data_version: u32,
+    name: &str,
+    properties: impl Iterator<Item = (&'a str, &'a str)>,
+) -> (Option<u16>, bool) {
     let (fixed, properties) =
         datafix::upgrade_block_state(i64::from(data_version), name, properties);
     let Some(block) = BlockId::by_name(&fixed) else {
@@ -234,6 +243,44 @@ fn map_state(data_version: u32, line: &str) -> (Option<u16>, bool) {
         exact = false;
     }
     (Some(state.0), exact)
+}
+
+/// The longest text [`upgrade_state`] takes, far above any state of the game.
+pub const MAX_STATE_TEXT: usize = 4096;
+
+/// The current block state of the text a block state of `data_version` has
+/// (`minecraft:stone[variant=granite]`); `None` if there is no such block now. Unlike the
+/// server's own id tables the text may come from a player: its form is checked strictly.
+pub fn upgrade_state(data_version: i32, text: &str) -> Result<Option<BlockState>, RecordError> {
+    datafix::check_version(data_version)?;
+    if text.len() > MAX_STATE_TEXT {
+        return Err(RecordError::Limit("the block state text is too long"));
+    }
+    let invalid = || RecordError::Invalid("the text is no block state".into());
+    let (name, properties) = match text.split_once('[') {
+        Some((name, rest)) => (name, rest.strip_suffix(']').ok_or_else(invalid)?),
+        None => (text, ""),
+    };
+    let name = datafix::qualified_name(name).ok_or_else(invalid)?;
+    // The characters of an unquoted string in commands.
+    let word = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'+'))
+    };
+    let mut parsed: Vec<(&str, &str)> = Vec::new();
+    for pair in properties.split(',').filter(|_| !properties.is_empty()) {
+        let (key, value) = pair
+            .split_once('=')
+            .filter(|(key, value)| word(key) && word(value))
+            .ok_or_else(invalid)?;
+        if parsed.iter().any(|(existing, _)| *existing == key) {
+            return Err(invalid());
+        }
+        parsed.push((key, value));
+    }
+    let (state, _) = current_state(data_version.unsigned_abs(), &name, parsed.into_iter());
+    Ok(state.map(BlockState))
 }
 
 /// The id remaps of every older data version an own-format world's records may have.
@@ -439,6 +486,92 @@ pub(crate) mod tests {
             map_state(DATA_VERSION.cast_unsigned(), "minecraft:no_such_block[a=b]"),
             (None, false)
         );
+    }
+
+    /// What a plugin has saved as text, from any version since 1.12.
+    #[test]
+    fn saved_texts_give_the_state_of_today() {
+        use soulshale_data::names::block;
+
+        for (version, text, expected) in [
+            (1343, "minecraft:stone[variant=granite]", block::GRANITE),
+            (1343, "stone", block::STONE),
+            // Properties 1.12 did not save, and the ones it did.
+            (
+                1343,
+                "minecraft:log[axis=x,variant=oak]",
+                "minecraft:oak_log[axis=x]",
+            ),
+            // `stone_slab` and `sign` of 1.13.
+            (
+                1631,
+                "minecraft:stone_slab[type=top,waterlogged=false]",
+                "minecraft:smooth_stone_slab[type=top]",
+            ),
+            (
+                1631,
+                "minecraft:sign[rotation=4]",
+                "minecraft:oak_sign[rotation=4]",
+            ),
+            (2586, "grass_path", block::DIRT_PATH),
+            // A property the block lost or never had, and a value it does not have.
+            (
+                DATA_VERSION,
+                "minecraft:oak_log[axis=x,burnt=true]",
+                "minecraft:oak_log[axis=x]",
+            ),
+            (DATA_VERSION, "oak_log[axis=w]", block::OAK_LOG),
+            (DATA_VERSION, "oak_log[]", block::OAK_LOG),
+        ] {
+            let current = map_state(DATA_VERSION.cast_unsigned(), expected).0;
+            assert!(current.is_some(), "{expected}");
+            let state = upgrade_state(version, text).unwrap();
+            assert_eq!(state.map(|state| state.0), current, "{version} {text}");
+        }
+        assert_eq!(upgrade_state(2586, "mod:machine[a=b]"), Ok(None));
+    }
+
+    /// Only a valid text can name a block that is gone, in every version alike.
+    #[test]
+    fn a_saved_text_is_checked_strictly() {
+        for version in [1139, 2586, DATA_VERSION] {
+            for text in [
+                "",
+                "[axis=x]",
+                "oak log",
+                "Oak_Log",
+                "a:b:c",
+                "no_such_block[",
+                "oak_log[axis=x",
+                "oak_log[axis=x]]",
+                "oak_log[axis=x] ",
+                "oak_log[axis]",
+                "oak_log[axis=]",
+                "oak_log[=x]",
+                "oak_log[axis=x,]",
+                "oak_log[,axis=x]",
+                "oak_log[axis=x,axis=y]",
+                "oak_log[axis=x=y]",
+                "oak_log[axis=x]{a:1}",
+            ] {
+                let result = upgrade_state(version, text);
+                assert!(
+                    matches!(result, Err(RecordError::Invalid(_))),
+                    "{version} {text}: {result:?}"
+                );
+            }
+            let long = format!("a[a={}]", "b".repeat(MAX_STATE_TEXT));
+            assert!(matches!(
+                upgrade_state(version, &long),
+                Err(RecordError::Limit(_))
+            ));
+        }
+        for version in [i32::MIN, 1138, DATA_VERSION + 1] {
+            assert_eq!(
+                upgrade_state(version, "stone"),
+                Err(RecordError::Version(version))
+            );
+        }
     }
 
     /// 26.4 merged the flowing fluids into their fluid; ids of an older table map like

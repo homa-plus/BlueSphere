@@ -13581,7 +13581,7 @@ struct SoulLifecycle {
 /* Tier: core. */
 #define SOUL_DATA_NAME "soulshale.data"
 #define SOUL_DATA_MAJOR 1
-#define SOUL_DATA_MINOR 8
+#define SOUL_DATA_MINOR 9
 struct SoulData {
     uint32_t size;
     uint16_t major;
@@ -13725,6 +13725,38 @@ struct SoulData {
      * version; one element.
      */
     SoulStatus (*game)(SoulPluginId plugin, const SoulListSink_GameInfo *out);
+    /**
+     * Since 1.9. A record of an older data version in this server's format, with all items,
+     * entities, block entities and texts in it; `kind` from `upgrade_kind`. `nbt` and the
+     * result are binary NBT (an uncompressed compound with an empty name); a record of the
+     * server's own version is checked like any other and comes back as it was. Data in,
+     * data out: nothing enters a world, and UUIDs stay.
+     *
+     * OK means that every fix the server knows was applied, not that it knows the content:
+     * unknown ids and fields, e.g. of mods, come back unchanged.
+     *
+     * `status::UNSUPPORTED`: an unknown kind, or a data version below 1139 (Minecraft
+     * 1.12) or above the server's. `status::INVALID_ARGUMENT`: no NBT, no `id`, or an
+     * item stack from before 1.20.5 without `Count`. `status::LIMIT`: more than
+     * `upgrade_limits::MAX_NBT` bytes, more than 32 MiB in memory (estimated as Vanilla
+     * does), or nested deeper than 512 levels; also for the result's depth, and when the
+     * copies some fixes leave behind take more than 32 MiB. Keep the original on every
+     * error.
+     *
+     * The caller waits until it is done: tens of microseconds for a common record, one to
+     * two seconds and 200 MiB of memory for the worst one within the limits, several
+     * seconds on a slow or busy machine. Upgrade at most a few small records in a
+     * callback; whatever comes from players or in bulk belongs into a background task. Any
+     * thread, several at once; also in `load`.
+     */
+    SoulStatus (*upgrade_nbt)(SoulPluginId plugin, uint32_t kind, int32_t data_version, SoulBytes nbt, const SoulByteSink *out);
+    /**
+     * Since 1.9. The name a biome of an older data version has now, always with its
+     * namespace (`plains` is `minecraft:plains`). A name no version renamed stays, also
+     * one the server does not know. `status::INVALID_ARGUMENT` for text that is no valid
+     * name, `status::UNSUPPORTED` as for `upgrade_nbt`. Any thread; also in `load`.
+     */
+    SoulStatus (*upgrade_biome)(SoulPluginId plugin, int32_t data_version, SoulStr biome, SoulStrBuf *out);
 };
 
 /**
@@ -15475,7 +15507,7 @@ struct SoulWorlds {
 /* Tier: common. */
 #define SOUL_BLOCKS_NAME "soulshale.blocks"
 #define SOUL_BLOCKS_MAJOR 1
-#define SOUL_BLOCKS_MINOR 17
+#define SOUL_BLOCKS_MINOR 18
 struct SoulBlocks {
     uint32_t size;
     uint16_t major;
@@ -15716,6 +15748,23 @@ struct SoulBlocks {
      * entity data (e.g. the text of a sign, a jigsaw's joint) and entities are the caller's.
      */
     SoulStatus (*transform_states)(SoulPluginId plugin, SoulItems_BlockState states, uint32_t rotation, uint32_t mirror, SoulItemsMut_BlockState out);
+    /**
+     * Since 1.18. The state this server has for the text of a block state saved with an
+     * older data version (`minecraft:stone[variant=granite]`), with all properties as that
+     * version saved them. Properties the block no longer has are ignored, missing ones get
+     * their default, as Vanilla reads saved states.
+     *
+     * `status::NOT_FOUND`: valid text, but there is no such block now.
+     * `status::INVALID_ARGUMENT`: no block state text (`name` or
+     * `name[key=value,key=value]`; without a namespace `minecraft`).
+     * `status::UNSUPPORTED`: a data version below 1139 (Minecraft 1.12) or above the
+     * server's. `status::LIMIT`: more than 4096 bytes. The form is checked alike for
+     * every data version.
+     *
+     * The number is valid until the server stops, like every `BlockState`: on disk
+     * belongs the text, with the data version (`Data::game`). Any thread; also in `load`.
+     */
+    SoulStatus (*upgrade_state)(SoulPluginId plugin, int32_t data_version, SoulStr text, SoulBlockState *out);
 };
 
 /**
@@ -17951,6 +18000,18 @@ struct SoulInterop {
 #define SOUL_MOB_CATEGORY_WATER_CREATURE 5u
 #define SOUL_MOB_CATEGORY_WATER_AMBIENT 6u
 #define SOUL_MOB_CATEGORY_MISC 7u
+
+/**
+ * What `upgrade_nbt` upgrades. Since 1.9.
+ */
+#define SOUL_UPGRADE_KIND_ENTITY 0u
+#define SOUL_UPGRADE_KIND_BLOCK_ENTITY 1u
+#define SOUL_UPGRADE_KIND_ITEM 2u
+
+/**
+ * Limits of `upgrade_nbt`. Since 1.9.
+ */
+#define SOUL_UPGRADE_LIMITS_MAX_NBT 2097152u
 
 /**
  * Flags of `EntityTypeInfo`. Since 1.3.

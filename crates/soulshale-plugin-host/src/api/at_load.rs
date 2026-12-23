@@ -16,6 +16,7 @@ const AT_LOAD: &[(&str, &[&str])] = &[
             "face_sturdy",
             "state_shape",
             "state_outline",
+            "upgrade_state",
         ],
     ),
     (
@@ -27,6 +28,8 @@ const AT_LOAD: &[(&str, &[&str])] = &[
             "block_state_info",
             "entity_type",
             "attribute",
+            "upgrade_nbt",
+            "upgrade_biome",
         ],
     ),
     ("Server", &["version", "resources"]),

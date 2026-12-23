@@ -441,25 +441,27 @@ fn banner_layer(layer: &mut Compound) {
     layer.remove("Color");
 }
 
+/// [`TRIAL_CHAMBER_CONFIGS`], parsed once with the first trial spawner: that costs far more than a
+/// comparison. The key, the normal config and the forms the ominous one is stored in.
+static CONFIGS: LazyLock<Vec<(&str, Tag, [Tag; 3])>> = LazyLock::new(|| {
+    TRIAL_CHAMBER_CONFIGS
+        .iter()
+        .filter_map(|(key, normal, ominous)| {
+            let normal = soulshale_nbt::snbt::parse(normal).ok()?;
+            let ominous = soulshale_nbt::snbt::parse(ominous).ok()?;
+            let merged = merge(&normal, &ominous);
+            let without_defaults = remove_defaults(&merged);
+            Some((*key, normal, [ominous, merged, without_defaults]))
+        })
+        .collect()
+});
+
 /// `TrialSpawnerConfigInRegistryFix`: the configs of Vanilla's trial chambers become references
 /// into the `trial_spawner` registry.
 fn trial_spawner_registry(c: &mut Compound) {
     let (Some(normal), Some(ominous)) = (c.get("normal_config"), c.get("ominous_config")) else {
         return;
     };
-    // Parsed once, with the first trial spawner: it costs far more than a comparison.
-    static CONFIGS: LazyLock<Vec<(&str, Tag, [Tag; 3])>> = LazyLock::new(|| {
-        TRIAL_CHAMBER_CONFIGS
-            .iter()
-            .filter_map(|(key, normal, ominous)| {
-                let normal = soulshale_nbt::snbt::parse(normal).ok()?;
-                let ominous = soulshale_nbt::snbt::parse(ominous).ok()?;
-                let merged = merge(&normal, &ominous);
-                let without_defaults = remove_defaults(&merged);
-                Some((*key, normal, [ominous, merged, without_defaults]))
-            })
-            .collect()
-    });
     for (key, normal_tag, candidates) in CONFIGS.iter() {
         if tag_eq(normal, normal_tag)
             && candidates

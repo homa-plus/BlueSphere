@@ -236,6 +236,18 @@ impl BlocksGlobal for Constants {
     ) -> Result<()> {
         transform_states(states, rotation, mirror, out)
     }
+
+    fn upgrade_state(
+        &self,
+        _caller: &Caller<'_>,
+        data_version: i32,
+        text: &str,
+    ) -> Result<BlockState> {
+        soulshale_storage::upgrade::upgrade_state(data_version, text)
+            .map_err(|e| super::data::record_error(&e))?
+            .map(|state| u32::from(state.0))
+            .ok_or_else(|| Error::not_found(format!("there is no block {text} now")))
+    }
 }
 
 /// The boxes of a block-local shape moved by `(dx, dz)` into `out`.

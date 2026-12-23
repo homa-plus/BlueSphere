@@ -264,6 +264,54 @@ first, then rotated clockwise as seen from above. It works on any thread and nee
 `BlockState::NONE` stays as it is; an unknown state is an error and nothing is written. Only the
 states turn: move the positions, block entity data (such as a jigsaw's) and entities yourself.
 
+## Data of older versions
+
+What a plugin saves itself (schematics, kits, shops, an undo history) is not upgraded with the
+world. Save the server's data version with it (`DataVersion::current()`), and on reading let the
+server bring the data to its version: the fixes are the ones worlds get.
+
+```rust
+let saved = DataVersion(file.data_version);            // e.g. 2586, Minecraft 1.16.5
+let state = saved.block_state("minecraft:grass_path")?; // Some(dirt_path); None: block is gone
+let biome = saved.biome("minecraft:mountains")?;       // minecraft:windswept_hills
+let chest = saved.block_entity(&nbt)?;                 // binary NBT with its `id`
+let zombie = saved.entity(&nbt)?;                      // with its passengers
+let stack = saved.item(&nbt)?;                         // an ItemStack
+```
+
+In other languages: `blocks.upgrade_state` (`soulshale.blocks` 1.18), `data.upgrade_nbt` and
+`data.upgrade_biome` (`soulshale.data` 1.9). They work on any thread, also in `load`; only the
+`ItemStack` of `item` needs the running server.
+
+- **Versions**: from 1.12 (data version 1139) to the server's. Numeric block and item ids (1.12
+  schematics) are not covered; block states have the names 1.12 gave them
+  (`minecraft:stone[variant=granite]`).
+- **Data of the server's own version** goes through the same checks and comes back as it was, so
+  call these functions for every file and you find a mistake before the next Minecraft update does.
+- **Success** means that every fix the server knows was applied, not that it knows the content.
+  Block entities, items and fields of mods come back unchanged. Only `block_state` tells that
+  a block does not exist.
+- **Errors**: `UNSUPPORTED` for a version outside the range or an unknown kind, `INVALID_ARGUMENT`
+  for data that is not what it should be (no NBT, no `id`, an item stack from before 1.20.5
+  without `Count`, a text that is no block state), `LIMIT` for a record that is too large. Keep the
+  original on every error, and whenever something is missing from the result.
+- **Limits**: a record has at most 2 MiB, takes at most 32 MiB in memory and is nested at most 512
+  levels deep; the result may be larger than 2 MiB, but not deeper.
+- **Save the text of a block state, never its number**: a `BlockState` is valid until the server
+  stops.
+- **Newer data** is refused. A plugin may pass the server's version for it instead: then nothing
+  is changed, and what the older server does not know is lost when the data is used.
+- **What a single record cannot know**: some fixes of 1.13 look at the block and its block entity
+  together. The colour of a 1.12 bed is in its block entity, so its state gives a red bed; a
+  trapped chest from before 1.13.1 has the id of a normal one.
+- **Time**: tens of microseconds for a common record, but one to two seconds and 200 MiB of memory
+  for the worst one within the limits, several seconds on a slow or busy machine. A few small
+  records are fine in a callback; whatever comes from players or in bulk belongs into
+  `scheduler::run_async`. A WebAssembly plugin's record and result count towards its memory limit
+  (64 MiB by default); the time inside the server does not count towards its deadline, but a
+  callback on a world thread ends after 10 seconds in all, and a plugin that holds up ticks for too
+  long is stopped.
+
 ## Maps
 
 `raw::maps` reads and changes a map by its id (scale, centre, dimension, tracking, lock),

@@ -1,9 +1,11 @@
 //! `soulshale.data` for plugins: server rules, registries, tags, data packs and the
 //! static facts of block, item and entity types.
 
+use std::borrow::Cow;
+
 use soulshale_abi::data::{
     AttributeInfo, BlockStateInfo, BlockTypeInfo, EntityTypeInfo, ItemTypeInfo, block_state_flag,
-    block_type_flag, entity_type_flag, item_type_flag, mob_category, push_reaction,
+    block_type_flag, entity_type_flag, item_type_flag, mob_category, push_reaction, upgrade_kind,
 };
 use soulshale_abi::{BlockState, Key, Str, status};
 use soulshale_config::{RuleSet as _, ServerRules, WorldRules};
@@ -11,6 +13,7 @@ use soulshale_data::block::{BlockId, BlockKind, PushReaction, flags, ids};
 use soulshale_data::item::{ItemId, Rarity};
 use soulshale_plugin_host::PluginHost;
 use soulshale_plugin_host::api::{Caller, DataGlobal, Error, Result, keys};
+use soulshale_storage::datafix::{self, RecordError, RecordKind};
 
 use super::{Constants, Services};
 
@@ -185,7 +188,49 @@ impl DataGlobal for Services {
     }
 }
 
+/// Why data of an older version is not upgraded, as a plugin sees it.
+pub(crate) fn record_error(error: &RecordError) -> Error {
+    let code = match error {
+        RecordError::Version(_) => status::UNSUPPORTED,
+        RecordError::Invalid(_) => status::INVALID_ARGUMENT,
+        RecordError::Limit(_) => status::LIMIT,
+    };
+    Error::new(code, error.to_string())
+}
+
 impl DataGlobal for Constants {
+    fn upgrade_nbt(
+        &self,
+        _caller: &Caller<'_>,
+        kind: u32,
+        data_version: i32,
+        nbt: &[u8],
+    ) -> Result<Vec<u8>> {
+        let kind = match kind {
+            upgrade_kind::ENTITY => RecordKind::Entity,
+            upgrade_kind::BLOCK_ENTITY => RecordKind::BlockEntity,
+            upgrade_kind::ITEM => RecordKind::Item,
+            _ => {
+                return Err(Error::new(
+                    status::UNSUPPORTED,
+                    format!("unknown kind of record {kind}"),
+                ));
+            }
+        };
+        datafix::upgrade_record(kind, data_version, nbt)
+            .map(Cow::into_owned)
+            .map_err(|e| record_error(&e))
+    }
+
+    fn upgrade_biome(
+        &self,
+        _caller: &Caller<'_>,
+        data_version: i32,
+        biome: &str,
+    ) -> Result<String> {
+        datafix::upgrade_biome(data_version, biome).map_err(|e| record_error(&e))
+    }
+
     fn server_rule(&self, caller: &Caller<'_>, name: &str) -> Result<String> {
         if caller.sandboxed() && is_secret(name) {
             return Err(Error::new(

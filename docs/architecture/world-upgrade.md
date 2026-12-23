@@ -51,6 +51,24 @@ reach back to data version 165, before Minecraft 1.9 (`early.rs`). A structure f
 data version counts as 500, like in Vanilla. For anything older the block states are still
 upgraded, and the log names the file, because items and entities in it may be missing.
 
+Records plugins keep in files of their own take them too (`record.rs`: `upgrade_record`,
+`upgrade_biome`; `soulshale-storage/src/upgrade.rs`: `upgrade_state`; in the plugin API
+`data.upgrade_nbt`, `data.upgrade_biome`, `blocks.upgrade_state`). They go through the same walkers
+as the records of a chunk, but may come from a player, so more is checked:
+
+- Size (2 MiB), memory (32 MiB) and depth (512) on the way in, depth on the way out, alike for every
+  data version.
+- Every fix takes linear time in the size of its record. `Compound` is a list: a fix that looks up
+  or removes one entry per entry builds a map or a new compound (`Compound::from_entries`)
+  instead, and moves a nested value rather than copying it on every level.
+- Vanilla leaves some old fields next to the new ones (`Trident`, `ArmorItems`, ...). Nested in each
+  other they multiply what is in them; `COPIED` in `record.rs` lists them, and a record whose copies
+  would take more than 32 MiB is refused before any fix runs. **A new fix that leaves a copy
+  behind belongs into that list.**
+
+`tests/records.rs` holds a hostile record for each of these, the fuzz target `record_upgrade` looks
+for more, and the benchmark `upgrade` of the crate measures common and worst records.
+
 ## Module layout
 
 | Module (`soulshale-datafix/src/pre120/`) | Contents |

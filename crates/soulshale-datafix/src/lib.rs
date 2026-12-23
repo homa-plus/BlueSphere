@@ -17,7 +17,8 @@
 //!
 //! Everything older goes through [`pre120`] first, which makes 1.20 records of it: worlds as a
 //! whole when they are opened, single records ([`upgrade_player`], [`upgrade_entity_chunk`],
-//! structure templates with [`upgrade_structure_template`]) when they are read.
+//! structure templates with [`upgrade_structure_template`]) when they are read, records plugins
+//! keep themselves ([`upgrade_record`]) when they ask for it.
 //!
 //! `level.dat` ([`upgrade_level`]) and saved data ([`upgrade_saved_data`]) have their own fixes;
 //! the file layout fixes of 26.1 that move them are in `soulshale_storage::world_fix`. Not
@@ -39,6 +40,7 @@ mod legacy;
 mod level;
 mod noise_biomes;
 pub mod pre120;
+mod record;
 mod saved_data;
 mod tables;
 mod text;
@@ -52,6 +54,9 @@ use soulshale_nbt::{Compound, List, Tag};
 
 pub use entity::upgrade_player;
 pub use level::upgrade_level;
+pub use record::{
+    MAX_NBT, RecordError, RecordKind, check_version, qualified_name, upgrade_biome, upgrade_record,
+};
 pub use saved_data::upgrade_saved_data;
 
 /// Oldest data version whose chunks are upgraded when they load: 1.20 (3463). Older ones are
@@ -254,6 +259,14 @@ pub fn upgrade_entity(nbt: &mut Tag, data_version: i64) {
     if data_version >= i64::from(OLDEST_DATA_VERSION) || pre120::entity(nbt, data_version) {
         entity::entity_tree(nbt, since_1_20(data_version));
     }
+}
+
+/// Upgrades an item stack of `data_version` with everything in it in place.
+pub fn upgrade_item(stack: &mut Compound, data_version: i64) {
+    if data_version < i64::from(OLDEST_DATA_VERSION) {
+        pre120::item(stack, data_version);
+    }
+    item::item_fields(stack, since_1_20(data_version));
 }
 
 /// A block state of `data_version` (`name` and its `properties`) as this version stores it,
