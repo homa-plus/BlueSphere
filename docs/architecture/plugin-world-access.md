@@ -222,9 +222,11 @@ flowchart TD
   (`Owned::taking`, `WriteBehind::holds_back`). A write over a slot or block such a write waits for
   waits behind it; every other write still applies at once. The waiting writes apply right after the
   event when no handler removed the item, else after the hopper took what fits, before it goes on to
-  the next item. While the removal waits, no hopper and no player picks the entity up and no pickup
-  event fires for it again (`GameHooks::removal_waits`): on Paper it is gone. Not covered: writes to
-  the acting player's own inventory, which the game reads next.
+  the next item. The level's own apply point removes a lying item at once; the removal of any other
+  entity, and every write after it, waits for the phase boundary. While the removal waits, no hopper
+  and no player picks the entity up and no pickup event fires for it again
+  (`GameHooks::removal_waits`): on Paper it is gone. Not covered: writes to the acting player's own
+  inventory, which the game reads next.
 - **Known limits.** A write that needs the mob's tick (a piglin's dance, a sniffer's state) or a
   player's connection (view and simulation distance) waits for the phase boundary. Made in an
   event of the entity phase, it lands after the mob may have ticked once more; Paper applies it

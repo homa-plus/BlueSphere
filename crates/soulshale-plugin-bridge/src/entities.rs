@@ -982,6 +982,15 @@ impl EntitiesWrite for LevelView<'_> {
         }
         let level = self.world.level;
         let uuid = entity.to_u128();
+        // At an apply point of the level a lying item goes at once, so what the plugin wrote after
+        // the removal does not wait. Other entities may be in the middle of their step.
+        if self.behind.is_none()
+            && let Some(soulshale_game::hooks::DamageWorld::Level(level)) = &mut self.damage
+            && let Some(id) = level.entities.store.by_uuid(uuid)
+            && level.entities.item(id).is_some()
+        {
+            return entity_ops::remove_entity(level, uuid).map_err(err);
+        }
         let entities = self
             .lent_entities
             .as_deref()

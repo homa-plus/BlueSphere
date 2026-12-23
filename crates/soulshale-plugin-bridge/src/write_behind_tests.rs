@@ -807,11 +807,9 @@ fn copies_of_a_removed_item_wait_for_what_the_game_takes() {
         } else {
             level.entities.item_mut(id).expect("item").stack.count -= taken;
         }
-        // The level's own apply point removes no entity: the removal waits, and the drop with it.
+        // The level's own apply point removes a lying item, so the drop does not wait for the phase.
         apply_on_level(&mut level, &stacks, &behind, None);
-        assert_eq!(behind.is_pending(), taken < 6);
-        apply(&mut level, &stacks, &behind, None);
-        apply_on_level(&mut level, &stacks, &behind, None);
+        assert!(!behind.is_pending());
         assert!(level.entities.store.by_uuid(ITEM).is_none());
         let left = lying(&level, DROPPED).and_then(|item| item.get("count")?.as_i64());
         assert_eq!(left, lies, "{taken} taken");
