@@ -87,6 +87,24 @@ decl! {
             /// The version of the server software alone, e.g. `0.1.0-beta.36`.
             pub software_version: Str,
         }
+        /// Since 1.12. What `resources` reports: the memory and CPU use of the server process.
+        /// -1 in a field: not available (the platform does not tell, or no reading yet).
+        pub struct ServerResources {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Resident memory of the process in bytes (the working set on Windows), with the
+            /// Java virtual machine of Java plugins; -1 when not available.
+            pub memory_used: i64,
+            /// The memory limit of the container, service or job the process runs in, in bytes;
+            /// -1 without one or when the platform does not tell.
+            pub memory_limit: i64,
+            /// CPU time over wall time, in cores (1.5: one and a half cores busy), on average
+            /// over the last 5 seconds; -1 when not available.
+            pub cpu_used: f64,
+            /// The cores the process may use: its CPU quota (may be a fraction), else the CPUs
+            /// it may run on; -1 when not available.
+            pub cpu_cores: f64,
+        }
         /// An entry of an access list (`access_set`).
         pub struct AccessEntry {
             /// Size of this record in bytes.
@@ -105,10 +123,11 @@ decl! {
 
 output_by_pointer!(ServerStats);
 output_by_pointer!(TickWindowStats);
+output_by_pointer!(ServerResources);
 
 interface! {
     /// The server as a whole.
-    pub interface Server = "soulshale.server" (1, 11), export soulshale_server {
+    pub interface Server = "soulshale.server" (1, 12), export soulshale_server {
         /// Tick statistics and player counts.
         fn stats(plugin: PluginId) -> ServerStats [global];
         /// Replaces the server list's message of the day.
@@ -213,6 +232,11 @@ interface! {
         /// plugin (the server list follows with the next tick), else the configured one. What a
         /// `SERVER_LIST_PING` handler changes for a single request is not part of it.
         fn motd(plugin: PluginId) -> Str [global];
+        /// Since 1.12. The latest reading of the server's memory and CPU use. Never waits: the
+        /// first call of any plugin starts the readings, one per second for all plugins, also
+        /// while the server is paused. The memory is there a moment after that call, `cpu_used`
+        /// a second later; until then they are -1.
+        fn resources(plugin: PluginId) -> ServerResources [global];
     }
 }
 

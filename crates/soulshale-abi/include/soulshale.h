@@ -269,6 +269,7 @@ typedef struct SoulEntityBarInfo SoulEntityBarInfo;
 typedef struct SoulServerStats SoulServerStats;
 typedef struct SoulTickWindowStats SoulTickWindowStats;
 typedef struct SoulServerVersion SoulServerVersion;
+typedef struct SoulServerResources SoulServerResources;
 typedef struct SoulAccessEntry SoulAccessEntry;
 typedef struct SoulDamageSpec SoulDamageSpec;
 typedef struct SoulSpawnSpec SoulSpawnSpec;
@@ -8879,6 +8880,37 @@ struct SoulServerVersion {
 };
 
 /**
+ * Since 1.12. What `resources` reports: the memory and CPU use of the server process.
+ * -1 in a field: not available (the platform does not tell, or no reading yet).
+ */
+struct SoulServerResources {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Resident memory of the process in bytes (the working set on Windows), with the
+     * Java virtual machine of Java plugins; -1 when not available.
+     */
+    int64_t memory_used;
+    /**
+     * The memory limit of the container, service or job the process runs in, in bytes;
+     * -1 without one or when the platform does not tell.
+     */
+    int64_t memory_limit;
+    /**
+     * CPU time over wall time, in cores (1.5: one and a half cores busy), on average
+     * over the last 5 seconds; -1 when not available.
+     */
+    double cpu_used;
+    /**
+     * The cores the process may use: its CPU quota (may be a fraction), else the CPUs
+     * it may run on; -1 when not available.
+     */
+    double cpu_cores;
+};
+
+/**
  * An entry of an access list (`access_set`).
  */
 struct SoulAccessEntry {
@@ -13824,7 +13856,7 @@ struct SoulBossBars {
 /* Tier: core. */
 #define SOUL_SERVER_NAME "soulshale.server"
 #define SOUL_SERVER_MAJOR 1
-#define SOUL_SERVER_MINOR 11
+#define SOUL_SERVER_MINOR 12
 struct SoulServer {
     uint32_t size;
     uint16_t major;
@@ -14012,6 +14044,13 @@ struct SoulServer {
      * `SERVER_LIST_PING` handler changes for a single request is not part of it.
      */
     SoulStatus (*motd)(SoulPluginId plugin, SoulStrBuf *out);
+    /**
+     * Since 1.12. The latest reading of the server's memory and CPU use. Never waits: the
+     * first call of any plugin starts the readings, one per second for all plugins, also
+     * while the server is paused. The memory is there a moment after that call, `cpu_used`
+     * a second later; until then they are -1.
+     */
+    SoulStatus (*resources)(SoulPluginId plugin, SoulServerResources *out);
 };
 
 /**

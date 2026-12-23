@@ -113,6 +113,7 @@ mod projectile_acts;
 mod raids;
 mod recipes;
 pub mod region_readers;
+mod resources;
 mod scheduler;
 mod scoreboard;
 mod server;

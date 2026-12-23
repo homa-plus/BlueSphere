@@ -265,6 +265,55 @@ fn version_placeholder() -> Result<String> {
 They need `soulshale.server` 1.11 and `soulshale.players` 1.24; an older server refuses a plugin
 built with them and names the version it lacks.
 
+## Tick times, memory and CPU use
+
+For a status command, a tab list footer or a placeholder, from any thread:
+
+```rust
+use soulshale_plugin::{Result, server};
+
+fn status() -> Result<String> {
+    let mspt = server::stats()?.mspt;
+    let r = server::resources()?;
+    let gib = |bytes: u64| bytes as f64 / f64::from(1 << 30);
+    let memory = match (r.memory_used, r.memory_limit) {
+        (Some(used), Some(limit)) => format!("{:.1} of {:.1} GiB", gib(used), gib(limit)),
+        (Some(used), None) => format!("{:.1} GiB", gib(used)),
+        (None, _) => "unknown".to_owned(),
+    };
+    let cpu = match (r.cpu_used, r.cpu_cores) {
+        (Some(used), Some(cores)) => format!("{used:.1} of {cores:.1} cores"),
+        _ => "unknown".to_owned(),
+    };
+    Ok(format!("{mspt:.1} ms per tick, memory {memory}, CPU {cpu}"))
+}
+```
+
+| Value | Read with |
+|---|---|
+| Average milliseconds per tick (MSPT) and ticks per second over the last 100 ticks | `server::stats`: `mspt`, `tps` |
+| Mean, median, minimum, maximum and percentiles over up to 6000 ticks | `raw::server::tick_window` |
+| Memory and CPU use of the server process | `server::resources` |
+
+`server::resources` has four values:
+
+| Field | Linux | Windows | macOS |
+|---|---|---|---|
+| `memory_used`: memory of the process in bytes, Java plugins included | Resident memory | Working set | Resident memory |
+| `memory_limit`: the limit it runs under, in bytes | The lowest cgroup limit (container, systemd service) | The job object's limit | `None` |
+| `cpu_used`: cores in use, on average over the last 5 seconds | Yes | Yes | Yes |
+| `cpu_cores`: cores it may use | The lowest cgroup quota, else the CPUs it may run on | The machine's | The machine's |
+
+- `None` means that the system does not tell the value or, for the limit, that there is none. It
+  is never 0 instead.
+- The first call of any plugin starts the readings: call it once in `load` when you show the values
+  later. The memory is there a moment after it, the CPU use a second later.
+- The server reads the values once per second for all plugins together, not on a tick thread. A
+  call only returns the latest ones. This goes on while the server is paused.
+- In C and other languages: `resources` of `soulshale.server` 1.12, with -1 for `None`.
+- Bukkit plugins use Java's own ways: `Runtime` for the Java heap and
+  `com.sun.management.OperatingSystemMXBean` for the CPU.
+
 ## Known players
 
 Since `soulshale.players` 1.15, `known` lists every player with saved data in the default world

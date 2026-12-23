@@ -92,6 +92,11 @@ version shows its section.
   name and player list name (`Player::display_name`, `Player::list_name`), from any thread. The
   Rust SDK also sets the display name (`Player::set_display_name`). Plugin ABI `soulshale.server`
   1.11, `soulshale.players` 1.24.
+- Plugins can show how much memory and CPU the server uses, for example in the tab list: the memory
+  and its limit, the cores in use and the cores it may use (`server::resources`). This works on
+  Linux, Windows and macOS. More in
+  [Tick times, memory and CPU use](docs/plugins-items.md#tick-times-memory-and-cpu-use). Plugin ABI
+  `soulshale.server` 1.12.
 - Native and WebAssembly plugins can schedule tasks on any entity: a task on a mob, display or
   item runs in the world the entity is in, also after a portal, and ends when the entity is gone.
   Before, only players worked and every other entity was "not found".
