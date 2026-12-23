@@ -320,6 +320,14 @@ impl Chunks {
                 index += 1;
                 continue;
             }
+            // `UpgradeData` joins chests with those of the neighbours: their contents must be
+            // live, or a half would keep the wrong ones.
+            if self.meta(pos).is_some_and(|c| c.upgrade_pending)
+                && (0..9).any(|i| !self.is_promoted(at(i)) || self.awaits_block_entities(at(i)))
+            {
+                index += 1;
+                continue;
+            }
             self.post_process.swap_remove(index);
             out.push((pos, self.take_marks(pos)));
         }

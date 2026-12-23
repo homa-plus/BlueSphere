@@ -136,6 +136,23 @@ steps run again but may only add what is missing below Y 0:
 `ProtoChunk::reach` drops the tag at the target status. A save in between stores the chunk with its
 status and the tag, so the next load goes on from there.
 
+## Blocks that depend on their neighbours
+
+The flattening cannot know the states that follow from the blocks around (panes, fences, redstone
+wire, stairs, double chests). Vanilla's fixer lists them in the chunk's `UpgradeData` tag, and the
+game works them out when the chunk starts ticking, as its eight neighbours are full then.
+`Level::apply_upgrade_data` (`soulshale-game/src/level/upgrade_data.rs`) does the same:
+
+- Chunks without the tag cost nothing; `ProtoChunk::upgrade_pending` says whether there is one.
+  Until it is worked out, the tag is stored as it was, in both formats. This also covers worlds
+  that an earlier build upgraded.
+- The states change without neighbour updates, so no redstone starts and no sand falls.
+- The tag is dropped in the same step in which the blocks change, and one journal commit holds
+  both chunks of a chest pair. Two chests become one the first time either chunk is worked out;
+  the other chunk then finds a double chest and leaves it.
+- One difference from Vanilla: if only one of two chests that exchange their stacks has a loot
+  table, the table moves too. Vanilla would lose the stacks that end up beside it at the next save.
+
 ## Verification
 
 `scripts/reference-worlds.sh` makes, for one release of every version from 1.12 to 1.19

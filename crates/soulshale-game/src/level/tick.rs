@@ -88,8 +88,9 @@ impl Level {
     pub fn post_process(&mut self) {
         let mut ready = Vec::new();
         self.chunks.take_post_processing(&mut ready);
-        for (_, marks) in ready {
+        for (pos, marks) in ready {
             self.post_process_marks(marks);
+            self.apply_upgrade_data(pos);
         }
     }
 
@@ -103,6 +104,7 @@ impl Level {
         for pos in self.chunks.ticking_starts() {
             let marks = self.chunks.take_post_processing_of(pos);
             self.post_process_marks(marks);
+            self.apply_upgrade_data(pos);
             self.chunks.start_ticking_chunk(pos);
         }
         self.order_new_tickers();

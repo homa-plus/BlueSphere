@@ -390,6 +390,9 @@ impl OwnCodec {
             .as_deref()
             .and_then(crate::chunk_nbt::old_generation_in_extra)
             .map(Arc::new);
+        let upgrade_pending = extra
+            .as_deref()
+            .is_some_and(crate::chunk_nbt::upgrade_data_in_extra);
         // Chunks of today's height never had one.
         let retrogen = (status < ChunkStatus::Full || blending.is_some())
             .then(|| crate::chunk_nbt::retrogen::take_from_extra(&mut extra, status))
@@ -416,6 +419,7 @@ impl OwnCodec {
             retrogen,
             block_entities_pending: status < ChunkStatus::Full || biome_retrogen,
             blending,
+            upgrade_pending,
         };
         if version < 3 && status > ChunkStatus::Biomes {
             // Until the world zooms them with the noise biomes around, the chunk's own.

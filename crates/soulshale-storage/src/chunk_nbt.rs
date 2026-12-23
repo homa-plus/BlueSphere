@@ -332,6 +332,7 @@ impl Codec {
         let mut post_processing_tag = None;
         let mut retrogen = None;
         let mut blending = None;
+        let mut upgrade_pending = false;
         let mut noise_biomes: Vec<Option<PalettedContainer<Biomes>>> = vec![None; count];
         // A section that does not decode as the current format may be of an older version,
         // which is only known once `DataVersion` is read.
@@ -359,6 +360,11 @@ impl Codec {
                 (b"blending_data", TagType::Compound) => {
                     blending = old_generation(&c.read(ty)?).map(Arc::new);
                     // Written back as stored.
+                    extra.extend_from_slice(&at[..at.len().saturating_sub(c.rest().len())]);
+                }
+                (b"UpgradeData", TagType::Compound) => {
+                    c.skip(ty)?;
+                    upgrade_pending = true;
                     extra.extend_from_slice(&at[..at.len().saturating_sub(c.rest().len())]);
                 }
                 (b"isLightOn", _) => light_on = c.int(ty)? == Some(1),
@@ -475,6 +481,7 @@ impl Codec {
             retrogen: retrogen.map(Arc::new),
             block_entities_pending,
             blending,
+            upgrade_pending,
         };
         provisional_biomes(&mut chunk, info);
         Ok(chunk)
@@ -1049,6 +1056,14 @@ pub(crate) fn old_generation_in_extra(extra: &[u8]) -> Option<OldGeneration> {
     let tag = soulshale_nbt::read::read_network(&mut &extra[..], &mut Budget::record(extra.len()))
         .ok()??;
     old_generation(tag.as_compound()?.get("blending_data")?)
+}
+
+/// Whether the stored tags `extra` of a chunk hold `UpgradeData`
+/// ([`ProtoChunk::upgrade_pending`]).
+pub(crate) fn upgrade_data_in_extra(extra: &[u8]) -> bool {
+    // A root entry: compound type, name length 11, name.
+    const ENTRY: &[u8] = b"\x0a\x00\x0bUpgradeData";
+    extra.windows(ENTRY.len()).any(|w| w == ENTRY)
 }
 
 /// Appends a compound as an entry of the `extra` compound's entry bytes.
