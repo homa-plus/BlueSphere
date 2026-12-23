@@ -453,11 +453,12 @@ impl ServicesHost for HostCall<'_> {
         if !(protection_action::PLACE..=protection_action::ENTER).contains(&query.action) {
             return Err(Error::invalid("the action is not one of protection_action"));
         }
-        for provider in self.inner.contracts.protection.ordered(self.inner, None) {
+        let providers = &self.inner.contracts.protection;
+        for provider in providers.ordered_with(self.inner, None, |p| p.spec) {
             let mut answer = protection_answer::ABSTAIN;
             let s = provider.call(|spec, user| {
                 // SAFETY: the provider's function with its data; arguments valid for the call.
-                unsafe { (spec.spec.check)(user, query, &raw mut answer) }
+                unsafe { (spec.check)(user, query, &raw mut answer) }
             });
             match (s, answer) {
                 (status::OK, protection_answer::ABSTAIN) => {}

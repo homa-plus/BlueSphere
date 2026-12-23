@@ -100,13 +100,24 @@ impl<S: Clone> List<S> {
     /// The providers (of `name`, when given) in the order they answer. A provider registered in
     /// `load` answers before its plugin's `enable`; a disabled plugin has none.
     pub(crate) fn ordered(&self, inner: &Inner, name: Option<&str>) -> Vec<Called<S>> {
+        self.ordered_with(inner, name, S::clone)
+    }
+
+    /// [`Self::ordered`] with only the part of each spec that `part` takes: a call as frequent as
+    /// `may` copies no more than it needs.
+    pub(crate) fn ordered_with<T>(
+        &self,
+        inner: &Inner,
+        name: Option<&str>,
+        part: impl Fn(&S) -> T,
+    ) -> Vec<Called<T>> {
         let list = self.0.read().unwrap_or_else(PoisonError::into_inner);
         list.iter()
             .filter(|p| name.is_none_or(|n| p.name == n))
             .filter_map(|p| {
                 Some(Called {
                     plugin: inner.plugin(p.plugin)?,
-                    spec: p.spec.0.clone(),
+                    spec: part(&p.spec.0),
                     user: Arc::clone(&p.user),
                 })
             })
