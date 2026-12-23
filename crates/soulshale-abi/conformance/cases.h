@@ -6289,6 +6289,15 @@ static SoulStatus conf_call_Inventories_roll_loot(ConfCall *c, const void *table
     return conf_done(c, t->roll_loot(conf_ctx(c), a1, a2, a3, out));
 }
 
+static SoulStatus conf_call_Inventories_set_container_max_stack(ConfCall *c, const void *table) {
+    const SoulInventories *t = (const SoulInventories *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    uint32_t a2;
+    a2 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    return conf_done(c, t->set_container_max_stack(c->plugin, a1, a2));
+}
+
 static SoulStatus conf_call_MenuTargets_identity(ConfCall *c, const void *table) {
     const SoulMenuTargets *t = (const SoulMenuTargets *)table;
     SoulWorldHandle a1;
@@ -8578,7 +8587,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.interop", SOUL_INTEROP_MAJOR, SOUL_INTEROP_MINOR, sizeof(SoulInterop), CONF_TIER_COMMON},
 };
 
-#define CONF_FUNCTIONS 664
+#define CONF_FUNCTIONS 665
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -9031,6 +9040,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {14, "player_stamps", offsetof(SoulInventories, player_stamps), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX, conf_call_Inventories_player_stamps},
     {14, "rolled_slot_contents", offsetof(SoulInventories, rolled_slot_contents), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX, conf_call_Inventories_rolled_slot_contents},
     {14, "roll_loot", offsetof(SoulInventories, roll_loot), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Inventories_roll_loot},
+    {14, "set_container_max_stack", offsetof(SoulInventories, set_container_max_stack), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Inventories_set_container_max_stack},
     {15, "identity", offsetof(SoulMenuTargets, identity), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_MenuTargets_identity},
     {15, "open_target", offsetof(SoulMenuTargets, open_target), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_STR_IN, conf_call_MenuTargets_open_target},
     {15, "close_target", offsetof(SoulMenuTargets, close_target), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_MenuTargets_close_target},

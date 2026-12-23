@@ -901,6 +901,79 @@ fn shift_click_into_a_chest_follows_its_plugin_max_stack() {
     assert_eq!(drops, [] as [crate::state::inventory::Drop; 0]);
 }
 
+/// A plugin container whose slot size a plugin set to 4: every way a player puts items in leaves
+/// the rest where it was, and nothing is created or lost. A stack above the limit stays whole.
+#[test]
+fn clicks_into_a_plugin_container_follow_its_max_stack() {
+    let data = install_data();
+    let (mut level, _) = open_chest(&[]);
+    let viewer = crate::block::spawner_tests::add_player(
+        &mut level,
+        Vec3::default(),
+        soulshale_config::GameMode::Survival,
+    );
+    let player = level.entities.player_mut(viewer).expect("viewer");
+    player.inventory.items[0] = stack("stone", 40);
+    let store = super::SharedContainer::new(9);
+    store.set(8, stack("dirt", 20));
+    store.set_max_stack(4);
+    let title = soulshale_protocol::text::Component::text("plugin");
+    let kind = MenuKind::Generic { rows: 1 };
+    super::open_shared(&mut level, viewer, kind, title, &store).expect("open");
+    let click = |level: &mut Level, slot: i16, button: i8, input: ContainerInput| {
+        let mut players = level.entities.lend_players();
+        let p = players
+            .get_mut(level.entities.player_row(viewer).expect("row"))
+            .expect("viewer");
+        super::with_view(
+            &mut p.inventory,
+            level,
+            Vec3::default(),
+            None,
+            None,
+            |view| {
+                let ctx = ClickContext { infinite: false };
+                let mut drops = Vec::new();
+                super::container::click(Some(&data), view, slot, button, input, ctx, &mut drops);
+                assert_eq!(drops.len(), 0);
+            },
+        );
+        level.entities.restore_players(players);
+        let stone = stack("stone", 1).item;
+        let count = |s: &crate::item::ItemStack| if s.item == stone { s.count } else { 0 };
+        let inside: i32 = store.lock().items.iter().map(count).sum();
+        let inventory = &level.entities.player(viewer).expect("viewer").inventory;
+        let kept: i32 = inventory.items.iter().map(count).sum();
+        let cursor = super::cursor(level, viewer).map_or(0, |s| count(&s));
+        assert_eq!(inside + kept + cursor, 40, "slot {slot} {input:?}");
+    };
+    let slots = || {
+        store.lock().items[..8]
+            .iter()
+            .map(|s| s.count)
+            .collect::<Vec<_>>()
+    };
+    // The hotbar's first slot is slot 36 of this menu: a number key, then a shift-click.
+    click(&mut level, 0, 0, ContainerInput::Swap);
+    assert_eq!(slots(), [4, 0, 0, 0, 0, 0, 0, 0]);
+    click(&mut level, 36, 0, ContainerInput::QuickMove);
+    assert_eq!(slots(), [4; 8]);
+    assert_eq!(store.get(8), Some(stack("dirt", 20)));
+    for slot in [0, 1, 2, 3] {
+        click(&mut level, slot, 0, ContainerInput::QuickMove);
+    }
+    // A left click, then a drag over two slots, one of them full.
+    click(&mut level, 36, 0, ContainerInput::Pickup);
+    click(&mut level, 0, 0, ContainerInput::Pickup);
+    click(&mut level, 0, 0, ContainerInput::Pickup);
+    assert_eq!(slots(), [4, 0, 0, 0, 4, 4, 4, 4]);
+    click(&mut level, -999, 0, ContainerInput::QuickCraft);
+    click(&mut level, 0, 1, ContainerInput::QuickCraft);
+    click(&mut level, 1, 1, ContainerInput::QuickCraft);
+    click(&mut level, -999, 2, ContainerInput::QuickCraft);
+    assert_eq!(slots(), [4, 4, 0, 0, 4, 4, 4, 4]);
+}
+
 /// `PrepareAnvilEvent` lends the anvil's menu, as the other prepare events: its handlers read
 /// the inputs through the event's view (Paper's `getInventory().getContents()`).
 #[test]

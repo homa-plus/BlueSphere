@@ -418,7 +418,11 @@ impl InventoriesRead for PluginWorld<'_> {
     }
 
     fn holder_max_stack(&self, holder: &Holder) -> Result<u32> {
-        holders::max_stack(self.0.level(), holders::checked(holder)?)
+        holders::max_stack(
+            self.0.level(),
+            &self.1.plugin().item_stacks,
+            holders::checked(holder)?,
+        )
     }
 
     fn slot_contents(&self, holder: &Holder, first: u32, out: &mut [SlotContent]) -> Result<()> {
@@ -696,6 +700,16 @@ impl InventoriesGlobal for super::Services {
     fn container_version(&self, _caller: &Caller<'_>, container: u64) -> Result<u64> {
         Ok(self.stacks.containers.get(container)?.version())
     }
+
+    fn set_container_max_stack(
+        &self,
+        _caller: &Caller<'_>,
+        container: u64,
+        max: u32,
+    ) -> Result<()> {
+        self.stacks.containers.get(container)?.set_max_stack(max);
+        Ok(())
+    }
 }
 
 /// The slot of a player's inventory named as `/item` names it.
@@ -878,7 +892,7 @@ impl InventoriesRead for LevelView<'_> {
     }
 
     fn holder_max_stack(&self, holder: &Holder) -> Result<u32> {
-        holders::max_stack(self.level()?, holders::checked(holder)?)
+        holders::max_stack(self.level()?, self.stacks, holders::checked(holder)?)
     }
 }
 

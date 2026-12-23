@@ -341,6 +341,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "container_slot",
             "set_container_slot",
             "container_version",
+            "set_container_max_stack",
         ],
     ),
     (
