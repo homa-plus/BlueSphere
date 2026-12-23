@@ -45,9 +45,10 @@ impl Level {
     ) -> PlacementDraft {
         let bounds =
             template.bounding_box_with(pos, settings.rotation, BlockPos::ZERO, settings.mirror);
-        // One block around the box: the placed blocks update their neighbours.
-        let min = BlockPos::new(bounds.min_x() - 1, bounds.min_y(), bounds.min_z() - 1).chunk();
-        let max = BlockPos::new(bounds.max_x() + 1, bounds.max_y(), bounds.max_z() + 1).chunk();
+        // Two blocks around the box: the placed blocks update their neighbours, whose shape may
+        // depend on the block behind them (stairs, redstone wire).
+        let min = BlockPos::new(bounds.min_x() - 2, bounds.min_y(), bounds.min_z() - 2).chunk();
+        let max = BlockPos::new(bounds.max_x() + 2, bounds.max_y(), bounds.max_z() + 2).chunk();
         PlacementDraft {
             area: PlaceArea::copy_plain(self, min, max),
             pos,

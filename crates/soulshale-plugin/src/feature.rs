@@ -41,7 +41,9 @@ impl<'a> Feature<'a> {
     }
 
     /// Plans it on blocks that are in no world yet, for chunk generators: `states` are the 3 by
-    /// 3 chunks from the block corner `min`, x fastest, then z, then y. It needs a
+    /// 3 chunks from the block corner `min`, x fastest, then z, then y. `origin` must lie in the
+    /// middle one of these chunks, else this fails with
+    /// [`ErrorCode::InvalidArgument`](crate::ErrorCode::InvalidArgument). It needs a
     /// [`Feature::seed`]. The blocks it sets; none when it does not grow there.
     pub fn plan(
         &self,
