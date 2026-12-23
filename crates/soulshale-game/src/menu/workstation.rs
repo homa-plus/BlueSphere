@@ -686,7 +686,7 @@ impl ContainerView<'_> {
         game_data: Option<&soulshale_gamedata::GameData>,
         taken: &ItemStack,
     ) {
-        use crate::advancements::award::Award;
+        use crate::inventory::{Crafted, crafting::CraftingSlots};
         let Some(d) = game_data else {
             return;
         };
@@ -711,13 +711,16 @@ impl ContainerView<'_> {
         };
         // A quick move hands over the empty rest: Vanilla counts no air then.
         let item = if taken.is_empty() { 0 } else { taken.item };
-        let stat = crate::stats::Stat::of(crate::stats::StatType::Crafted, item);
-        self.inv.awards.push(Award::Stat(stat, taken.count.max(0)));
-        if let Some(id) = recipe {
-            self.inv.awards.push(Award::Trigger(
-                crate::state::advancements::trigger::Event::RecipeCrafted(id.clone(), inputs),
-            ));
-            self.inv.awards.push(Award::Recipes(vec![id]));
+        CraftingSlots::award(self, item, taken.count.max(0));
+        if recipe.is_some() {
+            self.award_recipe(
+                d,
+                Crafted {
+                    recipe,
+                    ingredients: inputs,
+                    unlocked: None,
+                },
+            );
         }
     }
 
@@ -751,7 +754,10 @@ impl ContainerView<'_> {
             }
             MenuKind::Anvil => self.anvil_take(game_data),
             MenuKind::Grindstone => {
-                let xp = grindstone_experience(game_data, self);
+                let mut xp = grindstone_experience(game_data, self);
+                if let Some(hooks) = self.level.hooks_for(crate::hooks::EventKind::BlockExp) {
+                    xp = super::crafting::block_exp(&*hooks, self, xp);
+                }
                 let at = crate::block::furnace::center(pos);
                 let cause = crate::output::orb_cause(
                     crate::hooks::codes::xp_orb_reason::GRINDSTONE,

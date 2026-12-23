@@ -42,6 +42,17 @@ fn count(v: i64) -> u32 {
     u32::try_from(v).unwrap_or(0)
 }
 
+/// A code the game carries in an event's `amount`.
+#[allow(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a small whole number"
+)]
+fn whole(v: f64) -> u32 {
+    v as u32
+}
+
 /// Builds the record of `e.kind`, runs `h` on it and takes back the handlers' changes.
 pub(crate) fn fire(
     e: &mut GameEvent<'_>,
@@ -973,6 +984,7 @@ fn inventory(
                     item,
                     cursor,
                     flags: e.flags,
+                    action: whole(e.amount),
                 }
             );
         }
@@ -1030,7 +1042,8 @@ fn inventory(
                     recipe: e2_str(e.key),
                     result,
                     click: e.cause,
-                    button: int(e.extra)
+                    button: int(e.extra),
+                    action: whole(e.amount),
                 }
             );
         }
@@ -1128,6 +1141,20 @@ fn furnace(
                     player,
                     pos: at,
                     item,
+                    experience: int(e.value)
+                }
+            );
+            e.value = i64::from(r.experience);
+        }
+        k::BLOCK_EXP => {
+            let r = record!(
+                h,
+                c,
+                event::BLOCK_EXP,
+                ev::BlockExpEvent {
+                    world,
+                    pos: at,
+                    player,
                     experience: int(e.value)
                 }
             );

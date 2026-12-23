@@ -174,6 +174,7 @@ typedef struct SoulAnvilPrepareEvent SoulAnvilPrepareEvent;
 typedef struct SoulSmeltEvent SoulSmeltEvent;
 typedef struct SoulFuelBurnEvent SoulFuelBurnEvent;
 typedef struct SoulFurnaceExtractEvent SoulFurnaceExtractEvent;
+typedef struct SoulBlockExpEvent SoulBlockExpEvent;
 typedef struct SoulItemMoveEvent SoulItemMoveEvent;
 typedef struct SoulEnchantEvent SoulEnchantEvent;
 typedef struct SoulBrewEvent SoulBrewEvent;
@@ -5928,6 +5929,11 @@ struct SoulClickEvent {
      * Bits of `menu_flag`.
      */
     uint32_t flags;
+    /**
+     * Since 1.65. One of `click_action`: what the click does to the slot and the cursor
+     * as they are before the handlers run; it stays when a handler changes them.
+     */
+    uint32_t action;
 };
 
 /**
@@ -6029,6 +6035,10 @@ struct SoulCraftEvent {
      * The click's button.
      */
     int32_t button;
+    /**
+     * Since 1.65. One of `click_action`, see `ClickEvent::action`.
+     */
+    uint32_t action;
 };
 
 /**
@@ -6141,6 +6151,32 @@ struct SoulFurnaceExtractEvent {
      * The stack taken.
      */
     SoulItemStack item;
+    /**
+     * The experience; changeable.
+     */
+    int32_t experience;
+};
+
+/**
+ * `BLOCK_EXP`. Since 1.65.
+ */
+struct SoulBlockExpEvent {
+    /**
+     * Header (not cancellable).
+     */
+    SoulEventHeader header;
+    /**
+     * The world.
+     */
+    SoulWorldHandle world;
+    /**
+     * The block.
+     */
+    SoulBlockPos pos;
+    /**
+     * The player who takes the result (`Uuid::NIL` when the block goes).
+     */
+    SoulUuid player;
     /**
      * The experience; changeable.
      */
@@ -13317,7 +13353,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 64
+#define SOUL_EVENTS_MINOR 65
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -17640,6 +17676,7 @@ struct SoulTranslations {
 #define SOUL_EVENT_TRADE_RESULT_UPDATE 1576u
 #define SOUL_EVENT_MENU_LOCK 1577u
 #define SOUL_EVENT_ITEM_CRAFTED 1578u
+#define SOUL_EVENT_BLOCK_EXP 1579u
 #define SOUL_EVENT_CHUNK_LOAD 1793u
 #define SOUL_EVENT_CHUNK_UNLOAD 1794u
 #define SOUL_EVENT_WORLD_SAVE 1795u
@@ -18149,6 +18186,34 @@ struct SoulTranslations {
 #define SOUL_CLICK_THROW 4u
 #define SOUL_CLICK_QUICK_CRAFT 5u
 #define SOUL_CLICK_PICKUP_ALL 6u
+
+/**
+ * Since 1.65. What a click does (`ClickEvent::action`). Later versions may add numbers.
+ */
+#define SOUL_CLICK_ACTION_UNKNOWN 0u
+#define SOUL_CLICK_ACTION_NOTHING 1u
+#define SOUL_CLICK_ACTION_PICKUP_ALL 2u
+#define SOUL_CLICK_ACTION_PICKUP_SOME 3u
+#define SOUL_CLICK_ACTION_PICKUP_HALF 4u
+#define SOUL_CLICK_ACTION_PICKUP_ONE 5u
+#define SOUL_CLICK_ACTION_PLACE_ALL 6u
+#define SOUL_CLICK_ACTION_PLACE_SOME 7u
+#define SOUL_CLICK_ACTION_PLACE_ONE 8u
+#define SOUL_CLICK_ACTION_SWAP_WITH_CURSOR 9u
+#define SOUL_CLICK_ACTION_DROP_ALL_CURSOR 10u
+#define SOUL_CLICK_ACTION_DROP_ONE_CURSOR 11u
+#define SOUL_CLICK_ACTION_DROP_ALL_SLOT 12u
+#define SOUL_CLICK_ACTION_DROP_ONE_SLOT 13u
+#define SOUL_CLICK_ACTION_MOVE_TO_OTHER_INVENTORY 14u
+#define SOUL_CLICK_ACTION_HOTBAR_SWAP 15u
+#define SOUL_CLICK_ACTION_CLONE_STACK 16u
+#define SOUL_CLICK_ACTION_COLLECT_TO_CURSOR 17u
+#define SOUL_CLICK_ACTION_PICKUP_FROM_BUNDLE 18u
+#define SOUL_CLICK_ACTION_PICKUP_ALL_INTO_BUNDLE 19u
+#define SOUL_CLICK_ACTION_PICKUP_SOME_INTO_BUNDLE 20u
+#define SOUL_CLICK_ACTION_PLACE_FROM_BUNDLE 21u
+#define SOUL_CLICK_ACTION_PLACE_ALL_INTO_BUNDLE 22u
+#define SOUL_CLICK_ACTION_PLACE_SOME_INTO_BUNDLE 23u
 
 /**
  * Drag types (`DragEvent::drag`).

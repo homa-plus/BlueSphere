@@ -33,6 +33,36 @@ pub(crate) trait CraftingSlots: MenuSlots {
         let stat = Stat::of(StatType::Crafted, item);
         self.inventory().awards.push(Award::Stat(stat, count));
     }
+    /// Whether [`Self::award_recipe`] tells the plugins at once.
+    fn tells_recipes(&self) -> bool {
+        false
+    }
+    /// `RecipeCraftingHolder.awardUsedRecipes` of one craft.
+    fn award_recipe(&mut self, _data: &GameData, crafted: Crafted) {
+        self.inventory().crafted.push(crafted);
+    }
+}
+
+/// What a grid makes: its stacks, the part of it with items and the recipe.
+type Used = (Vec<ItemStack>, CraftingInput, Option<usize>);
+
+fn used<S: CraftingSlots>(data: &GameData, s: &S) -> Used {
+    let grid: Vec<ItemStack> = (1..=S::WIDTH * S::WIDTH)
+        .map(|slot| s.item(slot).clone())
+        .collect();
+    let input = CraftingInput::of(S::WIDTH, S::WIDTH, &grid);
+    let recipe = s.recipe(data, &input);
+    (grid, input, recipe)
+}
+
+fn award_used<S: CraftingSlots>(data: &GameData, s: &mut S, (grid, _, recipe): &Used) {
+    let recipe = recipe.and_then(|i| data.recipes.crafting.get(i));
+    let crafted = Crafted {
+        recipe: recipe.map(|r| r.id.clone()),
+        ingredients: grid.clone(),
+        unlocked: None,
+    };
+    s.award_recipe(data, crafted);
 }
 
 /// The statistic part of `ResultSlot.checkTakeAchievements`.
@@ -52,6 +82,18 @@ pub(crate) fn on_take<S: CraftingSlots>(
     ctx: ClickContext,
     drops: &mut Vec<Drop>,
 ) {
+    craft(data, s, taken, true, ctx, drops);
+}
+
+/// [`on_take`]; `award`: the recipe is still to award.
+fn craft<S: CraftingSlots>(
+    data: Option<&GameData>,
+    s: &mut S,
+    taken: &mut ItemStack,
+    award: bool,
+    ctx: ClickContext,
+    drops: &mut Vec<Drop>,
+) {
     if !taken.is_empty() {
         s.announce(data, taken);
     }
@@ -60,18 +102,16 @@ pub(crate) fn on_take<S: CraftingSlots>(
     let Some(data) = data else {
         return;
     };
-    let grid: Vec<ItemStack> = (1..=S::WIDTH * S::WIDTH)
-        .map(|slot| s.item(slot).clone())
-        .collect();
-    let input = CraftingInput::of(S::WIDTH, S::WIDTH, &grid);
-    let recipe = s.recipe(data, &input);
+    let mut grid = used(data, s);
+    if award {
+        award_used(data, s, &grid);
+        if s.tells_recipes() {
+            // The handlers may have changed the grid.
+            grid = used(data, s);
+        }
+    }
+    let (_, input, recipe) = grid;
     let remaining = data.recipes.remainders(recipe, &input);
-    s.inventory().crafted.push(Crafted {
-        recipe: recipe
-            .and_then(|i| data.recipes.crafting.get(i))
-            .map(|r| r.id.clone()),
-        ingredients: grid.clone(),
-    });
     for y in 0..input.height {
         for x in 0..input.width {
             let slot = 1 + x + input.left + (y + input.top) * S::WIDTH;
@@ -130,13 +170,19 @@ pub(crate) fn moved<S: CraftingSlots>(
     }
     *s.remove_count() += original.count - rest.count;
     count_removed(s, original.item);
+    let award = data.filter(|_| s.tells_recipes());
+    if let Some(data) = award {
+        let grid = used(data, s);
+        award_used(data, s, &grid);
+    }
     s.announce(data, original);
     if rest.is_empty() {
         menu::set_by_player(data, s, 0, ItemStack::EMPTY);
     } else {
         s.set_changed(data, 0);
     }
-    s.on_take(data, 0, &mut rest, ctx, drops);
+    craft(data, s, &mut rest, award.is_none(), ctx, drops);
+    s.set_changed(data, 0);
     if !rest.is_empty() {
         // `player.drop(stack, false)`: what did not fit of the crafted stack.
         drops.push(Drop {

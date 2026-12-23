@@ -1419,6 +1419,7 @@ fn broadcast_menus(
         &dyn soulshale_game::player::PacketSink,
     ),
 ) {
+    soulshale_game::menu::prepare_crafters(level, only);
     let mut players = level.entities.lend_players();
     for row in 0..players.len() {
         let Some(&id) = players.rows().0.get(row) else {

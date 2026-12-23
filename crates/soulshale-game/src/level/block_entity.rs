@@ -776,14 +776,13 @@ impl Level {
                         crate::block::creaking_heart::remove_protector(self, pos, None);
                     }
                     if let BlockEntity::Furnace(_) = entity {
-                        let at = crate::block::furnace::center(pos);
                         let cause = crate::output::orb_cause(
                             crate::hooks::codes::xp_orb_reason::FURNACE,
                             0,
                             0,
                         );
                         self.with_orb_cause(cause, |level| {
-                            crate::block::furnace::award_experience(level, pos, at);
+                            crate::block::furnace::drop_experience(level, pos);
                         });
                     }
                 }

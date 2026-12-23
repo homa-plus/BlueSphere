@@ -77,8 +77,8 @@ fn input_named(name: &str) -> Option<ContainerInput> {
 /// input, see [`input_named`]), `!drag <slot> ...` of the stack on the cursor, `!close`), a tab completion
 /// request (`!tab <line>`, the answer in the view's effects), a dialog's custom click
 /// (`!customclick <id> [key=value ...]`, see [`click_payload`]), a plugin message
-/// (`!payload <channel> [hex]`), the end of the connection (`!leave`), a player action
-/// (see [`player_action`]), a command or chat.
+/// (`!payload <channel> [hex]`), the end of the connection (`!leave`), the death screen (`!lie`: stay on it at
+/// the next death, `!respawn`), a player action (see [`player_action`]), a command or chat.
 pub(crate) fn say(
     conn: &mut Conn,
     text: &str,

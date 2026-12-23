@@ -75,6 +75,8 @@ pub(super) struct PlayState {
     /// The container id of the menu opened last (`!click`, `!close`).
     pub(super) screen: i32,
     pub(super) dead: bool,
+    /// Stays on the death screen until `!respawn` (`!lie`).
+    pub(super) lies: bool,
     /// Cheat modes: their state, created at their first tick.
     pub(super) cheat: Option<CheatState>,
     /// Setbacks: teleports after the first one.
@@ -224,9 +226,9 @@ pub(super) async fn handle_action(
                 st.dead = true;
                 st.build = None;
                 bot.metrics.deaths.fetch_add(1, Ordering::Relaxed);
-                conn.queue(&ClientCommand {
-                    action: ClientCommandAction::PerformRespawn,
-                })?;
+                if !st.lies {
+                    respawn(conn)?;
+                }
             } else if health > 0.0 {
                 st.dead = false;
             }
@@ -378,8 +380,27 @@ pub(super) fn after_read(
 /// Ticks between two position updates of an idle client.
 const POSITION_REMINDER_TICKS: u64 = 20;
 
-/// [`crate::control::say`] with this bot's sequence and open menu.
+/// The death screen's respawn button.
+fn respawn(conn: &mut Conn) -> BotResult<()> {
+    conn.queue(&ClientCommand {
+        action: ClientCommandAction::PerformRespawn,
+    })
+}
+
+/// [`crate::control::say`] with this bot's sequence and open menu; `!lie` and `!respawn` are the
+/// death screen's.
 fn say(conn: &mut Conn, st: &mut PlayState, text: &str) -> BotResult<()> {
+    match text {
+        "!lie" => {
+            st.lies = true;
+            return Ok(());
+        }
+        "!respawn" => {
+            st.lies = false;
+            return respawn(conn);
+        }
+        _ => {}
+    }
     crate::control::say(conn, text, &mut st.sequence, &mut st.screen)
 }
 

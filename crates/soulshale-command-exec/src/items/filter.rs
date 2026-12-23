@@ -446,8 +446,7 @@ pub fn clear(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i
     let counting = max == 0;
     let mut tracker = Tracker::<Component>::default();
     for player in &players {
-        let count = if let Some((mut level, id)) = env.target_level(player) {
-            let level = &mut *level;
+        let here = env.in_target(player, |level, id| {
             let data = level.game_data_arc().cloned();
             clear_player(
                 data.as_deref(),
@@ -457,7 +456,8 @@ pub fn clear(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i
                 counting,
                 max,
             )
-        } else {
+        });
+        let count = here.unwrap_or_else(|| {
             if !counting {
                 let accepted = accepted.clone();
                 on_player(env, player, move |level, id| {
@@ -473,7 +473,7 @@ pub fn clear(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i
                 });
             }
             0
-        };
+        });
         tracker.track(&player.display(env.global), count);
     }
     if tracker.total() == 0 {

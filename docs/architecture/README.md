@@ -13,6 +13,7 @@ blurring the structure. The pages next to it go into detail:
 - [Journal cut](journal-cut.md): what a commit writes of entities and block entities
 - [Players changing worlds](travel.md): portals, respawns, pearls and teleports in one hand-over step
 - [Worlds: formats, layouts, saving and backups](../worlds.md)
+- [Upgrading old worlds](world-upgrade.md): how data of older versions becomes current
 - [Plugin development](../plugins.md) and [plugin concepts](../plugins-concepts.md)
 
 Soulshale is one Cargo workspace. Crates live in `crates/`, developer tools in `tools/` and

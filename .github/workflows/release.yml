@@ -851,9 +851,9 @@ jobs:
             else
               signature="\`soulshale.exe\` is not code-signed in this release; Windows SmartScreen may warn on the first start."
             fi
-            echo "**32-bit x86** requires a Pentium 4 compatible CPU with SSE2. Choose \`linux-i686\` for 32-bit glibc 2.28+ (including distributions labelled \`i386\`) or \`windows-i686\` for Windows 10 / Server 2016 or newer. An actual 80386 cannot run these builds. Launcher jars and plugin downloads are for 64-bit systems only."
+            echo "**Install:** [soulshale.org/downloads](https://soulshale.org/downloads) has the right file for your system, and [Run your first server](https://docs.soulshale.org/guides/quick-start) shows every step."
             echo
-            echo "Download the archive for your system, unpack it (Linux and macOS: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-<arch>.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on 64-bit Linux run on \`soulshale-gnu\`: the archive holds it; the single program downloads \`${NAME}-linux-<arch>-gnu\` of this release next to itself as \`soulshale-gnu\` when \`plugins/\` holds plugins (offline: put it there yourself). Hosts that only start a jar: \`${NAME}-<os>-<arch>.jar\` for the host's system or \`${NAME}.jar\` for every system (\`java -jar <file>.jar nogui\` starts the program for the machine; [docs](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Trimming barely visited chunks (\`/trim\`): put [\`${NAME}-trim.soul\`](https://github.com/${REPO}-trim/releases/tag/${TAG}) into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/worlds.md#trimming-barely-visited-chunks)). Live RAM and CPU numbers in the tab list: [\`${NAME}-tablist.soul\`](https://github.com/${REPO}-tablist/releases/tag/${TAG}) ([docs](https://github.com/${REPO}/blob/${TAG}/docs/tablist.md)). Voice chat for the Simple Voice Chat mod: put [\`${NAME}-voice.soul\`](https://github.com/${REPO}-voice/releases/tag/${TAG}) into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/voice.md)). Distant terrain for the Distant Horizons mod: [\`${NAME}-distant.soul\`](https://github.com/${REPO}-distant/releases/tag/${TAG}) ([docs](https://github.com/${REPO}/blob/${TAG}/docs/distant.md)). The server in a browser tab: \`${NAME}-web.tar.gz\` (the web bundle; \`${NAME}-web.json\` is its manifest with the SHA-256 of every file; [docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md)). Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
+            echo "**Update:** back up your worlds, then replace the program ([Updating](https://github.com/${REPO}/blob/${TAG}/docs/updating.md)). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then
@@ -863,6 +863,34 @@ jobs:
             else
               echo "::warning::CHANGELOG.md has no section for $VERSION" >&2
             fi
+            echo
+            echo "## Files"
+            echo
+            echo "| You have | File |"
+            echo "|---|---|"
+            echo "| Windows | \`${NAME}-windows-x86_64.zip\` |"
+            echo "| Linux (most computers) | \`${NAME}-linux-x86_64.tar.xz\` |"
+            echo "| Linux on ARM, like a 64-bit Raspberry Pi | \`${NAME}-linux-aarch64.tar.xz\` |"
+            echo "| macOS (Apple silicon) | \`${NAME}-macos-aarch64.tar.xz\` |"
+            echo "| macOS (Intel) | \`${NAME}-macos-x86_64.tar.xz\` |"
+            echo "| A host that only starts a jar | \`${NAME}.jar\`, or the smaller \`${NAME}-<os>-<arch>.jar\` for its system ([server jar](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)) |"
+            echo
+            echo "Unpack the archive into a folder of its own (Linux and macOS: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows). The README.txt inside explains the first start."
+            echo
+            echo "Plugins of this release: [voice chat](https://github.com/${REPO}-voice/releases/tag/${TAG}), [distant terrain](https://github.com/${REPO}-distant/releases/tag/${TAG}), [server numbers in the player list](https://github.com/${REPO}-tablist/releases/tag/${TAG}) and [trimming worlds](https://github.com/${REPO}-trim/releases/tag/${TAG}). Put the \`.soul\` file into \`plugins/\` and restart the server."
+            echo
+            echo "<details><summary>More about the files</summary>"
+            echo
+            echo "- **Only the program, without an archive:** \`${NAME}-<os>-<arch>\` (Windows: \`.exe\`). Put it into its own folder. Linux and macOS: make it executable once with \`chmod +x <file>\`. The first start writes the licences and README.txt next to it."
+            echo "- **macOS:** the program is not signed. Run \`xattr -d com.apple.quarantine <file>\` once, or open it once with right-click > Open."
+            echo "- **Windows:** $signature"
+            echo "- **32-bit x86:** \`linux-i686\` needs glibc 2.28 or newer, \`windows-i686\` needs Windows 10 / Server 2016 or newer. Both need a processor with SSE2 (Pentium 4 or newer). Server jars and plugins are for 64-bit systems only."
+            echo "- **Plugins on 64-bit Linux** run on \`soulshale-gnu\`. The archive holds it. The single program downloads \`${NAME}-linux-<arch>-gnu\` of this release when \`plugins/\` holds plugins; without internet, put it next to the program as \`soulshale-gnu\` yourself."
+            echo "- **The server in a browser tab:** \`${NAME}-web.tar.gz\`, with its manifest \`${NAME}-web.json\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md))."
+            echo "- **Check a download:** SHA256SUMS holds the checksums and is signed with Sigstore (SHA256SUMS.sigstore.json). Build provenance: \`gh attestation verify <file> --repo ${REPO}\`."
+            echo "- **Licence:** [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). \`--license --third-party\` prints the licences of the software in the program."
+            echo
+            echo "</details>"
           } > notes.md
           cat notes.md
       # Provenance of every release file (`gh attestation verify <file> --repo <repository>`).
@@ -935,3 +963,13 @@ jobs:
             [[ "$wait" == 0 ]] || { echo "trying again in $wait s"; sleep "$wait"; }
           done
           exit 1
+      # The pages of both images name the release that `latest` holds, so a release that does not
+      # move `latest` leaves them alone. The release is out by now: a failure only warns, and
+      # `gh workflow run docker.yml --ref dev -f release_tag=<tag> -f texts=true` tries again.
+      - name: Update the Docker Hub texts
+        if: env.PUSH == 'true' && contains(format(',{0},', needs.meta.outputs.docker_tags), ',latest,')
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: scripts/release/docker-hub-text.sh push "$TAG" || echo "::warning::The Docker Hub texts were not updated."
