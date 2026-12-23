@@ -227,16 +227,12 @@ impl ContainerView<'_> {
             world: crate::hooks::HookWorld::NONE,
         };
         let guarded = (self.menu.session != 0 || self.menu.shared.is_some())
-            && hooks.wants(
-                if input
+            // A drag over one slot is a click.
+            && (hooks.wants(crate::hooks::EventKind::InventoryClick)
+                || input
                     == soulshale_protocol::packets::play::serverbound::ContainerInput::QuickCraft
-                {
-                    crate::hooks::EventKind::InventoryDrag
-                } else {
-                    crate::hooks::EventKind::InventoryClick
-                },
-            );
-        let allowed = super::click_event(self, hooks, info, slot, button, input);
+                    && hooks.wants(crate::hooks::EventKind::InventoryDrag));
+        let allowed = super::click_event(data, self, hooks, info, slot, button, input);
         // As Paper, the click runs on the slots and cursor as the handlers left them (it reads
         // them live), not on a copy from before the event; only a menu whose block storage
         // changed under it is skipped.
@@ -706,6 +702,21 @@ pub fn open(
         return;
     }
     open_with(inv, level, request, who, drops, sink, None);
+}
+
+/// Whether the loot of a container can be rolled for `player` now
+/// ([`crate::block::chest_loot::ready`]).
+pub(crate) fn loot_ready(level: &mut Level, storage: Storage, player: Option<EntityId>) -> bool {
+    let mut ready = true;
+    for pos in blocks_of(storage).into_iter().flatten() {
+        ready &= crate::block::chest_loot::ready(level, pos, player);
+    }
+    ready
+}
+
+/// The block entities of `storage` ([`Level::block_entity_identity`]).
+pub(crate) fn identities(level: &Level, storage: Storage) -> [Option<u32>; 2] {
+    blocks_of(storage).map(|pos| pos.and_then(|pos| level.block_entity_identity(pos)))
 }
 
 /// The loot of a container that opens for `player`, `false` for a spectator, who opens none

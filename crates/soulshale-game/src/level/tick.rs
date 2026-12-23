@@ -53,6 +53,7 @@ impl Level {
     }
 
     fn run_scheduled_ticks_with<T: Timer>(&mut self, timer: &mut T) {
+        crate::block::chest_loot::unpack_waiting(self);
         self.chunks
             .collect_block_ticks(self.settings.max_block_ticks);
         while let Some((pos, kind)) = self.chunks.next_block_tick() {

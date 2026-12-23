@@ -17,6 +17,7 @@ impl Default for StructureSearchSettings {
             trade_maps_find_discovered: false,
             loot_maps_find_discovered: None,
             dolphin_treasure: true,
+            in_background: false,
         }
     }
 }

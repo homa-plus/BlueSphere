@@ -434,6 +434,42 @@ pub(crate) fn patch_contents(
     .unwrap_or(Ok(()))
 }
 
+/// `inventories.player_stamps` after the world answered: 0 for the slots queued writes changed.
+pub(crate) fn patch_stamps(raw: abi::Ctx, player: Uuid, out: &mut [u64]) -> Result<()> {
+    use std::fmt::Write as _;
+    with_overlay_of(raw, Subject::Entity(player), |behind| {
+        let holder = HolderKey {
+            kind: abi::inventories::holder::ENTITY,
+            entity: player.to_u128(),
+            pos: (0, 0, 0),
+            container: 0,
+        };
+        let mut named = Aspect::Slot(holder.entity, String::new());
+        for (i, stamp) in (0u32..).zip(out.iter_mut()) {
+            if let Aspect::Slot(_, name) = &mut named {
+                name.clear();
+                let _ = match i {
+                    0..36 => write!(name, "container.{i}"),
+                    36 => name.write_str("armor.feet"),
+                    37 => name.write_str("armor.legs"),
+                    38 => name.write_str("armor.chest"),
+                    39 => name.write_str("armor.head"),
+                    40 => name.write_str("weapon.offhand"),
+                    41 => name.write_str("player.cursor"),
+                    42..46 => write!(name, "player.crafting.{}", i - 42),
+                    _ => write!(name, "enderchest.{}", i - 46),
+                };
+            }
+            let numbered = i <= 40 && behind.changed(&Aspect::HolderSlot(holder.clone(), i));
+            if numbered || behind.changed(&named) {
+                *stamp = 0;
+            }
+        }
+        Some(Ok(()))
+    })
+    .unwrap_or(Ok(()))
+}
+
 /// The stamp of what `aspect` is now in `world`: a hash of the value its read answers; `None`
 /// when the world cannot tell (and for persistent data entries).
 pub(crate) fn aspect_stamp(world: &dyn api::World, aspect: &Aspect) -> Option<u64> {

@@ -227,11 +227,24 @@ pub fn claim_structure_at(
     level: LevelHeight,
     refs: &StructureReferences,
 ) {
+    let registry = terrain.structures();
+    claim_structure_with(terrain, wanted, pos, level, &mut |chunk, id| {
+        refs.try_add_reference(chunk, &registry.structure(id).name)
+    });
+}
+
+/// [`claim_structure_at`] with `claim` as in [`nearest_structure_claiming`].
+pub(crate) fn claim_structure_with(
+    terrain: &TerrainGenerator,
+    wanted: &[StructureId],
+    pos: BlockPos,
+    level: LevelHeight,
+    claim: &mut dyn FnMut(ChunkPos, StructureId) -> bool,
+) {
     if rings_known(terrain, wanted).is_err() {
         return;
     }
     let state = StructureState::new(terrain);
-    let registry = terrain.structures();
     let sets = sets_of(terrain, wanted);
     let center = ChunkPos::new(pos.x >> 4, pos.z >> 4);
     for dx in -8..=8 {
@@ -247,7 +260,7 @@ pub fn claim_structure_at(
                 let inside = soulshale_worldgen::place::structure_start(terrain, id, chunk, level)
                     .is_some_and(|start| start.bounding_box().is_inside(pos));
                 if inside {
-                    refs.try_add_reference(chunk, &registry.structure(id).name);
+                    claim(chunk, id);
                     return;
                 }
             }

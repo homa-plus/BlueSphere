@@ -265,7 +265,14 @@ fn written(ok: bool) -> Option<MobEquipped> {
 
 /// The stack in a slot of a player's inventory ([`player_slot`]).
 pub fn player_slot_get(inventory: &PlayerInventory, slot: EntitySlot) -> ItemStack {
-    let stack = match slot {
+    player_slot_ref(inventory, slot)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// The stack of [`player_slot_get`] without copying it; `None` for a slot players lack.
+pub fn player_slot_ref(inventory: &PlayerInventory, slot: EntitySlot) -> Option<&ItemStack> {
+    match slot {
         EntitySlot::Inventory(i) => Some(inventory.get(i)),
         EntitySlot::EnderChest(i) => inventory.ender_chest.get(i),
         EntitySlot::Cursor => Some(inventory.carried()),
@@ -275,8 +282,7 @@ pub fn player_slot_get(inventory: &PlayerInventory, slot: EntitySlot) -> ItemSta
         | EntitySlot::Frame
         | EntitySlot::MobInventory(_)
         | EntitySlot::MountChest(_) => None,
-    };
-    stack.cloned().unwrap_or_default()
+    }
 }
 
 /// `SlotAccess.set` of a player's inventory slot; `armour_only`: armour slots below the head

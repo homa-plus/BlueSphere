@@ -13,6 +13,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use std::cell::Cell;
+
 use soulshale_base::random::LegacyRandom;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::{Compound, Tag};
@@ -20,6 +22,7 @@ use soulshale_world::entity::EntityId;
 
 use crate::item::ItemStack;
 use crate::loot::{LootContext, LootRandom};
+use crate::map::search::{self, Asker, MapSearch};
 use crate::state::level::Level;
 use crate::state::level::block_entity::BlockEntity;
 
@@ -101,14 +104,78 @@ fn loot_parts(entity: &mut BlockEntity) -> Option<(&mut Option<String>, i64, &mu
     }
 }
 
+/// The loot table a block entity still has to roll: table, seed and stacks.
+fn loot_of(entity: &BlockEntity) -> Option<(&str, i64, &[ItemStack])> {
+    let (table, seed, items) = match entity {
+        BlockEntity::Container(c) => (&c.loot_table, c.loot_seed, &c.items[..]),
+        BlockEntity::Hopper(h) => (&h.loot_table, h.loot_seed, &h.items[..]),
+        BlockEntity::Crafter(c) => (&c.loot_table, c.loot_seed, &c.items[..]),
+        BlockEntity::DecoratedPot(p) => (&p.loot_table, p.loot_seed, std::slice::from_ref(&p.item)),
+        _ => return None,
+    };
+    Some((table.as_deref()?, seed, items))
+}
+
 /// Whether the block entity at `pos` still has a loot table to roll.
 pub fn has_loot(level: &Level, pos: BlockPos) -> bool {
-    match level.block_entity(pos) {
-        Some(BlockEntity::Container(c)) => c.loot_table.is_some(),
-        Some(BlockEntity::Hopper(h)) => h.loot_table.is_some(),
-        Some(BlockEntity::Crafter(c)) => c.loot_table.is_some(),
-        Some(BlockEntity::DecoratedPot(p)) => p.loot_table.is_some(),
-        _ => false,
+    level.block_entity(pos).and_then(loot_of).is_some()
+}
+
+/// Whether [`unpack`] at `pos` for `player` finds the structures its maps lead to already
+/// searched ([`search`]). If not their searches start, and nothing else changes.
+pub(crate) fn ready(level: &mut Level, pos: BlockPos, player: Option<EntityId>) -> bool {
+    if !has_loot(level, pos) || !search::in_background(level) {
+        return true;
+    }
+    let Some((table, seed, mut items)) = level
+        .block_entity(pos)
+        .and_then(loot_of)
+        .map(|(table, seed, items)| (table.to_owned(), seed, items.to_vec()))
+    else {
+        return true;
+    };
+    let luck = player_luck(level, player);
+    let missing = Cell::new(false);
+    let maps = MapsOf::Ahead(Asker::Block(pos), &missing);
+    let origin = super::furnace::center(pos);
+    fill_with(level, &table, seed, origin, luck, player, &mut items, maps);
+    !missing.get()
+}
+
+/// [`unpack`] for a hopper or comparator: `false` while the structures of its maps are searched.
+/// The container keeps its loot table until then; [`unpack_waiting`] rolls it, and as every
+/// change of a container that wakes hoppers and comparators.
+pub(crate) fn unpack_when_ready(level: &mut Level, pos: BlockPos) -> bool {
+    if !has_loot(level, pos) {
+        return true;
+    }
+    if level.searches.waiting.contains(&pos) {
+        return false;
+    }
+    if ready(level, pos, None) {
+        unpack(level, pos, None);
+        return true;
+    }
+    level.searches.waiting.push(pos);
+    false
+}
+
+/// Rolls the containers of [`unpack_when_ready`] whose searches ended (once per tick).
+pub(crate) fn unpack_waiting(level: &mut Level) {
+    if level.searches.waiting.is_empty() {
+        return;
+    }
+    let ended = crate::state::level::searches::lock(&level.searches.shared).ended;
+    if std::mem::replace(&mut level.searches.seen, ended) == ended {
+        return;
+    }
+    for pos in std::mem::take(&mut level.searches.waiting) {
+        // Without a loot table: rolled meanwhile, broken or unloaded.
+        if ready(level, pos, None) {
+            unpack(level, pos, None);
+        } else {
+            level.searches.waiting.push(pos);
+        }
     }
 }
 
@@ -131,7 +198,8 @@ pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
     let origin = super::furnace::center(pos);
     let luck = player_luck(level, player);
     let before = items.clone();
-    fill(level, &table, seed, origin, luck, player, &mut items);
+    let maps = MapsOf::Now(Some(Asker::Block(pos)));
+    fill_with(level, &table, seed, origin, luck, player, &mut items, maps);
     loot_event(level, pos, 0, player, &table, &before, &mut items);
     let changed = items != before;
     if let Some((_, _, slots)) = level.block_entity_mut(pos).and_then(loot_parts) {
@@ -277,6 +345,31 @@ pub fn fill(
     player: Option<EntityId>,
     items: &mut [ItemStack],
 ) {
+    let maps = MapsOf::Now(None);
+    fill_with(level, table, seed, origin, luck, player, items, maps);
+}
+
+/// Where the exploration maps of a roll come from.
+#[derive(Clone, Copy)]
+enum MapsOf<'a> {
+    /// Vanilla's roll, with what was searched ahead for the asker.
+    Now(Option<Asker>),
+    /// A roll of what the next one gives: it draws from copies of the randoms and makes no maps.
+    /// It starts the searches the next one needs and tells whether one is missing.
+    Ahead(Asker, &'a Cell<bool>),
+}
+
+#[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
+fn fill_with(
+    level: &mut Level,
+    table: &str,
+    seed: i64,
+    origin: Vec3,
+    luck: f32,
+    player: Option<EntityId>,
+    items: &mut [ItemStack],
+    maps: MapsOf<'_>,
+) {
     let level_data = level.game_data_arc().cloned();
     with_context(
         level,
@@ -286,6 +379,7 @@ pub fn fill(
         luck,
         player,
         None,
+        maps,
         |data, ctx, rng| {
             data.loot
                 .fill(level_data.as_deref(), table, ctx, rng, items);
@@ -314,6 +408,7 @@ pub fn roll(
         luck,
         player,
         tool,
+        MapsOf::Now(None),
         |data, ctx, rng| {
             data.loot
                 .roll(level_data.as_deref(), table, ctx, rng, &mut out);
@@ -333,6 +428,7 @@ fn with_context(
     luck: f32,
     player: Option<EntityId>,
     tool: Option<&ItemStack>,
+    maps: MapsOf<'_>,
     f: impl FnOnce(&soulshale_gamedata::GameData, &LootContext<'_>, &mut dyn LootRandom),
 ) {
     let level_data = level.game_data_arc().cloned();
@@ -351,30 +447,21 @@ fn with_context(
     let biome_matches = |entry: &str| biome.as_deref() == Some(entry);
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let holder_set = |registry: &str, entry: &str| data.holder_set(registry, entry);
-    let generation = level.generation.clone();
-    let maps = level.maps_shared();
-    let refs = std::sync::Arc::clone(level.structure_refs());
-    let (min_y, height) = (level.min_y(), level.max_y() - level.min_y() + 1);
-    let sea_level = generation.as_ref().map_or(63, |g| g.terrain().sea_level());
-    let searches = level.settings.structure_searches;
-    let hooks = level.hooks_for(crate::hooks::EventKind::StructuresLocate);
-    let explore = |request: &crate::loot::ExplorationMap, origin: Vec3| {
-        if !searches.treasure_maps {
-            return None;
-        }
-        crate::map::exploration_map(
-            generation.as_ref()?,
-            maps.as_deref()?,
-            min_y,
-            height,
-            sea_level,
-            request,
-            origin,
-            &refs,
-            searches.skip_known(request.skip_existing_chunks, false),
-            hooks.clone(),
-        )
+    let asker = match maps {
+        MapsOf::Now(asker) => asker,
+        MapsOf::Ahead(asker, _) => Some(asker),
     };
+    let search = MapSearch::of(level, asker, false);
+    let explore = |request: &crate::loot::ExplorationMap, origin: Vec3| match maps {
+        MapsOf::Now(_) => search.map(request, origin),
+        MapsOf::Ahead(_, missing) => {
+            if !search.prepared(request, origin) {
+                missing.set(true);
+            }
+            None
+        }
+    };
+    let ahead = matches!(maps, MapsOf::Ahead(..));
     let mut random = level.lend_random();
     {
         let level = &*level;
@@ -396,7 +483,15 @@ fn with_context(
             let mut rng = LegacyRandom::new(seed);
             f(data, &ctx, &mut rng);
         } else if let Some(key) = data.loot.random_sequence(table) {
-            level.with_random_sequence(key, |r| f(data, &ctx, r));
+            level.with_random_sequence(key, |r| {
+                if ahead {
+                    f(data, &ctx, &mut r.clone());
+                } else {
+                    f(data, &ctx, r);
+                }
+            });
+        } else if ahead {
+            f(data, &ctx, &mut random.clone());
         } else {
             f(data, &ctx, &mut random);
         }

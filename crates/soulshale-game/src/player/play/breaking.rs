@@ -28,9 +28,9 @@ impl Digging {
     }
 
     /// Whether [`Self::tick`] has more to do than [`Self::tick_counters`]: a dig or a delayed
-    /// break runs.
+    /// break runs, or a menu waits for its loot.
     pub fn is_digging(&self) -> bool {
-        self.is_destroying || self.has_delayed_destroy
+        self.is_destroying || self.has_delayed_destroy || self.waiting_menu.is_some()
     }
 
     /// Whether [`Self::tick`] may break a block (a delayed destroy; a running dig only shows
@@ -50,6 +50,9 @@ impl Digging {
     /// `ServerPlayerGameMode.tick`.
     pub fn tick(&mut self, ctx: &mut PlayContext<'_>, sink: &dyn PacketSink) {
         self.tick_counters();
+        if let Some(waiting) = self.waiting_menu.take() {
+            self.open_waiting(ctx, waiting, sink);
+        }
         if self.has_delayed_destroy {
             let pos = self.delayed_destroy_pos;
             let state = ctx.level.block(pos);
@@ -212,6 +215,10 @@ impl Digging {
                 if !state.is_air() && progress >= 1.0 {
                     Self::destroy_and_ack(ctx, pos, sink);
                 } else {
+                    // Its loot drops when it breaks, which waits for no search.
+                    if let Some(level) = ctx.level.level_mut() {
+                        crate::block::chest_loot::ready(level, pos, None);
+                    }
                     if self.is_destroying
                         && let Some(old) = self.destroy_pos
                     {

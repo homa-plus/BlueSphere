@@ -301,6 +301,33 @@ fn slot_write_over_moved_items_is_dropped() {
     assert_eq!(slot(&mut level), None);
 }
 
+/// Stamps of a player's stacks: equal for equal stacks, 0 for a slot a queued write changes.
+#[test]
+fn player_stamps_name_changed_slots() {
+    use soulshale_game::item::ItemStack;
+    let stone = |n| ItemStack::new(soulshale_data::item::ids::STONE.0, n);
+    let mut inventory = soulshale_game::inventory::PlayerInventory::default();
+    let stamps = |inventory: &soulshale_game::inventory::PlayerInventory| {
+        let mut out = [0; crate::inventories::STAMPED];
+        crate::inventories::stamp_player(inventory, |_| None, &mut out).expect("stamps");
+        out
+    };
+    let empty = stamps(&inventory);
+    assert!(empty.iter().all(|&s| s != 0 && s == empty[0]));
+    *inventory.get_mut(5).expect("slot") = stone(3);
+    *inventory.get_mut(40).expect("off hand") = stone(3);
+    *inventory.carried_mut() = stone(4);
+    inventory.craft[1] = stone(5);
+    inventory.ender_chest[26] = stone(6);
+    let now = stamps(&inventory);
+    let changed: Vec<usize> = (0..now.len()).filter(|&i| now[i] != empty[i]).collect();
+    assert_eq!(changed, [5, 40, 41, 43, 72]);
+    assert_eq!(now[5], now[40]);
+    assert_ne!(now[5], now[41]);
+    let mut long = [0; crate::inventories::STAMPED + 1];
+    assert!(crate::inventories::stamp_player(&inventory, |_| None, &mut long).is_err());
+}
+
 /// A queued destroy answers from the fluid the block becomes: a block changes, air and a water
 /// source stay as they are.
 #[test]

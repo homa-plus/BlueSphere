@@ -33,6 +33,8 @@ pub struct StructureSearchSettings {
     pub loot_maps_find_discovered: Option<bool>,
     /// Fed dolphins search treasure.
     pub dolphin_treasure: bool,
+    /// Searches run beside the tick; what needs one waits for it.
+    pub in_background: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

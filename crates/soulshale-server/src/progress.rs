@@ -993,6 +993,7 @@ pub(crate) fn grant_rewards(global: &Global, env: &mut Env<'_>, id: EntityId) {
             }
         }
         if let Some(message) = message {
+            log::info!("System chat: {}", global.edge.english(&message));
             global.roster.players.broadcast_system(message, false, None);
         }
     }

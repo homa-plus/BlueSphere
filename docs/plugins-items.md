@@ -193,6 +193,10 @@ Since 1.8 `slot_contents` and `set_slot_contents` read and write the same slots 
 item's protocol id and count alone, so it costs no handle, no text and no release; any other
 stack comes and goes as a handle.
 
+Since 1.9 `player_stamps` gives one number per slot of a player's inventory, cursor, crafting grid
+and ender chest. A number stays the same while the slot does not change, so a plugin that keeps a
+copy reads only the slots with another number; 0 means that a write is still waiting.
+
 `offers` and `set_offers` read and replace a merchant's trades as `MerchantOffer` records (price
 stacks, result, uses, demand, ...): a villager's or wandering trader's (`ENTITY`), or those of a
 player's open merchant menu (`MENU`, a plugin merchant to change them). Players trading with it

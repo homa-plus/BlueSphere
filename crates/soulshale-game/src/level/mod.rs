@@ -417,6 +417,7 @@ impl Level {
             test_instance_actions: Vec::new(),
             maps: None,
             structure_refs: Arc::default(),
+            searches: crate::state::level::searches::LevelSearches::default(),
             templates: None,
             packs: None,
             min_y,

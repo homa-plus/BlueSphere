@@ -301,15 +301,17 @@ pub fn unpack_for_signal(level: &mut Level, pos: BlockPos) {
         kind_of(state.block()),
         Some(Kind::Chest | Kind::TrappedChest)
     ) {
-        super::chest_loot::unpack(level, pos, None);
+        super::chest_loot::unpack_when_ready(level, pos);
         return;
     }
     match menu_provider(level, state, pos).map(|r| r.storage) {
         Some(Storage::Double(a, b)) => {
-            super::chest_loot::unpack(level, a, None);
-            super::chest_loot::unpack(level, b, None);
+            super::chest_loot::unpack_when_ready(level, a);
+            super::chest_loot::unpack_when_ready(level, b);
         }
-        Some(_) => super::chest_loot::unpack(level, pos, None),
+        Some(_) => {
+            super::chest_loot::unpack_when_ready(level, pos);
+        }
         None => {}
     }
 }
