@@ -24,12 +24,26 @@ use super::{Error, Result, Subject, World};
 use crate::Plugin;
 use crate::context::CallCtx;
 
+/// Runs the write `f` to `subject` on `world`, which learns that it applied ([`super::Owned::wrote`]).
+pub(super) fn applied<R>(
+    world: &mut dyn World,
+    subject: &Subject,
+    f: impl FnOnce(&mut dyn World) -> Result<R>,
+) -> Result<R> {
+    let result = f(world);
+    if let (Ok(_), Subject::Entity(entity)) = (&result, subject) {
+        world.wrote(*entity);
+    }
+    result
+}
+
 /// Runs the `[write]` call `f` on the world that owns `subject`, reached from `ctx`.
 pub(crate) fn on_owner<R>(
     ctx: &mut CallCtx<'_, '_>,
     subject: &Subject,
     mut f: impl FnMut(&mut dyn World) -> Result<R>,
 ) -> Result<R> {
+    let mut f = |world: &mut dyn World| applied(world, subject, &mut f);
     if let Some(world) = ctx.world.as_deref_mut()
         && world.owns(subject)
     {
@@ -118,6 +132,7 @@ pub(crate) fn on_owner_or_queue<R>(
     mut f: impl FnMut(&mut dyn World) -> Result<R>,
     queue: impl FnOnce(&CallArgs, &dyn World) -> Result<(R, write_behind::Queued)>,
 ) -> Result<R> {
+    let mut f = |world: &mut dyn World| applied(world, subject, &mut f);
     let answer = Cell::new(None);
     let mut queue = Some(queue);
     let mut queue = |args: &CallArgs, world: &dyn World| match queue.take() {
