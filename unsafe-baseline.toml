@@ -116,7 +116,9 @@
 # 245: + the wait for a hosting plugin's lock (`wait_lock`): the read of its record and holder,
 # the calls of its two functions, the callback's context before and after the wait, and the C
 # functions of a lock in its tests.
-"crates/soulshale-plugin-host" = 245
+# 247: + the permission provider of `permissions_tests.rs`: a provider is an
+# `unsafe extern "C" fn` by the plugin interface and reads the node and output it gets.
+"crates/soulshale-plugin-host" = 247
 # 23: + reading the configuration event and its call of `ResourcePacksOut::add`.
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 23
 # 3: the allocator setting jemalloc reads by symbol name and the two steps of taking over an

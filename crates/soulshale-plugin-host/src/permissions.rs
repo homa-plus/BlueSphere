@@ -9,6 +9,41 @@ use soulshale_abi::{self as abi, status};
 use crate::api::{Error, Result};
 use crate::{Inner, Location, PermissionCheck, Plugin};
 
+/// What the grants and the permission provider say about a node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Answer {
+    /// Allowed or denied on purpose.
+    Set(bool),
+    /// Only a default the provider keeps for the node itself.
+    ByDefault(bool),
+    /// The provider does not decide it, or there is none.
+    Undefined,
+    /// The provider refused the call, failed or answered something unknown.
+    Failed,
+}
+
+impl Answer {
+    /// Whether the player has the node, if that is decided; a failed check denies.
+    fn decided(self) -> Option<bool> {
+        match self {
+            Answer::Set(granted) | Answer::ByDefault(granted) => Some(granted),
+            Answer::Undefined => None,
+            Answer::Failed => Some(false),
+        }
+    }
+}
+
+/// Whether a node was allowed or denied on purpose: one of [`abi::commands::permission`].
+pub(crate) fn permission_state(inner: &Inner, player: u128, node: &str) -> Result<u32> {
+    use abi::commands::permission;
+    match provider_answer(inner, player, node, None) {
+        Answer::Set(true) => Ok(permission::ALLOW),
+        Answer::Set(false) => Ok(permission::DENY),
+        Answer::ByDefault(_) | Answer::Undefined => Ok(permission::UNDEFINED),
+        Answer::Failed => Err(Error::new(status::ERROR, "the permission provider failed")),
+    }
+}
+
 /// The permission provider's answer, or the default (operators have every node).
 pub(crate) fn has_permission(
     inner: &Inner,
@@ -18,6 +53,7 @@ pub(crate) fn has_permission(
     at: Option<Location>,
 ) -> bool {
     provider_answer(inner, player, node, at)
+        .decided()
         .unwrap_or_else(|| default_permission(inner, node, operator))
 }
 
@@ -29,50 +65,47 @@ pub(crate) fn permission_answer(
     operator: bool,
     at: Option<Location>,
 ) -> Option<bool> {
-    provider_answer(inner, player, node, at).or_else(|| registered_default(inner, node, operator))
+    provider_answer(inner, player, node, at)
+        .decided()
+        .or_else(|| registered_default(inner, node, operator))
 }
 
-/// What the permission provider answers, if it decides the node. A `soulshale.command.<sub>`
+/// What the grants, else the permission provider answer. A `soulshale.command.<sub>`
 /// node it does not decide falls back to the node of the old name, `vanillite.command.<sub>`
 /// (#480), so existing permission setups keep working.
-pub(crate) fn provider_answer(
-    inner: &Inner,
-    player: u128,
-    node: &str,
-    at: Option<Location>,
-) -> Option<bool> {
+fn provider_answer(inner: &Inner, player: u128, node: &str, at: Option<Location>) -> Answer {
     if let Some(granted) = inner.grants.answer(player, node) {
-        return Some(granted);
+        return Answer::Set(granted);
     }
-    provider_answer_exact(inner, player, node, at).or_else(|| {
-        let sub = node.strip_prefix("soulshale.command.")?;
-        provider_answer_exact(inner, player, &format!("vanillite.command.{sub}"), at)
-    })
+    match provider_answer_exact(inner, player, node, at) {
+        Answer::Undefined => node
+            .strip_prefix("soulshale.command.")
+            .map_or(Answer::Undefined, |sub| {
+                provider_answer_exact(inner, player, &format!("vanillite.command.{sub}"), at)
+            }),
+        answer => answer,
+    }
 }
 
 /// What the permission provider answers for exactly `node`.
-pub(crate) fn provider_answer_exact(
-    inner: &Inner,
-    player: u128,
-    node: &str,
-    at: Option<Location>,
-) -> Option<bool> {
+fn provider_answer_exact(inner: &Inner, player: u128, node: &str, at: Option<Location>) -> Answer {
     // Copied out: no lock is held while the provider runs (another thread may wait for it).
     let (plugin, check, user) = {
         let provider = inner
             .permission
             .read()
             .unwrap_or_else(PoisonError::into_inner);
-        let provider = provider.as_ref()?;
-        (
-            inner.plugin(provider.plugin)?,
-            provider.check,
-            provider.user,
-        )
+        let Some(provider) = provider.as_ref() else {
+            return Answer::Undefined;
+        };
+        let Some(plugin) = inner.plugin(provider.plugin) else {
+            return Answer::Undefined;
+        };
+        (plugin, provider.check, provider.user)
     };
     let mut answer = abi::commands::permission::UNDEFINED;
     // A pure query: it may nest into a call of the provider running on this thread (a command
-    // its task dispatches for a player). A refused or failed check denies.
+    // its task dispatches for a player).
     let s = plugin.call_query("permission check", || {
         let uuid = abi::Uuid::from_u128(player);
         let node = abi::Str::new(node);
@@ -97,10 +130,16 @@ pub(crate) fn provider_answer_exact(
             }
         }
     });
-    match (s, answer) {
-        (status::OK, abi::commands::permission::ALLOW) => Some(true),
-        (status::OK, abi::commands::permission::UNDEFINED) => None,
-        _ => Some(false),
+    if s != status::OK {
+        return Answer::Failed;
+    }
+    match answer {
+        abi::commands::permission::ALLOW => Answer::Set(true),
+        abi::commands::permission::DENY => Answer::Set(false),
+        abi::commands::permission::UNDEFINED => Answer::Undefined,
+        abi::commands::permission::ALLOW_BY_DEFAULT => Answer::ByDefault(true),
+        abi::commands::permission::DENY_BY_DEFAULT => Answer::ByDefault(false),
+        _ => Answer::Failed,
     }
 }
 

@@ -256,7 +256,7 @@ interface! {
     /// Blocks on their owner. States are numeric ([`BlockState`]); `parse_state` and
     /// `state_text` convert them from and to text. Block arrays over a [`BlockBox`] are indexed
     /// `((y - min.y) * size_z + (z - min.z)) * size_x + (x - min.x)`.
-    pub interface Blocks = "soulshale.blocks" (1, 16), export soulshale_blocks {
+    pub interface Blocks = "soulshale.blocks" (1, 17), export soulshale_blocks {
         /// The state of a text (`minecraft:stone`, `minecraft:oak_log[axis=x]`).
         /// Also in `load`.
         fn parse_state(plugin: PluginId, text: Str) -> BlockState [global];
@@ -401,6 +401,14 @@ interface! {
         /// random offset of flowers and other offset outlines at `pos` included.
         /// Also in `load`.
         fn state_outline(plugin: PluginId, state: BlockState, pos: BlockPos) -> Each<Aabb> [global];
+        /// Since 1.17. Mirrors and then rotates block states, as placing a structure template
+        /// does (`state.mirror(mirror).rotate(rotation)`): `out[i]` is `states[i]` turned;
+        /// `rotation` and `mirror` as in a `PlaceSpec` of `soulshale.structures`.
+        /// [`block_state::NONE`] stays, and so does a state without a direction. `out` has the length of `states` and does not overlap it.
+        /// [`status::INVALID_ARGUMENT`] for another length, an unknown state, rotation or mirror;
+        /// nothing is written then. Reads no world. It turns only the states: positions, block
+        /// entity data (e.g. the text of a sign, a jigsaw's joint) and entities are the caller's.
+        fn transform_states(plugin: PluginId, states: Items<BlockState>, rotation: u32, mirror: u32, out: ItemsMut<BlockState>) [global];
     }
 }
 

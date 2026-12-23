@@ -80,9 +80,24 @@ if this.short_names {
 
 `load.permission("myplugin.use", PermissionDefault::True)` registers a node with its default
 (`False`, `True`, `Op`, `NotOp`). `Player::has_permission(node)` checks it; a permission plugin
-answers checks as the server's permission provider ([Providers](plugins-providers.md)). After a
-player's permissions change, `soulshale_plugin::update(player)` sends the player its command
-tree again.
+answers checks as the server's permission provider ([Providers](plugins-providers.md)).
+
+`Player::permission_state(node)` (commands 1.10) tells whether somebody decided the node on
+purpose, for example so that a bundle of permissions does not override a denial:
+
+| Answer | Meaning |
+|---|---|
+| `Permission::Allow` | Given to the player: by a grant or by the permission plugin, also through a wildcard, a group or a parent node |
+| `Permission::Deny` | Taken from the player in the same ways |
+| `Permission::Undefined` | Nobody set it: `has_permission` answers by the node's default |
+
+Being an operator and the defaults of nodes never count as set. When the permission plugin fails,
+`permission_state` returns an error and `has_permission` denies; do not take the error as
+`Undefined`. Open Bukkit Layers older than this call report the default of a registered Bukkit
+permission as `Allow` or `Deny`.
+
+After a player's permissions change, `soulshale_plugin::update(player)` sends the player its
+command tree again.
 
 `raw::commands::grant(player, node, value, ticks)` gives (or denies) an online player a node
 for a while (0 ticks: until it is revoked, the player leaves or the plugin is disabled);
