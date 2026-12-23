@@ -73,7 +73,7 @@ fn on_entity(
     }
     let uuid = target.uuid;
     let dimension = dimension.to_owned();
-    env.frame.run_in_world(target.world, move |w| {
+    env.frame.change_in_world(target.world, uuid, move |w| {
         let (level, frame) = w.level_and_frame();
         let entities = &mut level.entities;
         if let Some(id) = select::find_uuid(entities, uuid) {
@@ -966,7 +966,7 @@ fn damage(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i32,
     } else {
         // Entity ids of this world mean nothing in the target's world: the entities are
         // found there by UUID, a causing player elsewhere stays the cause by `remote`.
-        let (uuid, cause_uuid) = (target.uuid, causing.map(|t| t.uuid));
+        let (uuid, world, cause_uuid) = (target.uuid, target.world, causing.map(|t| t.uuid));
         let direct_uuid = entity.as_ref().map(|t| t.uuid);
         on_level(env, target.world, move |level, _, frame, dimension| {
             let Some(id) = select::find_uuid(&level.entities, uuid) else {
@@ -986,6 +986,7 @@ fn damage(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i32,
                 ..damage_source
             };
             hurt_any(level, frame, dimension, id, source, amount);
+            frame.player_changed(level, world, Some(uuid));
         });
         true
     };

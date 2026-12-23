@@ -57,9 +57,9 @@ pub struct MinecartData {
     pub random: LegacyRandom,
     /// The slots of chest and hopper minecarts.
     pub items: crate::state::cut::Tracked<Vec<ItemStack>>,
-    /// `LootTable` and `LootTableSeed` until the loot is rolled
+    /// The loot table that fills a chest or hopper minecart
     /// ([`crate::block::chest_loot::unpack_entity`]).
-    pub loot_table: crate::state::cut::Tracked<Option<(String, i64)>>,
+    pub loot: crate::state::cut::Tracked<Option<Box<crate::state::block::loot::Loot>>>,
     /// Hopper minecart: `enabled` (off on a powered activator rail) and
     /// `consumedItemThisFrame`.
     pub enabled: bool,

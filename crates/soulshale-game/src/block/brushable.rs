@@ -28,16 +28,13 @@ const RESET: i64 = 40;
 const REQUIRED: i32 = 10;
 
 pub use crate::state::block::brushable::Brushable;
+use crate::state::block::loot::Loot;
 
 impl Brushable {
     /// `loadAdditional`.
     pub fn load(&mut self, nbt: &Compound) {
-        self.loot_table = match nbt.get("LootTable") {
-            Some(Tag::String(t)) => Some(t.clone()),
-            _ => None,
-        };
-        self.loot_seed = nbt.get("LootTableSeed").and_then(Tag::as_i64).unwrap_or(0);
-        self.item = match (&self.loot_table, nbt.get("item")) {
+        self.loot = Loot::load(nbt);
+        self.item = match (Loot::unrolled_of(&self.loot), nbt.get("item")) {
             (None, Some(Tag::Compound(c))) => crate::inventory::stack_from_nbt(c),
             _ => ItemStack::EMPTY,
         };
@@ -50,12 +47,7 @@ impl Brushable {
 
     /// `saveAdditional`.
     pub fn save(&self, out: &mut Compound) {
-        if let Some(table) = &self.loot_table {
-            out.insert("LootTable", Tag::String(table.clone()));
-            if self.loot_seed != 0 {
-                out.insert("LootTableSeed", Tag::Long(self.loot_seed));
-            }
-        } else if !self.item.is_empty() {
+        if !Loot::save(self.loot.as_deref(), out) && !self.item.is_empty() {
             out.insert("item", crate::inventory::stack_to_nbt(&self.item));
         }
     }
@@ -239,10 +231,9 @@ fn unpack_loot(
     let Some(BlockEntity::Brushable(b)) = level.block_entity_mut(pos) else {
         return;
     };
-    let Some(table) = b.loot_table.take() else {
+    let Some((table, seed)) = b.loot.as_deref_mut().and_then(Loot::take) else {
         return;
     };
-    let seed = b.loot_seed;
     let origin = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,

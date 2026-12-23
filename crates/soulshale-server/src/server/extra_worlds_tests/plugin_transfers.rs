@@ -240,6 +240,99 @@ fn player_moved_while_quitting_is_saved_once_where_it_ends() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// What plugins set of a player between ticks, right after they moved it to another world, is
+/// what a callback of the world it left reads of it: one that reads a value and sets it again
+/// must not undo the write.
+#[test]
+fn values_set_after_a_world_change_are_read_from_other_worlds() {
+    use crate::plugins::PluginWorld;
+    use soulshale_abi::{Value, entities::prop, value_tag};
+    use soulshale_plugin_host::GlobalWorlds;
+    use soulshale_plugin_host::api::{EntitiesRead, EntitiesWrite, Owned, Subject};
+
+    let (dir, mut server) = start("values-after-move", "");
+    let _a = server.join_unread("Traveller", 1, None, 2);
+    server.step_until_held(WorldId(0), 1);
+    // Readers see what was published before their tick.
+    for _ in 0..3 {
+        server.step_once();
+    }
+    let nether = handle(&server.services(), WorldId(1));
+    let frame = server.frame.clone();
+    let a = Uuid::from_u128(1);
+    let mut worlds = lent::LentWorlds::new(&mut server);
+    worlds.lend();
+    // What its world published at the end of its last tick (a listener is there).
+    let source = worlds.world(0).unwrap();
+    let id = source.entities().player_by_uuid(1).unwrap();
+    let old = soulshale_plugin_bridge::player_values(source.entities(), id, 0, 0).unwrap();
+    let presence = &source.entities().player(id).unwrap().connection.presence;
+    presence.publish_joined_values(old);
+    let to = Location {
+        world: nether,
+        pos: Vec3 {
+            x: 0.5,
+            y: 95.,
+            z: 0.5,
+        },
+        yaw: 0.,
+        pitch: 0.,
+    };
+    worlds.move_player_now(1, &to).unwrap();
+    let mut target = PluginWorld(worlds.world(1).unwrap(), &*frame);
+    let written = [
+        (prop::HEALTH, 15),
+        (prop::PLAYER_FOOD, 7),
+        (prop::PLAYER_EXHAUSTION, 1),
+        (prop::PLAYER_XP_LEVEL, 4),
+        (prop::FIRE_TICKS, 60),
+        (prop::AIR, 250),
+        (prop::PLAYER_MAY_FLY, 1),
+        (prop::PLAYER_FLYING, 1),
+        (prop::PLAYER_SELECTED_SLOT, 5),
+    ];
+    for (key, i) in written {
+        let value = Value {
+            tag: value_tag::INT,
+            i,
+            f: 0.,
+            v: Vec3 {
+                x: 0.,
+                y: 0.,
+                z: 0.,
+            },
+            uuid: Uuid::NIL,
+            key: soulshale_abi::key::NONE,
+            text: Str::EMPTY,
+        };
+        target.set(a, key, &value).unwrap();
+        target.wrote(a);
+    }
+    let left = worlds.world(0).unwrap();
+    let (values, travels) = left.entities().elsewhere.values(1).unwrap();
+    assert!(!travels);
+    assert_eq!((values.world, values.generation), (1, nether.generation));
+    assert!((values.pos.y - 95.).abs() < 1e-9);
+    let mut last_tick = 0;
+    PluginWorld(left, &*frame).last_tick(&Subject::Entity(a), &mut |player| {
+        for (key, i) in written {
+            let v = EntitiesRead::get(&*player, a, key).unwrap();
+            #[allow(clippy::cast_possible_truncation, reason = "small whole test values")]
+            let got = if v.tag == value_tag::FLOAT {
+                v.f as i64
+            } else {
+                v.i
+            };
+            assert_eq!(got, i, "property {key}");
+        }
+        last_tick += 1;
+    });
+    assert_eq!(last_tick, 1);
+    drop(worlds);
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Takes the item in the first inventory slot when a menu closes.
 #[derive(Default)]
 struct TakesOnClose(std::sync::atomic::AtomicUsize);

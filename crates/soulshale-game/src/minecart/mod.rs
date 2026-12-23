@@ -17,6 +17,7 @@ pub(crate) mod inside;
 mod movement;
 
 use crate::actions::{Game, VehicleActions};
+use crate::state::block::loot::Loot;
 use soulshale_data::names;
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
@@ -176,7 +177,7 @@ impl MinecartData {
             tick_count: 0,
             random: LegacyRandom::new(seed),
             items: crate::state::cut::Tracked::new(vec![ItemStack::EMPTY; kind.container_size()]),
-            loot_table: None.into(),
+            loot: None.into(),
             enabled: true,
             consumed_item: false,
             fuel: 0,
@@ -259,13 +260,35 @@ impl Entities {
             .map(|b| b.items.as_slice())
     }
 
-    /// `LootTable` and `LootTableSeed` of a container entity that still has its loot to roll.
+    /// The loot of a container entity, `None` for another entity.
     #[inline]
-    pub fn container_loot_mut(&mut self, id: EntityId) -> Option<&mut Option<(String, i64)>> {
-        if self.minecart(id).is_some() {
-            return self.minecart_mut(id).map(|m| &mut *m.loot_table);
+    pub fn container_loot(&self, id: EntityId) -> Option<Option<&Loot>> {
+        if let Some(m) = self.minecart(id) {
+            return (m.kind.container_size() > 0).then_some(m.loot.as_deref());
         }
-        self.boat_mut(id).map(|b| &mut *b.loot_table)
+        self.boat(id)
+            .filter(|b| b.kind.chest)
+            .map(|b| b.loot.as_deref())
+    }
+
+    /// The loot of a container entity, mutably.
+    #[inline]
+    pub fn container_loot_mut(&mut self, id: EntityId) -> Option<&mut Option<Box<Loot>>> {
+        if self.minecart(id).is_some() {
+            return self
+                .minecart_mut(id)
+                .filter(|m| m.kind.container_size() > 0)
+                .map(|m| &mut *m.loot);
+        }
+        self.boat_mut(id)
+            .filter(|b| b.kind.chest)
+            .map(|b| &mut *b.loot)
+    }
+
+    /// Takes the loot table a container entity still has to roll out of it, with its seed.
+    pub(crate) fn take_container_loot(&mut self, id: EntityId) -> Option<(String, i64)> {
+        self.container_loot(id)??.unrolled()?;
+        self.container_loot_mut(id)?.as_deref_mut()?.take()
     }
 
     /// The slots of a container entity, mutably.
@@ -317,7 +340,7 @@ pub fn tick(
         // `onBelowWorld` → `discard`: `AbstractMinecartContainer.remove(DISCARDED)` drops the
         // contents, every slot (empty ones draw their position too).
         if let Some(m) = ents.minecart_mut(id)
-            && m.loot_table.is_none()
+            && Loot::unrolled_of(&m.loot).is_none()
             && !m.items.is_empty()
         {
             let items = std::mem::take(&mut m.items);
@@ -717,9 +740,12 @@ pub fn hurt(
     } else if creative {
         // `discard` → `remove(DISCARDED)`: a container minecart drops its contents.
         let pos = ents.store.get(id).map(|e| e.pos());
-        let taken = ents
-            .minecart_mut(id)
-            .map(|m| (std::mem::take(&mut m.items), m.loot_table.take()));
+        let taken = ents.minecart_mut(id).map(|m| {
+            (
+                std::mem::take(&mut m.items),
+                m.loot.as_deref_mut().and_then(Loot::take),
+            )
+        });
         discard_killed(cx, id);
         if let (Some(pos), Some((items, loot))) = (pos, taken)
             && !items.is_empty()
@@ -794,7 +820,7 @@ fn destroy_minecart(
         }
     }
     let items = std::mem::take(&mut m.items);
-    let loot = m.loot_table.take();
+    let loot = m.loot.as_deref_mut().and_then(Loot::take);
     // `chestVehicleDestroyed`: a player breaking a container minecart angers piglins.
     let anger = matches!(m.kind, MinecartKind::Chest | MinecartKind::Hopper)
         && env.rules.bool(Rule::ENTITY_DROPS)
@@ -854,7 +880,7 @@ impl Entities {
         let Some(at) = self.store.get(id).map(|e| e.pos()) else {
             return;
         };
-        let loot = self.container_loot_mut(id).and_then(Option::take);
+        let loot = self.take_container_loot(id);
         let Some(slots) = self.container_items_mut(id) else {
             return;
         };

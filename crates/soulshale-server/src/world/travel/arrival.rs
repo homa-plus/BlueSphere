@@ -193,6 +193,7 @@ impl ServerWorld {
         if super::step::step(global, pair, departure).is_some() {
             return Err(status::NOT_LOADED);
         }
+        crate::world::republish(&target.level, (global, target.id), Some(uuid));
         Ok(())
     }
 

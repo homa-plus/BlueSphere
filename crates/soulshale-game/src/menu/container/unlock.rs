@@ -1,11 +1,13 @@
 //! What happens before a block's menu opens: its lock (`LockCode.canUnlock`, Bukkit's
-//! `BlockLockCheckEvent`) and a crafter's first results, at the opening itself or ahead of it
+//! `BlockLockCheckEvent`), its loot and a crafter's first results, at the opening itself or ahead of it
 //! for a plugin ([`prepare_with`]).
 
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_protocol::text::Component;
 
-use super::{MenuKind, MenuRequest, Opener, PreparedMenu, Storage, built_menu, with_view};
+use super::{
+    MenuKind, MenuRequest, Opener, PreparedMenu, Storage, built_menu, unpack_loot, with_view,
+};
 use crate::inventory::PlayerInventory;
 use crate::level::Level;
 use crate::sink::PacketSink;
@@ -121,8 +123,8 @@ pub(super) fn unlock(
 }
 
 /// What [`open_with`] does before the player sees a block's menu, for a plugin that opens it
-/// with the same `session` next: the lock and a crafter's first results. The menu open now
-/// stays the player's. Whether the block may open.
+/// with the same `session` next: the lock, the loot table and a crafter's first results. The
+/// menu open now stays the player's. Whether the block may open.
 pub(super) fn prepare_with(
     inv: &mut PlayerInventory,
     level: &mut Level,
@@ -135,7 +137,9 @@ pub(super) fn prepare_with(
     // No window id: it never shows.
     let menu = built_menu(level, request, 0, None);
     let open = inv.container.replace(Box::new(menu));
-    let unlocked = unlock(inv, level, &title, who.spectator, sink);
+    let unlocked = unlock(inv, level, &title, who.spectator, sink)
+        // Without a session [`open_with`] follows at once and rolls it.
+        && (session == 0 || unpack_loot(level, storage, request.player, who.spectator, sink));
     if unlocked {
         crafter_built(inv, level);
     }

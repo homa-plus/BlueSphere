@@ -659,6 +659,18 @@ decl! {
             /// `isSitting`). Setting it runs the game's setter: `ENTITY_TOGGLE` may keep it from
             /// that, a camel sits down or stands up with its sound.
             SITTING = 290,
+            /// Since 1.28. The loot table seed of a chest or hopper minecart or chest boat, an
+            /// INT. It stays when the table is rolled or removed, but is saved only next to a
+            /// table.
+            LOOT_SEED = 291,
+            /// Since 1.28. When such a vehicle last rolled a loot table (Paper's `lastFilled`),
+            /// an INT of milliseconds since 1970, -1 never; read only. Saved in
+            /// `Paper.LootableData`, as on Paper only next to a table.
+            LOOT_LAST_FILLED = 292,
+            /// Since 1.28. When such a vehicle may be filled again (Paper's `nextRefill`), an
+            /// INT of milliseconds since 1970, -1 for none. Only kept and saved like
+            /// `LOOT_LAST_FILLED`: the server refills nothing.
+            LOOT_NEXT_REFILL = 293,
         }
         /// Since 1.13. Why an experience orb was added ([`prop::XP_ORB_REASON`]; Paper's
         /// `ExperienceOrb.SpawnReason`).
@@ -907,6 +919,11 @@ decl! {
             /// (0 main, 1 off hand) as `retrieve` (the fish event included). Writes the rod
             /// damage as an INT; [`status::INVALID_ARGUMENT`] when the owner holds no rod there.
             HOOK_RETRIEVE = 97,
+            /// Since 1.28, for `act_text` too. The name a command block minecart runs its
+            /// command as (`BaseCommandBlock.customName`), not the minecart's own name.
+            /// `act_text` writes it in JSON, empty for none; `act` sets it to the JSON text
+            /// `data` (empty removes it) and writes true.
+            COMMAND_BLOCK_NAME = 98,
             /// Since 1.11, for `act_text`. The entries of a living entity's combat tracker as
             /// an SNBT list of compounds: `type` (the damage type), `causing` and `direct`
             /// (UUIDs as int arrays, missing for none), `pos` (the source position as a double
@@ -1066,7 +1083,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (1, 27), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (1, 28), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.

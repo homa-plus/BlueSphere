@@ -53,11 +53,27 @@ pub(super) fn merge_into(
             merged.insert(key, value.clone());
         }
     }
-    if merged == old || level.load_block_entity_nbt_paper(pos, &merged) {
-        Ok(())
-    } else {
-        Err(status::INVALID_ARGUMENT)
+    if merged == old {
+        return Ok(());
     }
+    let seed = level
+        .block_entity(pos)
+        .and_then(soulshale_game::block::loot_ref)
+        .flatten()
+        .map_or(0, |l| l.seed);
+    if !level.load_block_entity_nbt_paper(pos, &merged) {
+        return Err(status::INVALID_ARGUMENT);
+    }
+    // The seed left of a loot table is not in the data: only a new one replaces it.
+    if seed != 0
+        && merged.get("LootTableSeed").is_none()
+        && let Some(loot) = level
+            .block_entity_mut(pos)
+            .and_then(soulshale_game::block::loot_mut)
+    {
+        super::vehicle_props::set_loot(loot, true, seed);
+    }
+    Ok(())
 }
 
 /// Paper's data of a dimension's own settings; it holds the plugin-set spawn of the default

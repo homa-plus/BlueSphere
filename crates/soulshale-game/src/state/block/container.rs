@@ -8,10 +8,8 @@ pub struct Container {
     pub items: Box<[ItemStack]>,
     /// `CustomName`.
     pub custom_name: Option<Component>,
-    /// `LootTable`: the loot table that fills the container when it is first opened.
-    pub loot_table: Option<String>,
-    /// `LootTableSeed`.
-    pub loot_seed: i64,
+    /// The loot table that fills the container when it is first opened.
+    pub loot: Option<Box<super::loot::Loot>>,
     /// Players that have it open (`ContainerOpenersCounter.openCount`).
     pub openers: i32,
     /// `lock` (`LockCode`).

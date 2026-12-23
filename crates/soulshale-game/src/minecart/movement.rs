@@ -534,7 +534,7 @@ pub(super) fn natural_slowdown(c: &mut Cart<'_, '_>, movement: Vec3) -> Vec3 {
     match m.kind {
         MinecartKind::Chest | MinecartKind::Hopper => {
             let mut keep = 0.98_f32;
-            if m.loot_table.is_none() {
+            if crate::state::block::loot::Loot::unrolled_of(&m.loot).is_none() {
                 let emptiness = 15 - super::container_signal(m);
                 let e = emptiness as f32;
                 keep += e * 0.001;

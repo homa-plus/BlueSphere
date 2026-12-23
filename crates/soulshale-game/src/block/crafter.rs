@@ -15,6 +15,7 @@ use crate::state::level::Level;
 use crate::state::level::block_entity::BlockEntity;
 
 pub use crate::state::block::crafter::Crafter;
+use crate::state::block::loot::Loot;
 
 impl Default for Crafter {
     fn default() -> Self {
@@ -24,8 +25,7 @@ impl Default for Crafter {
             triggered: false,
             crafting_ticks: 0,
             custom_name: None,
-            loot_table: None,
-            loot_seed: 0,
+            loot: None,
             lock: None,
         }
     }
@@ -38,10 +38,7 @@ impl Crafter {
         self.custom_name = super::container::load_name(nbt);
         self.crafting_ticks = int(nbt, "crafting_ticks_remaining").unwrap_or(0);
         self.items.iter_mut().for_each(|s| *s = ItemStack::EMPTY);
-        if let Some(Tag::String(table)) = nbt.get("LootTable") {
-            self.loot_table = Some(table.clone());
-            self.loot_seed = nbt.get("LootTableSeed").and_then(Tag::as_i64).unwrap_or(0);
-        }
+        self.loot = Loot::load(nbt);
         // Also next to a table, like Paper (`super::chest_loot::load`).
         super::container::load_items(nbt, &mut self.items);
         self.disabled = [false; 9];
@@ -63,11 +60,7 @@ impl Crafter {
         super::lock::save(&self.lock, out);
         super::container::save_name(&self.custom_name, out);
         out.insert("crafting_ticks_remaining", Tag::Int(self.crafting_ticks));
-        if let Some(table) = &self.loot_table {
-            out.insert("LootTable", Tag::String(table.clone()));
-            if self.loot_seed != 0 {
-                out.insert("LootTableSeed", Tag::Long(self.loot_seed));
-            }
+        if Loot::save(self.loot.as_deref(), out) {
             super::container::save_items(&self.items, out);
         } else {
             super::container::save_items_always(&self.items, out);

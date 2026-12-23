@@ -105,7 +105,7 @@ fn apply_game_mode(
 /// [`apply_game_mode`] on the world of a player of another world, between its ticks.
 fn apply_in_world(frame: &dyn crate::CommandFrame, target: &Target, mode: GameMode) {
     let (uuid, world) = (target.uuid, target.world);
-    frame.run_in_world(world, move |w| {
+    frame.change_in_world(world, uuid, move |w| {
         let frame = w.frame().arc();
         apply_game_mode(
             w.level_mut(),

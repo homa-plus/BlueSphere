@@ -84,6 +84,11 @@ pub(crate) fn set_property(raw: Ctx, entity: Uuid, prop: u32, value: &Value) -> 
             .as_deref_mut()
             .and_then(|w| w.change_mode(entity.to_u128(), value))
         {
+            if result.is_ok() {
+                // The server made the change, not the player's world: that world learns of it
+                // ([`super::Owned::wrote`]); a listener may have taken the player offline.
+                let _ = super::on_owner(ctx, &subject, |_| Ok(()));
+            }
             return result.map_err(super::Error::from);
         }
         super::on_owner_or_queue(

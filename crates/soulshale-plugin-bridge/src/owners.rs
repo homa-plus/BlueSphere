@@ -110,6 +110,10 @@ impl Owned for PluginWorld<'_> {
         crate::last_tick::visit(self.0.entities(), subject, visitor);
     }
 
+    fn wrote(&self, entity: soulshale_abi::Uuid) {
+        crate::last_tick::rewrite(self, entity);
+    }
+
     fn stamp(&self, take: &Take) -> Option<u64> {
         stamp(self, &self.1.plugin().item_stacks, take)
     }
@@ -252,6 +256,10 @@ impl Owned for LevelView<'_> {
         if let Ok(entities) = self.entities() {
             crate::last_tick::visit(entities, subject, visitor);
         }
+    }
+
+    fn wrote(&self, entity: soulshale_abi::Uuid) {
+        crate::last_tick::rewrite(self, entity);
     }
 }
 

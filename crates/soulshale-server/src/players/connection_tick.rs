@@ -87,8 +87,9 @@ impl WorldPlayers {
         frame: &std::sync::Arc<crate::frame::Frame>,
         world: crate::world::WorldId,
         compute: &Compute,
+        gear: &mut Vec<crate::survival::GearUpdate>,
     ) {
-        self.tick_players(level, global, frame, world);
+        self.tick_players(level, global, frame, world, gear);
         crate::progress::tick_location(
             level,
             global,

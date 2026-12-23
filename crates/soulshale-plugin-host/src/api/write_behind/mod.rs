@@ -347,7 +347,7 @@ impl WriteBehind {
             }
             let result = {
                 let _calling = crate::context::Calling::new(write.plugin, write.callback);
-                (write.apply)(world)
+                super::route::applied(world, &write.subject, &mut write.apply)
             };
             match result {
                 Ok(()) => written.extend(write.guard.iter().map(|(a, _)| a.clone())),

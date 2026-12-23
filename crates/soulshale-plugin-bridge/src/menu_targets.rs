@@ -170,7 +170,10 @@ impl MenuTargetsWrite for PluginWorld<'_> {
         if !self.owns(&Subject::World(target.world)) {
             return Err(Error::code(status::WRONG_OWNER));
         }
-        if !matches!(target.kind, menu_owner::BLOCK | menu_owner::DOUBLE) {
+        if !matches!(
+            target.kind,
+            menu_owner::BLOCK | menu_owner::DOUBLE | menu_owner::ENTITY
+        ) {
             return Ok(true);
         }
         let level = self.0.level_mut();
@@ -178,6 +181,15 @@ impl MenuTargetsWrite for PluginWorld<'_> {
             .entities
             .player_by_uuid(player.to_u128())
             .ok_or_else(|| Error::not_found("missing viewer"))?;
+        if target.kind == menu_owner::ENTITY {
+            let owner = level
+                .entities
+                .store
+                .by_uuid(target.entity.to_u128())
+                .ok_or_else(|| Error::not_found("missing menu owner"))?;
+            return menu::prepare_entity(level, viewer, owner)
+                .ok_or_else(|| Error::not_found("missing viewer"));
+        }
         if !block_there(level, target) {
             return Err(Error::not_found("menu owner replaced"));
         }
