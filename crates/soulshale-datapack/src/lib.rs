@@ -11,6 +11,8 @@
 //! registries (including all worldgen settings) and the tags of every registry.
 
 #![forbid(unsafe_code)]
+// Packs may come from anywhere: every calculation says what happens at the limits.
+#![cfg_attr(not(test), deny(clippy::arithmetic_side_effects))]
 
 pub mod download;
 pub mod files;

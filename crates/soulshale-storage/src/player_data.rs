@@ -480,18 +480,17 @@ impl PlayerDataStore {
             job();
             return;
         };
-        *self
-            .pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(uuid)
-            .or_default() += 1;
+        {
+            let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+            let n = pending.entry(uuid).or_default();
+            *n = n.saturating_add(1);
+        }
         let pending = Arc::clone(&self.pending);
         writer.submit(move || {
             job();
             let mut pending = pending.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(n) = pending.get_mut(&uuid) {
-                *n -= 1;
+                *n = n.saturating_sub(1);
                 if *n == 0 {
                     pending.remove(&uuid);
                 }

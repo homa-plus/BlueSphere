@@ -359,7 +359,7 @@ impl Journal {
         let now = soulshale_platform::time::now();
         let mut pause = lock(&self.pause);
         let lasted = now.saturating_duration_since(*pause.since.get_or_insert(now));
-        pause.until = Some(now + lasted.min(Duration::from_secs(15)));
+        pause.until = now.checked_add(lasted.min(Duration::from_secs(15)));
         drop(pause);
         if lasted >= NOT_READY {
             let e = io::Error::other("a player or entity is still on its way between worlds");
@@ -615,7 +615,7 @@ impl Journal {
             if failed.keys.contains(key) {
                 return true;
             }
-            installed += 1;
+            installed = installed.saturating_add(1);
             match key {
                 Key::Player(id) => {
                     let mut players = lock(&self.players);
@@ -761,14 +761,14 @@ fn install_file(
     entries: &[(&Key, ChunkPos, &Blob)],
 ) -> io::Result<()> {
     let mut batch = Vec::new();
-    let mut size = 0;
+    let mut size = 0usize;
     for (_, pos, b) in entries {
         let key = RecordKey {
             dimension: DimensionId(0),
             stream,
             pos: *pos,
         };
-        size += b.len as usize;
+        size = size.saturating_add(b.len as usize);
         batch.push(if b.len == 0 {
             StoreOp::Delete(key)
         } else {

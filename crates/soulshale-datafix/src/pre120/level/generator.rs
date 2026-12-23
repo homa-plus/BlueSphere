@@ -77,7 +77,9 @@ fn flat_layer(layer: &str, version: i32) -> Result<String, Refusal> {
     } else {
         name.parse::<i32>().map_err(|_| refuse())?
     };
-    let meta = parts.get(name_index + 1).map_or(0, |m| to_int(m, 0));
+    let meta = parts
+        .get(name_index.saturating_add(1))
+        .map_or(0, |m| to_int(m, 0));
     let state = u16::try_from((id << 4) | meta)
         .ok()
         .filter(|&id| id < 4096)

@@ -14,7 +14,7 @@ const TEXT_STEPS: [i32; 3] = [4290_0, 4291_0, 4292_0];
 /// `minecraft:maps/3`) that was written with `data_version`, in place. Ids without fixes since
 /// 1.20 are left as they are.
 pub fn upgrade_saved_data(id: &str, data: &mut Compound, data_version: i64) {
-    let runs = |key: i32| data_version * 10 < i64::from(key);
+    let runs = |key: i32| data_version.saturating_mul(10) < i64::from(key);
     let id = id.strip_prefix("minecraft:").unwrap_or("");
     match id {
         "random_sequences" if runs(3565_0) => {

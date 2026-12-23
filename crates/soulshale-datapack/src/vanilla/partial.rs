@@ -52,7 +52,8 @@ pub(super) fn extract_entry(
     let (offset, compressed) = find_entry(&tail, tail_start, name)
         .ok_or_else(|| fail(format!("{name} not found in the central directory")))?;
     let end = offset
-        .saturating_add(LOCAL_HEADER + name.len() as u64 + MAX_EXTRA)
+        .saturating_add(LOCAL_HEADER + MAX_EXTRA)
+        .saturating_add(name.len() as u64)
         .saturating_add(compressed)
         .min(total);
     let body = open_range(url, offset, end)?;
@@ -193,22 +194,23 @@ impl Inner {
                 .and_then(|rest| rest.windows(4).position(|w| w == b"PK\x07\x08"));
             let Some(found) = found else {
                 from = self.bytes.len().saturating_sub(3).max(from);
-                if !self.has(self.bytes.len() + 1) {
+                if !self.has(self.bytes.len().saturating_add(1)) {
                     return Err("no data descriptor".into());
                 }
                 continue;
             };
-            let at = from + found;
+            let at = from.saturating_add(found);
+            let length = at.saturating_sub(start);
             let record = self.get(at, 20)?;
             let compressed = u32_at(record, 8);
             let next = record.get(16..20);
-            if usize::try_from(compressed).ok() == Some(at - start)
+            if usize::try_from(compressed).ok() == Some(length)
                 && (next == Some(b"PK\x03\x04") || next == Some(b"PK\x01\x02"))
             {
                 let size = usize::try_from(u32_at(record, 12)).map_err(|e| e.to_string())?;
-                return Ok((at - start, u32_at(record, 4), size));
+                return Ok((length, u32_at(record, 4), size));
             }
-            from = at + 1;
+            from = at.saturating_add(1);
         }
     }
 }
@@ -232,7 +234,7 @@ fn read_entries(
     failed: &AtomicBool,
 ) -> Result<usize, String> {
     let mut at = 0;
-    let mut files = 0;
+    let mut files = 0usize;
     while inner.get(at, 4)? == b"PK\x03\x04" && !failed.load(Ordering::Relaxed) {
         let header: [u8; 30] = inner
             .get(at, 30)?
@@ -241,18 +243,31 @@ fn read_entries(
         let flags = u16_at(&header, 6);
         let method = u16_at(&header, 8);
         let name_len = usize::from(u16_at(&header, 26));
-        let start = at + 30 + name_len + usize::from(u16_at(&header, 28));
-        let name = String::from_utf8(inner.get(at + 30, name_len)?.to_vec())
+        let name_at = at.saturating_add(30);
+        let start = name_at
+            .saturating_add(name_len)
+            .saturating_add(usize::from(u16_at(&header, 28)));
+        let name = String::from_utf8(inner.get(name_at, name_len)?.to_vec())
             .map_err(|_| "an entry name is not UTF-8")?;
         let (compressed, crc, size, next) = if flags & 0x8 == 0 {
             let compressed = usize::try_from(u32_at(&header, 18)).map_err(|e| e.to_string())?;
             let size = usize::try_from(u32_at(&header, 22)).map_err(|e| e.to_string())?;
-            (compressed, u32_at(&header, 14), size, start + compressed)
+            (
+                compressed,
+                u32_at(&header, 14),
+                size,
+                start.saturating_add(compressed),
+            )
         } else {
             let (compressed, crc, size) = inner
                 .descriptor(start)
                 .map_err(|e| format!("{name}: {e}"))?;
-            (compressed, crc, size, start + compressed + 16)
+            (
+                compressed,
+                crc,
+                size,
+                start.saturating_add(compressed).saturating_add(16),
+            )
         };
         at = next;
         if name.ends_with('/') || !wanted(&name) {
@@ -272,7 +287,7 @@ fn read_entries(
         if send.send(file).is_err() {
             break;
         }
-        files += 1;
+        files = files.saturating_add(1);
     }
     Ok(files)
 }
@@ -345,7 +360,7 @@ const DEFLATED: u16 = 8;
 
 fn u16_at(bytes: &[u8], i: usize) -> u16 {
     let mut le = [0u8; 2];
-    if let Some(b) = bytes.get(i..i + 2) {
+    if let Some(b) = bytes.get(i..i.saturating_add(2)) {
         le.copy_from_slice(b);
     }
     u16::from_le_bytes(le)
@@ -353,7 +368,7 @@ fn u16_at(bytes: &[u8], i: usize) -> u16 {
 
 fn u32_at(bytes: &[u8], i: usize) -> u32 {
     let mut le = [0u8; 4];
-    if let Some(b) = bytes.get(i..i + 4) {
+    if let Some(b) = bytes.get(i..i.saturating_add(4)) {
         le.copy_from_slice(b);
     }
     u32::from_le_bytes(le)
@@ -481,34 +496,41 @@ fn open_range(url: &str, _start: u64, _end: u64) -> Result<std::io::Empty, Error
 fn find_entry(tail: &[u8], tail_start: u64, name: &str) -> Option<(u64, u64)> {
     let u16_at = |b: &[u8], i: usize| -> Option<usize> {
         Some(usize::from(u16::from_le_bytes(
-            b.get(i..i + 2)?.try_into().ok()?,
+            b.get(i..i.saturating_add(2))?.try_into().ok()?,
         )))
     };
     let u32_at = |b: &[u8], i: usize| -> Option<u32> {
-        Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?))
+        Some(u32::from_le_bytes(
+            b.get(i..i.saturating_add(4))?.try_into().ok()?,
+        ))
     };
     // The end of central directory record: 22 bytes and a comment.
     let eocd = (0..=tail.len().checked_sub(22)?)
         .rev()
-        .find(|&i| tail.get(i..i + 4) == Some(b"PK\x05\x06".as_slice()))?;
-    let directory_size = usize::try_from(u32_at(tail, eocd + 12)?).ok()?;
-    let directory = u64::from(u32_at(tail, eocd + 16)?);
+        .find(|&i| tail.get(i..i.saturating_add(4)) == Some(b"PK\x05\x06".as_slice()))?;
+    let directory_size = usize::try_from(u32_at(tail, eocd.saturating_add(12))?).ok()?;
+    let directory = u64::from(u32_at(tail, eocd.saturating_add(16))?);
     let mut at = usize::try_from(directory.checked_sub(tail_start)?).ok()?;
     let directory_end = at.checked_add(directory_size)?.min(eocd);
     while at < directory_end {
-        if tail.get(at..at + 4) != Some(b"PK\x01\x02".as_slice()) {
+        let entry = tail.get(at..)?;
+        if entry.get(..4) != Some(b"PK\x01\x02".as_slice()) {
             return None;
         }
-        let compressed = u32_at(tail, at + 20)?;
-        let name_len = u16_at(tail, at + 28)?;
-        let extra_len = u16_at(tail, at + 30)?;
-        let comment_len = u16_at(tail, at + 32)?;
-        let offset = u32_at(tail, at + 42)?;
-        if tail.get(at + 46..at + 46 + name_len)? == name.as_bytes() {
+        let compressed = u32_at(entry, 20)?;
+        let name_len = u16_at(entry, 28)?;
+        let extra_len = u16_at(entry, 30)?;
+        let comment_len = u16_at(entry, 32)?;
+        let offset = u32_at(entry, 42)?;
+        if entry.get(46..)?.get(..name_len)? == name.as_bytes() {
             return (compressed != u32::MAX && offset != u32::MAX)
                 .then_some((u64::from(offset), u64::from(compressed)));
         }
-        at += 46 + name_len + extra_len + comment_len;
+        at = at
+            .saturating_add(46)
+            .saturating_add(name_len)
+            .saturating_add(extra_len)
+            .saturating_add(comment_len);
     }
     None
 }

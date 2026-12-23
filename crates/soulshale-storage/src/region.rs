@@ -39,13 +39,14 @@ const MAX_RUN_SECTORS: usize = 256;
 
 /// Locks that keep a backup from copying a region file while a chunk is written into it, by
 /// file name (the same name in other dimensions only shares the lock).
-static GATES: [Mutex<()>; 64] = [const { Mutex::new(()) }; 64];
+static GATES: [Mutex<()>; GATE_COUNT as usize] = [const { Mutex::new(()) }; GATE_COUNT as usize];
+const GATE_COUNT: u64 = 64;
 
 /// Holds the backup lock of the region file `name` (e.g. `r.0.-1.mca`).
 pub fn gate(name: &str) -> MutexGuard<'static, ()> {
     let mut hasher = std::hash::DefaultHasher::new();
     name.hash(&mut hasher);
-    let index = (hasher.finish() % GATES.len() as u64) as usize;
+    let index = (hasher.finish() % GATE_COUNT) as usize;
     GATES[index].lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -96,7 +97,23 @@ const ANVIL_META: RecordMeta = RecordMeta {
 /// Index of a chunk in its region.
 #[inline]
 pub fn slot(pos: ChunkPos) -> usize {
-    jcast::index((pos.x & 31) + (pos.z & 31) * 32)
+    jcast::index((pos.x & 31) | ((pos.z & 31) << 5))
+}
+
+/// The chunk position of `slot` in a region; the inverse of [`slot`]. Region numbers come from file
+/// names, so they wrap like Java's instead of overflowing.
+#[inline]
+pub fn chunk_at(region: (i32, i32), slot: usize) -> ChunkPos {
+    ChunkPos::new(
+        region
+            .0
+            .wrapping_mul(32)
+            .wrapping_add(jcast::len(slot & 31)),
+        region
+            .1
+            .wrapping_mul(32)
+            .wrapping_add(jcast::len(slot / 32)),
+    )
 }
 
 fn invalid(message: String) -> io::Error {
@@ -160,21 +177,18 @@ impl RegionFile {
         let mut header = vec![0u8; HEADER_SECTORS * SECTOR];
         fs::read_exact_at(&region.file, &mut header, 0)?;
         let sectors_in_file = len.div_ceil(SECTOR);
-        for i in 0..1024 {
-            let offset =
-                u32::from_be_bytes(header[i * 4..i * 4 + 4].try_into().unwrap_or_default());
-            region.timestamps[i] = u32::from_be_bytes(
-                header[SECTOR + i * 4..SECTOR + i * 4 + 4]
-                    .try_into()
-                    .unwrap_or_default(),
-            );
+        let (offsets, timestamps) = header.split_at(SECTOR);
+        let (offsets, timestamps) = (offsets.as_chunks::<4>().0, timestamps.as_chunks::<4>().0);
+        for (i, (offset, timestamp)) in offsets.iter().zip(timestamps).enumerate() {
+            let offset = u32::from_be_bytes(*offset);
+            region.timestamps[i] = u32::from_be_bytes(*timestamp);
             let (start, count) = ((offset >> 8) as usize, (offset & 255) as usize);
             if offset == 0 {
                 continue;
             }
             if start < HEADER_SECTORS
                 || count == 0
-                || start + count > sectors_in_file
+                || start.saturating_add(count) > sectors_in_file
                 || !region.is_free(start, count)
             {
                 return Err(invalid(format!(
@@ -202,20 +216,21 @@ impl RegionFile {
     }
 
     fn is_free(&self, start: usize, count: usize) -> bool {
-        (start..start + count).all(|s| !self.used.get(s).copied().unwrap_or(false))
+        (start..start.saturating_add(count)).all(|s| !self.used.get(s).copied().unwrap_or(false))
     }
 
     fn mark(&mut self, start: usize, count: usize, used: bool) {
-        if self.used.len() < start + count {
-            self.used.resize(start + count, false);
+        let end = start.saturating_add(count);
+        if self.used.len() < end {
+            self.used.resize(end, false);
         }
-        self.used[start..start + count].fill(used);
+        self.used[start..end].fill(used);
     }
 
     fn allocate(&mut self, count: usize) -> usize {
         let mut start = HEADER_SECTORS;
         while !self.is_free(start, count) {
-            start += 1;
+            start = start.saturating_add(1);
         }
         self.mark(start, count, true);
         start
@@ -223,14 +238,6 @@ impl RegionFile {
 
     fn external_path(&self, pos: ChunkPos) -> PathBuf {
         self.dir.join(format!("c.{}.{}.mcc", pos.x, pos.z))
-    }
-
-    /// The chunk position of `slot` in a region.
-    fn pos_of(slot: usize, region: (i32, i32)) -> ChunkPos {
-        ChunkPos::new(
-            region.0 * 32 + jcast::len(slot & 31),
-            region.1 * 32 + jcast::len(slot / 32),
-        )
     }
 
     /// Whether a chunk is stored, without reading it.
@@ -291,22 +298,23 @@ impl RegionFile {
         }
         entries.sort_unstable_by_key(|e| e.0);
         entries.dedup_by_key(|e| e.2);
-        let (mut reads, mut bytes) = (0, 0);
+        let (mut reads, mut bytes) = (0usize, 0usize);
         let mut index = 0;
         let mut buffer = Vec::new();
         while index < entries.len() {
             let run_start = entries[index].0;
-            let mut run_end = run_start + entries[index].1;
-            let mut end = index + 1;
+            let mut run_end = run_start.saturating_add(entries[index].1);
+            let mut end = index.saturating_add(1);
             while end < entries.len() {
                 let (start, count, ..) = entries[end];
-                if start > run_end + MAX_GAP_SECTORS
-                    || (start + count).max(run_end) - run_start > MAX_RUN_SECTORS
+                let wanted_end = start.saturating_add(count).max(run_end);
+                if start > run_end.saturating_add(MAX_GAP_SECTORS)
+                    || wanted_end.saturating_sub(run_start) > MAX_RUN_SECTORS
                 {
                     break;
                 }
-                run_end = run_end.max(start + count);
-                end += 1;
+                run_end = wanted_end;
+                end = end.saturating_add(1);
             }
             let run = &entries[index..end];
             index = end;
@@ -315,16 +323,16 @@ impl RegionFile {
                 continue;
             }
             buffer.clear();
-            buffer.resize((run_end - run_start) * SECTOR, 0);
-            reads += 1;
-            bytes += buffer.len();
-            let result = read_sectors(&self.file, &mut buffer, run_start * SECTOR);
+            buffer.resize(run_end.saturating_sub(run_start).saturating_mul(SECTOR), 0);
+            reads = reads.saturating_add(1);
+            bytes = bytes.saturating_add(buffer.len());
+            let result = read_sectors(&self.file, &mut buffer, run_start.saturating_mul(SECTOR));
             for &(start, count, slot, ahead) in run {
                 let record = match &result {
                     Ok(()) => {
-                        let at = (start - run_start) * SECTOR;
-                        let pos = Self::pos_of(slot, region);
-                        let sectors = &buffer[at..at + count * SECTOR];
+                        let at = start.saturating_sub(run_start).saturating_mul(SECTOR);
+                        let pos = chunk_at(region, slot);
+                        let sectors = &buffer[at..at.saturating_add(count.saturating_mul(SECTOR))];
                         let record = self.parse(pos, sectors, count).map(Some);
                         if record.is_err() && !ahead {
                             crate::unreadable::keep_raw(&self.dir, pos, sectors);
@@ -352,7 +360,7 @@ impl RegionFile {
     fn parse(&self, pos: ChunkPos, sectors: &[u8], count: usize) -> io::Result<Vec<u8>> {
         let length = u32::from_be_bytes([sectors[0], sectors[1], sectors[2], sectors[3]]) as usize;
         let id = sectors[4];
-        if length == 0 || length > count * SECTOR - 4 {
+        if length == 0 || length > count.saturating_mul(SECTOR).saturating_sub(4) {
             return Err(invalid(format!(
                 "chunk {pos:?}: invalid length {length} for {count} sectors"
             )));
@@ -360,7 +368,7 @@ impl RegionFile {
         if id & EXTERNAL != 0 {
             let path = self.external_path(pos);
             let data = crate::files::read_limited(&path, crate::files::MAX_FILE)?;
-            let mut record = Vec::with_capacity(data.len() + 1);
+            let mut record = Vec::with_capacity(data.len().saturating_add(1));
             record.push(id & !EXTERNAL);
             record.extend_from_slice(&data);
             Ok(record)
@@ -376,7 +384,7 @@ impl RegionFile {
         compression: Compression,
         data: &[u8],
     ) -> io::Result<()> {
-        let mut record = Vec::with_capacity(data.len() + 1);
+        let mut record = Vec::with_capacity(data.len().saturating_add(1));
         record.push(compression.id());
         record.extend_from_slice(data);
         self.write_record(pos, &record)
@@ -395,7 +403,7 @@ impl RegionFile {
         let _gate = gate(&self.name);
         let index = slot(pos);
         let external_path = self.external_path(pos);
-        let needed = (data.len() + 5).div_ceil(SECTOR);
+        let needed = data.len().saturating_add(5).div_ceil(SECTOR);
         let (id, body): (u8, &[u8]) = if needed > MAX_SECTORS {
             crate::files::write_atomic(&external_path, data, false)?;
             self.stale_external.retain(|&p| p != pos);
@@ -403,14 +411,14 @@ impl RegionFile {
         } else {
             (id, data)
         };
-        let count = (body.len() + 5).div_ceil(SECTOR);
+        let count = body.len().saturating_add(5).div_ceil(SECTOR);
         let start = self.allocate(count);
-        let mut buffer = Vec::with_capacity(count * SECTOR);
-        buffer.extend_from_slice(&(body.len() as u32 + 1).to_be_bytes());
+        let mut buffer = Vec::with_capacity(count.saturating_mul(SECTOR));
+        buffer.extend_from_slice(&(body.len() as u32).saturating_add(1).to_be_bytes());
         buffer.push(id);
         buffer.extend_from_slice(body);
-        buffer.resize(count * SECTOR, 0);
-        if let Err(e) = fs::write_all_at(&self.file, &buffer, (start * SECTOR) as u64) {
+        buffer.resize(count.saturating_mul(SECTOR), 0);
+        if let Err(e) = fs::write_all_at(&self.file, &buffer, start.saturating_mul(SECTOR) as u64) {
             self.mark(start, count, false);
             return Err(e);
         }
@@ -456,8 +464,12 @@ impl RegionFile {
         if self.ordered {
             self.header_dirty = true;
         } else {
-            fs::write_all_at(&self.file, &offset.to_be_bytes(), (index * 4) as u64)?;
-            fs::write_all_at(&self.file, &now.to_be_bytes(), (SECTOR + index * 4) as u64)?;
+            fs::write_all_at(&self.file, &offset.to_be_bytes(), (index << 2) as u64)?;
+            fs::write_all_at(
+                &self.file,
+                &now.to_be_bytes(),
+                (index << 2).saturating_add(SECTOR) as u64,
+            )?;
         }
         let old = std::mem::replace(&mut self.offsets[index], offset);
         self.timestamps[index] = now;
@@ -527,7 +539,7 @@ fn read_sectors(file: &File, buf: &mut [u8], offset: usize) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => {
             let len = usize::try_from(file.metadata()?.len()).unwrap_or(usize::MAX);
             let have = len.saturating_sub(offset).min(buf.len());
-            if have + SECTOR <= buf.len() {
+            if have.saturating_add(SECTOR) <= buf.len() {
                 return Err(e);
             }
             buf[have..].fill(0);

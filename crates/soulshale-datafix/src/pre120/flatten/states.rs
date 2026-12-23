@@ -182,7 +182,9 @@ impl State {
             State::Skull(_, slot) if slot < 4 => {
                 vec![("facing", s(FACINGS[usize::from(slot)]))]
             }
-            State::Skull(_, slot) => vec![("rotation", Cow::Owned((slot - 4).to_string()))],
+            State::Skull(_, slot) => {
+                vec![("rotation", Cow::Owned(slot.saturating_sub(4).to_string()))]
+            }
             State::Door(d) => vec![
                 ("facing", s(FACINGS[usize::from(d.facing) % 4])),
                 ("half", s(if d.upper { "upper" } else { "lower" })),
@@ -205,7 +207,7 @@ impl State {
             State::Banner(_, slot) if slot < 16 => {
                 vec![("rotation", Cow::Owned(slot.to_string()))]
             }
-            State::Banner(_, slot) => vec![("facing", s(FACINGS[usize::from(slot - 16) % 4]))],
+            State::Banner(_, slot) => vec![("facing", s(FACINGS[usize::from(slot % 4)]))],
         }
     }
 
@@ -259,7 +261,7 @@ pub(super) fn skull(key: &str) -> State {
             return Some(State::Skull(kind, u8::try_from(f).ok()?));
         }
         let rotation = (0..16u8).find(|r| r.to_string() == rest)?;
-        Some(State::Skull(kind, rotation + 4))
+        Some(State::Skull(kind, rotation.saturating_add(4)))
     })();
     parsed.unwrap_or(State::Skull(0, 0))
 }
@@ -301,17 +303,23 @@ pub(super) fn bed(facing: &str, occupied: &str, part: &str, color: i32) -> Optio
     let color = u8::try_from(color).ok().filter(|&c| c < 16 && c != 14)?;
     let facing = FACINGS.iter().position(|f| *f == facing)?;
     let part = BED_PARTS.iter().position(|p| *p == (occupied, part))?;
-    Some(State::Bed(color, u8::try_from(facing * 3 + part).ok()?))
+    Some(State::Bed(
+        color,
+        u8::try_from(facing.saturating_mul(3).saturating_add(part)).ok()?,
+    ))
 }
 
 /// `BANNER_BLOCK_MAP.get(rotation or facing + "_" + base)`, `None` without an entry (white).
 pub(super) fn banner(rotation_or_facing: &str, base: i32) -> Option<State> {
     let base = u8::try_from(base).ok().filter(|&b| b < 15)?;
     // The map is keyed by 15 - dye id: base 0 is black.
-    let color = 15 - base;
+    let color = 15u8.saturating_sub(base);
     if let Some(r) = (0..16u8).find(|r| r.to_string() == rotation_or_facing) {
         return Some(State::Banner(color, r));
     }
     let facing = FACINGS.iter().position(|f| *f == rotation_or_facing)?;
-    Some(State::Banner(color, 16 + u8::try_from(facing).ok()?))
+    Some(State::Banner(
+        color,
+        u8::try_from(facing).ok()?.saturating_add(16),
+    ))
 }

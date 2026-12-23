@@ -284,17 +284,17 @@ fn compact_json(text: &str) -> String {
             b'"' => {
                 // Copies the string with its escapes unchanged.
                 let start = i;
-                i += 1;
+                i = i.saturating_add(1);
                 while i < bytes.len() && bytes[i] != b'"' {
-                    i += if bytes[i] == b'\\' { 2 } else { 1 };
+                    i = i.saturating_add(if bytes[i] == b'\\' { 2 } else { 1 });
                 }
-                i = (i + 1).min(bytes.len());
+                i = i.saturating_add(1).min(bytes.len());
                 out.extend_from_slice(&bytes[start..i]);
             }
             b' ' | b'\t' | b'\n' | b'\r' => {
                 let start = i;
                 while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'\n' | b'\r') {
-                    i += 1;
+                    i = i.saturating_add(1);
                 }
                 let before = out.last().copied();
                 let after = bytes.get(i).copied();
@@ -304,7 +304,7 @@ fn compact_json(text: &str) -> String {
             }
             _ => {
                 out.push(b);
-                i += 1;
+                i = i.saturating_add(1);
             }
         }
     }

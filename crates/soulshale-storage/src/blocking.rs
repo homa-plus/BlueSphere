@@ -29,7 +29,7 @@ pub fn run_with(store: &dyn ChunkStore, ops: Vec<StoreOp>, priority: Priority) -
                 if let Some(slot) = results.get_mut(index)
                     && slot.replace(result).is_none()
                 {
-                    missing -= 1;
+                    missing = missing.saturating_sub(1);
                 }
             }
             Ok(Completion::Commit { .. }) => {}

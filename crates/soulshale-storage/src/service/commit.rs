@@ -139,7 +139,7 @@ impl StoreInner {
             }
         }
         let unwritten = self.unwritten();
-        if unwritten + failed.len() == 0 {
+        if unwritten == 0 && failed.is_empty() {
             lock(&self.backoff).reset();
             self.pool.health().report(&self.source(), 0, None);
         } else {

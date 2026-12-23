@@ -102,7 +102,7 @@ fn ops(store: &dyn ChunkStore, ops: Vec<StoreOp>) -> Vec<StoreResult> {
 /// The chunks of a region that have a record in `stream`.
 fn present(target: &Target, stream: Stream, region: (i32, i32)) -> io::Result<Vec<ChunkPos>> {
     let positions: Vec<ChunkPos> = (0..32 * 32)
-        .map(|i| ChunkPos::new(region.0 * 32 + i % 32, region.1 * 32 + i / 32))
+        .map(|i| crate::region::chunk_at(region, i))
         .collect();
     let keys = positions.iter().map(|&pos| {
         StoreOp::Meta(RecordKey {
@@ -291,21 +291,21 @@ pub fn poi_places(
 
 /// Waits for `n` results of a batch; returns how many failed.
 fn wait(inbox: &Receiver<Completion>, n: usize) -> usize {
-    let mut got = 0;
-    let mut failed = 0;
+    let mut got = 0usize;
+    let mut failed = 0usize;
     while got < n {
         match inbox.recv() {
             Ok(Completion::Op { result, .. }) => {
-                got += 1;
+                got = got.saturating_add(1);
                 if let StoreResult::Failed(e) = result {
                     if failed == 0 {
                         log::warn!("Trim: a record could not be changed: {e}");
                     }
-                    failed += 1;
+                    failed = failed.saturating_add(1);
                 }
             }
             Ok(Completion::Commit { .. }) => {}
-            Err(_) => return failed + (n - got),
+            Err(_) => return failed.saturating_add(n.saturating_sub(got)),
         }
     }
     failed
@@ -398,12 +398,14 @@ fn trim_region(
     let Some(removed) = guard.on_owner(candidates, change) else {
         return Ok(None);
     };
-    wait(&inbox, removed.len() * 3);
-    let mut freed = 0;
+    wait(&inbox, removed.len().saturating_mul(3));
+    let mut freed = 0u64;
     if !removed.is_empty() {
         for stream in [Stream::Chunk, Stream::Entities, Stream::Poi] {
             match target.store.compact(stream, region) {
-                Ok(Some((before, after))) => freed += before.saturating_sub(after),
+                Ok(Some((before, after))) => {
+                    freed = freed.saturating_add(before.saturating_sub(after));
+                }
                 Ok(None) => {}
                 Err(e) => log::warn!(
                     "Trim: region {} {} of {} was not compacted: {e}",
@@ -458,7 +460,7 @@ pub fn restore_file(target: &Target, file: &Path, guard: &dyn Guard) -> io::Resu
         None => FileRestored::Gone,
         Some(restored) => FileRestored::Done {
             restored,
-            present: positions.len() as u64 - restored,
+            present: (positions.len() as u64).saturating_sub(restored),
         },
     })
 }

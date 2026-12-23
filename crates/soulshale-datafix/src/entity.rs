@@ -126,7 +126,7 @@ pub(super) fn step(c: &mut Compound, key: i32) {
                         && let Some(slot) = stack.get("Slot")
                     {
                         // `(byte)`.
-                        let slot = (int_or(Some(slot), 2) - 2) as i8;
+                        let slot = int_or(Some(slot), 2).wrapping_sub(2) as i8;
                         stack.insert("Slot", slot);
                     }
                 }
@@ -1031,7 +1031,7 @@ fn block_properties(s: &str) -> Compound {
             reader.skip_ws();
             properties.insert(key, value);
             match reader.peek() {
-                Some(',') => reader.pos += 1,
+                Some(',') => reader.advance(','),
                 Some(_) => break,
                 None => {}
             }
@@ -1058,12 +1058,16 @@ impl Reader<'_> {
 
     fn skip_ws(&mut self) {
         while self.peek().is_some_and(char::is_whitespace) {
-            self.pos += 1;
+            self.pos = self.pos.saturating_add(1);
         }
     }
 
+    fn advance(&mut self, c: char) {
+        self.pos = self.pos.saturating_add(c.len_utf8());
+    }
+
     fn expect(&mut self, c: char) -> Option<()> {
-        (self.peek() == Some(c)).then(|| self.pos += c.len_utf8())
+        (self.peek() == Some(c)).then(|| self.advance(c))
     }
 
     /// A number token: digits, `.` and `-`.
@@ -1073,7 +1077,7 @@ impl Reader<'_> {
             .peek()
             .is_some_and(|c| c.is_ascii_digit() || c == '.' || c == '-')
         {
-            self.pos += 1;
+            self.pos = self.pos.saturating_add(1);
         }
         &self.s[start..self.pos]
     }
@@ -1102,11 +1106,11 @@ impl Reader<'_> {
     /// `readString`: a quoted string or an unquoted one (`0-9A-Za-z_-.+`).
     fn string(&mut self) -> Option<String> {
         if let quote @ ('"' | '\'') = self.peek()? {
-            self.pos += 1;
+            self.pos = self.pos.saturating_add(1);
             let mut out = String::new();
             let mut escaped = false;
             for c in self.s[self.pos..].chars() {
-                self.pos += c.len_utf8();
+                self.advance(c);
                 if escaped {
                     out.push(c);
                     escaped = false;
@@ -1125,7 +1129,7 @@ impl Reader<'_> {
                 .peek()
                 .is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+'))
             {
-                self.pos += 1;
+                self.pos = self.pos.saturating_add(1);
             }
             Some(self.s[start..self.pos].to_owned())
         }

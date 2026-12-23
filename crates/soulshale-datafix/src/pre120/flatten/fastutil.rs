@@ -20,7 +20,7 @@ fn array_size(expected: usize) -> usize {
 fn max_fill(n: usize) -> usize {
     #[allow(clippy::cast_precision_loss, reason = "fastutil's float arithmetic")]
     let fill = (n as f32 * 0.75f32).ceil() as usize;
-    fill.min(n - 1)
+    fill.min(n.saturating_sub(1))
 }
 
 /// An `IntOpenHashSet` (or the keys of an `Int2ObjectOpenHashMap`) without removal.
@@ -44,7 +44,7 @@ impl IntSet {
     pub(super) fn with_expected(expected: usize) -> IntSet {
         let n = array_size(expected);
         IntSet {
-            key: vec![0; n + 1],
+            key: vec![0; n.saturating_add(1)],
             contains_null: false,
             n,
             size: 0,
@@ -59,7 +59,7 @@ impl IntSet {
             match key.get(pos).copied() {
                 Some(0) | None => return Some(pos),
                 Some(current) if current == k => return None,
-                Some(_) => pos = (pos + 1) & mask,
+                Some(_) => pos = pos.wrapping_add(1) & mask,
             }
         }
     }
@@ -72,25 +72,25 @@ impl IntSet {
             }
             self.contains_null = true;
         } else {
-            let Some(pos) = Self::slot(&self.key, self.n - 1, k) else {
+            let Some(pos) = Self::slot(&self.key, self.n.saturating_sub(1), k) else {
                 return false;
             };
             self.key[pos] = k;
         }
         let full = self.size >= self.max_fill;
-        self.size += 1;
+        self.size = self.size.saturating_add(1);
         if full {
-            self.rehash(array_size(self.size + 1));
+            self.rehash(array_size(self.size.saturating_add(1)));
         }
         true
     }
 
     fn rehash(&mut self, n: usize) {
-        let mut key = vec![0; n + 1];
+        let mut key = vec![0; n.saturating_add(1)];
         for i in (0..self.n).rev() {
             let k = self.key[i];
             if k != 0
-                && let Some(pos) = Self::slot(&key, n - 1, k)
+                && let Some(pos) = Self::slot(&key, n.saturating_sub(1), k)
             {
                 key[pos] = k;
             }

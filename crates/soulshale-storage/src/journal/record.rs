@@ -159,8 +159,9 @@ impl Log {
             return false;
         }
         let live: u64 = self.entries.values().map(|b| u64::from(b.len)).sum();
-        self.compact_at = (live * 4).max(self.end + COMPACT_FROM);
-        live * 4 <= self.end
+        let wanted = live.saturating_mul(4);
+        self.compact_at = wanted.max(self.end.saturating_add(COMPACT_FROM));
+        wanted <= self.end
     }
 
     pub fn put(&mut self, key: Key, meta: RecordMeta, bytes: &[u8]) -> io::Result<Blob> {
@@ -175,7 +176,7 @@ impl Log {
             meta,
         };
         fs::write_all_at(&self.file, bytes, self.end)?;
-        self.end += u64::from(blob.len);
+        self.end = self.end.saturating_add(u64::from(blob.len));
         self.entries.insert(key, blob.clone());
         Ok(blob)
     }
@@ -223,20 +224,21 @@ impl Log {
         }
         input.seek(SeekFrom::Start(end))?;
         let mut digest = Sha256::new();
-        let mut left = footer - end;
+        let length = footer.saturating_sub(end);
+        let mut left = length;
         let mut buf = [0; 8192];
         while left > 0 {
             let n = usize::try_from(left.min(8192)).map_err(|_| invalid())?;
             input.read_exact(&mut buf[..n])?;
             digest.update(&buf[..n]);
-            left -= n as u64;
+            left = left.saturating_sub(n as u64);
         }
         digest.update(end.to_le_bytes());
         if <[u8; 32]>::from(digest.finalize()) != expected {
             return Err(invalid());
         }
         input.seek(SeekFrom::Start(end))?;
-        let mut r = input.take(footer - end);
+        let mut r = input.take(length);
         let mut entries = FxHashMap::default();
         while r.limit() > 0 {
             let key = Key::decode(&mut r)?;

@@ -212,7 +212,7 @@ impl LeavesSection {
             return;
         };
         if (1u64 << storage.bits) <= u64::from(id) {
-            let mut grown = Storage::new(storage.bits + 1);
+            let mut grown = Storage::new(storage.bits.saturating_add(1));
             for i in 0..Storage::SIZE {
                 grown.set(i, storage.get(i));
             }
@@ -316,12 +316,12 @@ fn distances(
             }
         }
     }
-    for ix in 1..7 {
-        let previous: Vec<i32> = queue[ix - 1].iter().collect();
+    for ix in 1..7usize {
+        let previous: Vec<i32> = queue[ix.saturating_sub(1)].iter().collect();
         for pos in previous {
             let (x, y, z) = (pos & 15, pos >> 8 & 0xFF, pos >> 4 & 15);
             for [dx, dy, dz] in DIRECTIONS {
-                let (nx, ny, nz) = (x + dx, y + dy, z + dz);
+                let (nx, ny, nz) = (x.wrapping_add(dx), y.wrapping_add(dy), z.wrapping_add(dz));
                 if !(0..=15).contains(&nx) || !(0..=15).contains(&nz) || !(0..=255).contains(&ny) {
                     continue;
                 }
