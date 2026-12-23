@@ -7,14 +7,14 @@
   "command": {
     "common": {
       "check_env": {
-        "command": "rustup run 1.97 rustc --version && rustup run 1.97 cargo --version",
-        "result": "rustc 1.97"
+        "command": "rustup run 1.99.0 rustc --version && rustup run 1.99.0 cargo --version",
+        "result": "rustc 1.99.0"
       },
       "setup_env": {
-        "command": "rustup toolchain install 1.97 --profile minimal"
+        "command": "rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy"
       },
       "build": {
-        "command": "rustup run 1.97 cargo build --release --locked -p pumpkin --manifest-path melonmc-core/source/Cargo.toml --target-dir target --config profile.release.debug=0 --config profile.release.strip=true --config profile.release.incremental=false",
+        "command": "rustup run 1.99.0 cargo build --release --locked -p soulshale --manifest-path soulshale-core/source/Cargo.toml --target-dir target",
         "result": "target/release/soulshale.exe"
       },
       "run": {
@@ -23,14 +23,14 @@
     },
     "debug": {
       "check_env": {
-        "command": "rustup run 1.97 rustc --version && rustup run 1.97 cargo --version",
-        "result": "rustc 1.97"
+        "command": "rustup run 1.99.0 rustc --version && rustup run 1.99.0 cargo --version",
+        "result": "rustc 1.99.0"
       },
       "setup_env": {
-        "command": "rustup toolchain install 1.97 --profile minimal"
+        "command": "rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy"
       },
       "build": {
-        "command": "rustup run 1.97 cargo build --locked -p pumpkin --manifest-path melonmc-core/source/Cargo.toml --target-dir target",
+        "command": "rustup run 1.99.0 cargo build --locked -p soulshale --manifest-path soulshale-core/source/Cargo.toml --target-dir target",
         "result": "target/debug/soulshale.exe"
       },
       "run": {
@@ -39,14 +39,30 @@
     },
     "linux": {
       "check_env": {
-        "command": "rustup run 1.97 rustc --version && rustup run 1.97 cargo --version",
-        "result": "rustc 1.97"
+        "command": "rustup run 1.99.0 rustc --version && rustup run 1.99.0 cargo --version",
+        "result": "rustc 1.99.0"
       },
       "setup_env": {
-        "command": "rustup toolchain install 1.97 --profile minimal"
+        "command": "rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy"
       },
       "build": {
-        "command": "rustup run 1.97 cargo build --release --locked -p pumpkin --manifest-path soulshale-core/source/Cargo.toml --target-dir target --config profile.release.debug=0 --config profile.release.strip=true --config profile.release.incremental=false",
+        "command": "rustup run 1.99.0 cargo build --release --locked -p soulshale --manifest-path soulshale-core/source/Cargo.toml --target-dir target",
+        "result": "target/release/soulshale"
+      },
+      "run": {
+        "command": "./soulshale"
+      }
+    },
+    "macos": {
+      "check_env": {
+        "command": "rustup run 1.99.0 rustc --version && rustup run 1.99.0 cargo --version",
+        "result": "rustc 1.99.0"
+      },
+      "setup_env": {
+        "command": "rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy"
+      },
+      "build": {
+        "command": "rustup run 1.99.0 cargo build --release --locked -p soulshale --manifest-path soulshale-core/source/Cargo.toml --target-dir target",
         "result": "target/release/soulshale"
       },
       "run": {
