@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 )
 
 // PatchFunc применяет патч к содержимому файла и возвращает результат.
@@ -44,14 +43,6 @@ func ApplyDiffs(buildDir string, order []*Package, apply PatchFunc, say Printer)
 			if err != nil {
 				return fmt.Errorf("%s: reading diff %s: %w", p.ID, rel, err)
 			}
-			// CreationTime исходника нужно прочитать до перезаписи.
-			var sourceCreated time.Time
-			if info, statErr := os.Stat(target); statErr == nil {
-				sourceCreated = FileCreationTime(info)
-			} else if !errors.Is(statErr, fs.ErrNotExist) {
-				return fmt.Errorf("%s: diff %s: stat source: %w", p.ID, rel, statErr)
-			}
-
 			src, err := os.ReadFile(target)
 			if errors.Is(err, fs.ErrNotExist) {
 				src = nil
@@ -68,12 +59,6 @@ func ApplyDiffs(buildDir string, order []*Package, apply PatchFunc, say Printer)
 			}
 			if err := os.WriteFile(target, out, 0o644); err != nil {
 				return fmt.Errorf("%s: diff %s: writing result: %w", p.ID, rel, err)
-			}
-			created := laterTime(p.Timestamp, sourceCreated)
-			if !created.IsZero() {
-				if err := setFileCreationTime(target, created); err != nil {
-					return fmt.Errorf("%s: diff %s: setting creation time: %w", p.ID, rel, err)
-				}
 			}
 			say(3, "applied diff %s: %s", p.ID, filepath.ToSlash(rel))
 		}
