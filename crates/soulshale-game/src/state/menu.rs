@@ -54,6 +54,8 @@ pub struct MenuState {
     pub(crate) quickcraft_status: i32,
     pub(crate) quickcraft_type: i32,
     pub(crate) quickcraft_slots: Vec<usize>,
+    /// What a plugin put on the cursor in place of the rest of the drag that ends now.
+    pub(crate) quickcraft_cursor: Option<ItemStack>,
     /// `suppressRemoteUpdates` (while a recipe is placed).
     pub suppress_remote: bool,
     /// Whether the player has infinite materials (creative), as of the last click.

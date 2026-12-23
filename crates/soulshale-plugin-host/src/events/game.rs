@@ -143,6 +143,14 @@ fn removal_of(event: &GameEvent<'_>) -> Option<u128> {
 }
 
 impl PluginHost {
+    /// [`crate::Handover::hold_for_generators`] of the server; just runs `f` without one.
+    pub fn hold_for_generators(&self, world: &mut dyn crate::api::World, f: &mut dyn FnMut()) {
+        match self.inner.server().and_then(|server| server.handover()) {
+            Some(handover) => handover.hold_for_generators(world, f),
+            None => f(),
+        }
+    }
+
     /// Whether a plugin watches the removal of `entity` (`entities.watch_removal`): its
     /// `REMOVE_FROM_WORLD` event is fired while no handler of its kind is armed.
     #[inline]

@@ -99,6 +99,7 @@ impl MenuState {
             quickcraft_status: 0,
             quickcraft_type: -1,
             quickcraft_slots: Vec::new(),
+            quickcraft_cursor: None,
             suppress_remote: false,
             creative: false,
             sounds: Vec::new(),
@@ -150,6 +151,7 @@ impl MenuState {
     pub(crate) fn reset_quickcraft(&mut self) {
         self.quickcraft_status = 0;
         self.quickcraft_slots.clear();
+        self.quickcraft_cursor = None;
     }
 
     /// `transferState(other)` for the player inventory slots both menus show: what the client
@@ -428,10 +430,12 @@ pub struct MenuEventInfo<'a> {
 }
 
 /// The plugin event of a click before it runs: `EventKind::InventoryDrag` for the end of a drag over
-/// slots, `EventKind::InventoryClick` for other clicks (drag steps fire none). `false` when a plugin
+/// slots, `EventKind::InventoryClick` for other clicks (drag steps fire none; a drag over one slot
+/// is a click on it). `false` when a plugin
 /// cancelled it: the caller then skips the click and corrects the client ([`send_all`],
 /// Vanilla's `sendAllDataToRemote`); a cancelled drag is forgotten.
 pub fn click_event<S: crate::hooks::LentMenu>(
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     hooks: &dyn crate::hooks::GameHooks,
     info: MenuEventInfo<'_>,
@@ -439,19 +443,25 @@ pub fn click_event<S: crate::hooks::LentMenu>(
     button: i8,
     input: ContainerInput,
 ) -> bool {
-    let Some(mut ev) = click_record(s.slots(), hooks, info, slot, button, input) else {
+    let Some(mut ev) = click_record(data, s.slots(), hooks, info, slot, button, input) else {
         return true;
     };
     // The handlers' changes to the player's slots, cursor and menu are made at once: the
     // click goes on with them (Bukkit's `setCurrentItem`, `setCursor`).
     hooks.event_lent(info.world, &mut ev, info.player, s);
-    if ev.cancelled && input == ContainerInput::QuickCraft {
-        s.slots_mut().state().reset_quickcraft();
+    if input == ContainerInput::QuickCraft {
+        let state = s.slots_mut().state();
+        if ev.cancelled {
+            state.reset_quickcraft();
+        } else {
+            state.quickcraft_cursor = ev.item_out.as_deref().and_then(crate::hooks::parse_item);
+        }
     }
     !ev.cancelled
 }
 
 pub(crate) fn click_record(
+    data: Option<&soulshale_gamedata::GameData>,
     s: &(impl MenuSlots + ?Sized),
     hooks: &dyn crate::hooks::GameHooks,
     info: MenuEventInfo<'_>,
@@ -461,20 +471,35 @@ pub(crate) fn click_record(
 ) -> Option<crate::hooks::Event> {
     use crate::hooks::EventKind;
     let st = s.state_ref();
-    let ev = if input == ContainerInput::QuickCraft {
+    let (mut slot, mut button, mut input) = (slot, button, input);
+    if input == ContainerInput::QuickCraft {
         let ends = i32::from(button) & 3 == 2 && st.quickcraft_status == 1;
-        if !ends || st.quickcraft_slots.is_empty() || !hooks.wants(EventKind::InventoryDrag) {
+        if !ends || st.quickcraft_slots.is_empty() {
             return None;
         }
+        // `doClick` runs a drag over one slot as a click on it.
+        if let [only] = st.quickcraft_slots[..] {
+            slot = i16::try_from(only).ok()?;
+            button = i8::try_from(st.quickcraft_type).ok()?;
+            input = ContainerInput::Pickup;
+        }
+    }
+    let ev = if input == ContainerInput::QuickCraft {
+        if !hooks.wants(EventKind::InventoryDrag) {
+            return None;
+        }
+        let (results, rest) = drag_results(data, s);
+        let slots: Vec<usize> = results.iter().map(|&(slot, _)| slot).collect();
         crate::hooks::Event {
             entity: info.player,
             key: info.key.to_owned(),
             value: i64::from(slot),
             extra: i64::from(st.quickcraft_type),
             cause: crate::hooks::codes::click::QUICK_CRAFT,
-            item: "{}".to_owned(),
+            // The stacks of the slots after the drag, then what is left on the cursor.
+            item: crate::hooks::items_snbt(results.iter().map(|(_, stack)| stack).chain([&rest])),
             other_item: crate::hooks::item_snbt(&st.carried),
-            text: serde_json::to_string(&st.quickcraft_slots).unwrap_or_default(),
+            text: serde_json::to_string(&slots).unwrap_or_default(),
             flags: info.flags,
             ..crate::hooks::Event::new(EventKind::InventoryDrag)
         }
@@ -755,6 +780,39 @@ pub fn click<S: MenuSlots + ?Sized>(
     }
 }
 
+/// What a drag over the quick craft slots makes of them: the slots that take some of the carried
+/// stack with their stacks afterwards, and what is left on the cursor.
+fn drag_results<S: MenuSlots + ?Sized>(
+    data: Option<&soulshale_gamedata::GameData>,
+    s: &S,
+) -> (Vec<(usize, ItemStack)>, ItemStack) {
+    let st = s.state_ref();
+    let (source, kind) = (&st.carried, st.quickcraft_type);
+    let n = i32::try_from(st.quickcraft_slots.len()).unwrap_or(i32::MAX);
+    let mut remaining = source.count;
+    let mut results = Vec::with_capacity(st.quickcraft_slots.len());
+    for &slot in &st.quickcraft_slots {
+        if can_quick_replace(s, slot, source, true)
+            && s.may_place(data, slot, source)
+            && (kind == 2 || source.count >= n)
+            && s.can_drag_to(slot)
+        {
+            let carry = s.item(slot).count;
+            let max = item::max_stack_size(source).min(s.max_stack(slot, source));
+            let place = match kind {
+                0 => source.count / n,
+                1 => 1,
+                2 => item::max_stack_size(source),
+                _ => source.count,
+            };
+            let new_count = place.saturating_add(carry).min(max);
+            remaining -= new_count - carry;
+            results.push((slot, source.with_count(new_count)));
+        }
+    }
+    (results, source.with_count(remaining))
+}
+
 /// The `QUICK_CRAFT` (drag) branch of `doClick`.
 fn quick_craft<S: MenuSlots + ?Sized>(
     data: Option<&soulshale_gamedata::GameData>,
@@ -779,6 +837,7 @@ fn quick_craft<S: MenuSlots + ?Sized>(
         if valid {
             st.quickcraft_status = 1;
             st.quickcraft_slots.clear();
+            st.quickcraft_cursor = None;
         } else {
             st.reset_quickcraft();
         }
@@ -816,37 +875,16 @@ fn quick_craft<S: MenuSlots + ?Sized>(
             );
             return;
         }
-        let source = st.carried.clone();
-        if source.is_empty() {
+        if st.carried.is_empty() {
             st.reset_quickcraft();
             return;
         }
-        let mut remaining = source.count;
-        let slots = std::mem::take(&mut st.quickcraft_slots);
-        let kind = st.quickcraft_type;
-        let n = i32::try_from(slots.len()).unwrap_or(i32::MAX);
-        for &slot in &slots {
-            let carried = s.state_ref().carried.clone();
-            if can_quick_replace(s, slot, &carried, true)
-                && s.may_place(data, slot, &carried)
-                && (kind == 2 || carried.count >= n)
-                && s.can_drag_to(slot)
-            {
-                let carry = s.item(slot).count;
-                let max = item::max_stack_size(&source).min(s.max_stack(slot, &source));
-                let place = match kind {
-                    0 => source.count / n,
-                    1 => 1,
-                    2 => item::max_stack_size(&source),
-                    _ => source.count,
-                };
-                let new_count = place.saturating_add(carry).min(max);
-                remaining -= new_count - carry;
-                set_by_player(data, s, slot, source.with_count(new_count));
-            }
+        let (results, rest) = drag_results(data, s);
+        for (slot, stack) in results {
+            set_by_player(data, s, slot, stack);
         }
         let st = s.state();
-        st.carried = source.with_count(remaining);
+        st.carried = st.quickcraft_cursor.take().unwrap_or(rest);
         st.reset_quickcraft();
     } else {
         st.reset_quickcraft();

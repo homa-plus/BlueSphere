@@ -34,6 +34,16 @@ version shows its section.
 - Broken data packs are reported instead of stopping the server: very long chains of density
   functions or advancements, and flat worlds with layers above the height limit.
 - A chest boat or mount whose chunk unloads while exactly one player rides it no longer disappears.
+- Creating a world (for example with Multiverse) no longer stops the server while a slow disk writes
+  its files. If the power fails in that moment, the next start creates what is missing again.
+- `save-all` and backups wait up to ten seconds while a player or an entity is on its way between two
+  worlds, instead of failing at once.
+- Loot chests with a treasure map, cartographers and fed dolphins no longer stop the server while a
+  structure is searched: such a chest opens a moment later, once the search is done. The structures
+  are the same as before. `in-background = false` under `[performance.structure-searches]` searches
+  like Vanilla, which the profile `vanilla` does.
+- `/data get entity <player>` also shows `Dimension`, `Paper.SpawnReason` and `Paper.Origin`, like
+  Paper.
 - Each world can have its own game rules, weather, time and difficulty, like on Paper. The new
   option `separate-values` under `[worlds]` in `soulshale.toml` decides: with `"auto"` (default)
   all worlds share them as in Vanilla, and as soon as there are Java plugins in `plugins/` each
@@ -76,6 +86,9 @@ version shows its section.
   piglin drops its inventory only while the `mob_drops` game rule is on.
 - When a player leaves with a menu open, plugins get the close event of that menu, before the quit
   event, as on Paper. What the plugin changes in the player's inventory there is saved.
+- Plugins that listen to structures being generated (`AsyncStructureGenerateEvent`,
+  `AsyncStructureSpawnEvent`), chunk generators and populators can always ask the worlds for blocks,
+  players and entities. Before, such a call sometimes failed while the server waited for the chunk.
 - Plugins can read and write the persistent data of a player or an entity on their own threads. The
   server refused every key there, so HuskSync could not save a player who had such data.
 - Tab list plugins such as TAB show the names and prefixes they set to players who just joined, and
@@ -92,6 +105,11 @@ version shows its section.
   name and player list name (`Player::display_name`, `Player::list_name`), from any thread. The
   Rust SDK also sets the display name (`Player::set_display_name`). Plugin ABI `soulshale.server`
   1.11, `soulshale.players` 1.24.
+- Plugins can show how much memory and CPU the server uses, for example in the tab list: the memory
+  and its limit, the cores in use and the cores it may use (`server::resources`). This works on
+  Linux, Windows and macOS. More in
+  [Tick times, memory and CPU use](docs/plugins-items.md#tick-times-memory-and-cpu-use). Plugin ABI
+  `soulshale.server` 1.12.
 - Native and WebAssembly plugins can schedule tasks on any entity: a task on a mob, display or
   item runs in the world the entity is in, also after a portal, and ends when the entity is gone.
   Before, only players worked and every other entity was "not found".
@@ -166,6 +184,13 @@ version shows its section.
   dead player's menu closes at once for them instead of at the respawn.
 - The damage of a TNT explosion names the TNT that exploded (`EntityDamageEvent.direct`), as on
   Paper: it leaves the world only after its damage and its blocks.
+- What plugins change in more item events counts, as on Paper: the enchantments, the item and the
+  level cost of `EnchantItem`, the stack a hopper or dropper moves (`ItemMove`), and what a drag
+  leaves on the cursor (`InventoryDrag`, which now also names the resulting stacks). A drag over a
+  single slot is a click for plugins, as in Vanilla (plugin ABI `soulshale.events` 1.53).
+- Plugins see with one call which slots of a player's inventory changed (`player_stamps`, plugin
+  ABI `soulshale.inventories` 1.9), and the item a player drops through a plugin may be another one
+  than in the slot (`soulshale.entities` 1.26).
 - Plugins no longer hear of hits on a player that do nothing because the last one was just as
   strong and less than half a second ago (a player in a wall or in lava: every tick).
 - What a plugin sets on a player stays after a death, like on Paper: invulnerable, silent, the
@@ -235,6 +260,8 @@ version shows its section.
 - With `online-mode=false`, nobody can join under the name of a player who is online, whatever the
   case: `steve` is refused while `Steve` plays. `security.unique-offline-names = false` turns this
   off; the `vanilla` and `spigot` profiles let both play, like Vanilla and Paper.
+- The console shows the chat message of a completed advancement ("Steve has made the advancement
+  [Diamonds!]"), as on Paper.
 
 ### Fixes
 

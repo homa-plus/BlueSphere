@@ -685,13 +685,14 @@ fn a_generator_read_of_a_world_waiting_for_its_chunk_is_answered_from_what_it_pu
             });
         });
         owns.recv().expect("owned");
-        let (read, block) = soulshale_handover::as_generator(|| {
+        let (read, block, player) = soulshale_handover::as_generator(|| {
             let mut ctx = CallCtx::thread(&plugin);
             let read = read_on_owner(&mut ctx, &Subject::World(OTHER), |_| Ok(()));
             let reported = plugin.gate.generator.load(Ordering::Relaxed);
             let block = Subject::Block(OTHER, BlockPos { x: 1, y: 2, z: 3 });
             let block = read_on_owner(&mut ctx, &block, |_| Ok(())).map_err(|e| e.code);
-            (read.map(|()| reported), block)
+            let player = read_on_owner(&mut ctx, &player_in(OTHER.index), |_| Ok(()));
+            (read.map(|()| reported), block, player)
         });
         loaded.store(true, Ordering::Release);
         assert_eq!(
@@ -700,8 +701,51 @@ fn a_generator_read_of_a_world_waiting_for_its_chunk_is_answered_from_what_it_pu
             "answered without a warning"
         );
         assert_eq!(block, Err(status::WRONG_OWNER));
+        assert!(player.is_ok(), "as its world published it: {player:?}");
     });
     assert_eq!(plugin.gate.generator.load(Ordering::Relaxed), 1);
+}
+
+/// A world that waits for a chunk lends generator code a view of its step: blocks are read and
+/// written there (the write waits for the next apply point), and a player whose packet loads
+/// the chunk, so it is out of the world, is read as its world published it last.
+#[test]
+fn a_generator_reaches_a_world_that_lends_itself_while_it_loads() {
+    let mut server = Server::default();
+    server.slots.push((OTHER.index, Slot::new("other")));
+    let (_host, plugin, server) = host_with(server);
+    let behind = WriteBehind::new(Arc::new(AtomicBool::new(false)));
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let (server, done, behind) = (&server, &done, &behind);
+        scope.spawn(move || {
+            let slot = server.slot(OTHER);
+            let _owned = slot.own();
+            let mut step = Step {
+                handle: OTHER,
+                behind,
+            };
+            let mut load = soulshale_handover::PollingWait::new(Wait::ChunkLoad);
+            while !done.load(Ordering::Acquire) {
+                slot.hold_for_generators(&mut step, false, || load.serve());
+                std::thread::yield_now();
+            }
+        });
+        soulshale_handover::as_generator(|| {
+            let mut ctx = CallCtx::thread(&plugin);
+            let block = Subject::Block(OTHER, BlockPos { x: 1, y: 2, z: 3 });
+            let read = read_on_owner(&mut ctx, &block, |_| Ok(()));
+            assert!(read.is_ok(), "{read:?}");
+            let write = on_owner_or_queue(&mut ctx, &block, port_write, queue_nothing);
+            assert!(write.is_ok(), "{write:?}");
+            let player = read_on_owner(&mut ctx, &player_in(OTHER.index), |_| Ok(()));
+            assert!(player.is_ok(), "{player:?}");
+        });
+        soulshale_handover::end_leases();
+        done.store(true, Ordering::Release);
+    });
+    assert!(behind.is_pending());
+    assert_eq!(plugin.gate.generator.load(Ordering::Relaxed), 0);
 }
 
 /// A callback that wrote into a world (through a handover) reads it again while the owner

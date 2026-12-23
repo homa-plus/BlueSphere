@@ -126,8 +126,14 @@ pub(crate) fn open_worlds(global: &Global, worlds: &mut [&mut ServerWorld], f: &
 }
 
 /// Runs `f` while this thread holds `worlds` whole: the waits inside `f` lend them to the
-/// threads that wait for them (H).
-pub(crate) fn hold_worlds(global: &Global, worlds: &mut [&mut ServerWorld], f: &mut dyn FnMut()) {
+/// threads that wait for them (H), with `generators` only to generator code
+/// ([`soulshale_handover::Slot::hold_for_generators`]).
+pub(crate) fn hold_worlds(
+    global: &Global,
+    worlds: &mut [&mut ServerWorld],
+    generators: bool,
+    f: &mut dyn FnMut(),
+) {
     let Some((first, rest)) = worlds.split_first_mut() else {
         return f();
     };
@@ -135,11 +141,14 @@ pub(crate) fn hold_worlds(global: &Global, worlds: &mut [&mut ServerWorld], f: &
         Some(slot) => {
             let frame = Arc::clone(first.frame());
             let world: &mut ServerWorld = first;
-            slot.handover
-                .hold(&mut PluginWorld(world, &*frame), true, || {
-                    hold_worlds(global, rest, f);
-                });
+            let mut world = PluginWorld(world, &*frame);
+            let rest = || hold_worlds(global, rest, generators, f);
+            if generators {
+                slot.handover.hold_for_generators(&mut world, true, rest);
+            } else {
+                slot.handover.hold(&mut world, true, rest);
+            }
         }
-        None => hold_worlds(global, rest, f),
+        None => hold_worlds(global, rest, generators, f),
     }
 }

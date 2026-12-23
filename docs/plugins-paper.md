@@ -43,6 +43,7 @@ of Paper's API:
 | `Jukebox`, `JukeboxSong`, custom music discs | A data pack `jukebox_song` in the plugin package, the item's `minecraft:jukebox_playable` component, the sound in a resource pack ([Custom music discs](plugins-items.md#custom-music-discs)) |
 | `StructureManager`, `Structure.place`, `fill` | `raw::structures` ([Structure templates](plugins-worlds.md#structure-templates)) |
 | `Player.displayName`, `playerListName` | `Player::display_name`, `set_display_name`, `list_name`, `set_list_name` ([Names](plugins-items.md#names-message-of-the-day-and-server-version)) |
+| `Server.getTPS`, `getAverageTickTime`; memory and CPU use | `server::stats`, `server::resources` ([Tick times, memory and CPU use](plugins-items.md#tick-times-memory-and-cpu-use)) |
 | `Bukkit.getMinecraftVersion`, `getName`, `getVersion`, `motd` | `server::version`, `server::motd` |
 | `PaperServerListPingEvent` | `event::ServerListPing` |
 | `AsyncPlayerConnectionConfigureEvent` with `sendResourcePacks` | `event::PlayerConfigure`, `add_resource_pack` |

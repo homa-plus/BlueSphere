@@ -155,6 +155,7 @@ world, so a server folder moves between Soulshale and Paper 26 as it is:
 | `data/` | Its other saved data (raids, chunk tickets, ...). |
 | `level.dat` | Soulshale's: its name and its [stored generator choice](#world-generators); Paper and Vanilla ignore it. |
 | `session.lock` | Held while it is loaded. |
+| `soulshale-unfinished-world` | Only while the world is being created, until all its files are safely on the disk. If the power fails in that moment, the next start creates what is missing of the new world again. |
 
 `level.dat` and the world settings are written as soon as the world is created, so plugins that
 check the folder (Multiverse-Core) see a world also when the server stopped before its first
@@ -344,6 +345,8 @@ at the start) stops the start.
 - **Small files** (`level.dat`, player data, `data/`) are written to a temporary file, synced
   and renamed over the old one; `level.dat_old` and `<uuid>.dat_old` keep the previous version
   as in Vanilla.
+- `save-all` and backups wait up to 10 seconds while a player or an entity is on its way between two
+  worlds, so that both worlds are saved together.
 - `save-all flush`, `stop`, Ctrl+C and SIGTERM save every world completely before the server
   exits. `session.lock` keeps a second server from opening the same world.
 - **Something cannot be written** (a full disk, a read-only folder, one broken file): everything
@@ -355,6 +358,11 @@ at the start) stops the start.
     it and the server ends with exit code 1.
   - A record whose file cannot be written waits in `soulshale/transfer.redo` and is written at
     the next start.
+- **After a crash** of a world (an error in the middle of a tick), that world is not saved again:
+  parts of it may be missing at that moment. It keeps its last save. All other worlds and the
+  players go back to that same save, so that no item is lost or there twice. This also happens
+  with the world format `anvil`. The console names the world that is not saved. Beta.37 and older
+  could save the crashed world with parts missing.
 - **Damaged files** are never saved over without a copy: an unreadable chunk, entity or POI
   record goes to `<dimension>/unreadable/` before the chunk is generated again (a chunk from
   before 1.20 is not generated again at all, see [above](#worlds-from-before-120)), a damaged
@@ -363,11 +371,28 @@ at the start) stops the start.
 - **Large records:** a chunk, its entities or a player may take up to 1 GiB uncompressed.
   - Above 100 MiB the server reads a record only if the machine has the memory for it. If not, the
     record stays on disk as it is and the console says how much memory is missing.
-  - Above 1 GiB the largest containers, entities or items are not in the save any more. Each goes
-    to a file in `<dimension>/set-aside/` or `<level>/players/set-aside/` (gzip-compressed NBT),
-    and the console names it. Everything else is saved.
+  - Above 1 GiB the largest containers, entities or items go to files of their own in
+    `<dimension>/set-aside/` or `<level>/players/set-aside/` (gzip-compressed NBT), and the
+    console names them. Everything else is saved in its usual place.
+  - The server puts them back where they were as soon as the chunk or player loads again. So keep
+    both folders with the world, also when you copy or move it; backups contain them.
+  - Files that Beta.37 or older put there are not read on their own: the save does not say where
+    they belong.
   - Older Soulshale versions (up to Beta.36) cannot read a record above 100 MiB. They leave it
     alone and read the rest of the world.
+- **Which server a world belongs to:** `soulshale/transfer.redo` can hold changes for worlds
+  outside the world folder (extra worlds in folders of their own, or the Nether and the End in the
+  `spigot` layout). The server only makes them if it wrote the file itself. It knows this by an id
+  that is the same in `.soulshale-server-id` (in the server folder) and
+  `<level>/soulshale/server-id`.
+  - Copy or move the whole server folder, including `.soulshale-server-id`, and there is nothing
+    to do.
+  - If you copy only a world folder whose server did not stop cleanly, the start stops when the
+    file would change another world. The message names the file. Delete it if the world comes from
+    somewhere else. If it is your own server's, copy the id as the message says and start again.
+  - A world that was stopped cleanly has no such changes and starts everywhere.
+  - Beta.37 and older have no such ids. The first start of a newer version writes them. If the older
+    version was killed and left changes for other worlds, that start stops once with this message.
 - **Symbolic links** inside a world folder are refused at start, like in Vanilla: saves would
   write through them to places outside the world. The world folder itself may be a link.
 
@@ -494,11 +519,34 @@ what it added to the folder, and the header the size of the whole folder.
 
 **Restoring.** A running world is never overwritten. `/soulshale backup restore <backup>`
 (`latest`, a time stamp such as `2026-12-05_15-00-00`, or a backup's name) shows the folders it
-replaces and asks for a confirmation; once confirmed, the restore is applied at the next start
-(`restore-pending.txt` in the server folder), after the world is locked and before it is read:
-the folders are backed up first as the named backup `before-restore`, then emptied and filled
-from the backup. `/soulshale backup restore cancel` drops a scheduled restore. From the command
-line, with the server stopped:
+replaces and asks for a confirmation. Once confirmed, the restore is scheduled in
+`restore-pending.txt` in the server folder, and `backup.keep` does not delete that backup
+meanwhile. `/soulshale backup restore cancel` drops the scheduled restore.
+
+At the next start the server locks the world, and before it reads the world it does this:
+
+```mermaid
+flowchart TD
+    A[Read the whole backup] --> B{Every file there and undamaged,<br>enough disk space?}
+    B -- no --> C[Nothing is changed,<br>the start stops with the reason]
+    B -- yes --> D[Back up the current worlds as before-restore]
+    D --> E[Mark the folders with restore-unfinished.txt]
+    E --> F[Empty and fill the folders]
+    F --> G[Remove the marks, start the server]
+```
+
+- **Something is wrong with the backup:** delete `restore-pending.txt` to start without restoring, or
+  restore another backup.
+- **The restore was interrupted** (a power failure, a full disk): the next start does it again, with
+  the same backup. `before-restore` stays as it was made.
+- **`restore-unfinished.txt` is in the world folder, but no restore is scheduled** (it was cancelled,
+  or the folder was copied): the world is incomplete, and the server does not start with it. Restore a
+  backup, for example `before-restore`. Do not just delete the file: the server would open the
+  incomplete world and generate what is missing.
+
+Beta.37 and older restore without these checks and marks.
+
+From the command line, with the server stopped:
 
 ```sh
 soulshale backup list

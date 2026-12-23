@@ -322,10 +322,10 @@ fn or_published(
     match result {
         Err(e) if e.code == status::WRONG_OWNER => {
             // The owner is this thread, in a use it cannot lend (a permission check while it
-            // sends a command tree, which Paper builds off its main thread): the player as its
-            // world published it last.
+            // sends a command tree, which Paper builds off its main thread), or waits for the
+            // chunk this generator code makes: the player as its world published it last.
             let why = refusal_of(&e);
-            let own = why == Some(Refused::Reentrant);
+            let own = matches!(why, Some(Refused::Reentrant | Refused::Generator));
             last_tick(ctx, subject, f)
                 .or_else(|| published(ctx, subject, f, own))
                 .unwrap_or_else(|| {
@@ -337,7 +337,14 @@ fn or_published(
         }
         // A world that is built and cannot be lent yet: its spawn as its level data gives it;
         // every other read stays not found.
-        Err(e) if e.code == status::NOT_FOUND => building(ctx, subject, f).unwrap_or(Err(e)),
+        // A player whose step waits for a chunk is out of the world it lends generator code.
+        Err(e) if e.code == status::NOT_FOUND => building(ctx, subject, f)
+            .or_else(|| {
+                soulshale_handover::generating()
+                    .then(|| published(ctx, subject, f, true))
+                    .flatten()
+            })
+            .unwrap_or(Err(e)),
         result => result,
     }
 }
@@ -356,8 +363,9 @@ fn building(ctx: &CallCtx<'_, '_>, subject: &Subject, f: &mut Call<'_>) -> Optio
 /// answer of a read its owner could not lend the world for. `None` when it publishes nothing
 /// that answers the read. A write into the world updates what it publishes as it applies (the
 /// spawn's shared cells), so the answer also holds after this callback wrote into the world.
-/// `own`: the owner is this thread ([`REENTRANT`]); a player is then also read as its world
-/// published it at the end of its last tick ([`crate::Handover::published_player`]).
+/// `own`: the owner is this thread ([`REENTRANT`]) or waits for its chunk; a player is then
+/// also read as its world published it at the end of its last tick
+/// ([`crate::Handover::published_player`]).
 fn published(
     ctx: &CallCtx<'_, '_>,
     subject: &Subject,

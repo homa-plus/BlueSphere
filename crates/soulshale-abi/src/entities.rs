@@ -1169,8 +1169,10 @@ interface! {
         /// name).
         fn merge_nbt_bytes(ctx: Ctx, entity: Uuid, nbt: Bytes) [write(entity)];
         /// Since 1.19. Drops count items from a player's inventory slot (0 through 42) as
-        /// one item entity. The slot must still match expected and the item in the spawn
-        /// data must match the requested part. A refused spawn leaves the slot unchanged.
+        /// one item entity. The slot must still match expected. A refused spawn leaves the slot
+        /// unchanged. Until 1.25 the item in the spawn data must match the requested part;
+        /// since 1.26 it may be another one, which drops in place of the items taken, and a
+        /// handler of the spawn may change it too.
         fn drop_slot(ctx: Ctx, player: Uuid, slot: u32, expected: ItemStack, count: u32, spec: In<SpawnSpec>) -> Uuid [write(player)];
         /// Since 1.20. Finalize a mob outside the world. The caller owns the returned
         /// handle until `spawn_prepared` or `discard_prepared`. No spawn event yet.

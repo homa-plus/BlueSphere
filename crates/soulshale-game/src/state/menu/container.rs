@@ -47,6 +47,16 @@ pub struct MenuRequest {
     pub block: BlockId,
 }
 
+/// A container a player used whose loot waits for a structure search: it opens then.
+#[derive(Clone, Debug)]
+pub(crate) struct WaitingMenu {
+    pub request: MenuRequest,
+    /// The world it is in.
+    pub world: u128,
+    /// Its block entities when it was used.
+    pub opened_on: [Option<u32>; 2],
+}
+
 /// What a plugin's [`crate::menu::prepare_block`] did for the menu it opens next.
 #[derive(Clone, Debug)]
 pub(crate) struct PreparedMenu {

@@ -838,6 +838,148 @@ fn a_chunk_load_declines_only_the_generators_of_its_jobs() {
     assert_eq!(world, ["generator"]);
 }
 
+/// Runs a generator call on `slot` in a chunk job of `jobs` on another thread.
+fn generator(
+    slot: &Arc<Slot<Log>>,
+    jobs: u64,
+    whole: bool,
+) -> std::thread::JoinHandle<Result<(), Refused>> {
+    let slot = Arc::clone(slot);
+    spawn(move || {
+        crate::as_job(jobs, || {
+            as_generator(|| {
+                let result = slot.call(whole, |w, _| w.push("generator"));
+                end_leases();
+                result
+            })
+        })
+    })
+}
+
+/// A chunk load that lends a view answers generator code, also on its own thread, declines the
+/// calls of its jobs for the whole world and leaves everyone else to the owner's next safe
+/// point: on the owner's thread and on one that borrowed the world.
+#[test]
+fn a_chunk_load_lends_a_view_to_generators_only() {
+    let slot = Arc::new(Slot::<Log>::new("a"));
+    let wakes = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    slot.wake_with({
+        let wakes = Arc::clone(&wakes);
+        move || {
+            wakes.fetch_add(1, Ordering::Relaxed);
+        }
+    });
+    for own in [true, false] {
+        let owned = own.then(|| slot.own());
+        let plugin = {
+            let slot = Arc::clone(&slot);
+            spawn(move || {
+                let result = slot.call(false, |w, _| w.push("plugin"));
+                end_leases();
+                result
+            })
+        };
+        while !slot.pending() {
+            std::thread::yield_now();
+        }
+        let (view, whole) = (generator(&slot, 1, false), generator(&slot, 1, true));
+        let mut world = Vec::new();
+        let mut load = crate::PollingWait::for_jobs(Wait::ChunkLoad, 1);
+        while !view.is_finished() || !whole.is_finished() {
+            slot.hold_for_generators(&mut world, false, || load.serve());
+            std::thread::yield_now();
+        }
+        slot.hold_for_generators(&mut world, false, || {
+            assert_eq!(slot.call(false, |w, _| w.push("inline")), Ok(()));
+            assert_eq!(slot.call(true, |_, _| ()), Err(Refused::Reentrant));
+        });
+        drop(load);
+        assert_eq!(view.join().expect("view"), Ok(()));
+        assert_eq!(whole.join().expect("whole"), Err(Refused::Generator));
+        assert_eq!(world, ["generator", "inline"]);
+        assert!(!plugin.is_finished(), "a chunk load served a plugin thread");
+        // The requests woke the owner, not every turn of the load.
+        assert!(wakes.load(Ordering::Relaxed) <= 3);
+        while !plugin.is_finished() {
+            slot.serve(&mut world, true);
+            std::thread::yield_now();
+        }
+        assert_eq!(plugin.join().expect("plugin"), Ok(()));
+        drop(owned);
+        wakes.store(0, Ordering::Relaxed);
+    }
+}
+
+/// Two worlds each load a chunk whose generator code reads the other world: both are answered.
+#[test]
+fn two_chunk_loads_whose_generators_ask_the_other_world_end() {
+    let slots = [
+        Arc::new(Slot::<Log>::new("a")),
+        Arc::new(Slot::<Log>::new("b")),
+    ];
+    let loads = [(0, 1), (1, 2)].map(|(own, jobs)| {
+        let (slot, other) = (Arc::clone(&slots[own]), Arc::clone(&slots[1 - own]));
+        spawn(move || {
+            let _owned = slot.own();
+            let job = generator(&other, jobs, false);
+            let mut world = Vec::new();
+            let mut load = crate::PollingWait::for_jobs(Wait::ChunkLoad, jobs);
+            while !job.is_finished() {
+                slot.hold_for_generators(&mut world, false, || load.serve());
+                std::thread::yield_now();
+            }
+            // Until both loads ended the other one may still wait for this world.
+            let answer = job.join().expect("job");
+            let end = soulshale_platform::time::now() + std::time::Duration::from_millis(200);
+            while soulshale_platform::time::now() < end {
+                slot.serve(&mut world, true);
+                std::thread::yield_now();
+            }
+            answer
+        })
+    });
+    for load in loads {
+        assert_eq!(load.join().expect("load"), Ok(()));
+    }
+}
+
+/// The loading thread runs a listener that waits for its plugin's lock, whose holder is
+/// generator code on another thread that reads the world: the lock wait serves it.
+#[test]
+fn a_chunk_load_serves_the_generator_that_holds_the_lock_it_waits_for() {
+    let slot = Arc::new(Slot::<Log>::new("a"));
+    let released = Arc::new(AtomicBool::new(false));
+    let (send, holder) = std::sync::mpsc::channel();
+    let job = {
+        let (slot, released) = (Arc::clone(&slot), Arc::clone(&released));
+        spawn(move || {
+            send.send(crate::thread_token()).expect("send");
+            crate::as_job(1, || {
+                as_generator(|| {
+                    let result = slot.call(false, |w, _| w.push("holder"));
+                    end_leases();
+                    released.store(true, Ordering::Release);
+                    result
+                })
+            })
+        })
+    };
+    let holder = holder.recv().expect("holder");
+    let _owned = slot.own();
+    let mut world = Vec::new();
+    slot.hold_for_generators(&mut world, false, || {
+        crate::as_job(1, || {
+            as_generator(|| {
+                crate::owner_wait_for(Wait::PluginLock, Some(holder), || {
+                    (released.load(Ordering::Acquire) || job.is_finished()).then_some(())
+                });
+            });
+        });
+    });
+    assert_eq!(job.join().expect("job"), Ok(()));
+    assert_eq!(world, ["holder"]);
+}
+
 /// Waits as plugin code does (a Java plugin's `awaitTermination`): without serving anything,
 /// at most `limit`; whether `done` came.
 fn plugin_wait(done: &AtomicBool, limit: std::time::Duration) -> bool {

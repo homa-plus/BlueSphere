@@ -48,6 +48,8 @@ pub struct PluginParts {
     pub worlds: crate::world_slots::WorldSlots,
     /// The registry tags as `/reload` replaces them: hook views read them (a structure search).
     pub tags: soulshale_command_exec::systems::SharedTags,
+    /// The memory and CPU use of the process, read once a plugin asks.
+    pub(crate) resources: crate::resources::ResourceUse,
 }
 
 impl PluginParts {
@@ -73,6 +75,7 @@ impl PluginParts {
             input_waiting: std::sync::atomic::AtomicBool::new(false),
             worlds: crate::world_slots::WorldSlots::default(),
             tags,
+            resources: crate::resources::ResourceUse::default(),
         }
     }
 }
@@ -194,8 +197,9 @@ pub trait PluginFrame: CommandFrame {
 
     /// Runs `f` while this thread holds the worlds that wait for their turn while it ticks
     /// another one (sequential dimensions) whole, so that the waits inside `f` lend them to
-    /// the threads that wait for them (H); just runs `f` otherwise.
-    fn hold_idle_worlds(&self, f: &mut dyn FnMut());
+    /// the threads that wait for them (H), with `generators` only to generator code; just runs
+    /// `f` otherwise.
+    fn hold_idle_worlds(&self, generators: bool, f: &mut dyn FnMut());
 
     /// Runs `f`, a plugin callback at a safe point, with the worlds that wait for their turn
     /// while this thread ticks another one open ([`soulshale_handover::Slot::open`]); just

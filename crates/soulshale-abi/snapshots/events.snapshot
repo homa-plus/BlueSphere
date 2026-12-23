@@ -1511,7 +1511,7 @@ struct ClickEvent size=88 align=8
   item: ItemStack @64
   cursor: ItemStack @72
   flags: u32 @80
-struct DragEvent size=88 align=8
+struct DragEvent size=112 align=8
   header: EventHeader @0
   player: Uuid @16
   menu_type: Str @32
@@ -1519,6 +1519,8 @@ struct DragEvent size=88 align=8
   drag: u32 @64
   cursor: ItemStack @72
   flags: u32 @80
+  results: Items<ItemStack> @88
+  rest: ItemStack @104
 struct CraftPrepareEvent size=64 align=8
   header: EventHeader @0
   player: Uuid @16
@@ -1565,13 +1567,15 @@ struct ItemMoveEvent size=96 align=8
   to: Vec3 @48
   minecart: Uuid @72
   item: ItemStack @88
-struct EnchantEvent size=80 align=8
+struct EnchantEvent size=96 align=8
   header: EventHeader @0
   player: Uuid @16
   pos: BlockPos @32
   item: ItemStack @48
   cost: i32 @56
   enchantments: Str @64
+  button: i32 @80
+  enchantments_out: *constTextOut @88
 struct BrewEvent size=56 align=8
   header: EventHeader @0
   world: WorldHandle @12

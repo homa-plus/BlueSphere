@@ -579,6 +579,12 @@ macro_rules! shim {
         })
         .and_then(|()| $crate::api::write_behind::overlay::patch_contents($first, $holder, $first_slot, $slots))
     };
+    (@owner [$g:ident InventoriesRead $w:ident $h:ident] [read ($s:ident)] $first:ident $out:ident player_stamps ($player:ident,$stamps:ident) [] $types:tt) => {
+        $crate::api::read_inventory($first, $crate::api::Subject::Entity($player), |world| {
+            <dyn $crate::api::WorldRead as InventoriesRead>::player_stamps(world, $player, &mut *$stamps)
+        })
+        .and_then(|()| $crate::api::write_behind::overlay::patch_stamps($first, $player, $stamps))
+    };
     // The reads of an inventory, which a view lending only that inventory answers too.
     (@read InventoriesRead) => { $crate::api::read_inventory };
     (@read $r:ident) => { $crate::api::read };

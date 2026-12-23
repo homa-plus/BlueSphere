@@ -4,6 +4,7 @@
 use soulshale_data::names;
 use soulshale_plugin_host::lockcheck::CheckedMutex;
 use std::collections::HashMap;
+use std::hash::BuildHasher;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError};
 
@@ -431,6 +432,42 @@ impl InventoriesRead for PluginWorld<'_> {
         )?;
         holders::deliver_contents(stacks, items, out)
     }
+
+    fn player_stamps(&self, player: Uuid, out: &mut [u64]) -> Result<()> {
+        let entities = self.0.entities();
+        let id = entity(entities, player.to_u128())?;
+        let player = entities
+            .player(id)
+            .ok_or_else(|| Error::not_found("no such player"))?;
+        stamp_player(&player.inventory, |_| None, out)
+    }
+}
+
+/// The stacks of a player that `player_stamps` reads, in its order.
+pub(crate) const STAMPED: usize = PLAYER_INVENTORY_SLOTS + 1 + 4 + 27;
+
+/// The stamps of a player's stacks; `lent` answers a slot that an event lends elsewhere.
+pub(crate) fn stamp_player<'a>(
+    inventory: &'a PlayerInventory,
+    lent: impl Fn(EntitySlot) -> Option<&'a ItemStack>,
+    out: &mut [u64],
+) -> Result<()> {
+    if out.len() > STAMPED {
+        return Err(Error::invalid("a player has 73 stamped slots"));
+    }
+    for (i, stamp) in out.iter_mut().enumerate() {
+        let slot = match i {
+            0..PLAYER_INVENTORY_SLOTS => EntitySlot::Inventory(i),
+            PLAYER_INVENTORY_SLOTS => EntitySlot::Cursor,
+            42..46 => EntitySlot::Craft(i - 42),
+            _ => EntitySlot::EnderChest(i - 46),
+        };
+        let stack = lent(slot)
+            .or_else(|| items::player_slot_ref(inventory, slot))
+            .unwrap_or(&ItemStack::EMPTY);
+        *stamp = soulshale_base::hash::FxBuildHasher.hash_one(stack).max(1);
+    }
+    Ok(())
 }
 
 impl InventoriesWrite for PluginWorld<'_> {
@@ -768,6 +805,35 @@ impl InventoriesRead for LevelView<'_> {
     fn slot_contents(&self, holder: &Holder, first: u32, out: &mut [SlotContent]) -> Result<()> {
         let items = self.holder_stacks(holder, first, out.len())?;
         holders::deliver_contents(self.stacks, items, out)
+    }
+
+    fn player_stamps(&self, player: Uuid, out: &mut [u64]) -> Result<()> {
+        let uuid = player.to_u128();
+        let entities = self.entities();
+        let inventory = if let Some(inventory) = self.player_inventory(uuid) {
+            inventory
+        } else {
+            let entities = entities?;
+            let id = entity(entities, uuid)?;
+            &entities
+                .player(id)
+                .ok_or_else(|| Error::not_found("no such player"))?
+                .inventory
+        };
+        // A menu over a player's storage holds its slots itself while an event lends it.
+        let storage = self.lent.as_ref().and_then(|(_, lent)| {
+            let (owner, ender) = lent.storage_owner()?;
+            (owner == uuid).then(|| (lent.slots(), ender))
+        });
+        stamp_player(
+            inventory,
+            |slot| match (slot, storage) {
+                (EntitySlot::Inventory(i @ 0..36), Some((slots, false)))
+                | (EntitySlot::EnderChest(i), Some((slots, true))) => Some(slots.item(i)),
+                _ => None,
+            },
+            out,
+        )
     }
 
     fn offers(&self, holder: &Holder, out: &mut dyn FnMut(&MerchantOffer)) -> Result<()> {

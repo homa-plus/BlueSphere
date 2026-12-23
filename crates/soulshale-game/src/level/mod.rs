@@ -28,6 +28,7 @@ pub(crate) mod game_event;
 use crate::state::level::generation;
 pub(crate) mod live;
 pub(crate) use crate::locate;
+mod loads;
 pub(crate) mod mob_env;
 mod neighbors;
 mod root_vehicle;
@@ -60,6 +61,8 @@ pub type SharedRandomSequences = Arc<std::sync::Mutex<RandomSequences>>;
 mod block_entity_runtime_tests;
 #[cfg(test)]
 mod cut_tests;
+#[cfg(test)]
+mod load_tests;
 #[cfg(test)]
 mod physics_batch_tests;
 #[cfg(test)]
@@ -414,6 +417,7 @@ impl Level {
             test_instance_actions: Vec::new(),
             maps: None,
             structure_refs: Arc::default(),
+            searches: crate::state::level::searches::LevelSearches::default(),
             templates: None,
             packs: None,
             min_y,
@@ -950,7 +954,7 @@ impl Level {
     /// re-validate what it read before.
     #[inline]
     pub fn load_chunk(&mut self, chunk: ChunkPos) {
-        if self.chunks.load_now(chunk) {
+        if self.load_now(chunk) {
             self.finish_promotions(&mut Vec::new(), crate::hooks::LentWrites::PluginData);
         }
     }
@@ -959,7 +963,7 @@ impl Level {
     /// site that lent [`crate::hooks::LentWrites::World`] and re-validates on
     /// [`Level::plugin_writes`]): the `CHUNK_LOAD` handlers write blocks at once, as on Paper.
     pub fn load_chunk_for_plugin(&mut self, chunk: ChunkPos) {
-        if self.chunks.load_now(chunk) {
+        if self.load_now(chunk) {
             self.finish_promotions(&mut Vec::new(), crate::hooks::LentWrites::World);
         }
     }

@@ -271,6 +271,7 @@ typedef struct SoulEntityBarInfo SoulEntityBarInfo;
 typedef struct SoulServerStats SoulServerStats;
 typedef struct SoulTickWindowStats SoulTickWindowStats;
 typedef struct SoulServerVersion SoulServerVersion;
+typedef struct SoulServerResources SoulServerResources;
 typedef struct SoulAccessEntry SoulAccessEntry;
 typedef struct SoulDamageSpec SoulDamageSpec;
 typedef struct SoulSpawnSpec SoulSpawnSpec;
@@ -5839,7 +5840,8 @@ struct SoulClickEvent {
 };
 
 /**
- * `INVENTORY_DRAG`.
+ * `INVENTORY_DRAG`: the end of a drag over two slots or more. Since 1.53 a drag over one
+ * slot is the click it is run as (`INVENTORY_CLICK`).
  */
 struct SoulDragEvent {
     /**
@@ -5855,7 +5857,7 @@ struct SoulDragEvent {
      */
     SoulStr menu_type;
     /**
-     * The slots.
+     * The slots; since 1.53 only those that take some of the cursor's stack.
      */
     SoulItems_i32 slots;
     /**
@@ -5863,13 +5865,22 @@ struct SoulDragEvent {
      */
     uint32_t drag;
     /**
-     * The cursor's stack.
+     * The cursor's stack before the drag.
      */
     SoulItemStack cursor;
     /**
      * Bits of `menu_flag`.
      */
     uint32_t flags;
+    /**
+     * Since 1.53. The stack of each of `slots` after the drag.
+     */
+    SoulItems_ItemStack results;
+    /**
+     * Since 1.53. What is left on the cursor after the drag; changeable (write another
+     * stack, which the host copies, or change this one).
+     */
+    SoulItemStack rest;
 };
 
 /**
@@ -6066,7 +6077,9 @@ struct SoulItemMoveEvent {
      */
     SoulUuid minecart;
     /**
-     * The stack moved.
+     * The stack moved. Since 1.53 changeable: write another stack, which the host
+     * copies and puts into the target. A hopper gives one item for it; a dropper keeps
+     * its item then.
      */
     SoulItemStack item;
 };
@@ -6088,17 +6101,30 @@ struct SoulEnchantEvent {
      */
     SoulBlockPos pos;
     /**
-     * The item.
+     * The item. Since 1.53 changeable (write another stack, which the host copies, or
+     * change this one); a changed item is put into its slot even when the event is
+     * cancelled.
      */
     SoulItemStack item;
     /**
-     * The level cost.
+     * The level cost: the levels the player must have (the button takes 1 to 3 of them).
+     * Since 1.53 changeable; above the player's level nothing is enchanted.
      */
     int32_t cost;
     /**
      * The enchantments as SNBT.
      */
     SoulStr enchantments;
+    /**
+     * Since 1.53. The button (0 to 2).
+     */
+    int32_t button;
+    /**
+     * Since 1.53. Replaces the enchantments, as SNBT like `enchantments`; with none
+     * nothing is enchanted. Since 1.53 the event also fires with no `enchantments`
+     * (plugins changed the offers), so that handlers can add some.
+     */
+    const SoulTextOut *enchantments_out;
 };
 
 /**
@@ -8935,6 +8961,37 @@ struct SoulServerVersion {
      * The version of the server software alone, e.g. `0.1.0-beta.36`.
      */
     SoulStr software_version;
+};
+
+/**
+ * Since 1.12. What `resources` reports: the memory and CPU use of the server process.
+ * -1 in a field: not available (the platform does not tell, or no reading yet).
+ */
+struct SoulServerResources {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Resident memory of the process in bytes (the working set on Windows), with the
+     * Java virtual machine of Java plugins; -1 when not available.
+     */
+    int64_t memory_used;
+    /**
+     * The memory limit of the container, service or job the process runs in, in bytes;
+     * -1 without one or when the platform does not tell.
+     */
+    int64_t memory_limit;
+    /**
+     * CPU time over wall time, in cores (1.5: one and a half cores busy), on average
+     * over the last 5 seconds; -1 when not available.
+     */
+    double cpu_used;
+    /**
+     * The cores the process may use: its CPU quota (may be a fraction), else the CPUs
+     * it may run on; -1 when not available.
+     */
+    double cpu_cores;
 };
 
 /**
@@ -13883,7 +13940,7 @@ struct SoulBossBars {
 /* Tier: core. */
 #define SOUL_SERVER_NAME "soulshale.server"
 #define SOUL_SERVER_MAJOR 1
-#define SOUL_SERVER_MINOR 11
+#define SOUL_SERVER_MINOR 12
 struct SoulServer {
     uint32_t size;
     uint16_t major;
@@ -14071,6 +14128,13 @@ struct SoulServer {
      * `SERVER_LIST_PING` handler changes for a single request is not part of it.
      */
     SoulStatus (*motd)(SoulPluginId plugin, SoulStrBuf *out);
+    /**
+     * Since 1.12. The latest reading of the server's memory and CPU use. Never waits: the
+     * first call of any plugin starts the readings, one per second for all plugins, also
+     * while the server is paused. The memory is there a moment after that call, `cpu_used`
+     * a second later; until then they are -1.
+     */
+    SoulStatus (*resources)(SoulPluginId plugin, SoulServerResources *out);
 };
 
 /**
@@ -14265,8 +14329,10 @@ struct SoulEntities {
     SoulStatus (*merge_nbt_bytes)(SoulContext *ctx, SoulUuid entity, SoulBytes nbt);
     /**
      * Since 1.19. Drops count items from a player's inventory slot (0 through 42) as
-     * one item entity. The slot must still match expected and the item in the spawn
-     * data must match the requested part. A refused spawn leaves the slot unchanged.
+     * one item entity. The slot must still match expected. A refused spawn leaves the slot
+     * unchanged. Until 1.25 the item in the spawn data must match the requested part;
+     * since 1.26 it may be another one, which drops in place of the items taken, and a
+     * handler of the spawn may change it too.
      */
     SoulStatus (*drop_slot)(SoulContext *ctx, SoulUuid player, uint32_t slot, SoulItemStack expected, uint32_t count, const SoulSpawnSpec *spec, SoulUuid *out);
     /**
@@ -15315,7 +15381,7 @@ struct SoulItems {
 /* Tier: common. */
 #define SOUL_INVENTORIES_NAME "soulshale.inventories"
 #define SOUL_INVENTORIES_MAJOR 1
-#define SOUL_INVENTORIES_MINOR 8
+#define SOUL_INVENTORIES_MINOR 9
 struct SoulInventories {
     uint32_t size;
     uint16_t major;
@@ -15519,6 +15585,16 @@ struct SoulInventories {
      * `status::INVALID_ARGUMENT` for an unknown item.
      */
     SoulStatus (*set_slot_contents)(SoulContext *ctx, const SoulHolder *holder, uint32_t first, SoulItems_SlotContent contents);
+    /**
+     * Since 1.9. A stamp of each stack of a player, without copying one: equal stamps of a
+     * slot are equal stacks, so a plugin that keeps a copy of them reads only the slots
+     * whose stamp changed. `out[0..41]` are the slots of the inventory (`container.0` to
+     * `35`, the armour from the feet up, the off hand), then the cursor, the 4 slots of the
+     * crafting grid and the 27 of the ender chest; `out` may be shorter. 0 for a slot that
+     * a queued write changes (read it with `slot`). `status::INVALID_ARGUMENT` for a
+     * longer `out`.
+     */
+    SoulStatus (*player_stamps)(SoulContext *ctx, SoulUuid player, SoulItemsMut_u64 out);
 };
 
 /**

@@ -437,7 +437,7 @@ pub type EnchantOffer = (Option<String>, i32, i32);
 
 /// `PrepareItemEnchantEvent`: the enchanting table at `pos` computed `offers` for `item` with
 /// `bonus` bookshelves. `false` when cancelled (no offers); the offers as plugins changed
-/// them otherwise.
+/// them otherwise. The handlers read and write the table's menu `lent` and its world.
 pub fn enchant_prepare(
     hooks: &dyn GameHooks,
     player: u128,
@@ -445,6 +445,7 @@ pub fn enchant_prepare(
     item: &ItemStack,
     bonus: i32,
     offers: &mut [EnchantOffer; 3],
+    lent: &mut dyn crate::hooks::LentMenu,
 ) -> bool {
     use std::fmt::Write as _;
     if !hooks.wants(EventKind::EnchantPrepare) {
@@ -465,7 +466,7 @@ pub fn enchant_prepare(
         text,
         ..Event::new(EventKind::EnchantPrepare)
     };
-    hooks.event(HookWorld::NONE, &mut ev);
+    hooks.event_lent(HookWorld::NONE, &mut ev, player, lent);
     if ev.cancelled {
         return false;
     }
