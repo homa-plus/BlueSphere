@@ -573,29 +573,29 @@ fn shared_click_runs_once_on_what_its_handlers_left() {
     };
     open(&mut level);
     queue(&mut level);
-    finish(&mut level, 0xABCD, false);
+    finish(&mut level, 0xABCD, false, None);
     assert_eq!(store.get(0), Some(stack("diamond", 1)));
     // A handler's no-op write (an empty slot emptied) changes nothing, not even the version.
     queue(&mut level);
     let version = store.version();
     assert!(store.set(5, crate::item::ItemStack::EMPTY));
     assert_eq!(store.version(), version);
-    finish(&mut level, 0xABCD, true);
+    finish(&mut level, 0xABCD, true, None);
     assert!(store.get(0).is_some_and(|s| s.is_empty()));
     assert_eq!(super::cursor(&level, viewer), Some(stack("diamond", 1)));
     // As on Paper, a handler's write stays and the click runs once on it: the diamond is put
     // back next to the handler's gold.
     queue(&mut level);
     store.set(1, stack("gold_ingot", 5));
-    finish(&mut level, 0xABCD, true);
-    finish(&mut level, 0xABCD, true);
+    finish(&mut level, 0xABCD, true, None);
+    finish(&mut level, 0xABCD, true, None);
     assert_eq!(store.get(0), Some(stack("diamond", 1)));
     assert_eq!(store.get(1), Some(stack("gold_ingot", 5)));
     assert!(super::cursor(&level, viewer).is_some_and(|s| s.is_empty()));
     // A click parked on a menu that was replaced since never runs.
     queue(&mut level);
     open(&mut level);
-    finish(&mut level, 0xABCD, true);
+    finish(&mut level, 0xABCD, true, None);
     assert_eq!(store.get(0), Some(stack("diamond", 1)));
 }
 

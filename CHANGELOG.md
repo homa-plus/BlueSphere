@@ -164,6 +164,13 @@ version shows its section.
   dead player's menu closes at once for them instead of at the respawn.
 - The damage of a TNT explosion names the TNT that exploded (`EntityDamageEvent.direct`), as on
   Paper: it leaves the world only after its damage and its blocks.
+- What plugins change in more item events counts, as on Paper: the enchantments, the item and the
+  level cost of `EnchantItem`, the stack a hopper or dropper moves (`ItemMove`), and what a drag
+  leaves on the cursor (`InventoryDrag`, which now also names the resulting stacks). A drag over a
+  single slot is a click for plugins, as in Vanilla (plugin ABI `soulshale.events` 1.53).
+- Plugins see with one call which slots of a player's inventory changed (`player_stamps`, plugin
+  ABI `soulshale.inventories` 1.9), and the item a player drops through a plugin may be another one
+  than in the slot (`soulshale.entities` 1.26).
 - Plugins no longer hear of hits on a player that do nothing because the last one was just as
   strong and less than half a second ago (a player in a wall or in lava: every tick).
 - What a plugin sets on a player stays after a death, like on Paper: invulnerable, silent, the

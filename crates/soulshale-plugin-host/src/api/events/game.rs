@@ -3,7 +3,7 @@
 //! changes of the handlers go back.
 
 use soulshale_abi::events::{self as ev, event};
-use soulshale_abi::{BlockPos, Items, ItemsMut, Uuid, Vec3};
+use soulshale_abi::{BlockPos, Items, ItemsMut, Uuid, Vec3, item_stack};
 
 use super::convert::{Conv, ItemsSlot, from_location};
 use super::text::{json_numbers, json_strings, positions, positions_text};
@@ -59,7 +59,7 @@ pub(crate) fn fire(
         // Entities, projectiles and vehicles.
         2..=4 => entity(e, text, c, conv, h),
         5 => block(e, text, c, conv, h),
-        6 => inventory(e, c, conv, h),
+        6 => inventory(e, text, c, conv, h),
         7 => world(e, c, conv, h),
         _ => false,
     };
@@ -925,7 +925,13 @@ fn world(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) 
     true
 }
 
-fn inventory(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) -> bool {
+fn inventory(
+    e: &mut GameEvent<'_>,
+    text: &mut TextSlot,
+    c: &mut bool,
+    conv: &mut Conv,
+    h: Handlers<'_>,
+) -> bool {
     use soulshale_abi::events::event as k;
     let (player, menu_type) = (u(e.entity), e2_str(e.key));
     match e.kind {
@@ -970,7 +976,15 @@ fn inventory(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'
         }
         k::INVENTORY_DRAG => {
             let (slots, cursor) = (json_numbers(e.text), conv.item(e.other_item));
-            record!(
+            // The slots' stacks, then what is left on the cursor.
+            let mut results = conv.items(e.item);
+            let rest = if results.len() > slots.len() {
+                results.pop().unwrap_or(item_stack::EMPTY)
+            } else {
+                item_stack::EMPTY
+            };
+            let before = conv.snbt(rest);
+            let r = record!(
                 h,
                 c,
                 event::INVENTORY_DRAG,
@@ -981,8 +995,11 @@ fn inventory(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'
                     drag: count(e.extra),
                     cursor,
                     flags: e.flags,
+                    results: Items::new(&results),
+                    rest,
                 }
             );
+            take_item(e, conv, before.as_deref(), r.rest);
         }
         k::CRAFT_PREPARE => {
             let result = conv.item(e.item);
@@ -1032,12 +1049,18 @@ fn inventory(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'
             e.value = i64::from(r.cost);
             take_item(e, conv, before.as_deref(), r.result);
         }
-        _ => return furnace(e, c, conv, h),
+        _ => return furnace(e, text, c, conv, h),
     }
     true
 }
 
-fn furnace(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) -> bool {
+fn furnace(
+    e: &mut GameEvent<'_>,
+    text: &mut TextSlot,
+    c: &mut bool,
+    conv: &mut Conv,
+    h: Handlers<'_>,
+) -> bool {
     use soulshale_abi::events::event as k;
     let (world, at, player) = (conv.world(e.world), pos(e.pos), u(e.entity));
     match e.kind {
@@ -1095,7 +1118,7 @@ fn furnace(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>
         }
         k::INVENTORY_MOVE_ITEM => {
             let item = conv.item(e.item);
-            record!(
+            let r = record!(
                 h,
                 c,
                 event::INVENTORY_MOVE_ITEM,
@@ -1107,10 +1130,15 @@ fn furnace(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>
                     item
                 }
             );
+            // Only another stack counts: hoppers fire this too often to compare SNBT.
+            if r.item != item {
+                e.item_out = Some(conv.snbt(r.item).unwrap_or_else(|| "{}".to_owned()));
+            }
         }
         k::ENCHANT_ITEM => {
             let item = conv.item(e.item);
-            record!(
+            let before = conv.snbt(item);
+            let r = record!(
                 h,
                 c,
                 event::ENCHANT_ITEM,
@@ -1119,9 +1147,13 @@ fn furnace(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>
                     pos: at,
                     item,
                     cost: int(e.value),
-                    enchantments: e2_str(e.text)
+                    enchantments: e2_str(e.text),
+                    button: int(e.extra),
+                    enchantments_out: text.out(),
                 }
             );
+            e.value = i64::from(r.cost);
+            take_item(e, conv, before.as_deref(), r.item);
         }
         k::BREW => {
             let results = conv.items(e.item);
