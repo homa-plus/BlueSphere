@@ -188,6 +188,11 @@ version shows its section.
 - `setFlyAtPlayer` of `PlayerAttemptPickupItemEvent` and `PlayerPickupItemEvent` works as on Paper:
   a plugin can hide that a picked up item flies to the player, or show it although it cancelled the
   event (plugin ABI `soulshale.events` 1.61, for Java plugins with the next Open Bukkit Layer).
+- **Changed for native and WebAssembly plugins:** `chunks.read` and `chunks.write` answer
+  `NOT_LOADED` for a chunk that is not loaded, as documented. Before, it was `NOT_FOUND`, the same as
+  for a world that is not loaded. Reading light, setting biomes, reading and setting block properties
+  and spawning an item or armor stand in an event do the same. Chunk coordinates outside the world
+  are always refused: the world's chunks are -1,875,000 to 1,874,999.
 
 ### Tunnel
 

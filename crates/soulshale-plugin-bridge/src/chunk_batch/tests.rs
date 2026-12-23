@@ -48,15 +48,25 @@ fn a_read_only_view_reads_loaded_chunks() {
         read_bottom(&view, 0, 0, false).map(|s| s.len()),
         Ok(states.len())
     );
-    // A chunk that is not loaded: loading it is the owner's, without LOAD it is not found.
+    // A chunk that is not loaded: loading it is the owner's, without LOAD it is not loaded.
     assert_eq!(
         read_bottom(&view, 1000, 1000, true),
         Err(status::WRONG_OWNER)
     );
     assert_eq!(
         read_bottom(&view, 1000, 1000, false),
-        Err(status::NOT_FOUND)
+        Err(status::NOT_LOADED)
     );
+    // Outside the world, up to the integer limits.
+    for c in [i32::MIN, -1_875_001, 1_875_000, i32::MAX] {
+        for (x, z) in [(c, 0), (0, c)] {
+            assert_eq!(
+                read_bottom(&view, x, z, false),
+                Err(status::INVALID_ARGUMENT),
+                "{x} {z}"
+            );
+        }
+    }
     // A view without the level reads nothing.
     let none = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
     assert_eq!(read_bottom(&none, 0, 0, false), Err(status::WRONG_OWNER));
@@ -96,6 +106,49 @@ fn write<'a>(section: SectionWrite<'a>, entities: &[&str], replace: bool) -> Chu
             .iter()
             .map(|s| soulshale_nbt::snbt::parse_compound(s).expect("snbt"))
             .collect(),
+    }
+}
+
+/// A chunk that is not loaded is `NOT_LOADED`, one outside the world `INVALID_ARGUMENT`, also
+/// with `LOAD` (which loads nothing there).
+#[test]
+fn a_write_names_why_it_has_no_chunk() {
+    let mut level = flat_level();
+    let mut wrote = |x, z, load| {
+        let section = SectionWrite {
+            y: -4,
+            palette: &[],
+            indices: None,
+            biomes: None,
+        };
+        let mut write = write(section, &[], false);
+        (write.x, write.z, write.load) = (x, z, load);
+        write_sections(&mut level, &write, 2)
+    };
+    assert_eq!(wrote(0, 0, false), Ok(0));
+    assert_eq!(wrote(1000, 1000, false), Err(status::NOT_LOADED));
+    for c in [i32::MIN, -1_875_001, 1_875_000, i32::MAX] {
+        for (x, z) in [(c, 0), (0, c)] {
+            for load in [false, true] {
+                assert_eq!(wrote(x, z, load), Err(status::INVALID_ARGUMENT), "{x} {z}");
+            }
+        }
+    }
+}
+
+/// Light and properties of a block outside loaded chunks are `NOT_LOADED` too.
+#[test]
+fn block_reads_outside_loaded_chunks_are_not_loaded() {
+    let level = flat_level();
+    let stacks = Stacks::default();
+    let view = LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
+    for x in [16_000, i32::MIN, i32::MAX] {
+        let light = crate::biomes_light::light(&view, [x, 0, 0]);
+        assert_eq!(light, Err(status::NOT_LOADED), "{x}");
+        let pos = soulshale_abi::BlockPos { x, y: 0, z: 0 };
+        let prop = soulshale_abi::blocks::block_prop::TEMPERATURE;
+        let prop = crate::block_props::get(&view, pos, prop).map_err(|e| e.code);
+        assert_eq!(prop.err(), Some(status::NOT_LOADED), "{x}");
     }
 }
 
