@@ -16,6 +16,7 @@ use crate::event::ResourcePack;
 use crate::item::ItemStack;
 use crate::props::Props;
 use crate::raw;
+use crate::slots::Permission;
 use crate::text::Text;
 
 /// An online player by UUID: messages, titles, sounds, kicks; usable from any thread and
@@ -267,6 +268,20 @@ impl Player {
     /// Whether it has a permission node.
     pub fn has_permission(&self, node: &str) -> Result<bool> {
         raw::commands::has_permission(self.0, node)
+    }
+
+    /// Whether a permission node was allowed or denied to it on purpose, also through a wildcard,
+    /// a group or a parent node; [`Permission::Undefined`] when nobody set it and
+    /// [`Player::has_permission`] answers by a default (operator status and the defaults of
+    /// nodes never count as set). An error when the permission plugin fails: do not take it as
+    /// undefined.
+    pub fn permission_state(&self, node: &str) -> Result<Permission> {
+        use soulshale_abi::commands::permission;
+        Ok(match raw::commands::permission_state(self.0, node)? {
+            permission::ALLOW => Permission::Allow,
+            permission::DENY => Permission::Deny,
+            _ => Permission::Undefined,
+        })
     }
 
     /// Sends it a message on a plugin channel.

@@ -166,7 +166,7 @@ decl! {
             /// the console. A player's command stays `PLAYER`, whoever it runs as.
             ENTITY = 3,
         }
-        /// Answers of a permission provider and of `has_permission`.
+        /// Answers of a permission provider and of [`Commands::permission_state`].
         pub mod permission: u32 {
             /// Denied.
             DENY = 0,
@@ -174,6 +174,13 @@ decl! {
             ALLOW = 1,
             /// Not decided: the server's default applies (operators and the console).
             UNDEFINED = 2,
+            /// Since 1.10, only from a provider: granted, but only by a default the provider
+            /// keeps for the node itself; nobody gave it to the player. `has_permission` and the
+            /// checks of commands take it as `ALLOW`, `permission_state` answers `UNDEFINED`.
+            /// A host before 1.10 takes it as a denial.
+            ALLOW_BY_DEFAULT = 3,
+            /// Since 1.10, only from a provider: as `ALLOW_BY_DEFAULT`, but denied.
+            DENY_BY_DEFAULT = 4,
         }
         /// Flags of [`CommandSpec::flags`]. Since 1.4.
         pub mod command_flag: u32 {
@@ -354,7 +361,7 @@ output_by_pointer!(CommandResult);
 
 interface! {
     /// Command trees, running commands and permissions.
-    pub interface Commands = "soulshale.commands" (1, 9), export soulshale_commands {
+    pub interface Commands = "soulshale.commands" (1, 10), export soulshale_commands {
         /// Adds a command tree, also after `load`: the server adds the trees registered during
         /// a tick at its next tick and sends every player its command tree again. A top-level
         /// name of a server command replaces it (the server's stays as `minecraft:<name>`), one
@@ -434,6 +441,17 @@ interface! {
         /// Since 1.9. Ends a hold of the plugin; [`status::NOT_FOUND`] for one that ended
         /// already.
         fn release_answer(plugin: PluginId, hold: u64) [global];
+        /// Since 1.10. Whether a permission node was allowed or denied to a player on purpose:
+        /// `ALLOW`, `DENY` or `UNDEFINED` of [`permission`], from the same grants and permission
+        /// provider as `has_permission`, on the same threads. A value the provider finds through
+        /// a wildcard, a group or a parent node counts as set. `UNDEFINED`: nobody set the
+        /// node, `has_permission` answers by a default. What an operator may do by being one and
+        /// the defaults of nodes (`register_permission`, `plugin.yml`) never count as set. The
+        /// provider answers for players who are offline as it does in `has_permission`; one that
+        /// cannot tell answers `UNDEFINED`. [`status::ERROR`] when the provider fails (then
+        /// `has_permission` denies): do not take that as `UNDEFINED`. An Open Bukkit Layer built
+        /// before 1.10 reports the defaults of registered Bukkit permissions as set.
+        fn permission_state(plugin: PluginId, player: Uuid, node: Str) -> u32 [host];
     }
 }
 

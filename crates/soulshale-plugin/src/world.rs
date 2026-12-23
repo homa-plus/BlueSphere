@@ -176,6 +176,16 @@ impl BlockState {
         }
         BlockState::parse(&format!("{block}[{}]", props.join(",")))
     }
+
+    /// The state mirrored and then rotated, as in a placed structure template: `rotation` from
+    /// [`abi::structures::rotation`], `mirror` from [`abi::structures::mirror`]. Block entity
+    /// data is not part of a state. [`raw::blocks::transform_states`] turns a whole palette in
+    /// one call.
+    pub fn transformed(self, rotation: u32, mirror: u32) -> Result<BlockState> {
+        let mut out = [self.0];
+        raw::blocks::transform_states(&[self.0], rotation, mirror, &mut out)?;
+        Ok(BlockState(out[0]))
+    }
 }
 
 /// The block and the properties of a state's text (`minecraft:oak_log[axis=y]`).

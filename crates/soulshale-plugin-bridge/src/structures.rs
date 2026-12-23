@@ -301,24 +301,34 @@ impl StructuresRead for LevelView<'_> {
     }
 }
 
-/// The settings of a plugin's placement, checked against the template.
-fn settings(spec: &PlaceSpec, template: &StructureTemplate) -> Result<(BlockPos, PlaceSettings)> {
-    if spec.size < soulshale_abi::size_of::<PlaceSpec>() {
-        return Err(Error::invalid("the place spec is too small"));
-    }
-    let rotation = match spec.rotation {
+/// A plugin's rotation constant.
+pub(super) fn rotation_of(rotation: u32) -> Result<Rotation> {
+    Ok(match rotation {
         rotation::NONE => Rotation::None,
         rotation::CLOCKWISE_90 => Rotation::Clockwise90,
         rotation::CLOCKWISE_180 => Rotation::Clockwise180,
         rotation::COUNTERCLOCKWISE_90 => Rotation::Counterclockwise90,
         _ => return Err(Error::invalid("unknown rotation")),
-    };
-    let mirror = match spec.mirror {
+    })
+}
+
+/// A plugin's mirror constant.
+pub(super) fn mirror_of(mirror: u32) -> Result<Mirror> {
+    Ok(match mirror {
         mirror::NONE => Mirror::None,
         mirror::LEFT_RIGHT => Mirror::LeftRight,
         mirror::FRONT_BACK => Mirror::FrontBack,
         _ => return Err(Error::invalid("unknown mirror")),
-    };
+    })
+}
+
+/// The settings of a plugin's placement, checked against the template.
+fn settings(spec: &PlaceSpec, template: &StructureTemplate) -> Result<(BlockPos, PlaceSettings)> {
+    if spec.size < soulshale_abi::size_of::<PlaceSpec>() {
+        return Err(Error::invalid("the place spec is too small"));
+    }
+    let rotation = rotation_of(spec.rotation)?;
+    let mirror = mirror_of(spec.mirror)?;
     if !(0.0..=1.0).contains(&spec.integrity) {
         return Err(Error::invalid("the integrity is outside 0 to 1"));
     }

@@ -1,4 +1,4 @@
-abi 1.9
+abi 1.10
 type CommandFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,invocation:*constCommandInvocation,result:*muti32,)->Status
 type SuggestFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constSuggestRequest,sink:*constListSink<Str>,)->Status
 const node::LITERAL: u32 = 0
@@ -57,6 +57,8 @@ const sender::ENTITY: u32 = 3
 const permission::DENY: u32 = 0
 const permission::ALLOW: u32 = 1
 const permission::UNDEFINED: u32 = 2
+const permission::ALLOW_BY_DEFAULT: u32 = 3
+const permission::DENY_BY_DEFAULT: u32 = 4
 const command_flag::ASYNC_SUGGEST: u32 = 1
 const permission_default::FALSE: u32 = 0
 const permission_default::TRUE: u32 = 1
@@ -127,7 +129,7 @@ struct SuggestRequest size=72 align=8
   yaw: f32 @52
   pitch: f32 @56
   start: *mutu32 @64
-struct Commands size=136 align=8
+struct Commands size=144 align=8
   add(plugin:PluginId,spec:In<CommandSpec>) [host] @8
   run_console(plugin:PluginId,line:Str) [global] @16
   update(plugin:PluginId,player:Uuid) [global] @24
@@ -144,3 +146,4 @@ struct Commands size=136 align=8
   answer(plugin:PluginId,answer:u64,text:Str) [global] @112
   hold_answer(plugin:PluginId,answer:u64)->u64 [global] @120
   release_answer(plugin:PluginId,hold:u64) [global] @128
+  permission_state(plugin:PluginId,player:Uuid,node:Str)->u32 [host] @136
