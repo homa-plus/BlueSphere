@@ -13417,7 +13417,7 @@ struct SoulEvents {
 /* Tier: core. */
 #define SOUL_COMMANDS_NAME "soulshale.commands"
 #define SOUL_COMMANDS_MAJOR 1
-#define SOUL_COMMANDS_MINOR 9
+#define SOUL_COMMANDS_MINOR 10
 struct SoulCommands {
     uint32_t size;
     uint16_t major;
@@ -13533,6 +13533,19 @@ struct SoulCommands {
      * already.
      */
     SoulStatus (*release_answer)(SoulPluginId plugin, uint64_t hold);
+    /**
+     * Since 1.10. Whether a permission node was allowed or denied to a player on purpose:
+     * `ALLOW`, `DENY` or `UNDEFINED` of `permission`, from the same grants and permission
+     * provider as `has_permission`, on the same threads. A value the provider finds through
+     * a wildcard, a group or a parent node counts as set. `UNDEFINED`: nobody set the
+     * node, `has_permission` answers by a default. What an operator may do by being one and
+     * the defaults of nodes (`register_permission`, `plugin.yml`) never count as set. The
+     * provider answers for players who are offline as it does in `has_permission`; one that
+     * cannot tell answers `UNDEFINED`. `status::ERROR` when the provider fails (then
+     * `has_permission` denies): do not take that as `UNDEFINED`. An Open Bukkit Layer built
+     * before 1.10 reports the defaults of registered Bukkit permissions as set.
+     */
+    SoulStatus (*permission_state)(SoulPluginId plugin, SoulUuid player, SoulStr node, uint32_t *out);
 };
 
 /**
@@ -15041,7 +15054,7 @@ struct SoulWorlds {
 /* Tier: common. */
 #define SOUL_BLOCKS_NAME "soulshale.blocks"
 #define SOUL_BLOCKS_MAJOR 1
-#define SOUL_BLOCKS_MINOR 16
+#define SOUL_BLOCKS_MINOR 17
 struct SoulBlocks {
     uint32_t size;
     uint16_t major;
@@ -15272,6 +15285,16 @@ struct SoulBlocks {
      * Also in `load`.
      */
     SoulStatus (*state_outline)(SoulPluginId plugin, SoulBlockState state, SoulBlockPos pos, const SoulListSink_Aabb *out);
+    /**
+     * Since 1.17. Mirrors and then rotates block states, as placing a structure template
+     * does (`state.mirror(mirror).rotate(rotation)`): `out[i]` is `states[i]` turned;
+     * `rotation` and `mirror` as in a `PlaceSpec` of `soulshale.structures`.
+     * `block_state::NONE` stays, and so does a state without a direction. `out` has the length of `states` and does not overlap it.
+     * `status::INVALID_ARGUMENT` for another length, an unknown state, rotation or mirror;
+     * nothing is written then. Reads no world. It turns only the states: positions, block
+     * entity data (e.g. the text of a sign, a jigsaw's joint) and entities are the caller's.
+     */
+    SoulStatus (*transform_states)(SoulPluginId plugin, SoulItems_BlockState states, uint32_t rotation, uint32_t mirror, SoulItemsMut_BlockState out);
 };
 
 /**
@@ -18336,11 +18359,13 @@ struct SoulTranslations {
 #define SOUL_SENDER_ENTITY 3u
 
 /**
- * Answers of a permission provider and of `has_permission`.
+ * Answers of a permission provider and of `Commands::permission_state`.
  */
 #define SOUL_PERMISSION_DENY 0u
 #define SOUL_PERMISSION_ALLOW 1u
 #define SOUL_PERMISSION_UNDEFINED 2u
+#define SOUL_PERMISSION_ALLOW_BY_DEFAULT 3u
+#define SOUL_PERMISSION_DENY_BY_DEFAULT 4u
 
 /**
  * Flags of `CommandSpec::flags`. Since 1.4.

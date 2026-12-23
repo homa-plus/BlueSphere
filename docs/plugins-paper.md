@@ -15,6 +15,7 @@ of Paper's API:
 | Custom `Event` classes | Plugin events by name (`load.on_custom`, `ctx.fire`) |
 | Brigadier commands (Paper command API) | `Command::literal`, `Command::argument`, `ArgType` |
 | `Permission`, `hasPermission` | `load.permission`, `Player::has_permission` |
+| `isPermissionSet`, `permissionValue` | `Player::permission_state` ([Permissions](plugins-commands.md#permissions)) |
 | `BukkitScheduler`, Folia's region and entity schedulers | `scheduler::run_on(Owner::..)`, `every`, `run_async` |
 | The main thread | Owners: a world, a region, an entity; `Exclusive` for every world |
 | `Player.sendMessage`, titles, action bar, tab list, sounds, particles | `Player::send`, `title`, `action_bar`, `tab_list`, `sound`, `particles` |
@@ -25,6 +26,7 @@ of Paper's API:
 | `PersistentDataContainer` | Persistent data of entities, players and item stacks |
 | `MobGoals`, `Pathfinder` | `Goal`, `ContextGoal`, `navigate`, `move_to`, `set_target` |
 | `Block`, `BlockData` | `ctx.world(w).block(pos)`, `BlockState` |
+| `BlockData.rotate`, `mirror` | `BlockState::transformed`, `raw::blocks::transform_states` |
 | `TileState` | `block_entity`, `merge_block_entity` |
 | `World` (time, weather, game rules, border) | `World`, `WorldMut` |
 | `WorldCreator` | `World::create`, `NewWorld` |
