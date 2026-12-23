@@ -404,6 +404,8 @@ fn removed_pickup(hooks: &Arc<dyn GameHooks + Send>) -> (Level, EntityId) {
     let (mut level, player, item) = player_at_item(hooks);
     collect(&mut level, Some(&**hooks));
     assert!(level.entities.item(item).is_none());
+    // The plugin's own drop of the item would be a second one: all of it went to the player.
+    assert!(level.entities.remains(99).is_some_and(|taken| taken >= 4));
     (level, player)
 }
 

@@ -151,7 +151,7 @@ impl WriteBehind {
     ) {
         let take = take.map(|(take, stamp)| Taken {
             take,
-            stamp,
+            stamp: Some(stamp),
             carried: None,
             parts: Vec::new(),
         });
@@ -343,10 +343,7 @@ impl WriteBehind {
             if matches!(write.subject, Subject::Entity(e) if Some(e.to_u128()) == held) {
                 return Some(kept(write, writes, &*world, &written));
             }
-            if let Some(taken) = write
-                .take
-                .take_if(|t| world.stamp(&t.take) != Some(t.stamp))
-            {
+            if let Some(taken) = write.take.take_if(|t| !t.unchanged(&*world)) {
                 too_late.add(&*world, write.plugin, write.callback, taken);
                 continue;
             }

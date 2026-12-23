@@ -7,16 +7,18 @@
 //! it out again is dropped. A write an event could make at once waits for the removal it copies
 //! ([`WriteBehind::holds_back`]).
 
-use soulshale_abi::PluginId;
+use soulshale_abi::{PluginId, Uuid};
 
 use super::super::{Subject, World};
-use super::{QueuedWrite, Seen, Take, WriteBehind, WriteCall};
+use super::{Aspect, QueuedWrite, Seen, Take, WriteBehind, WriteCall};
 
 /// What the game left of an entity it took out of the world in a step ([`super::super::Owned::remains`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Remains {
     /// Nothing: it hit something, exploded, or a plugin removed it.
     Nothing,
+    /// This many of its item, which a player took although a plugin removed the entity.
+    Count(i32),
     /// What it was or carried may be somewhere else now: picked up, merged, landed, dropped.
     Elsewhere,
 }
@@ -45,8 +47,9 @@ pub struct Copies {
 /// What a taking write takes, noted when the plugin makes the write.
 pub(super) struct Taken {
     pub(super) take: Take,
-    /// The stamp of its subject then.
-    pub(super) stamp: u64,
+    /// The stamp of its subject then; `None` for an entity the plugin removed at once
+    /// ([`WriteBehind::note_removed`]).
+    pub(super) stamp: Option<u64>,
     /// For an entity what it was and carried ([`super::super::Owned::carried`]); `None` when the
     /// world cannot tell.
     pub(super) carried: Option<Vec<Carried>>,
@@ -71,21 +74,26 @@ impl Taken {
         };
         Taken {
             take,
-            stamp,
+            stamp: Some(stamp),
             carried,
             parts: Vec::new(),
         }
     }
 
+    /// Whether its subject is as it was then.
+    pub(super) fn unchanged(&self, world: &dyn World) -> bool {
+        self.stamp.is_some() && world.stamp(&self.take) == self.stamp
+    }
+
     /// Notes what the game took of the entity since this was noted, before writes that wait
     /// apply; `false` for `game` when a plugin's write changed it, not the game.
     pub(super) fn settle(&mut self, world: &dyn World, game: bool) {
+        if !self.unchanged(world) {
+            return;
+        }
         let (Take::Entity(entity), Some(before)) = (&self.take, &mut self.carried) else {
             return;
         };
-        if world.stamp(&self.take) != Some(self.stamp) {
-            return;
-        }
         let Some(now) = world.carried(*entity) else {
             return;
         };
@@ -160,6 +168,13 @@ impl TooLate {
         };
         let barred = match (remains, taken.carried) {
             (Some(Remains::Nothing), _) => Barred::Copies(taken.parts),
+            (None, _) if taken.stamp.is_none() => Barred::Copies(taken.parts),
+            (Some(Remains::Count(took)), Some(mut carried)) => {
+                for c in &mut carried {
+                    c.count = c.count.min(took);
+                }
+                Barred::Copies(carried)
+            }
             (Some(Remains::Elsewhere), Some(mut carried)) => {
                 carried.extend(taken.parts);
                 Barred::Copies(carried)
@@ -197,14 +212,36 @@ impl TooLate {
 
 /// Whether `take` removes an entity whose removal waits already: the second removal is checked as
 /// the first, and so is what its callback hands out.
-pub(super) fn removal_waits(queue: &super::WriteBehind, take: &Take) -> bool {
-    matches!(take, Take::Entity(_))
-        && queue
-            .seen(&take.aspect(), |seen| matches!(seen, Seen::Removed))
-            .unwrap_or(false)
+pub(super) fn removal_waits(queue: &WriteBehind, take: &Take) -> bool {
+    matches!(take, Take::Entity(entity) if queue.removal_waits(entity.to_u128()))
 }
 
 impl WriteBehind {
+    /// Whether a plugin's removal of the entity waits: on Paper it is gone already, so nothing
+    /// may take it or ask plugins about it again.
+    pub fn removal_waits(&self, entity: u128) -> bool {
+        self.seen(&Aspect::Location(entity), |seen| {
+            matches!(seen, Seen::Removed)
+        })
+        .unwrap_or(false)
+    }
+
+    /// Notes that the calling callback removed `entity`, which `carried` this, at once: what it
+    /// hands out later is checked at the apply point against what the game took all the same.
+    pub fn note_removed(&self, entity: Uuid, carried: Vec<Carried>) {
+        let taken = Taken {
+            take: Take::Entity(entity),
+            stamp: None,
+            carried: Some(carried),
+            parts: Vec::new(),
+        };
+        let (subject, apply) = (
+            Subject::Entity(entity),
+            Box::new(|_: &mut dyn World| Ok(())),
+        );
+        self.push_guarded("", subject, Some(taken), Vec::new(), Vec::new(), apply);
+    }
+
     /// Whether `write` to `subject`, which the calling callback could make at once, has to wait: it
     /// hands out what an entity carried whose removal by the same callback waits. Only the next
     /// apply point knows whether the game took that entity.

@@ -1165,6 +1165,12 @@ impl GameHooks for Hooks<'_> {
             .is_some_and(|slot| slot.writes.waits_for(player))
     }
 
+    fn removal_waits(&self, entity: u128) -> bool {
+        self.slot
+            .get()
+            .is_some_and(|slot| slot.writes.removal_waits(entity))
+    }
+
     fn entity_damage(
         &self,
         world: soulshale_game::hooks::DamageWorld<'_>,

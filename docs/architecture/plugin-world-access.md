@@ -207,13 +207,19 @@ flowchart TD
     logs an error line naming the plugin. Paper has both then; here it exists once.
   - *The entity stayed, but the game took a part of it* (an almost full hopper): the removal
     applies, and the part counts as elsewhere (`Taken::settle`).
+  - *Removed at once, but taken all the same*: `EntityPickupItemEvent` lends the entities writable,
+    and as on Paper the player still gets the stack of an item its handlers removed. The removal
+    leaves a note in the queue (`WriteBehind::note_removed`), and the pickup notes how many the
+    player got (`Entities::note_picked_up`): that many are copies.
   - *Not known*: the entity lives on (its chunk unloaded, it is in another world), or it is a mob,
     whose loot is not known. The callback's remaining writes are dropped, as for every other take.
 
   Every callback that removed the entity is checked, also at a later apply point. Where an event
   lends its level writable (`InventoryPickupItemEvent`), a removal waits but a drop could apply at
   once. A write that would copy what a waiting removal of the same callback took waits as well
-  (`WriteBehind::holds_back`); every other write still applies at once. Not covered: a drop made
+  (`WriteBehind::holds_back`); every other write still applies at once. While the removal waits,
+  no hopper and no player picks the entity up and no pickup event fires for it again
+  (`GameHooks::removal_waits`): on Paper it is gone. Not covered: a drop made
   before the removal, and writes to the acting player's own inventory, which the game reads next.
 - **Known limits.** A write that needs the mob's tick (a piglin's dance, a sniffer's state) or a
   player's connection (view and simulation distance) waits for the phase boundary. Made in an

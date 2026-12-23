@@ -23,7 +23,7 @@ pub fn take(
         .store
         .for_each_non_player_in(reach, |e| projectiles.push(e));
     for p in projectiles {
-        if cancelled(level, player, id, p) {
+        if level.removal_waits(p) || cancelled(level, player, id, p) {
             continue;
         }
         if super::projectile::try_pickup(&mut level.entities, p, player, id) {

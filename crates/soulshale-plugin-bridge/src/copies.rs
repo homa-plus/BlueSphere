@@ -119,11 +119,10 @@ fn data_stamp(stack: &Stack) -> u64 {
 
 /// What the game left of `entity` ([`Owned::remains`]).
 pub(super) fn remains<W: ReadWorld + ?Sized>(w: &W, entity: Uuid) -> Option<Remains> {
-    let elsewhere = w.entities().ok()?.remains(entity.to_u128())?;
-    Some(if elsewhere {
-        Remains::Elsewhere
-    } else {
-        Remains::Nothing
+    Some(match w.entities().ok()?.remains(entity.to_u128())? {
+        0 => Remains::Nothing,
+        i32::MAX => Remains::Elsewhere,
+        count => Remains::Count(count),
     })
 }
 

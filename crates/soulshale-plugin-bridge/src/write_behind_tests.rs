@@ -794,6 +794,35 @@ fn copies_of_a_removed_item_wait_for_what_the_game_takes() {
     }
 }
 
+/// A handler of a player's pickup removes the item at once, and the player gets it all the same:
+/// of what the handler drops, only what the player did not get stays.
+#[test]
+fn copies_of_an_item_removed_at_once_are_what_the_player_took() {
+    for (took, lies) in [(0, Some(6)), (5, Some(1)), (6, None)] {
+        let (mut level, _) = level_with_diamonds(6);
+        let stacks = Stacks::default();
+        let behind = WriteBehind::new(Arc::new(AtomicBool::new(false)));
+        let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+        view.behind = Some(&behind);
+        view.lent_entities = Some(&mut level.entities);
+        view.remove(Uuid::from_u128(ITEM)).expect("removed");
+        drop(view);
+        assert!(level.entities.store.by_uuid(ITEM).is_none());
+        behind.push(
+            Subject::World(WORLD),
+            None,
+            Vec::new(),
+            drop_of(&format!("{DIAMOND}6")),
+        );
+        if took > 0 {
+            level.entities.note_picked_up(ITEM, took);
+        }
+        apply_on_level(&mut level, &stacks, &behind, None);
+        let left = lying(&level, DROPPED).and_then(|item| item.get("count")?.as_i64());
+        assert_eq!(left, lies, "{took} taken");
+    }
+}
+
 /// What an entity is and carries counts wherever it is saved: a falling block's state, which is
 /// only a name for a default state, and what a chest boat holds.
 #[test]
