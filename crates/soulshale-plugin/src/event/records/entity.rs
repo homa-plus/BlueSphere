@@ -1291,7 +1291,7 @@ impl<'a> ProjectileHitEvent<'a> {
 
 ///  `POTION_SPLASH`. Since 1.3.
 ///
-/// The record of [`PotionSplash`](super::super::PotionSplash), [`AreaEffectCloudApply`](super::super::AreaEffectCloudApply).
+/// The record of [`PotionSplash`](super::super::PotionSplash), [`AreaEffectCloudApply`](super::super::AreaEffectCloudApply), [`PotionWaterSplash`](super::super::PotionWaterSplash).
 #[derive(Debug)]
 pub struct PotionSplashEvent<'a> {
     raw: &'a mut abi::events::PotionSplashEvent,
@@ -1339,5 +1339,31 @@ impl<'a> PotionSplashEvent<'a> {
     ///  entity out).
     pub fn intensities(&mut self) -> &mut [f64] {
         self.lent.items_mut(self.raw.intensities)
+    }
+
+    ///  Since 1.59. The entity the potion hit (`Uuid::NIL` for a block or none).
+    pub fn hit(&self) -> abi::Uuid {
+        self.raw.hit
+    }
+
+    ///  Since 1.59. The block the potion hit.
+    pub fn pos(&self) -> abi::BlockPos {
+        self.raw.pos
+    }
+
+    ///  Since 1.59. Its state (`block_state::NONE` when the potion hit no block).
+    pub fn state(&self) -> abi::BlockState {
+        self.raw.state
+    }
+
+    ///  Since 1.59. The face hit, one of `face`.
+    pub fn face(&self) -> u32 {
+        self.raw.face
+    }
+
+    ///  Since 1.59. `POTION_WATER_SPLASH`: bits of `potion_water` in the order of
+    ///  `entities`; changeable. Empty for the other kinds.
+    pub fn water(&mut self) -> &mut [u32] {
+        self.lent.items_mut(self.raw.water)
     }
 }

@@ -144,6 +144,7 @@ decl! {
             UNLEASH_ENTITY = 7,
             /// `ExpBottleEvent`: the bottle `entity` breaks and drops `value` experience
             /// (changeable); `flags` 1 shows the effect (changeable); `other` the entity hit.
+            /// Since 1.59 `flags` 2 when it hit the block `pos` at face `cause` (`Direction` index).
             EXP_BOTTLE = 8,
             /// `FireworkExplodeEvent`: the firework `entity` is about to explode. Cancellable.
             FIREWORK_EXPLODE = 9,
@@ -240,7 +241,9 @@ decl! {
             OPEN_SIGN = 34,
             /// Since 1.10. Bukkit's `LingeringPotionSplashEvent`: the lingering potion `entity`
             /// broke and made the area effect cloud `other` (`holder`: the entity it hit).
-            /// Cancellable: the cloud goes again.
+            /// Cancellable: the cloud goes again. Since 1.59 also of a potion without effects, with
+            /// the cloud not in the world yet: `flags` 1 when it hit the block `pos` at face `cause`
+            /// (`Direction` index), 2 keeps a cloud without effects (changeable, not set at first).
             LINGERING_SPLASH = 35,
             /// Since 1.11. Paper's `PlayerAttackEntityCooldownResetEvent`: the player `entity`
             /// attacks `other` and its attack cooldown is about to start again; `amount` the

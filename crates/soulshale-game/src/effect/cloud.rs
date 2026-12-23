@@ -15,7 +15,7 @@
 use crate::actions::{Game, MobCombat};
 use soulshale_data::names;
 
-use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::entity::ids;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{Dimensions, EntityId, NetworkIds, NewEntity};
@@ -23,6 +23,8 @@ use soulshale_world::entity::{Dimensions, EntityId, NetworkIds, NewEntity};
 use super::living::{add_to_entity_by, with_host_from};
 use super::potion::{self, PotionContents};
 use super::{EffectInstance, HurtKind, active};
+use crate::hook_events::{SplashSource, Splashed};
+use crate::hooks::codes::potion_water;
 use crate::item::ItemStack;
 use crate::state::Entities;
 use crate::state::Level;
@@ -168,69 +170,187 @@ pub fn dims_of(radius: f32) -> Dimensions {
     }
 }
 
-/// `AbstractThrownPotion.onHit` on the server: water effects around the impact, the potion's
-/// effects (splash) or a cloud (lingering), the splash level events. `potion_box` is the
-/// projectile's box moved to the hit location, `margin` `ProjectileUtil.computeMargin`,
-/// `hit_entity` the entity a lingering potion hit (the cloud starts at its position).
-#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
+/// A thrown potion that breaks (`AbstractThrownPotion.onHit`).
+#[derive(Clone, Copy, Debug)]
+pub struct PotionBreak<'a> {
+    /// The potion.
+    pub potion: EntityId,
+    /// Its thrower.
+    pub owner: Option<EntityId>,
+    /// Its item.
+    pub stack: &'a ItemStack,
+    /// Its box moved to the hit location.
+    pub aabb: Aabb,
+    /// `ProjectileUtil.computeMargin`.
+    pub margin: f32,
+    /// The entity it hit (a lingering potion's cloud starts at its position).
+    pub entity: Option<EntityId>,
+    /// The block it hit and the face.
+    pub block: Option<(BlockPos, Direction)>,
+}
+
+impl PotionBreak<'_> {
+    /// Its position: the middle of the bottom of its box.
+    fn center(&self) -> Vec3 {
+        let b = &self.aabb;
+        Vec3::new(
+            (b.min_x + b.max_x) / 2.0,
+            b.min_y,
+            (b.min_z + b.max_z) / 2.0,
+        )
+    }
+
+    /// It as the source of a splash event.
+    fn source(&self, level: &Level, ents: &Entities) -> SplashSource {
+        SplashSource {
+            entity: uuid_of(ents, Some(self.potion)),
+            owner: uuid_of(ents, self.owner),
+            hit: uuid_of(ents, self.entity),
+            block: self.block.map(|(pos, face)| (pos, level.block(pos), face)),
+        }
+    }
+}
+
+/// The UUID of an entity, 0 for none.
+fn uuid_of(ents: &Entities, id: Option<EntityId>) -> u128 {
+    id.and_then(|i| ents.store.get(i)).map_or(0, |e| e.uuid())
+}
+
+/// The splash event of `kind` where a plugin listens: the entities to affect, `None` when
+/// cancelled.
+fn splash_event(
+    kind: crate::hooks::EventKind,
+    level: &Level,
+    ents: &Entities,
+    source: impl FnOnce() -> SplashSource,
+    affected: Vec<Splashed<EntityId>>,
+) -> Option<Vec<Splashed<EntityId>>> {
+    let Some(hooks) = ents.hooks_for(kind) else {
+        return Some(affected);
+    };
+    let by_uuid: Vec<Splashed<u128>> = affected
+        .iter()
+        .map(|s| Splashed {
+            id: uuid_of(ents, Some(s.id)),
+            intensity: s.intensity,
+            water: s.water,
+        })
+        .collect();
+    let ids: Vec<(u128, EntityId)> = by_uuid
+        .iter()
+        .map(|s| s.id)
+        .zip(affected.iter().map(|s| s.id))
+        .collect();
+    let kept = crate::hook_events::splash(
+        kind,
+        &*hooks,
+        crate::hooks::HookWorld::split(level, ents),
+        source(),
+        by_uuid,
+    )?;
+    Some(
+        kept.into_iter()
+            .filter_map(|s| {
+                let &(_, id) = ids.iter().find(|&&(u, _)| u == s.id)?;
+                Some(Splashed {
+                    id,
+                    intensity: s.intensity,
+                    water: s.water,
+                })
+            })
+            .collect(),
+    )
+}
+
+/// `affectEntitiesAround` up to its effects: the entities the water of the potion hurts, puts out
+/// or rehydrates, as the plugins left them (Paper's `WaterBottleSplashEvent`, for a potion of any
+/// contents); `None` when a plugin cancelled it.
+pub fn water_splash(
+    level: &Level,
+    ents: &Entities,
+    data: Option<&soulshale_gamedata::GameData>,
+    b: &PotionBreak<'_>,
+) -> Option<Vec<Splashed<EntityId>>> {
+    let contents = PotionContents::of_stack(b.stack);
+    let hurts = contents.is_in(
+        data,
+        soulshale_data::tags::potion::HURTS_WATER_SENSITIVE_ENTITIES.name(),
+    );
+    let extinguishes = contents.is_in(
+        data,
+        soulshale_data::tags::potion::EXTINGUISHES_ENTITIES.name(),
+    );
+    let rehydrates = contents.is_in(
+        data,
+        soulshale_data::tags::potion::REHYDRATES_AXOLOTLS.name(),
+    );
+    let mut affected = Vec::new();
+    if hurts || extinguishes || rehydrates {
+        let center = b.center();
+        let area = b.aabb.inflate(4.0, 2.0, 4.0);
+        ents.store.for_each_in(&area, false, |id| {
+            let near = ents
+                .store
+                .get(id)
+                .is_some_and(|e| e.pos().distance_to_sqr(center) < 16.0);
+            let mob = ents.mob(id);
+            let burns = || {
+                mob.is_some_and(|m| m.fire_ticks > 0 && m.is_alive())
+                    || ents.player(id).is_some_and(|p| {
+                        p.survival.fire_ticks > 0 && !p.survival.is_dead_or_dying()
+                    })
+            };
+            let hurt = near && hurts && mob.is_some_and(|m| m.kind.sensitive_to_water());
+            let mut water = 0;
+            if near && extinguishes && burns() {
+                water |= potion_water::EXTINGUISH;
+            }
+            if rehydrates && mob.is_some_and(|m| m.kind == crate::mob_kind::Kind::Axolotl) {
+                water |= potion_water::REHYDRATE;
+            }
+            if hurt || water != 0 {
+                affected.push(Splashed {
+                    id,
+                    intensity: if hurt { 1.0 } else { 0.0 },
+                    water,
+                });
+            }
+        });
+    }
+    splash_event(
+        crate::hooks::EventKind::PotionWaterSplash,
+        level,
+        ents,
+        || b.source(level, ents),
+        affected,
+    )
+}
+
+/// `AbstractThrownPotion.onHit` on the server: what the water does to those in `water`
+/// ([`water_splash`]; `None`: a plugin cancelled it), the potion's effects (splash) or a cloud
+/// (lingering), the splash level events (not when plugins cancelled both, as on Paper).
 pub fn potion_hit(
     level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
     cx: &mut MobContext,
-    projectile: Option<EntityId>,
-    owner: Option<EntityId>,
-    stack: &ItemStack,
-    potion_box: Aabb,
-    margin: f32,
-    hit_entity: Option<EntityId>,
+    b: &PotionBreak<'_>,
+    water: Option<Vec<Splashed<EntityId>>>,
 ) {
-    let contents = PotionContents::of_stack(stack);
-    let center = Vec3::new(
-        (potion_box.min_x + potion_box.max_x) / 2.0,
-        potion_box.min_y,
-        (potion_box.min_z + potion_box.max_z) / 2.0,
-    );
-    affect_entities_around(
-        level, ents, env, cx, projectile, owner, &contents, potion_box, center,
-    );
+    let contents = PotionContents::of_stack(b.stack);
+    let watered = water.is_some();
+    affect_entities_around(level, ents, env, cx, b, water.unwrap_or_default());
     let lingering =
-        soulshale_data::registry::ITEM.name(stack.item) == Some(names::item::LINGERING_POTION);
-    if contents.has_effects() {
-        if lingering {
-            let at = hit_entity
-                .and_then(|e| ents.store.get(e).map(|e| e.pos()))
-                .unwrap_or(center);
-            let cloud = spawn_lingering(
-                env.seeds,
-                ents,
-                Some(level),
-                level.network_ids(),
-                at,
-                owner,
-                stack,
-            );
-            // Bukkit's `LingeringPotionSplashEvent`: cancelled, the cloud goes again.
-            if let Some(potion) = projectile {
-                let hit = hit_entity
-                    .and_then(|e| ents.store.get(e))
-                    .map_or(0, |e| e.uuid());
-                let splash = crate::gameplay_actions::allowed(
-                    ents,
-                    crate::gameplay_actions::action::LINGERING_SPLASH,
-                    potion,
-                    |a| a.other_of(ents, Some(cloud)).holder(hit),
-                );
-                if !splash {
-                    ents.despawn(cloud);
-                }
-            }
-        } else {
-            splash(
-                level, ents, env, cx, projectile, owner, stack, &contents, potion_box, margin,
-            );
-        }
+        soulshale_data::registry::ITEM.name(b.stack.item) == Some(names::item::LINGERING_POTION);
+    let worked = if lingering {
+        linger(level, ents, env, b, &contents)
+    } else {
+        splash(level, ents, env, cx, b, &contents)
+    };
+    if !watered && !worked {
+        return;
     }
+    let center = b.center();
     let pos = BlockPos::containing(center.x, center.y, center.z);
     let instant = contents.potion.is_some_and(|p| {
         potion::potion_effects(p)
@@ -243,51 +363,86 @@ pub fn potion_hit(
     cx.actions.push(WorldAction::LevelEvent(sound, pos, 0));
 }
 
+/// `ThrownLingeringPotion.onHitAsPotion`: the cloud, where the potion has effects. Bukkit's
+/// `LingeringPotionSplashEvent` comes before the cloud joins the world, also for a potion without
+/// effects, whose cloud stays only when the plugin says so or gave it effects. Whether no plugin
+/// cancelled it.
+fn linger(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    b: &PotionBreak<'_>,
+    contents: &PotionContents,
+) -> bool {
+    use crate::gameplay_actions::action::LINGERING_SPLASH;
+    let effects = contents.has_effects();
+    let listened = ents
+        .hooks_for(crate::gameplay_actions::kind_of(LINGERING_SPLASH))
+        .is_some();
+    if !effects && !listened {
+        return true;
+    }
+    let at = b
+        .entity
+        .and_then(|e| ents.store.get(e).map(|e| e.pos()))
+        .unwrap_or_else(|| b.center());
+    let cloud = make_lingering(env.seeds, ents, level.network_ids(), at, b.owner, b.stack);
+    if listened {
+        let hit = uuid_of(ents, b.entity);
+        ents.unadded.push(cloud);
+        let fired =
+            crate::gameplay_actions::fire_split(level, ents, LINGERING_SPLASH, b.potion, |a| {
+                let a = a.other_of(ents, Some(cloud)).holder(hit);
+                match b.block {
+                    Some((pos, face)) => a.pos(pos).cause(face as u32).flags(1),
+                    None => a,
+                }
+            });
+        ents.unadded.pop();
+        let cancelled = fired.is_some_and(|f| f.cancelled);
+        let Some(filled) = ents.cloud(cloud).map(|c| c.contents.has_effects()) else {
+            return !cancelled;
+        };
+        let stays = effects || filled || fired.is_some_and(|f| f.flags & 2 != 0);
+        if cancelled || !stays {
+            ents.despawn_unspawned(cloud);
+            return !cancelled;
+        }
+    }
+    add_cloud(ents, Some(level), cloud);
+    true
+}
+
 /// `affectEntitiesAround`: water hurts water sensitive entities and puts out burning ones
-/// within 4 blocks.
-#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
+/// within 4 blocks, and rehydrates axolotls.
 fn affect_entities_around(
     level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
     cx: &mut MobContext,
-    projectile: Option<EntityId>,
-    owner: Option<EntityId>,
-    contents: &PotionContents,
-    potion_box: Aabb,
-    center: Vec3,
+    b: &PotionBreak<'_>,
+    affected: Vec<Splashed<EntityId>>,
 ) {
     // `extinguishFire`: `playEntityOnFireExtinguishedSound`, then `clearFire`.
     use soulshale_base::random::RandomSource;
-    let hurts = contents.is_in(
-        env.data,
-        soulshale_data::tags::potion::HURTS_WATER_SENSITIVE_ENTITIES.name(),
-    );
-    let extinguishes = contents.is_in(
-        env.data,
-        soulshale_data::tags::potion::EXTINGUISHES_ENTITIES.name(),
-    );
-    let area = potion_box.inflate(4.0, 2.0, 4.0);
-    let mut targets = Vec::new();
-    if hurts || extinguishes {
-        ents.store.for_each_in(&area, false, |id| targets.push(id));
-    }
-    for id in targets {
+    for &Splashed {
+        id,
+        intensity,
+        water,
+    } in &affected
+    {
         let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
             continue;
         };
-        if pos.distance_to_sqr(center) >= 16.0 {
-            continue;
-        }
-        if hurts && ents.mob(id).is_some_and(|m| m.kind.sensitive_to_water()) {
+        if intensity > 0.0 {
             let source = crate::state::damage::DamageSource {
-                cause: owner,
-                direct: projectile,
+                cause: b.owner,
+                direct: Some(b.potion),
                 ..crate::state::damage::DamageSource::of(env.types.indirect_magic)
             };
             Game::combat_hurt(level, ents, env, cx, id, source, 1.0);
         }
-        let extinguished = if !extinguishes {
+        let extinguished = if water & potion_water::EXTINGUISH == 0 {
             None
         } else if let Some(m) = ents.mob_mut(id)
             && m.fire_ticks > 0
@@ -323,17 +478,12 @@ fn affect_entities_around(
         }
     }
     // `#rehydrates_axolotls`: every axolotl in the box gets 1800 air (`rehydrate`).
-    if !contents.is_in(
-        env.data,
-        soulshale_data::tags::potion::REHYDRATES_AXOLOTLS.name(),
-    ) {
-        return;
-    }
-    let mut axolotls = Vec::new();
-    ents.store.for_each_in(&area, false, |id| axolotls.push(id));
-    for id in axolotls {
-        let max = ents.max_air(id, 6000);
-        if let Some(m) = ents.mob_mut(id)
+    for s in affected {
+        if s.water & potion_water::REHYDRATE == 0 {
+            continue;
+        }
+        let max = ents.max_air(s.id, 6000);
+        if let Some(m) = ents.mob_mut(s.id)
             && m.kind == crate::mob_kind::Kind::Axolotl
         {
             m.air = (m.air + 1800).min(max);
@@ -341,27 +491,28 @@ fn affect_entities_around(
     }
 }
 
-/// `ThrownSplashPotion.onHitAsPotion`.
-#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
+/// `ThrownSplashPotion.onHitAsPotion`, where the potion has effects; Bukkit's `PotionSplashEvent`
+/// comes for one without too. Whether no plugin cancelled it.
 fn splash(
     level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
     cx: &mut MobContext,
-    projectile: Option<EntityId>,
-    owner: Option<EntityId>,
-    stack: &ItemStack,
+    b: &PotionBreak<'_>,
     contents: &PotionContents,
-    potion_box: Aabb,
-    margin: f32,
-) {
+) -> bool {
+    let kind = crate::hooks::EventKind::PotionSplash;
+    if !contents.has_effects() && ents.hooks_for(kind).is_none() {
+        return true;
+    }
+    let (projectile, owner, potion_box) = (Some(b.potion), b.owner, b.aabb);
     let env_data = env.data;
-    let scale_all = potion::duration_scale(stack);
+    let scale_all = potion::duration_scale(b.stack);
     let effects = contents.all_effects();
     let area = potion_box.inflate(4.0, 2.0, 4.0);
     let mut targets = Vec::new();
     ents.store.for_each_in(&area, false, |id| targets.push(id));
-    let margin = f64::from(margin);
+    let margin = f64::from(b.margin);
     let mut affected = Vec::new();
     for id in targets {
         let Some(e) = ents.store.get(id) else {
@@ -375,12 +526,18 @@ fn splash(
         if dist >= 16.0 {
             continue;
         }
-        affected.push((id, 1.0 - dist.sqrt() / 4.0));
+        affected.push(Splashed {
+            id,
+            intensity: 1.0 - dist.sqrt() / 4.0,
+            water: 0,
+        });
     }
-    let Some(affected) = splash_event(level, ents, projectile, owner, affected) else {
-        return;
+    let source = || b.source(level, ents);
+    let Some(affected) = splash_event(kind, level, ents, source, affected) else {
+        return false;
     };
-    for (id, scale) in affected {
+    for s in affected {
+        let (id, scale) = (s.id, s.intensity);
         for effect in &effects {
             if effect.effect.is_instantaneous() {
                 let source = HurtKind::IndirectMagic {
@@ -424,45 +581,7 @@ fn splash(
             }
         }
     }
-}
-
-/// Bukkit's `PotionSplashEvent` of the entities in reach with their intensities: those to
-/// affect, `None` when a plugin cancelled it.
-fn splash_event(
-    level: &Level,
-    ents: &Entities,
-    projectile: Option<EntityId>,
-    owner: Option<EntityId>,
-    affected: Vec<(EntityId, f64)>,
-) -> Option<Vec<(EntityId, f64)>> {
-    let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::PotionSplash) else {
-        return Some(affected);
-    };
-    let uuid = |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map_or(0, |e| e.uuid());
-    let ids: Vec<(EntityId, u128)> = affected
-        .iter()
-        .map(|&(id, _)| (id, uuid(Some(id))))
-        .collect();
-    let by_uuid = affected
-        .iter()
-        .map(|&(id, scale)| (uuid(Some(id)), scale))
-        .collect();
-    let kept = crate::hook_events::potion_splash(
-        &*hooks,
-        crate::hooks::HookWorld::split(level, ents),
-        uuid(projectile),
-        uuid(owner),
-        by_uuid,
-    )?;
-    Some(
-        kept.into_iter()
-            .filter_map(|(u, scale)| {
-                ids.iter()
-                    .find(|&&(_, i)| i == u)
-                    .map(|&(id, _)| (id, scale))
-            })
-            .collect(),
-    )
+    true
 }
 
 /// `AABB.distanceToSqr(AABB)`.
@@ -484,11 +603,11 @@ fn is_affected_by_potions(ents: &Entities, id: EntityId) -> bool {
 }
 
 /// `ThrownLingeringPotion.onHitAsPotion`: a cloud of radius 3 that shrinks to nothing in 600
-/// ticks and by 0.5 per use, after a wait of 10 ticks.
-pub fn spawn_lingering(
+/// ticks and by 0.5 per use, after a wait of 10 ticks. Not added to the world yet
+/// ([`add_cloud`]).
+fn make_lingering(
     seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
-    level: Option<&crate::state::Level>,
     network_ids: &NetworkIds,
     pos: Vec3,
     owner: Option<EntityId>,
@@ -513,7 +632,7 @@ pub fn spawn_lingering(
         .map(|v| v.into_owned().into_boxed_slice()),
         ..CloudData::default()
     };
-    let id = spawn_cloud(seeds, ents, level, network_ids, pos, data);
+    let id = make_cloud(seeds, ents, network_ids, pos, data);
     let custom_data = soulshale_item::item_nbt::effective_component(
         stack,
         soulshale_protocol::components::ids::CUSTOM_DATA,
@@ -557,22 +676,40 @@ pub fn spawn_cloud(
     pos: Vec3,
     data: CloudData,
 ) -> EntityId {
-    let uuid = crate::seeds::new_entity_uuid(seeds);
-    let mut data = data;
-    data.owner_uuid = data.owner.and_then(|o| ents.store.get(o)).map(|e| e.uuid());
-    let radius = data.radius;
-    let new = NewEntity::new(ids::AREA_EFFECT_CLOUD, network_ids.next(), uuid, pos);
-    let parent = data.owner_uuid.unwrap_or(0);
-    let id = ents.spawn_cloud(new, data);
-    if let Some(mut e) = ents.store.get_mut(id) {
-        e.set_dims(dims_of(radius));
-    }
+    let id = make_cloud(seeds, ents, network_ids, pos, data);
+    add_cloud(ents, level, id);
+    id
+}
+
+/// The area effect cloud `id` of [`make_cloud`] joins the world.
+fn add_cloud(ents: &mut Entities, level: Option<&crate::state::Level>, id: EntityId) {
+    let parent = ents.cloud(id).and_then(|c| c.owner_uuid).unwrap_or(0);
+    crate::gameplay_actions::added_to_world(ents, id);
     ents.spawned(
         level,
         id,
         crate::hooks::codes::spawn_reason::DEFAULT,
         parent,
     );
+}
+
+/// An area effect cloud that is not in the world yet: plugins know nothing of it.
+fn make_cloud(
+    seeds: &crate::seeds::Seeds,
+    ents: &mut Entities,
+    network_ids: &NetworkIds,
+    pos: Vec3,
+    data: CloudData,
+) -> EntityId {
+    let uuid = crate::seeds::new_entity_uuid(seeds);
+    let mut data = data;
+    data.owner_uuid = data.owner.and_then(|o| ents.store.get(o)).map(|e| e.uuid());
+    let radius = data.radius;
+    let new = NewEntity::new(ids::AREA_EFFECT_CLOUD, network_ids.next(), uuid, pos);
+    let id = ents.spawn_with(new, |kinds, id| kinds.clouds.push(id, data));
+    if let Some(mut e) = ents.store.get_mut(id) {
+        e.set_dims(dims_of(radius));
+    }
     id
 }
 
@@ -648,32 +785,30 @@ pub fn tick(
         age,
         delay,
     };
-    if let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::AreaEffectCloudApply) {
+    let kind = crate::hooks::EventKind::AreaEffectCloudApply;
+    if ents.hooks_for(kind).is_some() {
         // Paper's `AreaEffectCloudApplyEvent`: the entities in reach at the start of the pass,
         // when any living entity is in the cloud's box; those a plugin keeps are all affected.
         if !targets.iter().any(|&t| is_living(ents, t)) {
             return;
         }
-        let eligible: Vec<EntityId> = targets
+        let eligible = targets
             .into_iter()
             .filter(|&t| pass.eligible(env.data, ents, t, radius))
+            .map(|id| Splashed {
+                id,
+                intensity: 1.0,
+                water: 0,
+            })
             .collect();
-        let uuid = |e: Option<EntityId>| e.and_then(|i| ents.store.get(i)).map_or(0, |e| e.uuid());
-        let ids: Vec<(EntityId, u128)> = eligible.iter().map(|&t| (t, uuid(Some(t)))).collect();
-        let Some(kept) = crate::hook_events::area_effect_cloud_apply(
-            &*hooks,
-            crate::hooks::HookWorld::split(level, ents),
-            uuid(Some(id)),
-            uuid(owner),
-            ids.iter().map(|&(_, u)| u).collect(),
-        ) else {
-            return;
+        let source = || SplashSource {
+            entity: uuid_of(ents, Some(id)),
+            owner: uuid_of(ents, owner),
+            ..SplashSource::default()
         };
-        for u in kept {
-            let Some(&(target, _)) = ids.iter().find(|&&(_, i)| i == u) else {
-                continue;
-            };
-            if !pass.affect(level, ents, env, cx, target, &mut radius) {
+        let kept = splash_event(kind, level, ents, source, eligible).unwrap_or_default();
+        for s in kept {
+            if !pass.affect(level, ents, env, cx, s.id, &mut radius) {
                 return;
             }
         }

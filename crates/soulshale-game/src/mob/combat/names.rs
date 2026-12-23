@@ -25,11 +25,19 @@ pub fn type_name_key(m: &crate::state::MobData) -> String {
         .unwrap_or_else(|| m.kind.translation_key().to_owned())
 }
 
-/// [`type_name_key`] of a mob whose type name is not its type's (villagers), for the command
-/// layer.
-pub fn own_type_name_key(ents: &Entities, id: EntityId) -> Option<String> {
+/// `getTypeName` of an entity whose type name is not its type's: a villager's profession, a
+/// falling block with its block.
+pub fn own_type_name(ents: &Entities, id: EntityId) -> Option<Component> {
+    if let Some(d) = ents.falling_block(id) {
+        let block = soulshale_item::item_name::block_description_id(d.state.block());
+        return Some(Component::translatable(
+            "entity.minecraft.falling_block_type",
+            vec![Component::translatable(block, vec![])],
+        ));
+    }
     ents.mob(id)
         .and_then(crate::mob::fam::village::villager::type_name_key)
+        .map(|key| Component::translatable(key, vec![]))
 }
 
 /// `Entity.getCustomName` of any entity: a mob's, a decoration's, a boat's or a minecart's.
@@ -69,9 +77,11 @@ pub fn attacker_name(ents: &Entities, env: &Env<'_>, id: EntityId) -> Option<Att
         .or_else(|| Game::custom_name(ents, id))
         .and_then(nbt_name);
     // `getName`: the custom name, else the type's name.
-    let name = custom.unwrap_or_else(|| {
-        Component::translatable(format!("entity.{}", type_name.replace(':', ".")), vec![])
-    });
+    let name = custom
+        .or_else(|| own_type_name(ents, id))
+        .unwrap_or_else(|| {
+            Component::translatable(format!("entity.{}", type_name.replace(':', ".")), vec![])
+        });
     let display = name
         .clone()
         .hover(HoverEvent::ShowEntity {

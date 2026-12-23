@@ -551,7 +551,7 @@ pub fn hit_event(
 
 /// The face of the block at `pos` nearest to the point `at` on it (`Direction` 3D data value:
 /// down, up, north, south, west, east).
-fn face_at(pos: soulshale_base::BlockPos, at: Vec3) -> u32 {
+pub(crate) fn face_at(pos: soulshale_base::BlockPos, at: Vec3) -> u32 {
     let (x, y, z) = (
         at.x - f64::from(pos.x),
         at.y - f64::from(pos.y),

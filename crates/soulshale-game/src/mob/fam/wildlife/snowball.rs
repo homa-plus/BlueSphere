@@ -582,6 +582,7 @@ fn egg_or_bottle_hit(
         }
         break_event(t);
     } else {
+        let hit_block = block;
         if let Some(block) = block {
             crate::mob::missile::hit_block(t.level, t.cx, t.id, block, hit_at);
         }
@@ -590,15 +591,20 @@ fn egg_or_bottle_hit(
         let block = soulshale_base::BlockPos::containing(at.x, at.y, at.z);
         let amount = 3 + random.next_int_bounded(5) + random.next_int_bounded(5);
         // Bukkit's `ExpBottleEvent`: the experience and the effect may change.
-        let (amount, show) = match crate::gameplay_actions::fire(
+        let (amount, show) = match crate::gameplay_actions::fire_split(
+            t.level,
             t.ents,
             crate::gameplay_actions::action::EXP_BOTTLE,
             t.id,
             |a| {
-                a.other_of(t.ents, target)
-                    .pos(block)
-                    .value(i64::from(amount))
-                    .flags(1)
+                let a = a.other_of(t.ents, target).value(i64::from(amount));
+                match hit_block {
+                    Some(hit) => a
+                        .pos(hit)
+                        .cause(crate::mob::missile::face_at(hit, hit_at))
+                        .flags(1 | 2),
+                    None => a.pos(block).flags(1),
+                }
             },
         ) {
             Some(f) => (

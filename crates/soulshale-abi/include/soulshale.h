@@ -4208,6 +4208,27 @@ struct SoulPotionSplashEvent {
      * entity out).
      */
     SoulItemsMut_f64 intensities;
+    /**
+     * Since 1.59. The entity the potion hit (`Uuid::NIL` for a block or none).
+     */
+    SoulUuid hit;
+    /**
+     * Since 1.59. The block the potion hit.
+     */
+    SoulBlockPos pos;
+    /**
+     * Since 1.59. Its state (`block_state::NONE` when the potion hit no block).
+     */
+    SoulBlockState state;
+    /**
+     * Since 1.59. The face hit, one of `face`.
+     */
+    uint32_t face;
+    /**
+     * Since 1.59. `POTION_WATER_SPLASH`: bits of `potion_water` in the order of
+     * `entities`; changeable. Empty for the other kinds.
+     */
+    SoulItemsMut_u32 water;
 };
 
 /**
@@ -13194,7 +13215,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 58
+#define SOUL_EVENTS_MINOR 59
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -17317,6 +17338,7 @@ struct SoulTranslations {
 #define SOUL_EVENT_PROJECTILE_HIT 770u
 #define SOUL_EVENT_POTION_SPLASH 771u
 #define SOUL_EVENT_AREA_EFFECT_CLOUD_APPLY 772u
+#define SOUL_EVENT_POTION_WATER_SPLASH 773u
 #define SOUL_EVENT_VEHICLE_ENTER 1025u
 #define SOUL_EVENT_VEHICLE_EXIT 1026u
 #define SOUL_EVENT_VEHICLE_CREATE 1027u
@@ -17573,6 +17595,13 @@ struct SoulTranslations {
 #define SOUL_LEVEL_FATE_WITH_INVENTORY 0u
 #define SOUL_LEVEL_FATE_KEEP 1u
 #define SOUL_LEVEL_FATE_RESET 2u
+
+/**
+ * Since 1.59. What the water of a breaking potion does to an entity besides hurting it
+ * (bits of `PotionSplashEvent::water`).
+ */
+#define SOUL_POTION_WATER_EXTINGUISH 1u
+#define SOUL_POTION_WATER_REHYDRATE 2u
 
 /**
  * Why an entity spawns (`EntitySpawnEvent::reason`): Vanilla's `EntitySpawnReason`

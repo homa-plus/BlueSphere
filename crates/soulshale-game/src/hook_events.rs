@@ -427,76 +427,60 @@ pub fn break_block_in(
     change_block_in(level, id, pos, level.block(pos).fluid_state().block_state())
 }
 
-/// Whether a plugin listens to `POTION_SPLASH`.
-pub fn wants_potion_splash(hooks: &dyn GameHooks) -> bool {
-    hooks.wants(EventKind::PotionSplash)
+/// What breaks or works in a splash event: a potion or an area effect cloud and what it hit.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SplashSource {
+    /// The potion or the cloud.
+    pub entity: u128,
+    /// Its thrower or owner (0 for none).
+    pub owner: u128,
+    /// The entity the potion hit (0 for none).
+    pub hit: u128,
+    /// The block the potion hit and the face.
+    pub block: Option<(BlockPos, BlockState, soulshale_base::Direction)>,
 }
 
-/// `PotionSplashEvent`: the entities in reach with their intensities. The intensities to
-/// apply (those a plugin set to 0 or less are left out), `None` when cancelled.
-pub fn potion_splash(
-    hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
-    potion: u128,
-    thrower: u128,
-    affected: Vec<(u128, f64)>,
-) -> Option<Vec<(u128, f64)>> {
-    affected_event(
-        EventKind::PotionSplash,
-        hooks,
-        world,
-        (potion, thrower),
-        affected,
-    )
+/// An entity in reach of a splash.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Splashed<Id> {
+    /// The entity.
+    pub id: Id,
+    /// How strongly it is affected (0 to 1); of `POTION_WATER_SPLASH` 1 when the water hurts it.
+    pub intensity: f64,
+    /// `POTION_WATER_SPLASH`: what else the water does to it, bits of `potion_water`.
+    pub water: u32,
 }
 
-/// `AreaEffectCloudApplyEvent`: the living entities the cloud `cloud` of `owner` is about to
-/// affect (intensity 1 each). Those to affect (a plugin leaves one out with 0), `None` when
-/// cancelled.
-pub fn area_effect_cloud_apply(
-    hooks: &dyn GameHooks,
-    world: HookWorld<'_>,
-    cloud: u128,
-    owner: u128,
-    affected: Vec<u128>,
-) -> Option<Vec<u128>> {
-    let affected = affected.into_iter().map(|id| (id, 1.0)).collect();
-    let kept = affected_event(
-        EventKind::AreaEffectCloudApply,
-        hooks,
-        world,
-        (cloud, owner),
-        affected,
-    )?;
-    Some(kept.into_iter().map(|(id, _)| id).collect())
-}
-
-/// The event of `kind` with the entities in reach of `source` (the potion or cloud and its
-/// owner) and their intensities as `uuid=intensity;...`: the kept ones, `None` when cancelled.
-fn affected_event(
+/// The splash event of `kind` (`PotionSplashEvent`, `WaterBottleSplashEvent`,
+/// `AreaEffectCloudApplyEvent`) with the entities in reach: those to affect as the handlers left
+/// them (without the ones nothing happens to), `None` when cancelled. `hooks` listen to it.
+pub fn splash(
     kind: EventKind,
     hooks: &dyn GameHooks,
     world: HookWorld<'_>,
-    (potion, thrower): (u128, u128),
-    affected: Vec<(u128, f64)>,
-) -> Option<Vec<(u128, f64)>> {
+    source: SplashSource,
+    affected: Vec<Splashed<u128>>,
+) -> Option<Vec<Splashed<u128>>> {
     use std::fmt::Write as _;
-    if !hooks.wants(kind) {
-        return Some(affected);
-    }
     let mut text = String::new();
-    for (id, intensity) in &affected {
+    for s in &affected {
         if !text.is_empty() {
             text.push(';');
         }
-        let _ = write!(text, "{id:032x}={intensity}");
+        let _ = write!(text, "{:032x}={},{}", s.id, s.intensity, s.water);
     }
     let mut ev = Event {
-        entity: potion,
-        other: thrower,
+        entity: source.entity,
+        other: source.owner,
+        source: source.hit,
         text,
         ..Event::new(kind)
     };
+    if let Some((pos, state, face)) = source.block {
+        ev.pos = pos;
+        ev.state = Some(state);
+        ev.cause = face as u32;
+    }
     hooks.event(world, &mut ev);
     if ev.cancelled {
         return None;
@@ -508,10 +492,14 @@ fn affected_event(
         .as_str()
         .split(';')
         .filter_map(|entry| {
-            let (id, intensity) = entry.split_once('=')?;
-            let id = u128::from_str_radix(id.trim(), 16).ok()?;
-            let intensity = intensity.trim().parse::<f64>().ok()?;
-            (intensity > 0.0).then_some((id, intensity.min(1.0)))
+            let (id, does) = entry.split_once('=')?;
+            let (intensity, water) = does.split_once(',')?;
+            let new = Splashed {
+                id: u128::from_str_radix(id, 16).ok()?,
+                intensity: intensity.parse::<f64>().ok()?.min(1.0),
+                water: water.parse().ok()?,
+            };
+            (new.intensity > 0.0 || new.water != 0).then_some(new)
         })
         .collect();
     Some(changed)

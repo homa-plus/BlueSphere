@@ -233,8 +233,8 @@ pub struct SourceEntity {
     pub name: String,
     /// `getCustomName` (no players).
     pub custom: Option<Box<Component>>,
-    /// The translation key of `getTypeName` when it is not the type's.
-    pub type_key: Option<Box<str>>,
+    /// `getTypeName` when it is not the type's.
+    pub type_name: Option<Box<Component>>,
     /// Eye height above the feet.
     pub eye_height: f64,
 }
@@ -253,7 +253,7 @@ impl SourceEntity {
             &self.name,
             self.uuid,
             self.custom.as_deref(),
-            self.type_key.as_deref(),
+            self.type_name.as_deref(),
         )
     }
 }
@@ -1047,7 +1047,7 @@ mod tests {
             kind,
             name: String::new(),
             custom: None,
-            type_key: None,
+            type_name: None,
             eye_height: 1.62,
         }
     }

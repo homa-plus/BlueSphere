@@ -1,4 +1,4 @@
-abi 1.58
+abi 1.59
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -119,6 +119,7 @@ const event::PROJECTILE_LAUNCH: u32 = 769
 const event::PROJECTILE_HIT: u32 = 770
 const event::POTION_SPLASH: u32 = 771
 const event::AREA_EFFECT_CLOUD_APPLY: u32 = 772
+const event::POTION_WATER_SPLASH: u32 = 773
 const event::VEHICLE_ENTER: u32 = 1025
 const event::VEHICLE_EXIT: u32 = 1026
 const event::VEHICLE_CREATE: u32 = 1027
@@ -325,6 +326,8 @@ const chat_format::CHAT_LINE: u32 = 2
 const level_fate::WITH_INVENTORY: u32 = 0
 const level_fate::KEEP: u32 = 1
 const level_fate::RESET: u32 = 2
+const potion_water::EXTINGUISH: u32 = 1
+const potion_water::REHYDRATE: u32 = 2
 const spawn_reason::DEFAULT: u32 = 0
 const spawn_reason::NATURAL: u32 = 1
 const spawn_reason::CHUNK_GENERATION: u32 = 2
@@ -1126,12 +1129,17 @@ struct ChangeBlockEvent size=64 align=8
   kind: Key @40
   pos: BlockPos @44
   state: BlockState @56
-struct PotionSplashEvent size=80 align=8
+struct PotionSplashEvent size=136 align=8
   header: EventHeader @0
   potion: Uuid @16
   shooter: Uuid @32
   entities: Items<Uuid> @48
   intensities: ItemsMut<f64> @64
+  hit: Uuid @80
+  pos: BlockPos @96
+  state: BlockState @108
+  face: u32 @112
+  water: ItemsMut<u32> @120
 struct EquipmentChange size=24 align=8
   slot: u32 @0
   old_item: ItemStack @8

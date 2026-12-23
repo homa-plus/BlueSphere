@@ -288,6 +288,9 @@ event_kinds! {
     /// Since 1.31. An area effect cloud is about to apply its effects to the living
     /// entities in reach (`PotionSplashEvent`); cancellable.
     AreaEffectCloudApply = 0x304,
+    /// Since 1.59. A splash or lingering potion breaks, before its water works
+    /// (`PotionSplashEvent`); cancellable.
+    PotionWaterSplash = 0x305,
     /// An entity is about to mount a vehicle; cancellable.
     VehicleEnter = 0x401,
     /// An entity is about to leave its vehicle; cancellable where

@@ -45,9 +45,9 @@ pub struct Target {
     pub kind: EntityTypeId,
     /// `getCustomName` (entities that are no players, in the command's world).
     pub custom: Option<Box<Component>>,
-    /// The translation key of `getTypeName` when it is not the type's (a villager's
-    /// profession).
-    pub type_key: Option<Box<str>>,
+    /// `getTypeName` when it is not the type's (a villager's profession, a falling block with
+    /// its block), or an item's name.
+    pub type_name: Option<Box<Component>>,
 }
 
 impl Target {
@@ -77,7 +77,7 @@ impl Target {
             &self.name,
             self.uuid,
             self.custom.as_deref(),
-            self.type_key.as_deref(),
+            self.type_name.as_deref(),
         )
     }
 
@@ -90,7 +90,7 @@ impl Target {
             kind: self.kind,
             name: self.name.clone(),
             custom: self.custom.clone(),
-            type_key: self.type_key.clone(),
+            type_name: self.type_name.clone(),
             eye_height: f64::from(self.kind.info().eye_height),
         }
     }
@@ -103,16 +103,13 @@ pub(crate) fn entity_display(
     name: &str,
     uuid: u128,
     custom: Option<&Component>,
-    type_key: Option<&str>,
+    type_name: Option<&Component>,
 ) -> Component {
     if kind == ids::PLAYER {
         return crate::scoreboard::display_name(global, name, uuid);
     }
-    let shown = custom.cloned().unwrap_or_else(|| {
-        let key = type_key.map_or_else(
-            || format!("entity.{}", kind.name().replace(':', ".")),
-            str::to_owned,
-        );
+    let shown = custom.or(type_name).cloned().unwrap_or_else(|| {
+        let key = format!("entity.{}", kind.name().replace(':', "."));
         Component::translatable(key, vec![])
     });
     let text = soulshale_protocol::types::Uuid(uuid).to_string();
@@ -205,7 +202,7 @@ fn local_target(entities: &Entities, world: WorldId, id: EntityId, names: bool) 
         game_mode,
         kind,
         custom: None,
-        type_key: None,
+        type_name: None,
     };
     if names {
         set_name(&mut target, entities, id);
@@ -219,14 +216,20 @@ fn set_name(target: &mut Target, entities: &Entities, id: EntityId) {
     }
     target.custom = soulshale_game::mob::custom_name_of(entities, id).map(Box::new);
     let name = type_name(target.kind);
-    // `getTypeName` of villagers: their profession.
-    let type_key = soulshale_game::mob::own_type_name_key(entities, id);
+    // `getTypeName` of villagers (their profession) and falling blocks (with their block).
+    let own = soulshale_game::mob::own_type_name(entities, id);
     // `ItemEntity.getName`: the item's name (`/summon item` says "Summoned new Stone").
     let item_key = entities
         .item(id)
         .map(|item| super::items::item_name_key(item.stack.item));
-    let name = match type_key.as_deref().map(last_part) {
+    let falling = entities.falling_block(id).map(|d| {
+        let block = soulshale_item::item_name::block_description_id(d.state.block());
+        format!("Falling {}", title_words(last_part(&block)))
+    });
+    let own_key = own.as_ref().map(|c| c.plain());
+    let name = match own_key.as_deref().map(last_part) {
         _ if item_key.is_some() => item_key.as_deref().map(last_part).map_or(name, title_words),
+        _ if falling.is_some() => falling.unwrap_or(name),
         Some("none") | None => name,
         Some(profession) => {
             let mut c = profession.chars();
@@ -237,7 +240,10 @@ fn set_name(target: &mut Target, entities: &Entities, id: EntityId) {
     };
     // `getName`: the custom name before the type's name.
     target.name = target.custom.as_ref().map_or(name, |c| c.plain());
-    target.type_key = item_key.or(type_key).map(String::into_boxed_str);
+    target.type_name = item_key
+        .map(|key| Component::translatable(key, vec![]))
+        .or(own)
+        .map(Box::new);
 }
 
 /// All online players in player list order; those in this world with their entity.
@@ -321,7 +327,7 @@ fn listed_target(
         game_mode: p.info.game_mode,
         kind: ids::PLAYER,
         custom: None,
-        type_key: None,
+        type_name: None,
     }
 }
 
