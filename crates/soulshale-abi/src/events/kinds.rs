@@ -364,6 +364,10 @@ decl! {
             /// ([`EntityDyingEvent`](crate::events::EntityDyingEvent)); cancellable: it lives on,
             /// keeps what it carries and neither `ENTITY_DEATH` nor `ENTITY_DROPS` follows.
             ENTITY_DYING = 0x22C,
+            /// Since 1.52. A player or mob drew its crossbow fully and is about to load it
+            /// ([`LoadCrossbowEvent`](crate::events::LoadCrossbowEvent)); cancellable: it stays
+            /// empty and nothing is used up. Asked again every tick while it stays drawn.
+            ENTITY_LOAD_CROSSBOW = 0x22D,
             /// A projectile is launched ([`ProjectileLaunchEvent`](crate::events::ProjectileLaunchEvent)); cancellable: it is removed.
             PROJECTILE_LAUNCH = 0x301,
             /// A projectile hits something ([`ProjectileHitEvent`](crate::events::ProjectileHitEvent)); cancellable.
@@ -537,8 +541,9 @@ decl! {
             /// Since 1.7. A block is about to be destroyed by the world: it lost its support or
             /// was removed with drops ([`BlockDestroyEvent`](crate::events::BlockDestroyEvent)); cancellable.
             BLOCK_DESTROY = 0x530,
-            /// Since 1.7. An item is about to be composted by a hopper or a villager
-            /// ([`CompostEvent`](crate::events::CompostEvent)); cancellable.
+            /// Since 1.7. An item is about to be composted by a hopper, since 1.52 also by a
+            /// villager or player ([`CompostEvent`](crate::events::CompostEvent)); cancellable:
+            /// an entity keeps the item.
             COMPOST_ITEM = 0x531,
             /// Since 1.29. The record kind of a [`PhysicsBatchEvent`](crate::events::PhysicsBatchEvent): the
             /// `BLOCK_PHYSICS` events of one block change's neighbours in one call, for handlers

@@ -7,7 +7,7 @@ use soulshale_data::block::property::LIT;
 use soulshale_data::block::{BlockId, ids};
 use soulshale_world::entity::EntityId;
 
-use super::{eggs, projectile_hit, weather};
+use super::{composter, eggs, projectile_hit, weather};
 use crate::hooks::{Event, EventKind, GameHooks, HookWorld};
 use crate::level::tests::flat_level;
 use crate::level::{Level, update};
@@ -21,7 +21,10 @@ impl GameHooks for Answer {
     fn wants(&self, kind: EventKind) -> bool {
         matches!(
             kind,
-            EventKind::EntityChangeBlock | EventKind::BlockIgnite | EventKind::GameplayAction
+            EventKind::EntityChangeBlock
+                | EventKind::BlockIgnite
+                | EventKind::GameplayAction
+                | EventKind::CompostItem
         )
     }
 
@@ -47,16 +50,25 @@ fn step(level: &mut Level, by: EntityId) {
     weather::redstone_ore_interact(level, state, POS, by);
 }
 
+fn compost(level: &mut Level, by: EntityId) {
+    let state = level.block(POS);
+    let one = composter::IntProvider::Constant(1);
+    let seeds = crate::item::ItemStack::new(soulshale_data::item::ids::WHEAT_SEEDS.0, 1);
+    let new = composter::add_layer(level, Some(by), state, POS, &one, &seeds);
+    assert_eq!(new.is_none(), level.block(POS) == state);
+}
+
 const ARROW: &str = "{id:arrow,Pos:[4.5d,-59.5d,3.9d],Fire:100s}";
 const ZOMBIE: &str = "{id:zombie,Pos:[4.5d,-59d,4.5d]}";
 
-const CASES: [(BlockId, &str, Change); 6] = [
+const CASES: [(BlockId, &str, Change); 7] = [
     (ids::DECORATED_POT, ARROW, hit),
     (ids::CHORUS_FLOWER, ARROW, hit),
     (ids::TNT, ARROW, hit),
     (ids::CAMPFIRE, ARROW, hit),
     (ids::TURTLE_EGG, ZOMBIE, trample),
     (ids::REDSTONE_ORE, ZOMBIE, step),
+    (ids::COMPOSTER, ZOMBIE, compost),
 ];
 
 #[test]

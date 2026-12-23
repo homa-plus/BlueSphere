@@ -268,3 +268,142 @@ fn bow_event_lends_the_projectile_that_flies() {
         );
     }
 }
+
+/// Answers `ENTITY_LOAD_CROSSBOW` and notes the hands it was asked for.
+struct Loading {
+    cancel: bool,
+    consume: bool,
+    hands: std::sync::Mutex<Vec<u32>>,
+}
+
+impl crate::hooks::GameHooks for Loading {
+    fn wants(&self, kind: EventKind) -> bool {
+        kind == EventKind::EntityLoadCrossbow
+    }
+
+    fn event(&self, _: crate::hooks::HookWorld<'_>, event: &mut crate::hooks::Event) {
+        assert_eq!(event.flags, 1);
+        event.cancelled = self.cancel;
+        event.flags = u32::from(self.consume);
+        self.hands.lock().expect("hands").push(event.cause);
+    }
+}
+
+fn loading(cancel: bool, consume: bool) -> std::sync::Arc<Loading> {
+    std::sync::Arc::new(Loading {
+        cancel,
+        consume,
+        hands: std::sync::Mutex::default(),
+    })
+}
+
+/// No listener, one that lets it pass, one that makes it free, one that cancels.
+const ANSWERS: [Option<(bool, bool)>; 4] = [
+    None,
+    Some((false, true)),
+    Some((false, false)),
+    Some((true, true)),
+];
+
+/// A player's load uses up one arrow or rocket at most, and none when a plugin cancels it or
+/// lets it cost nothing.
+#[test]
+fn plugins_decide_about_a_players_crossbow_load() {
+    use crate::inventory::OFFHAND;
+    use soulshale_data::item::ids;
+    for (hand, ammo, slot, mode) in [
+        (Hand::MainHand, ids::ARROW, 9, GameMode::Survival),
+        (
+            Hand::MainHand,
+            ids::FIREWORK_ROCKET,
+            OFFHAND,
+            GameMode::Survival,
+        ),
+        (Hand::OffHand, ids::ARROW, 9, GameMode::Survival),
+        (Hand::MainHand, ids::ARROW, 9, GameMode::Creative),
+    ] {
+        for answer in ANSWERS {
+            let mut level = crate::level::tests::flat_level();
+            let id = crate::block::spawner_tests::add_player(&mut level, Vec3::ZERO, mode);
+            let bow_slot = if hand == Hand::OffHand { OFFHAND } else { 0 };
+            let p = level.entities.player_mut(id).expect("player");
+            p.inventory
+                .set(bow_slot, ItemStack::new(ids::CROSSBOW.0, 1));
+            p.inventory.set(slot, ItemStack::new(ammo.0, 5));
+            p.set_using_item(Some(UsingItem {
+                hand,
+                item: ids::CROSSBOW.0,
+                ticks: 25,
+                duration: 72000,
+                crossbow: crate::crossbow::UseFlags::default(),
+                emptied: false,
+            }));
+            let listener = answer.map(|(cancel, consume)| loading(cancel, consume));
+            if let Some(l) = &listener {
+                level.set_hooks(l.clone());
+            }
+            crate::mob::brain::tests::with_tick(&mut level, id, 0, |t| {
+                crossbow_use_tick(t.ents, t.env, id, hand, 25);
+            });
+            let (cancel, consume) = answer.unwrap_or((false, true));
+            let free = mode == GameMode::Creative || !consume;
+            let p = level.entities.player(id).expect("player");
+            let loaded = crate::crossbow::charged(p.inventory.get(bow_slot));
+            assert_eq!(loaded.len(), usize::from(!cancel), "{answer:?}");
+            for stack in &loaded {
+                assert_eq!((stack.item, stack.count), (ammo.0, 1));
+                assert_eq!(crate::crossbow::is_intangible(stack), free);
+            }
+            let used = i32::from(!cancel && !free);
+            assert_eq!(p.inventory.get(slot).count, 5 - used, "{answer:?}");
+            if let Some(l) = listener {
+                let seen = l.hands.lock().expect("hands").clone();
+                assert_eq!(seen, [u32::from(hand == Hand::OffHand)]);
+            }
+        }
+    }
+}
+
+/// A pillager's Multishot load takes one held rocket for three, and none when a plugin cancels it
+/// or lets it cost nothing.
+#[test]
+fn plugins_decide_about_a_mobs_crossbow_load() {
+    use crate::item::EquipmentSlot;
+    use soulshale_data::item::ids;
+    let add_two = serde_json::json!({"effects": {"minecraft:projectile_count":
+        [{"effect": {"type": "minecraft:add", "value": 2.0}}]}});
+    let multishot = crate::enchant::Enchantment::parse("minecraft:multishot", &add_two, &|_| None);
+    let data = std::sync::Arc::new(GameData {
+        enchants: crate::enchant::Enchantments::new(vec![multishot]),
+        ..GameData::default()
+    });
+    let mut bow = ItemStack::new(ids::CROSSBOW.0, 1);
+    soulshale_gamedata::enchant::set_crafting_enchantments(&mut bow, &[(0, 1)]);
+    for answer in ANSWERS {
+        let (mut level, id) = crate::mob::brain::tests::level_with(crate::mob::Kind::Pillager, 1);
+        level.set_game_data(Some(data.clone()));
+        let m = level.entities.mob_mut(id).expect("mob");
+        m.equipment.set(EquipmentSlot::MainHand, bow.clone());
+        let rockets = ItemStack::new(ids::FIREWORK_ROCKET.0, 5);
+        m.equipment.set(EquipmentSlot::OffHand, rockets);
+        if let Some((cancel, consume)) = answer {
+            level.set_hooks(loading(cancel, consume));
+        }
+        crate::mob::brain::tests::with_tick(&mut level, id, 0, |t| {
+            let mut flags = crate::crossbow::UseFlags::default();
+            crate::crossbow::mob_use_tick(t, &mut flags, 25);
+        });
+        let (cancel, consume) = answer.unwrap_or((false, true));
+        let m = level.entities.mob(id).expect("mob");
+        let loaded = crate::crossbow::charged(m.equipment.get(EquipmentSlot::MainHand));
+        let free = loaded.iter().filter(|s| crate::crossbow::is_intangible(s));
+        let (n, free_n) = match (cancel, consume) {
+            (true, _) => (0, 0),
+            (_, true) => (3, 2),
+            (_, false) => (3, 3),
+        };
+        assert_eq!((loaded.len(), free.count()), (n, free_n), "{answer:?}");
+        let left = m.equipment.get(EquipmentSlot::OffHand).count;
+        assert_eq!(left, 5 - i32::from(!cancel && consume), "{answer:?}");
+    }
+}

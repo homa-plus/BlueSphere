@@ -521,6 +521,22 @@ decl! {
             /// bow's was the arrow's speed: three times the draw of a player, 1.6 of a mob.
             pub force: f32,
         }
+        /// `ENTITY_LOAD_CROSSBOW`. Since 1.52.
+        pub struct LoadCrossbowEvent {
+            /// Header; cancellable: the crossbow stays empty and nothing is used up.
+            pub header: EventHeader,
+            /// Who loads it.
+            pub entity: Uuid,
+            /// Its type.
+            pub kind: Key,
+            /// The crossbow, not loaded yet.
+            pub crossbow: ItemStack,
+            /// The hand holding it ([`hand`]).
+            pub hand: u32,
+            /// Whether the load uses up the arrow or rocket; changeable. A projectile that cost
+            /// nothing cannot be picked up, except in creative mode.
+            pub consume: Bool,
+        }
         /// `ENTITY_CHANGE_BLOCK`. Since 1.3.
         pub struct ChangeBlockEvent {
             /// Header; cancellable: the block stays.

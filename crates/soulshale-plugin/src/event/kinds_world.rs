@@ -568,8 +568,9 @@ impl EventKind for BlockDestroy {
     type Event<'a> = BlockDestroyEvent<'a>;
 }
 
-///  Since 1.7. An item is about to be composted by a hopper or a villager
-///  (`CompostEvent`); cancellable.
+///  Since 1.7. An item is about to be composted by a hopper, since 1.52 also by a
+///  villager or player (`CompostEvent`); cancellable:
+///  an entity keeps the item.
 #[derive(Debug)]
 pub enum CompostItem {}
 

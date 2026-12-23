@@ -112,6 +112,7 @@ typedef struct SoulVehicleEvent SoulVehicleEvent;
 typedef struct SoulRegainHealthEvent SoulRegainHealthEvent;
 typedef struct SoulCombustEvent SoulCombustEvent;
 typedef struct SoulShootBowEvent SoulShootBowEvent;
+typedef struct SoulLoadCrossbowEvent SoulLoadCrossbowEvent;
 typedef struct SoulChangeBlockEvent SoulChangeBlockEvent;
 typedef struct SoulPotionSplashEvent SoulPotionSplashEvent;
 typedef struct SoulEquipmentChange SoulEquipmentChange;
@@ -4113,6 +4114,37 @@ struct SoulShootBowEvent {
 };
 
 /**
+ * `ENTITY_LOAD_CROSSBOW`. Since 1.52.
+ */
+struct SoulLoadCrossbowEvent {
+    /**
+     * Header; cancellable: the crossbow stays empty and nothing is used up.
+     */
+    SoulEventHeader header;
+    /**
+     * Who loads it.
+     */
+    SoulUuid entity;
+    /**
+     * Its type.
+     */
+    SoulKey kind;
+    /**
+     * The crossbow, not loaded yet.
+     */
+    SoulItemStack crossbow;
+    /**
+     * The hand holding it (`hand`).
+     */
+    uint32_t hand;
+    /**
+     * Whether the load uses up the arrow or rocket; changeable. A projectile that cost
+     * nothing cannot be picked up, except in creative mode.
+     */
+    SoulBool consume;
+};
+
+/**
  * `ENTITY_CHANGE_BLOCK`. Since 1.3.
  */
 struct SoulChangeBlockEvent {
@@ -5650,7 +5682,7 @@ struct SoulCompostEvent {
      */
     SoulBlockPos pos;
     /**
-     * The villager (`Uuid::NIL` for a hopper).
+     * The villager or player (`Uuid::NIL` for a hopper).
      */
     SoulUuid entity;
     /**
@@ -5658,9 +5690,13 @@ struct SoulCompostEvent {
      */
     SoulItemStack item;
     /**
-     * Whether the level rises; changeable.
+     * Whether the level rises; changeable. Before 1.52 it was set for every item.
      */
     SoulBool raise;
+    /**
+     * Since 1.52. By how many levels it rises, 0 for none; changeable.
+     */
+    int32_t levels;
 };
 
 /**
@@ -13061,7 +13097,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 51
+#define SOUL_EVENTS_MINOR 52
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -17137,6 +17173,7 @@ struct SoulTranslations {
 #define SOUL_EVENT_SLIME_PATHFIND 554u
 #define SOUL_EVENT_PLAYER_NATURAL_SPAWN 555u
 #define SOUL_EVENT_ENTITY_DYING 556u
+#define SOUL_EVENT_ENTITY_LOAD_CROSSBOW 557u
 #define SOUL_EVENT_PROJECTILE_LAUNCH 769u
 #define SOUL_EVENT_PROJECTILE_HIT 770u
 #define SOUL_EVENT_POTION_SPLASH 771u

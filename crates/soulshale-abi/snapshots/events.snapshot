@@ -1,4 +1,4 @@
-abi 1.51
+abi 1.52
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -113,6 +113,7 @@ const event::ENTITY_INSIDE_BLOCK: u32 = 553
 const event::SLIME_PATHFIND: u32 = 554
 const event::PLAYER_NATURAL_SPAWN: u32 = 555
 const event::ENTITY_DYING: u32 = 556
+const event::ENTITY_LOAD_CROSSBOW: u32 = 557
 const event::PROJECTILE_LAUNCH: u32 = 769
 const event::PROJECTILE_HIT: u32 = 770
 const event::POTION_SPLASH: u32 = 771
@@ -1109,6 +1110,13 @@ struct ShootBowEvent size=88 align=8
   projectile_kind: Key @72
   hand: u32 @76
   force: f32 @80
+struct LoadCrossbowEvent size=56 align=8
+  header: EventHeader @0
+  entity: Uuid @16
+  kind: Key @32
+  crossbow: ItemStack @40
+  hand: u32 @48
+  consume: Bool @52
 struct ChangeBlockEvent size=64 align=8
   header: EventHeader @0
   world: WorldHandle @12
@@ -1469,6 +1477,7 @@ struct CompostEvent size=64 align=8
   entity: Uuid @32
   item: ItemStack @48
   raise: Bool @56
+  levels: i32 @60
 struct BlockGameEvent size=56 align=8
   header: EventHeader @0
   world: WorldHandle @12

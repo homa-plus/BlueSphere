@@ -613,12 +613,14 @@ decl! {
             pub world: WorldHandle,
             /// The composter.
             pub pos: BlockPos,
-            /// The villager ([`Uuid::NIL`] for a hopper).
+            /// The villager or player ([`Uuid::NIL`] for a hopper).
             pub entity: Uuid,
             /// The item.
             pub item: ItemStack,
-            /// Whether the level rises; changeable.
+            /// Whether the level rises; changeable. Before 1.52 it was set for every item.
             pub raise: Bool,
+            /// Since 1.52. By how many levels it rises, 0 for none; changeable.
+            pub levels: i32,
         }
         /// `BLOCK_RECEIVE_GAME_EVENT`. Since 1.3.
         pub struct BlockGameEvent {
