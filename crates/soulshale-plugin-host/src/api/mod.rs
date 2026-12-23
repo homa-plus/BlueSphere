@@ -417,11 +417,23 @@ super_traits! {
 }
 
 /// The id of the plugin whose owner-bound call runs on this thread (the caller of a
-/// `[read]` or `[write]` function, which gets no [`Caller`]); `None` outside such a call.
+/// `[read]` or `[write]` function, which gets no [`Caller`]); `None` outside such a call. For a
+/// queued write that applies now the plugin that made it, also when it was turned off since.
 pub fn calling_plugin_id() -> Option<String> {
-    let id = crate::context::calling_plugin()?;
-    let (_, plugin) = crate::Inner::resolve(id)?;
-    Some(plugin.id().to_owned())
+    calling_build().map(|build| build.id.clone())
+}
+
+/// The build of the plugin of [`calling_plugin_id`].
+pub(crate) fn calling_build() -> Option<&'static crate::crash::Tag> {
+    let caller = crate::context::calling_callback()?;
+    (caller.is_queued() || crate::Inner::resolve(caller.plugin).is_some()).then_some(caller.tag)
+}
+
+/// Whether the call that runs on this thread is a queued write of a plugin that was turned off,
+/// restarted or replaced by its next build since it made the write: it must leave nothing behind
+/// that belongs to the plugin.
+pub fn calling_build_stopped() -> bool {
+    crate::context::calling_callback().is_some_and(|caller| caller.stopped_since())
 }
 
 /// Whether the caller of [`calling_plugin_id`] is a child plugin ([`Caller::sandboxed`]), or
@@ -444,6 +456,11 @@ pub fn run_sandboxed<R>(sandboxed: bool, run: impl FnOnce() -> R) -> R {
     }
     let _reset = Reset(SANDBOXED.replace(sandboxed));
     run()
+}
+
+/// Whether this thread runs a plugin command for a child plugin ([`run_sandboxed`]).
+pub(crate) fn runs_sandboxed() -> bool {
+    SANDBOXED.get()
 }
 
 thread_local! {
