@@ -239,7 +239,7 @@ func WritePQ(path string, meta MetaData, files []WFileEntry) (err error) {
 
 	if d := meta.CompressionDict; d != nil {
 		meta.CompressionDictSummChecksumm = crc32.ChecksumIEEE(*d)
-		encOpts = append(encOpts, zstd.WithEncoderDict(*d), zstd.WithEncoderLevel(3))
+		encOpts = append(encOpts, zstd.WithEncoderDict(*d), zstd.WithEncoderLevel(2))
 	} else {
 		meta.CompressionDictSummChecksumm = 0
 	}
