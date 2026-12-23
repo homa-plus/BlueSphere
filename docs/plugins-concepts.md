@@ -52,9 +52,15 @@ are, without `[id]` in front.
 - `load`: the plugin registers event handlers, commands, permissions, providers and services,
   reads its configuration and resolves the keys it needs. Most registrations work only here.
 - `enable`: the worlds exist; the plugin starts its tasks.
-- `disable`: at shutdown, or before a development reload.
+- `disable`: at shutdown, before a development reload, or when an operator turns the plugin off
+  ([`/soulshale plugins disable`](plugins.md#turning-plugins-off-and-on)). End your own threads here.
+  After it the server drops what the plugin registered and calls it no more.
 
-Plugins are never unloaded. With `plugins.development = true` a new build can be loaded at
+An operator can turn the plugin on again: the server then loads a fresh copy of the library, so
+`load` and `enable` run as at a start, with new statics. Players who are online do not join again:
+look them up in `enable`.
+
+Libraries are never unloaded. With `plugins.development = true` a new build can be loaded at
 runtime; `save_state` and `restore_state` carry the plugin's state across.
 
 ## Threading

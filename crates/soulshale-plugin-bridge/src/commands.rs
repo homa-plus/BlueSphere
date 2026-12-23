@@ -13,7 +13,8 @@ impl CommandsGlobal for Services {
     fn run_console(&self, caller: &Caller<'_>, line: &str) -> Result<()> {
         let frame = self.live()?;
         log::debug!("[{}] runs the console command: {line}", caller.id());
-        if frame.console(line.to_owned()) {
+        let sandboxed = caller.sandboxed() || soulshale_plugin_host::api::calling_sandboxed();
+        if frame.console(line.to_owned(), sandboxed) {
             Ok(())
         } else {
             Err(Error::wrong_phase())

@@ -68,6 +68,10 @@ impl Required {
             seen: CheckedMutex::new("host.required", seen),
         }
     }
+
+    pub(crate) fn names(&self) -> &[String] {
+        &self.names
+    }
 }
 
 impl Plugin {

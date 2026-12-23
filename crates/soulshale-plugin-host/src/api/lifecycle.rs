@@ -67,8 +67,13 @@ impl Inner {
             .retain(|s| !(s.plugin == plugin.local && s.name == name));
     }
 
-    /// The newest offer of a service by an enabled plugin: its version and table.
-    pub(crate) fn find_service(&self, name: &str) -> Result<(u32, *const std::ffi::c_void)> {
+    /// The newest offer of a service by an enabled plugin: its version and table. `user` may
+    /// call the table from now on.
+    pub(crate) fn find_service(
+        &self,
+        user: &Plugin,
+        name: &str,
+    ) -> Result<(u32, *const std::ffi::c_void)> {
         let services = self.services.read().unwrap_or_else(PoisonError::into_inner);
         services
             .iter()
@@ -79,7 +84,10 @@ impl Inner {
                         .plugin(s.plugin)
                         .is_some_and(|p| p.enabled.load(Ordering::Acquire))
             })
-            .map(|s| (s.version, s.table.0.cast_const()))
+            .map(|s| {
+                self.uses_service(user, s);
+                (s.version, s.table.0.cast_const())
+            })
             .ok_or_else(|| Error::not_found(format!("no plugin offers the service {name}")))
     }
 }
@@ -117,7 +125,7 @@ impl LifecycleHost for HostCall<'_> {
     }
 
     fn find_service(&self, name: &str) -> Result<ServiceInfo> {
-        let (version, table) = self.inner.find_service(name)?;
+        let (version, table) = self.inner.find_service(self.plugin, name)?;
         Ok(ServiceInfo {
             size: soulshale_abi::size_of::<ServiceInfo>(),
             version,

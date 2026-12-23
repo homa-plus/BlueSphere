@@ -86,6 +86,12 @@ impl Modifiers {
         drop(removed);
     }
 
+    /// Whether a plugin changes entries.
+    pub(crate) fn has_plugin(&self, local: u32) -> bool {
+        let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
+        list.iter().any(|m| m.local == local)
+    }
+
     fn wants(&self, registry: &str) -> bool {
         self.list
             .lock()
@@ -195,6 +201,7 @@ impl Inner {
                 "registry entries are changed in load",
             ));
         }
+        self.only_at_start(plugin, "change of the game's registries")?;
         self.registry_modifiers
             .add(plugin, spec, &self.settings.data_registries)
     }

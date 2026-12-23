@@ -1189,10 +1189,12 @@ pub fn run_console_command(
     others: &dyn LevelSource,
     global: &Parts<'_>,
     line: &str,
+    sandboxed: bool,
 ) {
     world.frame().record_command("console", line);
     let pos = global.systems.game.spawn();
-    run_server_command_at(world, others, global, line, SourceKind::Console, pos, None);
+    let by = (SourceKind::Console, sandboxed);
+    run_server_command_at(world, others, global, line, by, pos, None);
 }
 
 /// An RCON command (`DedicatedServer.runCommand`), run on the overworld with the levels
@@ -1214,7 +1216,7 @@ pub fn run_rcon_command(
     let kind = SourceKind::Rcon(Arc::clone(&out));
     let answers = Arc::clone(&global.systems.answers);
     answers.start(&out);
-    run_server_command_at(world, others, global, line, kind, pos, None);
+    run_server_command_at(world, others, global, line, (kind, false), pos, None);
     if Arc::strong_count(&out) == 1 {
         answers.finish(&out);
         reply(out.answer());
@@ -1275,7 +1277,15 @@ fn run_server_command(
     kind: SourceKind,
 ) {
     let pos = global.systems.game.spawn();
-    run_server_command_at(world, &NoOtherLevels, global, line, kind, pos, None);
+    run_server_command_at(
+        world,
+        &NoOtherLevels,
+        global,
+        line,
+        (kind, false),
+        pos,
+        None,
+    );
 }
 
 /// A server command as the console at `pos` of the world (parity scenarios run theirs at the
@@ -1294,7 +1304,7 @@ pub fn run_console_command_at(
         others,
         global,
         line,
-        SourceKind::Console,
+        (SourceKind::Console, false),
         pos,
         Some(feedback),
     );
@@ -1305,7 +1315,7 @@ fn run_server_command_at(
     others: &dyn LevelSource,
     global: &Parts<'_>,
     line: &str,
-    kind: SourceKind,
+    (kind, sandboxed): (SourceKind, bool),
     pos: soulshale_base::Vec3,
     feedback: Option<Arc<std::sync::Mutex<Vec<String>>>>,
 ) {
@@ -1332,6 +1342,7 @@ fn run_server_command_at(
         (0.0, 0.0),
         None,
     );
+    source.sandboxed = sandboxed;
     source.feedback = feedback;
     if let Some(out) = &source.feedback {
         source.callback = engine::Callback::Record(Arc::clone(out));
