@@ -1395,4 +1395,6 @@ fn broadcast_menus(
 }
 
 #[cfg(test)]
+mod peer_tests;
+#[cfg(test)]
 mod pickup_tests;

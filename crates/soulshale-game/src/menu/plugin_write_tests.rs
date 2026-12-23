@@ -326,6 +326,54 @@ fn live_player_and_transferable_storage_conserve_items() {
     );
 }
 
+/// A player's own inventory as the top of its menu shows each of its slots twice: a drag keeps the
+/// slots the client named and fills one named by both parts once.
+#[test]
+fn a_drag_over_both_views_of_an_own_slot_fills_it_once() {
+    use soulshale_protocol::text::Component;
+    let (mut level, _) = open_chest(&[]);
+    let owner = crate::block::spawner_tests::add_player(
+        &mut level,
+        Vec3::default(),
+        soulshale_config::GameMode::Survival,
+    );
+    let title = Component::text("own");
+    assert!(super::open_player_storage(&mut level, owner, owner, false, title).is_some());
+    super::with_open_menu(&mut level, owner, |slots, _| {
+        slots.state().carried = stack("dirt", 9);
+    });
+    let mut players = level.entities.lend_players();
+    let row = level.entities.player_row(owner).expect("row");
+    super::with_menu_owner(&mut level, &mut players, row, |p, level| {
+        let inv = &mut p.inventory;
+        super::container::with_view(inv, level, Vec3::default(), None, None, |view| {
+            // 50 is the slot 23 below, 47 another one.
+            for (slot, button) in [(-999, 0), (23, 1), (47, 1), (50, 1), (-999, 2)] {
+                if button == 2 {
+                    assert_eq!(view.menu.state.quickcraft_slots, [23, 47]);
+                }
+                super::container::click(
+                    None,
+                    view,
+                    slot,
+                    button,
+                    ContainerInput::QuickCraft,
+                    ClickContext { infinite: false },
+                    &mut Vec::new(),
+                );
+            }
+            assert_eq!(view.menu.state.carried, stack("dirt", 1));
+        });
+    });
+    level.entities.restore_players(players);
+    let items = &level.entities.player(owner).expect("owner").inventory.items;
+    assert_eq!(
+        (&items[23], &items[20]),
+        (&stack("dirt", 4), &stack("dirt", 4))
+    );
+    assert_eq!(items.iter().map(|s| s.count).sum::<i32>(), 8);
+}
+
 fn shared_take(
     level: &mut Level,
     viewer: soulshale_world::entity::EntityId,

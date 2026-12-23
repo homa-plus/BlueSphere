@@ -282,7 +282,7 @@ impl ContainerView<'_> {
         // The handlers change entities at once, without counting it as a block write.
         let entity = matches!(
             self.menu.storage,
-            Storage::Entity(_) | Storage::Merchant(_) | Storage::Mount(_)
+            Storage::Entity(_) | Storage::Merchant(_) | Storage::Mount(_) | Storage::Player(..)
         );
         writes == self.level.plugin_writes() && !(entity && self.level.entities.acting.is_some())
             || !detached::changed(self.menu, self.level)
@@ -1026,35 +1026,25 @@ fn with_player<R>(
     player: EntityId,
     f: impl FnOnce(&mut PlayerInventory, &mut Level, Opener, Vec3, &mut Vec<Drop>, &dyn PacketSink) -> R,
 ) -> Option<R> {
-    let target = open_container(level, player).map(|m| m.storage);
-    with_player_target(level, player, target, f)
-}
-fn with_player_target<R>(
-    level: &mut Level,
-    player: EntityId,
-    target: Option<Storage>,
-    f: impl FnOnce(&mut PlayerInventory, &mut Level, Opener, Vec3, &mut Vec<Drop>, &dyn PacketSink) -> R,
-) -> Option<R> {
-    let row = level.entities.player_row(player)?;
     let pos = level.entities.store.get(player).map(|e| e.pos())?;
-    let mut players = level.entities.lend_players();
+    // The others stay: the handlers read them, also the one whose inventory the menu shows.
+    let mut taken = level.entities.take_player(player)?;
+    let p = &mut taken.data;
     let mut drops = Vec::new();
-    let result = plugin::with_owner(level, &mut players, row, target, |p, level| {
-        let who = Opener {
-            spectator: p.game_mode == soulshale_config::GameMode::Spectator,
-            infinite: p.game_mode == soulshale_config::GameMode::Creative,
-            disconnected: false,
-        };
-        let sink = std::sync::Arc::clone(&p.connection.sink);
-        p.acting(level, player, |p, level| {
-            f(&mut p.inventory, level, who, pos, &mut drops, sink.as_ref())
-        })
+    let who = Opener {
+        spectator: p.game_mode == soulshale_config::GameMode::Spectator,
+        infinite: p.game_mode == soulshale_config::GameMode::Creative,
+        disconnected: false,
+    };
+    let sink = std::sync::Arc::clone(&p.connection.sink);
+    let result = p.acting(level, player, |p, level| {
+        f(&mut p.inventory, level, who, pos, &mut drops, sink.as_ref())
     });
-    level.entities.restore_players(players);
+    level.entities.return_player(taken);
     for drop in drops {
         Game::drop_in_level(level, player, drop);
     }
-    result
+    Some(result)
 }
 
 /// `containerMenu.broadcastChanges()` of `ServerPlayer.tick`, at the player's place in the
