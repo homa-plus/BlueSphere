@@ -810,7 +810,7 @@ fn eat_entity(t: &mut Tick<'_, '_>) {
     }
     if !bh::is_alive(t, target) {
         if let Some(m) = t.ents.mob_mut(target) {
-            m.removed = true;
+            m.remove_for(crate::gameplay_actions::remove_cause::DEATH);
         }
         t.cx.discarded.push(target);
     }

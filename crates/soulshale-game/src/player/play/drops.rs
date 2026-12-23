@@ -89,15 +89,20 @@ pub(super) fn drop_resources(
                 .block_drops(Some(ctx.data), &loot, &mut rng, &mut stacks);
         }
     }
-    for stack in stacks {
-        if let Some(level) = ctx.level.level_mut() {
-            crate::block::drops::pop_into(level, pos, stack, drops);
-        } else if drops.capturing() {
-            drops.stacks.push(stack);
-        } else {
-            pop_resource(ctx.level, pos, stack);
-        }
+    if stacks.is_empty() {
+        return;
     }
+    ctx.lend_level(|level| {
+        for stack in stacks {
+            if let Some(level) = level.level_mut() {
+                crate::block::drops::pop_into(level, pos, stack, drops);
+            } else if drops.capturing() {
+                drops.stacks.push(stack);
+            } else {
+                pop_resource(level, pos, stack);
+            }
+        }
+    });
 }
 
 /// The world's random source for loot rolls.
@@ -170,8 +175,7 @@ pub fn throw_item_event(
     in_click: bool,
 ) -> Result<Option<ItemStack>, Drop> {
     use crate::player::dropping::{self, Dropped};
-    let (Some(level), Some(survival)) = (play.level.level_mut(), play.survival.as_deref_mut())
-    else {
+    let (Some(_), Some(survival)) = (play.level.level(), play.survival.as_deref_mut()) else {
         return Err(drop);
     };
     let (from, velocity) = throw_motion(
@@ -182,7 +186,14 @@ pub fn throw_item_event(
         &mut survival.random,
     );
     let thrower = drop.thrown.then_some(actor.uuid);
-    let (id, uuid) = dropping::make_item(level, from, velocity, drop.stack.clone(), thrower);
+    let made = play.lend_level(|level| {
+        let level = level.level_mut()?;
+        let stack = drop.stack.clone();
+        Some(dropping::make_item(level, from, velocity, stack, thrower))
+    });
+    let Some((id, uuid)) = made else {
+        return Err(drop);
+    };
     let mut ev = dropping::drop_event(actor.uuid, uuid, &drop.stack);
     if in_click {
         play.lend_menu_event(&mut ev);
@@ -194,7 +205,11 @@ pub fn throw_item_event(
     };
     match dropping::after_drop_event(&mut level.entities, id, uuid, ev.cancelled) {
         Dropped::Falls(stack) => {
-            level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0);
+            play.lend_level(|level| {
+                if let Some(level) = level.level_mut() {
+                    level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0);
+                }
+            });
             Ok(Some(stack))
         }
         Dropped::Back(stack) => {

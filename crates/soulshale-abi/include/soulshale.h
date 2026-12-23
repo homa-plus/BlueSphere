@@ -14779,7 +14779,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 28
+#define SOUL_ENTITIES_MINOR 29
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
@@ -19378,6 +19378,10 @@ struct SoulInterop {
 #define SOUL_PROP_LOOT_SEED 291u
 #define SOUL_PROP_LOOT_LAST_FILLED 292u
 #define SOUL_PROP_LOOT_NEXT_REFILL 293u
+#define SOUL_PROP_VEX_LIMITED_LIFE 294u
+#define SOUL_PROP_VEX_LIFE_TICKS 295u
+#define SOUL_PROP_VILLAGER_CURE_TICKS 296u
+#define SOUL_PROP_BULLET_TARGET 297u
 
 /**
  * Since 1.13. Why an experience orb was added (`prop::XP_ORB_REASON`; Paper's

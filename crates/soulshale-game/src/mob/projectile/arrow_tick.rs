@@ -172,7 +172,12 @@ pub fn tick_arrow(
         color_changed = true;
     }
     if discard || !ents.store.contains(id) {
-        cx.discarded.push(id);
+        crate::mob::missile::discard_removed(cx, id);
+        return;
+    }
+    // `checkBelowWorld` in `super.tick()`, after the move.
+    if !a.in_ground && level.below_world(pos.y) {
+        cx.discard_for(id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
         return;
     }
     if let Some(mut e) = ents.store.get_mut(id) {

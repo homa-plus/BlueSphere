@@ -671,6 +671,20 @@ decl! {
             /// INT of milliseconds since 1970, -1 for none. Only kept and saved like
             /// `LOOT_LAST_FILLED`: the server refills nothing.
             LOOT_NEXT_REFILL = 293,
+            /// Since 1.29. A vex lives only for a while (`hasLimitedLife`). Turned off, the
+            /// ticks left stay as they are.
+            VEX_LIMITED_LIFE = 294,
+            /// Since 1.29. The ticks a vex has left (`limitedLifeTicks`), also while its limited
+            /// life is off; setting them does not turn it on. Saved only while it is on.
+            VEX_LIFE_TICKS = 295,
+            /// Since 1.29. The ticks until a zombie villager is cured, an INT, -1 while it is not
+            /// being cured. Setting them starts the cure as `startConverting` (weakness goes,
+            /// strength comes, `ENTITY_POTION_EFFECT` for both), below 0 stops it.
+            VILLAGER_CURE_TICKS = 296,
+            /// Since 1.29. What a shulker bullet flies to (`finalTarget`), a
+            /// [`value_tag::UUID`] (nil: none). Setting it, nil too, makes the bullet choose its
+            /// direction again as a new one does.
+            BULLET_TARGET = 297,
         }
         /// Since 1.13. Why an experience orb was added ([`prop::XP_ORB_REASON`]; Paper's
         /// `ExperienceOrb.SpawnReason`).
@@ -1083,7 +1097,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (1, 28), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (1, 29), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.

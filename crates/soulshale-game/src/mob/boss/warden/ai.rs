@@ -354,7 +354,8 @@ pub fn behavior_stop(t: &mut Tick<'_, '_>, b: &mut Behavior, _now: i64) {
         }
         Behavior::Digging => {
             if !t.mob_ref().removed {
-                t.mob().removed = true;
+                t.mob()
+                    .remove_for(crate::gameplay_actions::remove_cause::DESPAWN);
             }
         }
         Behavior::Roar => {

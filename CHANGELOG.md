@@ -336,6 +336,21 @@ version shows its section.
   A WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
   console names the command that gives it. More in
   [Functions other plugins call](docs/plugins-providers.md#functions-other-plugins-call).
+- Plugins read and change health, food, inventory and other data of every player in more moments, as on
+  Paper: when a chest minecart or chest boat opens or closes, when a block drops its items and
+  experience, when a player drops an item or takes experience, when a menu closes because its block is
+  gone, when a player gets an advancement, and when a plugin lets one player break a block while
+  another one breaks one. Before, `getHealth()`, `getFoodLevel()` or the inventory sometimes failed
+  there.
+- Plugins see why an entity left the world as on Paper: `DESPAWN` for monsters in peaceful, old items,
+  arrows and experience orbs, `OUT_OF_WORLD` for what falls below the world, `TRANSFORMATION` and the
+  others. Before, it was often only `DISCARD`.
+- Plugins stop and start the limited life of a vex without losing the time it has left, start and stop
+  the cure of a zombie villager, and give a shulker bullet a new target it turns to at once
+  (`VEX_LIMITED_LIFE`, `VEX_LIFE_TICKS`, `VILLAGER_CURE_TICKS` and `BULLET_TARGET`, plugin ABI
+  `soulshale.entities` 1.29). Bukkit plugins get this with the next Open Bukkit Layer.
+- The effects of a zombie villager's cure reach plugins (`EntityPotionEffectEvent` with the cause
+  `CONVERSION`), also when a golden apple starts it.
 - A plugin's own stack limit for an inventory it created holds for players too: a click, shift-click,
   drag or number key puts no more into a slot, and the rest stays with the player
   (`set_container_max_stack` of plugin ABI `soulshale.inventories` 1.11). Bukkit plugins get this with
@@ -436,6 +451,11 @@ version shows its section.
   the plugin ABI has `answer`, `hold_answer` and `release_answer` in `soulshale.commands` 1.9.
 - `/summon`, `/kill`, `/say` and the other messages name a falling block with its block ("Falling
   Sand"), and death messages name a villager by its profession, as in Vanilla.
+- Arrows, tridents, fireballs, boats, leash knots and other entities that fall below the world
+  disappear, as in Vanilla. Before, some of them kept falling and stayed loaded. Fireballs and wind
+  charges that fly far above the world disappear too.
+- A zombie villager that is loaded or changed with `/data merge` while it is being cured has the
+  strength of the cure, as in Vanilla.
 
 ## 0.1.0-beta.38
 

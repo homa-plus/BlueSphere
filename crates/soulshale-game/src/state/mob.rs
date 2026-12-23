@@ -61,8 +61,8 @@ pub struct MobData {
     pub dead: bool,
     /// Removed during its own tick (`isRemoved`); the world despawns it after the tick.
     pub removed: bool,
-    /// Removed by `checkDespawn` (Bukkit's removal cause `DESPAWN`).
-    pub despawned: bool,
+    /// What removed it while it lives (`remove_cause`), as plugins see it.
+    pub removed_for: u8,
     /// Removed by `kill` without dying (an armor stand): Bukkit's removal cause `DEATH`.
     pub killed: bool,
     pub no_action_time: i32,

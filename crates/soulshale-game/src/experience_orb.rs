@@ -517,7 +517,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         );
     }
     if expired {
-        level.despawn(id);
+        level.despawn_for(id, crate::gameplay_actions::remove_cause::DESPAWN);
     }
 }
 
@@ -531,8 +531,8 @@ fn base_tick(
     aabb: Aabb,
 ) -> bool {
     // `checkBelowWorld`.
-    if pos.y < f64::from(level.min_y()) - 64.0 {
-        level.despawn(id);
+    if level.settings.void_damage.reaches(pos.y, level.min_y()) {
+        level.despawn_for(id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
         return false;
     }
     // `baseTick`: a burning orb takes one fire damage every second outside lava.
@@ -542,7 +542,7 @@ fn base_tick(
         if data.fire_ticks % 20 == 0 && !in_lava {
             data.health -= 1;
             if data.health <= 0 {
-                level.despawn(id);
+                level.despawn_for(id, crate::gameplay_actions::remove_cause::DEATH);
                 return false;
             }
         }
@@ -871,7 +871,7 @@ fn inside_blocks_react(
         };
         d.health -= 1;
         if d.health <= 0 {
-            level.despawn(id);
+            level.despawn_for(id, crate::gameplay_actions::remove_cause::DEATH);
             return false;
         }
     }
@@ -972,7 +972,7 @@ fn burn_effects(
         );
     }
     if removed {
-        level.despawn(id);
+        level.despawn_for(id, crate::gameplay_actions::remove_cause::DEATH);
         return false;
     }
     if d.fire_ticks > 0 {
@@ -1049,7 +1049,7 @@ fn scan_for_merges(entities: &mut Entities, id: EntityId, aabb: Aabb, radius: f6
         }
         // The other orb's experience moves into this one's record (maybe of another chunk).
         entities.cut_mark(id);
-        entities.despawn(other);
+        entities.despawn_for(other, crate::gameplay_actions::remove_cause::MERGE);
     }
 }
 

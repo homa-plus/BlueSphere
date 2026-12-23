@@ -20,12 +20,21 @@ use crate::player::world::{PlayLevel, SoundSource};
 
 /// A stone floor at y = -1 and air above.
 #[derive(Default)]
-struct TestLevel {
-    world: Option<Box<Level>>,
+pub(super) struct TestLevel {
+    pub(super) world: Option<Box<Level>>,
     changed: HashMap<BlockPos, BlockState>,
     sounds: Vec<u16>,
     outside_border: bool,
     seeds: crate::seeds::Seeds,
+}
+
+impl TestLevel {
+    pub(super) fn of(level: Level) -> Self {
+        TestLevel {
+            world: Some(Box::new(level)),
+            ..TestLevel::default()
+        }
+    }
 }
 
 impl PlayLevel for TestLevel {
@@ -116,7 +125,7 @@ impl PacketSink for Sink {
     }
 }
 
-fn actor(data: Option<&soulshale_gamedata::GameData>, game_mode: GameMode) -> Actor {
+pub(super) fn actor(data: Option<&soulshale_gamedata::GameData>, game_mode: GameMode) -> Actor {
     Actor {
         entity: None,
         first_tick: false,

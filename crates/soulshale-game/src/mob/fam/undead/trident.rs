@@ -258,6 +258,8 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
                 drop_pickup_item(t, &d, pos);
             }
             d.removed = true;
+            t.cx.discard_causes
+                .insert(t.id, crate::gameplay_actions::remove_cause::DROP);
         } else if !player && pos.distance_to_sqr(eye).sqrt() < width + 1.0 {
             d.removed = true;
         } else {
