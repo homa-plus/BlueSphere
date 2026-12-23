@@ -267,8 +267,8 @@ mod tests {
             .expect("planned");
         assert!(planned.place_part(&mut level, 1));
         placements.give_back(handle, planned);
-        assert!(level.block(at).block() == ids::STONE);
-        assert!(level.block(at.offset(0, 1, 0)).block() == ids::STONE);
+        assert_eq!(level.block(at).block(), ids::STONE);
+        assert_eq!(level.block(at.offset(0, 1, 0)).block(), ids::STONE);
 
         assert!(placements.release("b", handle).is_err());
         placements.release("a", handle).expect("released");
