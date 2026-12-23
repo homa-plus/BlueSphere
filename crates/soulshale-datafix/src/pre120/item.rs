@@ -14,7 +14,7 @@ use std::borrow::Cow;
 
 use soulshale_nbt::{Compound, Tag};
 
-use super::{block, block_entity, entity, steps};
+use super::{block, block_entity, early, entity, steps};
 use crate::{Ctx, compound_mut, get_str, list_mut};
 
 /// An item stack value (`ITEM_STACK`).
@@ -35,6 +35,12 @@ fn namespace(id: &mut String) {
 
 /// An item stack compound: its own fixes of every step, then its nested objects.
 fn stack(c: &mut Compound, cx: Ctx) {
+    // The spawn egg fix reads the entity's id before the entity is walked.
+    if let Some(tag) = compound_mut(c, "tag")
+        && let Some(entity) = compound_mut(tag, "EntityTag")
+    {
+        early::entity_id(entity, cx);
+    }
     let mut entity_walked = false;
     let mut first = true;
     for key in steps(cx) {
@@ -69,6 +75,7 @@ fn add_names(c: &mut Compound) {
 /// The fixes of one version step of an item stack's own fields.
 fn step(c: &mut Compound, key: i32) {
     match key {
+        ..=1125_0 => early::item(c, key),
         1451_3 => fixes::map_id(c),
         1451_4 => fixes::flatten(c),
         1451_5 => {

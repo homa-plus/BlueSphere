@@ -300,7 +300,7 @@ fn step_3818(c: &mut Compound, key: i32, id: &str) {
     }
 }
 
-/// [`step`] of the versions from 4293 on, and the older ones of [`super::legacy`].
+/// [`step`] of the versions from 4293 on.
 fn step_4293(c: &mut Compound, key: i32, id: &str) {
     match key {
         4293_0 => drop_chances(c),
@@ -389,7 +389,7 @@ fn step_4293(c: &mut Compound, key: i32, id: &str) {
             }
         }
         4888_0 => attribute_renames(c, item::nameplate),
-        _ => super::legacy::entity(c, key),
+        _ => {}
     }
 }
 
@@ -477,7 +477,13 @@ fn children(c: &mut Compound, cx: Ctx) {
 
 /// Upgrades player data (`players/data/<uuid>.dat`) of an older version in place and sets the
 /// current `DataVersion`.
+///
+/// Data from before 1.9 ([`super::pre120::OLDEST_RECORD`]) misses the fixes before that.
 pub fn upgrade_player(root: &mut Compound) {
+    if super::data_version(root) < i64::from(super::OLDEST_DATA_VERSION) {
+        // A refused record is left as it was.
+        let _ = super::pre120::upgrade_player(root);
+    }
     let cx = Ctx::new(super::data_version(root));
     for key in steps(cx) {
         match key {

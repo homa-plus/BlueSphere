@@ -38,6 +38,13 @@ reads nested data (the flattening reads block entities to find bed colours, flow
 contents, note block pitches) reads it in the format of its own version: between 1.12 and 1.20
 no fix changes such data before the fix that reads it, which is checked per fix.
 
+Single records take the same two stages when they are read, whatever the version of their world:
+structure files (`upgrade_structure_template`; also from data packs, `generated/` and plugins),
+player data and saved data that was not written again since an older version. The fixes for them
+reach back to data version 165, before Minecraft 1.9 (`early.rs`). A structure file without a
+data version counts as 500, like in Vanilla. For anything older the block states are still
+upgraded, and the log names the file, because items and entities in it may be missing.
+
 ## Module layout
 
 | Module (`soulshale-datafix/src/pre120/`) | Contents |
@@ -49,6 +56,7 @@ no fix changes such data before the fix that reads it, which is checked per fix.
 | `block_entity.rs` | Block entities: ids, trapped chests (1624), keep packed (1500), jukebox records, banners, beds, custom names to components (1458), signs, jigsaws, UUIDs (2514), spawners (2831), sign sides (3439), and their nested items and entities. |
 | `entity.rs` | Entities: renames and splits (1483, 1486, 1510, 1904, 2509, ...), item frame and painting directions, custom names (1458), villager data (1918), UUIDs (2514), projectile owners (2501), attributes (2523), variants (3086+), and their nested items, passengers and block states. |
 | `item.rs` | Item stacks: the item flattening (1451, ids with damage values to flattened ids, extracted tables), enchantment names (1494), map ids (1451), spawn eggs, lore and names to components (1458, 1803), UUIDs (2514), renames of every step, and nested block entities, entities and items. |
+| `early.rs` | The fixes of 1.10 to 1.12 (502 to 1125) for entities, block entities and items: old ids, zombie, skeleton, guardian and horse splits, banner, bed and shulker box colours. |
 | `text.rs` | Text of 1.12 to 1.19: plain strings to JSON components, sign lines, book pages. |
 | `level.rs` | `level.dat` (`Data`): generator options (1506), world generation settings (2550+), UUIDs, dimension ids; refuses customized worlds like Vanilla. |
 | `saved_data.rs` | Saved data (`data/*.dat`: maps, raids, scoreboard, structure features). |

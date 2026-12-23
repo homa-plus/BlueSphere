@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use soulshale_datapack::LoadedPacks;
 
 use super::structure::StructureTemplate;
@@ -28,6 +28,8 @@ pub struct StructureTemplateManager {
     /// Outlines read by [`Self::outline`]: small (size and jigsaw blocks), so they stay and a
     /// generator that is built again does not read every template file again.
     outlines: RwLock<FxHashMap<String, Arc<StructureTemplate>>>,
+    /// The ids whose file the log called too old already.
+    too_old: Mutex<FxHashSet<String>>,
     /// Held by [`Self::read_outlines`]: generators built at the same time read each file once.
     reading: Mutex<()>,
     /// Bytes the file-loaded templates of the cache may take.
@@ -99,6 +101,7 @@ impl StructureTemplateManager {
             generated: None,
             cache: RwLock::new(FxHashMap::default()),
             outlines: RwLock::new(FxHashMap::default()),
+            too_old: Mutex::new(FxHashSet::default()),
             reading: Mutex::new(()),
             cache_limit: AtomicUsize::new(DEFAULT_CACHE_LIMIT),
             clock: AtomicU64::new(0),
@@ -363,11 +366,21 @@ impl StructureTemplateManager {
     /// Reads `id` from the files; `outline` keeps only the jigsaw blocks of its palettes.
     fn load(&self, id: &str, outline: bool) -> Result<Option<Arc<StructureTemplate>>, Error> {
         let parse = |bytes: &[u8]| {
-            if outline {
+            let template = if outline {
                 StructureTemplate::outline_from_gzip(bytes)
             } else {
                 StructureTemplate::from_gzip(bytes)
+            }?;
+            if let Some(reason) = template.too_old()
+                && self
+                    .too_old
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(id.to_owned())
+            {
+                log::warn!("The structure file {id} {reason}");
             }
+            Ok(template)
         };
         if let Some(file) = self
             .generated
@@ -396,8 +409,8 @@ impl StructureTemplateManager {
             };
             match soulshale_datapack::files::read(&file) {
                 Ok(bytes) => {
-                    let template =
-                        parse(&bytes).map_err(|e| Error::new(format!("structure {id}: {e}")))?;
+                    let template = parse(&bytes)
+                        .map_err(|e: Error| Error::new(format!("structure {id}: {e}")))?;
                     return Ok(Some(Arc::new(template)));
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
