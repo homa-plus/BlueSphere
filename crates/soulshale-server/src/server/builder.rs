@@ -1401,7 +1401,7 @@ impl Server {
             last_tick_nanos: 0,
             tick_log: open_tick_log(),
             running: true,
-            crashed: None,
+            crashed: Vec::new(),
             heartbeat: parts.heartbeat,
             watch,
             watchdog: Some(watchdog),
