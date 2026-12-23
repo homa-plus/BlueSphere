@@ -64,6 +64,7 @@ impl Level {
         if !self.in_height(pos.y) {
             return false;
         }
+        let writes = self.plugin_writes;
         // `getChunkAt(pos)` loads the chunk.
         self.load_chunk(pos.chunk());
         if self.wants_hook(crate::hooks::EventKind::LootGenerate) {
@@ -93,7 +94,9 @@ impl Level {
             self.affect_neighbors_after_removal(old, pos, moved);
         }
         if self.block_since(pos, after, state).block() != new_block {
-            return committed;
+            // A block a plugin replaced in an event of its own updates was placed all the same:
+            // the caller uses up its item.
+            return committed || writes != self.plugin_writes;
         }
         if flags & update::SKIP_ON_PLACE == 0 {
             self.on_place(state, pos, old, moved);

@@ -172,54 +172,66 @@ impl PluginHost {
 }
 
 impl PluginHost {
-    /// Fires the `BLOCK_PHYSICS` events of one block change's neighbours (`entries`, in their
-    /// order; `source_state` the changed block's state) in one call when every handler of the
-    /// kind takes batches ([`soulshale_abi::events::subscribe_flag::BATCH`]); `world` as in
-    /// [`PluginHost::game_event`]. Writes each entry's outcome to its `cancelled` (0 when it comes in); `false` when
-    /// nothing was fired (the caller fires the single events).
+    /// The handlers that take the next batch of `BLOCK_PHYSICS` events
+    /// ([`Self::physics_batch`]); `None` unless every handler of the kind takes batches
+    /// ([`soulshale_abi::events::subscribe_flag::BATCH`]): the caller fires the single events.
+    pub fn physics_batch_taker(&self) -> Option<bus::BatchTaker> {
+        let kind = soulshale_abi::events::event::BLOCK_PHYSICS;
+        bus::BatchTaker::of(self.inner.events.list(bus::Slot::of(kind)?)?)
+    }
+
+    /// Fires the `BLOCK_PHYSICS` events of one block change's neighbours (`entries`, at least
+    /// 2, in their order; `source` the world's index and the changed block's state) in one
+    /// call. `world` as in [`PluginHost::game_event`], writable only for a `taker` that
+    /// [`bus::BatchTaker::stops`]: the world sets `changed` with the first write. Writes each
+    /// entry's outcome to its `cancelled` (0 when it comes in); returns how many entries were
+    /// fired, fewer than all when a handler's write ended the batch.
     pub fn physics_batch(
         &self,
+        taker: &bus::BatchTaker,
         world: Option<&mut dyn crate::api::World>,
-        world_index: u32,
-        source_state: u32,
+        source: (u32, u32),
+        changed: &std::sync::atomic::AtomicU32,
         entries: &mut [soulshale_abi::events::PhysicsEntry],
-    ) -> bool {
+    ) -> usize {
         use soulshale_abi::events::{self as ev, event};
-        let kind = event::BLOCK_PHYSICS;
-        if entries.len() < 2 || !self.inner.events.wants(kind) {
-            return false;
-        }
-        let Some(slot) = bus::Slot::of(kind) else {
-            return false;
-        };
+        let count = entries.len();
+        let mut fired = count;
         self.inner.fire_batch(
-            slot,
+            taker,
             event::BLOCK_PHYSICS_BATCH,
             world,
             &mut |c: &mut bool, conv: &mut Conv, h: bus::Handlers<'_>| {
-                bus::record!(
+                let record = bus::record!(
                     h,
                     c,
                     event::BLOCK_PHYSICS_BATCH,
                     ev::PhysicsBatchEvent {
-                        world: conv.world(world_index),
-                        source_state,
+                        world: conv.world(source.0),
+                        source_state: source.1,
                         entries: soulshale_abi::ItemsMut {
                             ptr: entries.as_mut_ptr(),
-                            len: entries.len(),
+                            len: count,
                         },
+                        changed: changed.as_ptr().cast_const(),
+                        fired: 0,
+                        reserved: 0,
                     }
                 );
+                if taker.stops() && record.fired != 0 {
+                    fired = usize::try_from(record.fired).map_or(count, |n| n.min(count));
+                }
                 // The entries are outside the record: a cancel counts as its change.
-                let mut changed = false;
+                let mut cancels = false;
                 for e in entries.iter_mut() {
-                    changed |= e.cancelled != 0;
+                    cancels |= e.cancelled != 0;
                     e.cancelled = u32::from(e.cancelled != 0);
                 }
-                if changed {
+                if cancels {
                     bus::note_out_write();
                 }
             },
-        )
+        );
+        fired
     }
 }

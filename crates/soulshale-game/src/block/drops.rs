@@ -61,6 +61,7 @@ pub fn drop_resources_by(
         &mut stacks,
     );
     level.restore_random(random);
+    level.blocks_dropped = level.blocks_dropped.wrapping_add(1);
     if let Some(source) = source
         && let Some(ev) =
             super::hook_events::fire(level, crate::hooks::EventKind::BlockBreakBlock, |base| {
@@ -201,6 +202,7 @@ pub fn break_naturally(
             &mut stacks,
         );
         level.restore_random(random);
+        level.blocks_dropped = level.blocks_dropped.wrapping_add(1);
         for stack in stacks {
             pop_resource(level, pos, stack);
         }

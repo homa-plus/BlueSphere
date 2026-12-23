@@ -179,11 +179,12 @@ impl GameHooks for WorldHooks {
 
     fn physics_batch(
         &self,
-        world: HookWorld<'_>,
+        level: &mut soulshale_game::level::Level,
+        read_only: bool,
         source: BlockState,
         entries: &mut [soulshale_game::hooks::PhysicsEntry],
-    ) -> bool {
-        GameHooks::physics_batch(&self.hooks(), world, source, entries)
+    ) -> Option<usize> {
+        GameHooks::physics_batch(&self.hooks(), level, read_only, source, entries)
     }
 
     fn event_lent(

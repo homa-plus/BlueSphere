@@ -20,6 +20,7 @@ mod packs;
 pub(crate) mod removal_watch;
 mod server_events;
 
+pub use bus::BatchTaker;
 use bus::record;
 pub(crate) use bus::{Events, Slot};
 pub use chat::{ChatLine, ChatRenderer};

@@ -288,6 +288,7 @@ fn run(level: &mut Level, net: &mut Network, pos: BlockPos, removed: Option<i32>
         if node.wire && node.power != node.current {
             let state = level.block(node.pos);
             if state.is(ids::REDSTONE_WIRE) {
+                let writes = level.plugin_writes();
                 let power = crate::block::hook_events::redstone(
                     level,
                     node.pos,
@@ -295,7 +296,10 @@ fn run(level: &mut Level, net: &mut Network, pos: BlockPos, removed: Option<i32>
                     i32::from(node.current),
                     i32::from(node.power),
                 );
-                level.set_block(node.pos, with_power(state, power), update::CLIENTS);
+                // As Vanilla's wire: what a handler put in its place stays.
+                if writes == level.plugin_writes() || level.block(node.pos) == state {
+                    level.set_block(node.pos, with_power(state, power), update::CLIENTS);
+                }
             }
         }
     }

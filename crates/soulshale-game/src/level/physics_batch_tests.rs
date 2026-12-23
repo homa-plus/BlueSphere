@@ -1,7 +1,7 @@
 //! Guard of the batched `BLOCK_PHYSICS` events of a multi-neighbour update
 //! ([`crate::hooks::GameHooks::physics_batch`]): with a batch-taking plugin, one block change
 //! fires the same events in the same order, with the same cancel effects, and leaves the same
-//! world as with single events.
+//! world as with single events, also when a handler writes the world.
 
 #![allow(clippy::unwrap_used, reason = "a test: a failed step fails it")]
 
@@ -9,26 +9,47 @@ use soulshale_data::block::property::LIT;
 use std::sync::{Arc, Mutex};
 
 use soulshale_base::BlockPos;
+use soulshale_block::PosExt;
 use soulshale_data::block::{BlockId, BlockState, ids};
 
 use super::neighbors::UPDATE_ORDER;
 use super::tests::flat_level;
 use super::update;
-use crate::hooks::{Event, GameHooks, HookWorld, PhysicsEntry};
+use crate::hooks::{Event, GameHooks, HookWorld, LentLevel, PhysicsEntry};
+use crate::level::Level;
 
 /// Physics events as seen: position, state, source block.
 type Seen = Vec<(BlockPos, BlockState, BlockState)>;
 
-/// A case: its name, the neighbour blocks by [`UPDATE_ORDER`] index, the cancelled neighbours.
-type Case<'a> = (&'a str, &'a [(usize, BlockId)], &'a [usize]);
+/// A case: its name, the neighbour blocks by [`UPDATE_ORDER`] index, the cancelled neighbours,
+/// what a handler writes.
+type Case<'a> = (&'a str, &'a [(usize, BlockId)], &'a [usize], Option<Write>);
+
+/// The handler of the first event at the first neighbour sets the second one to the block
+/// ([`UPDATE_ORDER`] indices).
+type Write = (usize, usize, BlockId);
 
 /// Records every physics event (position, state, source block) and cancels those at
-/// `cancel`; takes batches when `batch`.
+/// `cancel`; takes batches when `batch`. The first event at `write`'s first position sets the
+/// block at its second.
 struct Recorder {
     batch: bool,
     cancel: Vec<BlockPos>,
+    write: Mutex<Option<(BlockPos, BlockPos, BlockId)>>,
     seen: Mutex<Seen>,
     batches: Mutex<Vec<usize>>,
+}
+
+impl Recorder {
+    /// The write of the event at `pos`, once.
+    fn written(&self, level: &mut Level, pos: BlockPos) -> bool {
+        let write = self.write.lock().unwrap().take_if(|w| w.0 == pos);
+        let Some((_, to, block)) = write else {
+            return false;
+        };
+        level.note_plugin_write();
+        level.set_block(to, block.default_state(), update::ALL)
+    }
 }
 
 impl GameHooks for Recorder {
@@ -37,31 +58,40 @@ impl GameHooks for Recorder {
     }
 
     fn event(&self, _world: HookWorld<'_>, event: &mut Event) {
+        panic!("a physics event without a writable level: {event:?}");
+    }
+
+    fn event_level(&self, lent: &mut LentLevel<'_>, event: &mut Event) {
         let (Some(state), Some(source)) = (event.state, event.key_state) else {
             panic!("a physics event without states: {event:?}");
         };
         self.seen.lock().unwrap().push((event.pos, state, source));
         event.cancelled = self.cancel.contains(&event.pos);
+        self.written(lent.level, event.pos);
     }
 
     fn physics_batch(
         &self,
-        world: HookWorld<'_>,
+        level: &mut Level,
+        read_only: bool,
         source: BlockState,
         entries: &mut [PhysicsEntry],
-    ) -> bool {
+    ) -> Option<usize> {
         if !self.batch {
-            return false;
+            return None;
         }
-        let level = world.level.unwrap();
+        assert!(!read_only);
         self.batches.lock().unwrap().push(entries.len());
-        for e in entries.iter_mut() {
+        for (i, e) in entries.iter_mut().enumerate() {
             // The world a handler reads is the one its single event would see.
             assert_eq!(level.block(e.pos), e.state, "{e:?}");
             self.seen.lock().unwrap().push((e.pos, e.state, source));
             e.cancelled = self.cancel.contains(&e.pos);
+            if self.written(level, e.pos) {
+                return Some(i + 1);
+            }
         }
-        true
+        Some(entries.len())
     }
 }
 
@@ -69,10 +99,11 @@ const CENTER: BlockPos = BlockPos::new(8, -58, 8);
 
 /// The events, the batch sizes and the world around [`CENTER`] after a redstone block is
 /// placed there with the neighbours `layout` (by [`UPDATE_ORDER`] index) and the events at
-/// the neighbours `cancel` cancelled.
+/// the neighbours `cancel` cancelled, a handler making `write`.
 fn run(
     layout: &[(usize, BlockId)],
     cancel: &[usize],
+    write: Option<Write>,
     batch: bool,
 ) -> (Seen, Vec<usize>, Vec<BlockState>) {
     let mut level = flat_level();
@@ -83,6 +114,7 @@ fn run(
     let hooks = Arc::new(Recorder {
         batch,
         cancel: cancel.iter().map(|&i| at(i)).collect(),
+        write: Mutex::new(write.map(|(on, to, block)| (at(on), at(to), block))),
         seen: Mutex::new(Vec::new()),
         batches: Mutex::new(Vec::new()),
     });
@@ -102,31 +134,115 @@ fn batched_physics_events_match_the_single_events() {
     let (lamp, stone) = (ids::REDSTONE_LAMP, ids::STONE);
     // Neighbours: 0 west, 1 east, 2 down, 3 up, 4 north, 5 south.
     let cases: &[Case<'_>] = &[
-        ("none live", &[(1, stone), (3, stone)], &[]),
-        ("live first", &[(0, lamp), (1, stone)], &[]),
-        ("live in the middle", &[(2, lamp), (4, stone)], &[]),
-        ("live last", &[(5, lamp), (0, stone)], &[]),
-        ("several live", &[(0, lamp), (3, lamp), (5, lamp)], &[]),
-        ("cancelled", &[(1, lamp), (3, lamp), (4, stone)], &[3, 4]),
+        ("none live", &[(1, stone), (3, stone)], &[], None),
+        ("live first", &[(0, lamp), (1, stone)], &[], None),
+        ("live in the middle", &[(2, lamp), (4, stone)], &[], None),
+        ("live last", &[(5, lamp), (0, stone)], &[], None),
+        (
+            "several live",
+            &[(0, lamp), (3, lamp), (5, lamp)],
+            &[],
+            None,
+        ),
+        (
+            "cancelled",
+            &[(1, lamp), (3, lamp), (4, stone)],
+            &[3, 4],
+            None,
+        ),
         (
             "all cancelled",
             &[(2, lamp), (5, lamp)],
             &[0, 1, 2, 3, 4, 5],
+            None,
+        ),
+        ("write ahead", &[(3, lamp)], &[], Some((0, 3, stone))),
+        ("write itself", &[(3, lamp)], &[], Some((3, 3, stone))),
+        (
+            "write behind",
+            &[(3, lamp), (5, lamp)],
+            &[],
+            Some((3, 0, stone)),
         ),
     ];
-    for &(name, layout, cancel) in cases {
-        let (single, none, world) = run(layout, cancel, false);
-        let (batched, batches, batched_world) = run(layout, cancel, true);
+    for &(name, layout, cancel, write) in cases {
+        let (single, none, world) = run(layout, cancel, write, false);
+        let (batched, batches, batched_world) = run(layout, cancel, write, true);
         assert!(none.is_empty(), "{name}");
         assert!(!batches.is_empty(), "{name}: no batch");
         assert!(batches.iter().all(|&n| n >= 2), "{name}: {batches:?}");
         assert_eq!(batched, single, "{name}: events");
         assert_eq!(batched_world, world, "{name}: world");
         for &(i, block) in layout {
-            if block == lamp {
+            if block == lamp && write.is_none() {
                 let lit = world[i + 1].flag(LIT);
                 assert_eq!(lit, !cancel.contains(&i), "{name}: lamp {i}");
             }
         }
     }
+}
+
+/// Breaks the lamp of the first redstone event with its drops, and notes whether physics events
+/// lend the level writable.
+#[derive(Default)]
+struct Breaker {
+    broke: Mutex<bool>,
+    writable: Mutex<Vec<bool>>,
+}
+
+impl GameHooks for Breaker {
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+        use crate::hooks::EventKind::{BlockPhysics, BlockRedstone};
+        matches!(kind, BlockPhysics | BlockRedstone)
+    }
+
+    fn event(&self, _: HookWorld<'_>, _: &mut Event) {
+        self.writable.lock().unwrap().push(false);
+    }
+
+    fn event_level(&self, lent: &mut LentLevel<'_>, event: &mut Event) {
+        if event.kind == crate::hooks::EventKind::BlockPhysics {
+            self.writable.lock().unwrap().push(true);
+        } else if !std::mem::replace(&mut *self.broke.lock().unwrap(), true) {
+            let tool = crate::item::ItemStack::EMPTY;
+            lent.level.note_plugin_write();
+            let level = &mut *lent.level;
+            assert!(crate::block::break_naturally(
+                level, event.pos, &tool, None, true, false, false
+            ));
+        }
+    }
+}
+
+/// A lamp a plugin breaks with its drops in the lamp's own redstone event is not placed again:
+/// one lamp stays one lamp.
+#[test]
+fn a_block_dropped_in_its_redstone_event_is_not_placed_again() {
+    let mut level = flat_level();
+    level.set_game_data(Some(soulshale_gamedata::test_support::vanilla_data()));
+    let lamp = CENTER.above();
+    level.set_block(lamp, ids::REDSTONE_LAMP.default_state(), update::ALL);
+    let hooks = Arc::new(Breaker::default());
+    level.set_hooks(hooks.clone());
+    level.set_block(CENTER, ids::REDSTONE_BLOCK.default_state(), update::ALL);
+    assert!(*hooks.broke.lock().unwrap());
+    assert!(level.block(lamp).is_air());
+}
+
+/// The comparator update of a container that changes may come while a stack is between two
+/// places: its handlers get the level read-only. Other updates lend it writable.
+#[test]
+fn physics_events_of_a_changing_container_cannot_write() {
+    let mut level = flat_level();
+    level.set_block(CENTER, ids::BARREL.default_state(), update::ALL);
+    let side = CENTER.relative(UPDATE_ORDER[0]);
+    level.set_block(side.below(), ids::STONE.default_state(), update::ALL);
+    level.set_block(side, ids::COMPARATOR.default_state(), update::ALL);
+    let hooks = Arc::new(Breaker::default());
+    level.set_hooks(hooks.clone());
+    crate::block::container::set_changed(&mut level, CENTER);
+    assert_eq!(*hooks.writable.lock().unwrap(), [false]);
+    level.update_neighbors_at(CENTER, ids::STONE);
+    assert!(hooks.writable.lock().unwrap()[1..].iter().all(|&w| w));
+    assert_eq!(hooks.writable.lock().unwrap().len(), 1 + UPDATE_ORDER.len());
 }

@@ -368,9 +368,10 @@ impl Table {
 
 fn valid_flags(flags: u32) -> bool {
     use ev::subscribe_flag::{
-        BATCH, BATCH_ONCE, CONCURRENT, IGNORE_CANCELLED, NESTED, NOT_SOLE, SOLE,
+        BATCH, BATCH_ONCE, BATCH_STOPS, CONCURRENT, IGNORE_CANCELLED, NESTED, NOT_SOLE, SOLE,
     };
-    let known = IGNORE_CANCELLED | NESTED | CONCURRENT | BATCH | BATCH_ONCE | SOLE | NOT_SOLE;
+    let known =
+        IGNORE_CANCELLED | NESTED | CONCURRENT | BATCH | BATCH_ONCE | BATCH_STOPS | SOLE | NOT_SOLE;
     let sole_conflicts = IGNORE_CANCELLED | NOT_SOLE | BATCH;
     flags & !known == 0 && (flags & SOLE == 0 || flags & sole_conflicts == 0)
 }
@@ -471,31 +472,22 @@ impl Inner {
         self.fire_list(&list, kind, Scope::Local(world), except, cancelled, event)
     }
 
-    /// Delivers a batch record of `kind` ([`ev::subscribe_flag::BATCH`]) to the subscribers of
-    /// `slot` when all of them are of one plugin and take batches; whether it did (`false`:
-    /// nothing ran, the caller fires single events).
+    /// Delivers a batch record of `kind` ([`ev::subscribe_flag::BATCH`]) to `taker`.
     pub(crate) fn fire_batch(
         &self,
-        slot: Slot,
+        taker: &BatchTaker,
         kind: u32,
         world: Option<&mut dyn crate::api::World>,
         event: &mut dyn Fire,
-    ) -> bool {
-        let Some(list) = self.events.list(slot) else {
-            return false;
-        };
-        let Some(takers) = batch_takers(list.iter().map(|s| (s.plugin, s.flags))) else {
-            return false;
-        };
+    ) {
         self.fire_list(
-            &list[..takers],
+            &taker.list[..taker.count],
             kind,
             Scope::Local(world),
             None,
             false,
             event,
         );
-        true
     }
 
     /// [`Inner::fire`] to the subscribers in `list`.
@@ -624,6 +616,39 @@ enum Take {
     Open(usize),
     /// It did: the dispatch ends after it.
     Taken,
+}
+
+/// The subscribers of a kind that take its events as a batch.
+pub struct BatchTaker {
+    list: Arc<[Subscriber]>,
+    /// The first so many get the batch.
+    count: usize,
+    stops: bool,
+}
+
+impl std::fmt::Debug for BatchTaker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BatchTaker")
+            .field("count", &self.count)
+            .field("stops", &self.stops)
+            .finish_non_exhaustive()
+    }
+}
+
+impl BatchTaker {
+    /// Those of `list`; `None` when they are not of one plugin or one takes no batches.
+    pub(super) fn of(list: Arc<[Subscriber]>) -> Option<BatchTaker> {
+        let count = batch_takers(list.iter().map(|s| (s.plugin, s.flags)))?;
+        let stops = |s: &Subscriber| s.flags & ev::subscribe_flag::BATCH_STOPS != 0;
+        let stops = list[..count].iter().all(stops);
+        Some(BatchTaker { list, count, stops })
+    }
+
+    /// Whether they end a batch after a write to the world
+    /// ([`ev::subscribe_flag::BATCH_STOPS`]): only then they may get it writable.
+    pub fn stops(&self) -> bool {
+        self.stops
+    }
 }
 
 /// How many of the subscribers (`(plugin, flags)` in priority order) a batch goes to: all, or
