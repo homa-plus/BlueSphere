@@ -105,6 +105,13 @@ impl Loot {
         Some((self.table.take()?, self.seed))
     }
 
+    /// Notes when its table was rolled (Paper's `lastFill`).
+    fn filled_now(&mut self) {
+        self.last_fill = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    }
+
     /// Data without a loot table read into a live container keeps `live`'s records, as Paper
     /// reads them only next to a table.
     pub(crate) fn keep_records(live: Option<&Loot>, new: &mut Option<Box<Loot>>) {
@@ -297,7 +304,7 @@ pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
         let loot = loot_mut(e)?.as_deref_mut()?;
         let (table, seed) = loot.take()?;
         if records {
-            loot.last_fill = crate::player::now_millis();
+            loot.filled_now();
         }
         Some((table, seed, loot_slots(e)?.to_vec()))
     }) else {
@@ -332,7 +339,7 @@ pub fn unpack_entity(level: &mut Level, id: EntityId, player: Option<EntityId>) 
         return;
     };
     if let Some(Some(loot)) = level.entities.container_loot_mut(id) {
-        loot.last_fill = crate::player::now_millis();
+        loot.filled_now();
     }
     let Some(origin) = level.entities.store.get(id).map(|e| e.pos()) else {
         return;
