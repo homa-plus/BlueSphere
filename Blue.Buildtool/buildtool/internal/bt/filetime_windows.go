@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-func fileCreationTime(info os.FileInfo) time.Time {
+// FileCreationTime returns the file's creation time where the platform exposes it.
+func FileCreationTime(info os.FileInfo) time.Time {
 	data, ok := info.Sys().(*syscall.Win32FileAttributeData)
 	if !ok {
 		return info.ModTime()
