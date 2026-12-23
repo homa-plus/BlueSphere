@@ -47,7 +47,7 @@ func ApplyDiffs(buildDir string, order []*Package, apply PatchFunc, say Printer)
 			if errors.Is(err, fs.ErrNotExist) {
 				src = nil
 			} else if err != nil {
-				return err
+				return fmt.Errorf("%s: diff %s: reading source: %w", p.ID, rel, err)
 			}
 
 			out, err := apply(src, patch)
@@ -55,10 +55,10 @@ func ApplyDiffs(buildDir string, order []*Package, apply PatchFunc, say Printer)
 				return fmt.Errorf("%s: diff %s: %w", p.ID, rel, err)
 			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
+				return fmt.Errorf("%s: diff %s: creating directory: %w", p.ID, rel, err)
 			}
 			if err := os.WriteFile(target, out, 0o644); err != nil {
-				return err
+				return fmt.Errorf("%s: diff %s: writing result: %w", p.ID, rel, err)
 			}
 			say(3, "applied diff %s: %s", p.ID, filepath.ToSlash(rel))
 		}

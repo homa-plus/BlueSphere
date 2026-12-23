@@ -173,6 +173,9 @@ func build(r *bt.Runner, prof bt.Profile, buildDir, distDir string, pkgs, order 
 	mounted, err := mountPQFS(buildDir, pkgs)
 	if err != nil {
 		say(-1, "virtual filesystem unavailable: %v; falling back to package extraction", err)
+		if err := unpackTree(buildDir); err != nil {
+			return fmt.Errorf("unpacking build cache: %w", err)
+		}
 		return buildInDir(r, prof, buildDir, distDir, pkgs, order, info, say, true)
 	}
 	defer func() {

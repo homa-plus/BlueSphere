@@ -165,3 +165,84 @@ func TestCleanupArchiveBackingRemovesVFSAndLegacyPackageRoots(t *testing.T) {
 		t.Fatalf("unrelated build output was changed: data=%q err=%v", data, err)
 	}
 }
+
+
+func TestPQFSWriteToEndOfFileOffset(t *testing.T) {
+	root := t.TempDir()
+	pkg := &bt.Package{
+		ID: "core",
+		Entries: []bt.Entry{{
+			Name: "source/file.txt",
+			Read: func() ([]byte, error) { return []byte("archive"), nil },
+		}},
+	}
+	if err := markArchiveOverlay(root, []*bt.Package{pkg}); err != nil {
+		t.Fatal(err)
+	}
+	filesystem, err := newPQFS(root, []*bt.Package{pkg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer filesystem.Close()
+
+	file := filepath.Join(root, "core", "source", "file.txt")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("existing"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	rc, handle := filesystem.Open("/core/source/file.txt", fuse.O_WRONLY)
+	if rc != 0 {
+		t.Fatalf("Open returned %d", rc)
+	}
+	suffix := []byte("-appended")
+	if n := filesystem.Write("/core/source/file.txt", suffix, -1, handle); n != len(suffix) {
+		t.Fatalf("Write at EOF returned %d, want %d", n, len(suffix))
+	}
+	if rc := filesystem.Release("/core/source/file.txt", handle); rc != 0 {
+		t.Fatalf("Release returned %d", rc)
+	}
+
+	got, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "existing-appended"
+	if string(got) != want {
+		t.Fatalf("file contains %q, want %q", got, want)
+	}
+
+	rc, handle = filesystem.Open("/core/source/file.txt", fuse.O_WRONLY)
+	if rc != 0 {
+		t.Fatalf("reopen returned %d", rc)
+	}
+	if got := filesystem.Write("/core/source/file.txt", []byte("bad"), -2, handle); got != -fuse.EINVAL {
+		t.Fatalf("Write with invalid offset returned %d, want %d", got, -fuse.EINVAL)
+	}
+	_ = filesystem.Release("/core/source/file.txt", handle)
+}
+
+func TestPQFSRenameAndUnlinkWithOpenHandle(t *testing.T) {
+	filesystem, err := newPQFS(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer filesystem.Close()
+
+	rc, handle := filesystem.Create("/tmp.rmeta", fuse.O_RDWR, 0o644)
+	if rc != 0 {
+		t.Fatalf("Create returned %d", rc)
+	}
+	if n := filesystem.Write("/tmp.rmeta", []byte("data"), 0, handle); n != 4 {
+		t.Fatalf("Write returned %d", n)
+	}
+	if rc := filesystem.Rename("/tmp.rmeta", "/lib.rmeta"); rc != 0 {
+		t.Fatalf("Rename with an open handle returned %d", rc)
+	}
+	if rc := filesystem.Unlink("/lib.rmeta"); rc != 0 {
+		t.Fatalf("Unlink with an open handle returned %d", rc)
+	}
+	_ = filesystem.Release("/lib.rmeta", handle)
+}
