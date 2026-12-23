@@ -31,7 +31,6 @@ pub mod blocking;
 pub mod book;
 pub mod boss_bar;
 pub mod carried;
-mod click_action;
 mod cooldowns;
 pub mod crossbow;
 pub mod decoration;

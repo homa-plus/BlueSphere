@@ -1,5 +1,7 @@
 //! Slot transfers, click handling and synchronisation shared by all menu kinds.
 
+mod click_action;
+
 use std::hash::BuildHasher;
 use std::sync::{Mutex, PoisonError};
 
@@ -512,7 +514,7 @@ pub(crate) fn click_record(
         let action = if ends_drag {
             crate::hooks::codes::click_action::NOTHING
         } else {
-            crate::click_action::of(data, s, slot, button, input)
+            click_action::of(data, s, slot, button, input)
         };
         let item = usize::try_from(slot)
             .ok()
@@ -585,7 +587,7 @@ pub fn craft_item_event<L: crate::hooks::LentMenu>(
     if !takes || !hooks.wants(crate::hooks::EventKind::CraftItem) {
         return true;
     }
-    let action = crate::click_action::of(data, lent.slots(), slot, button, input);
+    let action = click_action::of(data, lent.slots(), slot, button, input);
     let (result, carried, grid) = parts(lent);
     if result.is_empty() {
         return true;

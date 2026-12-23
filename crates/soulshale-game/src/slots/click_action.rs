@@ -4,10 +4,9 @@
 use soulshale_item::bundle::{self, Contents};
 use soulshale_protocol::packets::play::serverbound::ContainerInput;
 
+use super::{CLICKED_OUTSIDE, MenuSlots};
 use crate::hooks::codes::click_action as action;
 use crate::item::{self, ItemStack};
-use crate::menu::MenuSlots;
-use crate::slots::CLICKED_OUTSIDE;
 
 type Data<'a> = Option<&'a soulshale_gamedata::GameData>;
 
