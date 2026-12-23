@@ -94,6 +94,7 @@ fn lent_kinds() -> impl Iterator<Item = EventKind> {
             action::EFFECT_TICK,
             action::POSE_CHANGE,
             action::PLAYER_JUMP,
+            action::ENTITY_JUMP,
             action::AIR_CHANGE,
             action::INSIDE_BLOCK,
         ]

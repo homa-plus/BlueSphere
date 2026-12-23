@@ -159,16 +159,16 @@ impl CommandFrame for Frame {
     fn unknown_command(
         &self,
         at: Option<(&Level, WorldId)>,
-        player: Option<u128>,
+        from: (Option<u128>, u64),
         command: &str,
         message: &Component,
     ) -> UnknownCommand {
         let Some((level, world)) = at else {
-            return crate::plugins::unknown_command(self, None, player, command, message);
+            return crate::plugins::unknown_command(self, None, from, command, message);
         };
         let hooks = crate::plugins::hooks_of_world(&self.global, world);
         let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
-        crate::plugins::unknown_command(self, Some(&mut view), player, command, message)
+        crate::plugins::unknown_command(self, Some(&mut view), from, command, message)
     }
 
     fn server_command<'a>(
@@ -198,6 +198,17 @@ impl CommandFrame for Frame {
         let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
         let at = [pos.x, pos.y, pos.z];
         crate::plugins::block_command(self, (&mut view, world), (at, minecart), command)
+    }
+
+    fn command_message(
+        &self,
+        (level, world): (&Level, WorldId),
+        player: Option<u128>,
+        message: &Component,
+    ) -> Option<Component> {
+        let hooks = crate::plugins::hooks_of_world(&self.global, world);
+        let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
+        crate::plugins::command_message(self, &mut view, player, message)
     }
 
     fn player_command(

@@ -121,6 +121,8 @@ call from any thread, as Bukkit's `World.spawnParticle` and `playSound` do.
 Players are entities too: `ctx.player(uuid)` adds their movement state, statistics,
 advancements, inventories and menus; `Player::new(uuid)` works from any thread for messages,
 titles, sounds, particles, kicks, transfers and moves to other worlds (`move_to`).
+`records` (since `soulshale.players` 1.26) reads every statistic and obtained advancement
+criterion in one call, as JSON.
 
 ### Players without a client
 

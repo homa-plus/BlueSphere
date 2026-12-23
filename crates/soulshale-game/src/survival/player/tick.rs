@@ -368,6 +368,10 @@ pub fn do_tick_ai(
             s.food.food_level += 1;
         }
     }
+    let paper = &player.connection.paper;
+    if paper.jumping || paper.no_jump_delay != 0 {
+        super::moves::plugin_jump(entity, player, env);
+    }
     if entity.as_ref().flags().contains(EntityFlags::FALL_FLYING) {
         Game::update_fall_flying(entity, player, env);
     }

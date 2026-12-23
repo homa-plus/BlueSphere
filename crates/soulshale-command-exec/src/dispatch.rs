@@ -174,7 +174,16 @@ pub fn chat_message(
     name: &str,
 ) -> Result<ChatMessage, CommandError> {
     let message = parsed.args.message(name).ok_or_else(|| missing(name))?;
-    let formatted = resolve_message(env, source, message)?;
+    let mut formatted = resolve_message(env, source, message)?;
+    if env
+        .frame
+        .wants_event(soulshale_abi::events::event::COMMAND_MESSAGE)
+        && let Some(new) =
+            env.frame
+                .command_message((&*env.level, env.world), source.uuid(), &formatted)
+    {
+        formatted = new;
+    }
     let mut out = match signed.get(name) {
         Some(m) => m.clone(),
         None => ChatMessage::system(message.text.clone()),

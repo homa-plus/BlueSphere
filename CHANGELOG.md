@@ -156,6 +156,16 @@ version shows its section.
 - Plugins are asked before a player or mob loads a crossbow (`ENTITY_LOAD_CROSSBOW`, plugin ABI
   `soulshale.events` 1.52): they can cancel it, or let it cost no arrow or rocket. Bukkit plugins get
   `EntityLoadCrossbowEvent` with the next Open Bukkit Layer.
+- Plugins make camels, pandas, foxes, cats, dogs and parrots sit down and stand up like on Paper, with
+  the event and a camel's sound (`SITTING`), and let a player jump on the server until they stop it
+  (`JUMPING`, plugin ABI `soulshale.entities` 1.27).
+- Plugins can change the message of `/say`, `/me`, `/msg` and `/teammsg` also when another command
+  such as `/execute` runs them (`COMMAND_MESSAGE`, plugin ABI `soulshale.events` 1.55).
+- Plugins hear that a dying player's menu closes before its death counts in the statistics, as on
+  Paper.
+- `/item` no longer reaches the inventory of an allay, as in Vanilla.
+- Plugins can let the explosion of a TNT minecart set fire, and what they add to the data of any
+  entity under a `Paper.` or `Bukkit.` key stays there.
 - Plugins can stop players and villagers from filling a composter, and villagers from taking its bone
   meal, like on Paper: `COMPOST_ITEM` and `ENTITY_CHANGE_BLOCK` come for them too, and
   `CompostEvent.levels` has by how many levels the item raises it (`soulshale.events` 1.52).
@@ -237,6 +247,15 @@ version shows its section.
   player, as on Paper. Before, it was sometimes lost with the console line `a write made in an event
   failed at the end of the step: not found`. That line no longer appears for entities that are gone
   either, and changes to items, boats and minecarts whose chunk unloads are saved.
+- Plugins read everything a player achieved in one call: every statistic and every advancement
+  criterion with its time (`Player::records`, plugin ABI `soulshale.players` 1.26). With the next
+  Open Bukkit Layer, Bukkit plugins can still ask a player who left for statistics and advancements,
+  as on Paper.
+- Plugins see the longer reach of creative mode and the speed of sprinting as attribute modifiers,
+  as on Paper. `/attribute` counts them too, like Vanilla: `block_interaction_range` is 5 in
+  creative mode, not 4.5.
+- The event of an unknown command says which RCON client sent it (plugin ABI `soulshale.events`
+  1.56).
 
 ### Bedrock
 

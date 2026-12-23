@@ -180,11 +180,12 @@ fn fire_server_command<'a: 'b, 'b>(
 pub use soulshale_command_exec::UnknownCommand as UnknownCommandMessage;
 
 /// Bukkit's `UnknownCommandEvent` (`UNKNOWN_COMMAND`) for a command no command of the tree
-/// matched, with Vanilla's error `message`; `world` is the command's world for the handlers.
+/// matched, with Vanilla's error `message`; `world` is the command's world for the handlers,
+/// `answer` the id of the RCON answer its output goes to (0: none).
 pub fn unknown_command(
     global: &dyn PluginFrame,
     world: Option<&mut dyn soulshale_plugin_host::api::World>,
-    player: Option<u128>,
+    (player, answer): (Option<u128>, u64),
     command: &str,
     message: &Component,
 ) -> UnknownCommandMessage {
@@ -199,6 +200,7 @@ pub fn unknown_command(
         entity_type: names::entity_type::PLAYER,
         key: command,
         text: &json,
+        value: answer.cast_signed(),
         ..GameEvent::default()
     };
     host.game_event(world, &mut ev);
@@ -207,4 +209,25 @@ pub fn unknown_command(
         Some(text) if is_empty(&text) => UnknownCommandMessage::Hidden,
         Some(text) => UnknownCommandMessage::Plugin(Box::new(new_component(&text))),
     }
+}
+
+/// Paper's `AsyncChatCommandDecorateEvent` (`COMMAND_MESSAGE`) of the `message` a command sends as
+/// the `player` it runs as; `world` is the command's world for the handlers. The message a plugin
+/// put in its place.
+pub fn command_message(
+    global: &dyn PluginFrame,
+    world: &mut dyn soulshale_plugin_host::api::World,
+    player: Option<u128>,
+    message: &Component,
+) -> Option<Component> {
+    let json = message.to_json_string();
+    let mut ev = GameEvent {
+        kind: event::COMMAND_MESSAGE,
+        entity: player.unwrap_or(0),
+        entity_type: names::entity_type::PLAYER,
+        text: &json,
+        ..GameEvent::default()
+    };
+    global.plugin().plugins.game_event(Some(world), &mut ev);
+    ev.text_out.map(|text| new_component(&text))
 }

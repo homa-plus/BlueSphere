@@ -256,6 +256,14 @@ fn tick_path(
                     known_movement: Vec3::ZERO,
                 };
                 super::super::moves::on_move(entity, data, env, jump);
+                // A plugin lets it jump: once, then again after ten ticks.
+                data.survival.fluids = crate::state::motion::FluidContact::default();
+                entity.set_flags(EntityFlags::ON_GROUND, true);
+                data.connection.paper.jumping = true;
+                for wait in [10, 9] {
+                    super::super::moves::plugin_jump(entity, data, env);
+                    assert_eq!(data.connection.paper.no_jump_delay, wait);
+                }
                 super::fire_stats(entity, data, env);
                 super::super::surroundings::enter_portals(entity, data, env);
             },
@@ -283,6 +291,7 @@ fn every_tick_path_event_reads_the_ticking_player() {
         EventKind::EntityPortalEnter,
         EventKind::EntityPotionEffect,
         kind_of(action::PLAYER_JUMP),
+        kind_of(action::ENTITY_JUMP),
         kind_of(action::INSIDE_BLOCK),
     ] {
         assert!(

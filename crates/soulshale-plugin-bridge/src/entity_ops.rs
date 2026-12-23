@@ -308,6 +308,9 @@ pub(super) fn entity_nbt(w: &(impl ReadWorld + PersistentData), entity: u128) ->
     let mut nbt =
         soulshale_command_exec::entity_nbt(crate::game_data_of(w).as_deref(), entities, id)
             .ok_or(status::NOT_FOUND)?;
+    if let Some(foreign) = entities.foreign_data(id) {
+        nbt.insert_all(foreign);
+    }
     if let Some(lent) = w.lent_attributes(entity) {
         lent.survival.save(&mut nbt);
     }
@@ -374,7 +377,14 @@ pub(super) fn merge_nbt_into(
         return Ok(());
     }
     soulshale_command_exec::apply_entity_nbt(seeds, data, entities, id, &merged)
-        .map_err(|_| status::INVALID_ARGUMENT)
+        .map_err(|_| status::INVALID_ARGUMENT)?;
+    // Keys Vanilla never reads (`Paper.…`, `Bukkit.…`) stay on the entity, each as it was given.
+    for (key, value) in nbt.iter() {
+        if soulshale_game::entities::foreign_entity_key(key) {
+            entities.set_foreign_key(id, key, Some(value.clone()));
+        }
+    }
+    Ok(())
 }
 
 /// `Entity.load` of a plugin's whole data for a live entity (not a player): the entity keeps its

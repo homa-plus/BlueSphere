@@ -171,3 +171,41 @@ pub fn dancing(m: &MobData) -> Option<bool> {
         _ => None,
     }
 }
+
+/// `TamableAnimal.isInSittingPose`, `Fox.isSitting`, `Camel.isCamelSitting` and
+/// `Panda.isSitting`; `None` for other mobs.
+pub fn sitting(m: &MobData) -> Option<bool> {
+    Some(match m.kind {
+        Kind::Camel | Kind::CamelHusk => mount::camel::is_sitting(m),
+        Kind::Fox => companion::fox::is_sitting(m),
+        Kind::Panda => panda::is_sitting(m),
+        k if tamable(k) && !k.is_abstract_horse() => m.in_sitting_pose,
+        _ => return None,
+    })
+}
+
+/// Bukkit's `Sittable.setSitting`: the game's setter with Paper's `EntityToggleSitEvent`, which
+/// comes with each call; a camel sits down or stands up with its sound, only when it does not
+/// already. A tameable animal is also ordered to, whatever the event decided. `false` for other
+/// mobs.
+pub fn set_sitting(t: &mut crate::mob::Tick<'_, '_>, on: bool) -> bool {
+    match t.mob_ref().kind {
+        Kind::Camel | Kind::CamelHusk if on => mount::camel::sit_down(t),
+        Kind::Camel | Kind::CamelHusk => mount::camel::stand_up(t),
+        Kind::Panda => panda::sit(t, on),
+        Kind::Fox => {
+            if crate::mob::tame::may_sit(t, on) {
+                companion::fox::sit(t, on);
+            }
+        }
+        k if tamable(k) && !k.is_abstract_horse() => {
+            if crate::mob::tame::may_sit(t, on) {
+                t.mob().in_sitting_pose = on;
+                t.core_mut().mark_data_dirty();
+            }
+            t.mob().order_to_sit = on;
+        }
+        _ => return false,
+    }
+    true
+}

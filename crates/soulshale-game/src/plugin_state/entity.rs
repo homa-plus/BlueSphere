@@ -124,7 +124,7 @@ impl Entities {
         self.paper(id).and_then(|p| p.max_air).unwrap_or(default)
     }
 
-    /// A plugin's `isIncendiary` of a fireball or primed TNT, `None`: Vanilla's choice.
+    /// A plugin's `isIncendiary` of a fireball, primed TNT or TNT minecart, `None`: Vanilla's choice.
     #[inline]
     pub fn incendiary(&self, id: EntityId) -> Option<bool> {
         self.paper(id).and_then(|p| p.incendiary)
@@ -238,7 +238,8 @@ impl Entities {
         true
     }
 
-    pub(crate) fn set_foreign_key(&mut self, id: EntityId, key: &str, value: Option<Tag>) {
+    /// Sets one of the keys of another server an entity keeps ([`Self::foreign_data`]).
+    pub fn set_foreign_key(&mut self, id: EntityId, key: &str, value: Option<Tag>) {
         let mut foreign = self.foreign_data(id).cloned().unwrap_or_default();
         match value {
             Some(v) => foreign.insert(key, v),
