@@ -45,7 +45,7 @@ pub(crate) struct ChunkPackets {
     /// `anticheat.anti-xray`, `None` when disabled.
     anti_xray: Option<crate::anti_xray::AntiXray>,
     /// Block changes of the tick, for Anti-Xray.
-    changes: Vec<soulshale_base::BlockPos>,
+    changes: soulshale_world::chunks::BlockChanges,
     /// The [`Chunks::light_stamp`] of cached packets encoded while their chunk had a light
     /// change not broadcast yet.
     stamps: RefCell<FxHashMap<ChunkPos, u64>>,
@@ -209,11 +209,10 @@ impl ChunkPackets {
         // Every stamp belonged to a change taken now: its packet left the cache above.
         self.stamps.get_mut().clear();
         let blocks = &mut self.changes;
-        blocks.clear();
         chunks.take_block_changes(blocks);
         // A batch changes many blocks of a chunk one after the other.
         let mut last = None;
-        for chunk in blocks.iter().map(|pos| pos.chunk()) {
+        for chunk in blocks.chunks() {
             if last != Some(chunk) {
                 last = Some(chunk);
                 cache.remove(&chunk);
@@ -221,7 +220,7 @@ impl ChunkPackets {
             }
         }
         if let Some(anti_xray) = &self.anti_xray {
-            for pos in blocks.iter() {
+            for pos in blocks.positions() {
                 let chunk = pos.chunk();
                 let dx = match pos.x & 15 {
                     0 => -1,
@@ -244,7 +243,7 @@ impl ChunkPackets {
                     pre.drop_chunk(side);
                 }
             }
-            anti_xray.reveal(chunks, blocks, changed);
+            anti_xray.reveal(chunks, blocks.positions(), changed);
         }
         if cache.len() > 4096 {
             cache.retain(|pos, _| chunks.is_loaded_full(*pos));

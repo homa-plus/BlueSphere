@@ -1234,6 +1234,8 @@ mod hook_reads;
 mod loot;
 /// Plugin hooks that read the world they are lent while the level fires its events.
 mod ridden_vehicles;
+/// Many blocks of a section written at once.
+mod section_write;
 
 /// Microbenchmark of a TNT chain like `cargo xtask bench`'s `tnt` scenario: a 16 × 10 × 16
 /// block of TNT ignited once; prints the tick times. Run with

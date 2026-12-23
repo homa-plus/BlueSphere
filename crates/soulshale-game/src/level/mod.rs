@@ -75,7 +75,7 @@ use std::sync::Arc;
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::random::{LegacyRandom, RandomSource};
-use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_base::{BlockMask, BlockPos, ChunkPos, Direction, SectionPos};
 use soulshale_chunk::ProtoChunk;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::fluid::FluidState;
@@ -144,61 +144,78 @@ impl SectionChanges {
 
     /// Adds `pos` unless it is already there.
     pub fn insert(&mut self, pos: BlockPos) {
+        let place = Self::place(pos);
+        if self.is_first(place) {
+            return;
+        }
         if let Some(seen) = &mut self.seen {
-            if Self::mark(seen, pos) {
+            if seen.insert(place) {
                 self.positions.push(pos);
             }
         } else if !self.positions.contains(&pos) {
             self.positions.push(pos);
             if self.positions.len() > Self::SCAN {
-                let mut seen = Box::new([0; 64]);
+                let mut seen = Box::new(BlockMask::EMPTY);
                 for &p in &self.positions {
-                    Self::mark(&mut seen, p);
+                    seen.insert(Self::place(p));
                 }
                 self.seen = Some(seen);
             }
         }
     }
 
+    /// Adds many blocks of `section`, the section these changes are of, in ascending index
+    /// order.
+    pub fn insert_all(&mut self, section: SectionPos, blocks: &BlockMask) {
+        if self.is_empty() {
+            self.first = Some((section, Box::new(blocks.clone())));
+        } else {
+            for pos in blocks.positions(section) {
+                self.insert(pos);
+            }
+        }
+    }
+
+    /// Whether the block at `place` is one of [`Self::first`].
+    #[inline]
+    fn is_first(&self, place: usize) -> bool {
+        self.first
+            .as_ref()
+            .is_some_and(|(_, blocks)| blocks.contains(place))
+    }
+
     /// Whether `pos` changed.
     pub fn contains(&self, pos: BlockPos) -> bool {
-        match &self.seen {
-            Some(seen) => {
-                let (word, bit) = Self::bit(pos);
-                seen[word] & bit != 0
+        let place = Self::place(pos);
+        self.is_first(place)
+            || match &self.seen {
+                Some(seen) => seen.contains(place),
+                None => self.positions.contains(&pos),
             }
-            None => self.positions.contains(&pos),
-        }
     }
 
     /// The index of `pos` in its section: `(y * 16 + z) * 16 + x`, below 4096.
     #[inline]
     pub fn place(pos: BlockPos) -> usize {
-        jcast::index((pos.y & 15) << 8 | (pos.z & 15) << 4 | (pos.x & 15))
-    }
-
-    /// The word and bit of `pos`.
-    fn bit(pos: BlockPos) -> (usize, u64) {
-        let index = Self::place(pos);
-        (index >> 6, 1u64 << (index & 63))
-    }
-
-    /// Sets the bit of `pos`; whether it was clear.
-    fn mark(seen: &mut [u64; 64], pos: BlockPos) -> bool {
-        let (word, bit) = Self::bit(pos);
-        let new = seen[word] & bit == 0;
-        seen[word] |= bit;
-        new
+        BlockMask::index(pos)
     }
 
     /// The positions in change order.
-    pub fn positions(&self) -> &[BlockPos] {
-        &self.positions
+    pub fn positions(&self) -> impl Iterator<Item = BlockPos> + '_ {
+        let first = self.first.iter();
+        first
+            .flat_map(|(section, blocks)| blocks.positions(*section))
+            .chain(self.positions.iter().copied())
+    }
+
+    /// Whether many blocks of the section were written at once.
+    pub fn is_bulk(&self) -> bool {
+        self.first.is_some()
     }
 
     /// Whether no position changed.
     pub fn is_empty(&self) -> bool {
-        self.positions.is_empty()
+        self.first.is_none() && self.positions.is_empty()
     }
 }
 

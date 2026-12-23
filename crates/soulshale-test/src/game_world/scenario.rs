@@ -176,7 +176,7 @@ impl ScenarioWorld for GameWorld {
         // scenario scoreboard keeps their scores).
         *level.output() = LevelOutput::default();
         let _ = level.entities.take_destroyed();
-        let mut changes = Vec::new();
+        let mut changes = soulshale_world::chunks::BlockChanges::default();
         level.chunks.take_block_changes(&mut changes);
         // The light of this tick's changes is there when the next tick starts.
         level.chunks.flush_light();

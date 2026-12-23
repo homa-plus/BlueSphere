@@ -46,6 +46,7 @@
 //! Full chunks carry their scheduled block and fluid ticks in the world's [`LevelTicks`] while
 //! they are live; they go back into the chunk when it is saved or unloaded. Simulation tickets
 //! (Vanilla's `SimulationChunkTracker`) decide which chunks tick.
+mod block_changes;
 mod cold;
 mod finished;
 mod guard;
@@ -79,6 +80,7 @@ mod system;
 mod ticking_area_tests;
 mod view;
 mod waste;
+pub use block_changes::{BlockChangeMark, BlockChanges};
 pub use view::ChunkView;
 use view::full_blocks_in;
 pub use waste::{ChunkWaste, RELOAD_WINDOW_TICKS};
@@ -561,7 +563,7 @@ pub struct Chunks {
     light_changes: FxHashMap<ChunkPos, LightChange>,
     /// The last [`LightChange::stamp`] given out.
     light_stamp: u64,
-    block_changes: Vec<BlockPos>,
+    block_changes: BlockChanges,
     tick: u64,
     /// Simulation tickets and their levels.
     simulation: SimulationLevels,
@@ -784,7 +786,7 @@ impl Chunks {
             light_left: false,
             light_changes: FxHashMap::default(),
             light_stamp: 0,
-            block_changes: Vec::new(),
+            block_changes: BlockChanges::default(),
             tick: 0,
             simulation: {
                 let mut simulation = SimulationLevels::default();

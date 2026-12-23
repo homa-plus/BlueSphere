@@ -645,7 +645,7 @@ fn place_with(
     let placed = {
         let live = LiveWorld {
             shared_random: true,
-            mark: level.chunks.block_change_count(),
+            mark: level.chunks.block_change_mark(),
             level: &mut *level,
         };
         run_live(trees, &mut copies, Box::new(live), &mut random, f)
@@ -732,7 +732,7 @@ pub fn place_feature(
         };
         run_live(&trees, &mut copies, Box::new(capture), &mut random, grow)
     } else {
-        let mark = level.chunks.block_change_count();
+        let mark = level.chunks.block_change_mark();
         let live = LiveWorld {
             shared_random: !own,
             mark,
@@ -740,7 +740,7 @@ pub fn place_feature(
         };
         let placed = run_live(&trees, &mut copies, Box::new(live), &mut random, grow);
         let mut listed = soulshale_base::hash::FxHashSet::default();
-        for &pos in level.chunks.block_changes_from(mark) {
+        for pos in level.chunks.block_changes_since(mark) {
             if listed.insert(pos) {
                 changes.push((pos, level.block(pos)));
             }
@@ -805,7 +805,7 @@ struct LiveWorld<'l> {
     shared_random: bool,
     level: &'l mut Level,
     /// Block changes of the level already mirrored.
-    mark: usize,
+    mark: soulshale_world::chunks::BlockChangeMark,
 }
 
 impl LiveLevel for LiveWorld<'_> {
@@ -831,8 +831,8 @@ impl LiveLevel for LiveWorld<'_> {
 
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>) {
         let chunks: &Chunks = &self.level.chunks;
-        let changes = chunks.block_changes_from(self.mark);
-        out.extend(changes.iter().map(|&p| (p, self.level.block(p))));
-        self.mark = chunks.block_change_count();
+        let changes = chunks.block_changes_since(self.mark);
+        out.extend(changes.map(|p| (p, self.level.block(p))));
+        self.mark = chunks.block_change_mark();
     }
 }
