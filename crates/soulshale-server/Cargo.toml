@@ -34,6 +34,7 @@ soulshale-net.workspace = true
 soulshale-multiversion.workspace = true
 soulshale-worldgen.workspace = true
 soulshale-light.workspace = true
+soulshale-release.workspace = true
 soulshale-storage.workspace = true
 soulshale-plugin-bridge.workspace = true
 soulshale-plugin-host.workspace = true
@@ -57,6 +58,8 @@ test-support = ["soulshale-command-exec/test-support"]
 nix = { workspace = true, features = ["time"] }
 
 [dev-dependencies]
+# Signs the test releases of the updater's tests.
+soulshale-release = { workspace = true, features = ["test-support"] }
 # The command entry points of the server's own command tests.
 soulshale-command-exec = { workspace = true, features = ["test-support"] }
 

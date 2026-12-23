@@ -134,6 +134,9 @@ version shows its section.
   the border (`event::WorldInit`, plugin ABI `soulshale.events` 1.47). Bukkit plugins can set
   everything in `WorldInitEvent` as on Paper, also for worlds with their own generator; before,
   calls like `World.setSpawnLimit` failed there.
+- What a plugin changes in `InventoryPickupItemEvent` (the hopper's or hopper minecart's slots, the
+  lying item) applies at once, like on Paper. Before, a slot it wrote could stay unwritten, with
+  "an event changed ..." in the console.
 - Plugins hear of more: the armour a joining player wears, the lock
   of a container before it opens (also when a plugin opens it), the results of a crafter's menu,
   what hopper minecarts search, every removed beacon, and the cause of entities removed by `/kill`.
@@ -254,6 +257,15 @@ version shows its section.
 - Plugins see the longer reach of creative mode and the speed of sprinting as attribute modifiers,
   as on Paper. `/attribute` counts them too, like Vanilla: `block_interaction_range` is 5 in
   creative mode, not 4.5.
+- `BrewEvent` reaches Java plugins: before, it failed with "the context does not own the
+  subject" as soon as a brew finished. Cancelling it and changing the results work as on Paper, also
+  with an empty bottle slot.
+- Plugins can read and change the block in the furnace and brewing events, as on Paper, and the
+  player and its menu as it picks a trade, a stonecutter or loom recipe, a beacon power or a bundle
+  item, or gets into bed. A furnace or brewing stand goes on with what a plugin left in its slots:
+  what a plugin took out does not come back.
+- `FurnaceSmeltEvent` and `BlockCookEvent` name their recipe (plugin ABI `soulshale.events` 1.58),
+  for Java plugins with the next Open Bukkit Layer.
 - The event of an unknown command says which RCON client sent it (plugin ABI `soulshale.events`
   1.56).
 
@@ -282,6 +294,26 @@ version shows its section.
 - The console shows the chat message of a completed advancement ("Steve has made the advancement
   [Diamonds!]"), as on Paper.
 
+### Updates and settings
+
+- `/soulshale update`, `updates.auto-update` and the downloads of the plugin build check that a
+  release was built and signed by the project before anything of it runs. A release without a
+  valid signature is not installed, and the answer says why. All releases since 0.1.0-beta.8 are
+  signed, development builds since 23 December 2026.
+- The install script writes `server.properties` and `eula.txt` as the server's own user. With
+  `cosign` on the machine it accepts only a release signed for exactly the chosen version, else it
+  says that the signature was not checked. `--require-signature` stops without `cosign`.
+- `commands.blocked` covers every name of a command (`teleport` also blocks `/tp`) and the commands
+  of plugins. If you block `soulshale restart` or `soulshale backup`, nobody can add or run a
+  scheduled task for it by command; the tasks in `soulshale.toml` still run. The list itself is
+  changed in the file or by the source `admin` of the control socket.
+- Where backups are uploaded (`backup.remote`) is changed from the console only, like secrets and
+  folders. Commands of scheduled tasks and plugins do not count as the console for this.
+- `/soulshale dump` leaves out seeds, the address of the resource pack and IPv6 addresses.
+- `plugins.openbukkit.pins` checks every `*.jar` file in `plugins/`, also damaged ones.
+- A session recording (`debug.session-recording`) starts at most every ten minutes and not when the
+  disk has too little space for the copy of the worlds.
+
 ### Fixes
 
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many
@@ -293,6 +325,9 @@ version shows its section.
 - `/plugins` shows operators of level 3 and above why a plugin failed. Everyone else sees that it
   failed.
 - Frostbites no longer spawn on Peaceful, and those already there disappear, as in Vanilla.
+- A crafter with an unopened loot table behaves as in Vanilla: comparators, hoppers below it and
+  breaking it no longer roll its loot. A hopper or dropper that puts an item in does, and the item
+  replaces the loot of its slot.
 - Anti-Xray (`anticheat.anti-xray`, off by default) also hides covered blocks close to a player: a
   client that clicks, digs or picks a block with no open side gets no answer about it. Blocks a
   player can see, and those around a mined block, are sent as before.

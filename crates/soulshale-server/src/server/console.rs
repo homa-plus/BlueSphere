@@ -4,21 +4,20 @@
 use std::sync::Arc;
 
 use super::{Server, ServerHandle, Worlds, lent};
-use crate::commands::RconReply;
+use crate::commands::{ConsoleRun, RconReply};
 use crate::world::{ServerWorld, WorldId};
 
 /// A line for the console's commands.
 pub(super) struct ConsoleLine {
     text: String,
-    /// A sandboxed plugin runs it.
-    sandboxed: bool,
+    by: ConsoleRun,
 }
 
 impl From<String> for ConsoleLine {
     fn from(text: String) -> ConsoleLine {
         ConsoleLine {
             text,
-            sandboxed: false,
+            by: ConsoleRun::typed(),
         }
     }
 }
@@ -26,7 +25,11 @@ impl From<String> for ConsoleLine {
 impl ServerHandle {
     /// [`Self::console`] for a plugin; `sandboxed`: one of a hosting layer's sandbox.
     pub(crate) fn plugin_console(&self, text: String, sandboxed: bool) {
-        let line = ConsoleLine { text, sandboxed };
+        let by = ConsoleRun {
+            attended: false,
+            sandboxed,
+        };
+        let line = ConsoleLine { text, by };
         let _ = self.sender.send(super::ServerMsg::Console(line));
     }
 }
@@ -48,14 +51,21 @@ impl Server {
 
     /// A console command: `soulshale plugin reload <id>` here, everything else (also
     /// `soulshale reload config`) through the command tree on the overworld.
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn run_console_command(&mut self, line: &str) {
         self.run_console_line(line.to_owned().into());
     }
 
+    /// `soulshale plugin reload <id>` here, everything else through the command tree.
     fn run_console_line(&mut self, line: ConsoleLine) {
-        let ConsoleLine { text, sandboxed } = line;
+        let ConsoleLine { text, by } = line;
         let command = crate::commands::command_text(&text);
-        if let Some(id) = command.strip_prefix("soulshale plugin reload ") {
+        let systems = &self.global.systems;
+        let blocked =
+            crate::commands::blocked_by(&systems.commands(), command, &systems.blocked).is_some();
+        if let Some(id) = command.strip_prefix("soulshale plugin reload ")
+            && !blocked
+        {
             match self.global.plugin.plugins.reload(id.trim()) {
                 Ok(()) => {}
                 Err(e) => log::warn!("Reloading plugin {} failed: {e}", id.trim()),
@@ -64,7 +74,17 @@ impl Server {
         }
         let global = Arc::clone(&self.global);
         self.run_on_overworld(move |w, others| {
-            crate::commands::run_console_command(w, others, &global.parts(), &text, sandboxed);
+            crate::commands::run_console_command(w, others, &global.parts(), &text, by);
+        });
+    }
+
+    /// The command of a scheduled task: as the console, but not typed there
+    /// ([`CommandSource::attended`](crate::commands::CommandSource::attended)), since players
+    /// and RCON may add tasks.
+    pub(crate) fn run_scheduled_command(&mut self, line: &str) {
+        self.run_console_line(ConsoleLine {
+            text: line.to_owned(),
+            by: ConsoleRun::default(),
         });
     }
 

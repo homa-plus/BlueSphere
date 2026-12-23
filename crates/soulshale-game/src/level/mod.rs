@@ -93,7 +93,8 @@ mod settings;
 
 pub use attributes::{LevelEnvironment, center as attributes_center};
 pub use block_entity::{
-    collect_component_with, foreign_key, read_state_codec, save_full as block_entity_save_full,
+    ChunkTag, add_stored_chunk_tags, chunk_tags_wire, collect_component_with, foreign_key,
+    live_chunk_tags, read_state_codec, save_full as block_entity_save_full,
     update_packet as block_entity_update_packet, update_tag as block_entity_update_tag,
 };
 pub use border::{MAX_CENTER_COORDINATE, MAX_SIZE, Settings, WorldBorder, initialize_packet};

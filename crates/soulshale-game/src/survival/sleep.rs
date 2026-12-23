@@ -31,7 +31,7 @@ use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::block::bed::{self, BedRule, PlayerBlockUse};
-use crate::hooks::GameHooks;
+use crate::hooks::{GameHooks, HookWorld};
 use crate::level::{Level, SOUND_BLOCKS};
 use crate::stats::custom;
 use crate::survival::player::RespawnConfig;
@@ -415,7 +415,8 @@ fn start_sleep_in_bed(
     if !creative && !force && monsters_near(level, player, pos) {
         return Err(Some(Box::new(translatable("block.minecraft.bed.not_safe"))));
     }
-    if hooks.bed_enter(uuid, pos, state) && start_sleeping(level, player, pos) {
+    if hooks.bed_enter(HookWorld::of(level), uuid, pos, state) && start_sleeping(level, player, pos)
+    {
         let stat = if bed::is_straw_bed(state) {
             custom::SLEEP_IN_STRAW_BED
         } else {
@@ -581,7 +582,7 @@ pub fn stop_sleep_in_bed(
         update_sleeping_player_list(level);
     }
     sync_position(level, player);
-    hooks.bed_leave(uuid, bed_pos, state);
+    hooks.bed_leave(HookWorld::of(level), uuid, bed_pos, state);
 }
 
 /// The sleep part of the players' ticks (`Player.tick`, `LivingEntity.tick`): the sleep
@@ -696,7 +697,7 @@ pub fn set_respawn_position(
         .respawn
         .as_ref()
         .is_some_and(|r| r.dimension == config.dimension && r.pos == config.pos);
-    if !same && !hooks.spawn_change(uuid, config.pos, state) {
+    if !same && !hooks.spawn_change(HookWorld::of(level), uuid, config.pos, state) {
         return false;
     }
     let Some(p) = level.entities.player_mut(player) else {

@@ -579,6 +579,7 @@ impl WorldSurvival {
                     &teams,
                 );
                 env.level = Some(world);
+                env.hook_world.level = Some(world);
                 env.lend = Some(&mut lend);
                 // The moves run on their packets' time (the level's, see
                 // `TickContext::packet_time`).
@@ -877,7 +878,10 @@ impl WorldSurvival {
                 level: Some(world),
                 seeds: &world.seeds,
                 hooks,
-                hook_world: soulshale_game::hooks::HookWorld::NONE,
+                hook_world: soulshale_game::hooks::HookWorld {
+                    level: Some(world),
+                    ..soulshale_game::hooks::HookWorld::NONE
+                },
                 display_name: &names,
                 entity_team: &teams,
                 types: &level.damage_types,

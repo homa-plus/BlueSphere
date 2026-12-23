@@ -287,7 +287,7 @@ fn rcon_sees_commands_in_other_dimensions() {
 
 /// `soulshale.commands` 1.9: a plugin's line for a remote console and its own text join that
 /// client's answer. A plugin built before 1.9 sends the shorter sender record, whose line runs
-/// as the console whatever comes after the record.
+/// as the console whatever comes after the record. `commands.blocked` holds for it too.
 #[test]
 fn plugin_commands_answer_the_remote_console() {
     use crate::plugins::PluginWorld;
@@ -295,7 +295,7 @@ fn plugin_commands_answer_the_remote_console() {
     use soulshale_plugin_host::GlobalWorlds;
     use soulshale_plugin_host::api::{CommandsGlobal, CommandsWrite};
 
-    let (dir, mut server) = start("plugin-answers", "");
+    let (dir, mut server) = start("plugin-answers", "[commands]\nblocked = [\"weather\"]\n");
     let answers = Arc::clone(&server.global.systems.answers);
     let output = || {
         let address = "127.0.0.1:25575".to_owned();
@@ -328,6 +328,15 @@ fn plugin_commands_answer_the_remote_console() {
     let ran = world.run(from.world, &from, line).unwrap();
     assert_eq!(ran.successes, 1);
     assert!(out.text().contains("commands.time.query"), "{}", out.text());
+    let blocked = [
+        "weather rain",
+        "minecraft:weather rain",
+        "execute run weather rain",
+    ];
+    for line in blocked {
+        let ran = world.run(from.world, &from, line).unwrap();
+        assert_eq!((ran.parsed, ran.successes), (0, 0), "{line}");
+    }
     let caller = Caller::server();
     services.answer(&caller, out.id(), "Done\n").unwrap();
     assert!(out.text().ends_with("Done\n"), "{}", out.text());
@@ -335,6 +344,41 @@ fn plugin_commands_answer_the_remote_console() {
     assert!(services.answer(&caller, out.id(), "late\n").is_err());
     assert_eq!(other.text(), "");
     drop(worlds);
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A scheduled task runs as the console, but whoever may add one does not get at the settings
+/// only the console changes; `commands.blocked` binds the console and restart tasks too.
+#[test]
+fn a_scheduled_task_does_not_change_console_only_settings() {
+    let (dir, mut server) = start(
+        "scheduled-config",
+        "[commands]\nblocked = [\"soulshale restart\"]\n",
+    );
+    let endpoint = |server: &Server| server.config().server.backup_remote.endpoint.clone();
+    let set = "soulshale config set backup.remote.endpoint https://backup.example";
+    for line in [
+        set.to_owned(),
+        format!("soulshale schedule add t command \"daily 04:00\" {set}"),
+        "soulshale schedule run t".to_owned(),
+        "soulshale schedule add r restart daily 04:00".to_owned(),
+    ] {
+        let out = crate::commands::RconOutput::new("127.0.0.1:25575".to_owned(), 0);
+        server.run_remote_command(line, out, Box::new(|_| {}));
+        server.step_once();
+        server.step_once();
+    }
+    let schedule = Arc::clone(&server.config().schedule);
+    assert!(schedule.task("t").is_some(), "the task is there");
+    assert!(schedule.task("r").is_none(), "restarts are blocked");
+    assert_eq!(endpoint(&server), "");
+    server.run_console_command("soulshale config set commands.blocked []");
+    server.run_console_command(set);
+    server.step_once();
+    assert_eq!(endpoint(&server), "https://backup.example");
+    let text = fs::read_to_string(dir.join("soulshale.toml")).expect("settings");
+    assert!(text.contains("soulshale restart"), "{text}");
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }

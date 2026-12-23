@@ -502,12 +502,13 @@ impl PluginHost {
     pub fn player_block(
         &self,
         kind: u32,
+        access: Option<&mut dyn crate::api::World>,
         world: u32,
         player: u128,
         pos: [i32; 3],
         state: &str,
     ) -> bool {
-        !self.block_event(kind, None, world, player, pos, state, None)
+        !self.block_event(kind, access, world, player, pos, state, None)
     }
 
     /// A player is about to break (`placed` `None`) or place a block. Returns `false` when a

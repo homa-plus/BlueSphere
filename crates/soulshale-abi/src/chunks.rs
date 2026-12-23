@@ -124,7 +124,7 @@ decl! {
 
 interface! {
     /// Chunks of a world.
-    pub interface Chunks = "soulshale.chunks" (1, 5), export soulshale_chunks {
+    pub interface Chunks = "soulshale.chunks" (1, 6), export soulshale_chunks {
         /// How far a chunk is loaded ([`chunk_state`]).
         fn state(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> u32 [read(world)];
         /// Loads a chunk now, generating it when it never was: the owner waits. It stays loaded
@@ -212,6 +212,14 @@ interface! {
         fn capture_queued(plugin: PluginId, world: WorldHandle, chunks: Items<i64>, out: ItemsMut<u64>) [host];
         /// Since 1.4. Frees a capture without completing it; nothing for an unknown handle.
         fn release_capture(plugin: PluginId, capture: u64) [host];
+        /// Since 1.6. The chunk part of Vanilla's `level_chunk_with_light` packet of a loaded
+        /// chunk (`ClientboundLevelChunkPacketData`): heightmaps, section data and block
+        /// entities with their update tags, for a plugin that builds chunk packets itself. The
+        /// bytes have the format of the server's newest Minecraft version and may change with
+        /// each one: nothing to store. The position and the light are not part of them (see
+        /// `light`). They show every block, also those Anti-Xray hides from players.
+        /// [`status::NOT_LOADED`] for a chunk that is not loaded.
+        fn packet_data(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Bytes [read(world)];
     }
 }
 

@@ -73,7 +73,7 @@ use soulshale_world::entity::EntityId;
 pub use advancement_cmd::perform_on as perform_advancement;
 pub use bans::ban_reason;
 pub use block_runner::BlockCommands;
-pub use blocked::{BLOCKED_LEVEL, blocked_by};
+pub use blocked::{BLOCKED_LEVEL, block, blocked_by};
 pub use blocks_cmd::{fill_biome_box, resend_biomes};
 pub use data::{apply_entity_nbt, entity_nbt};
 pub use entities_cmd::{dismount, hurt_any, kill_any, mount, mount_refusal};
@@ -111,6 +111,8 @@ pub struct Systems {
     pub commands: std::sync::RwLock<Arc<crate::CommandDispatcher>>,
     /// The answers of the remote commands that run now.
     pub answers: Arc<answers::Answers>,
+    /// `commands.blocked` as read at the start ([`block`]).
+    pub blocked: Vec<String>,
 }
 
 impl Systems {
@@ -128,7 +130,8 @@ impl Systems {
 /// The command tree of the server: built once, shared by all worlds.
 pub type CommandDispatcher = soulshale_command::Dispatcher<CommandId>;
 
-/// Builds the dispatcher with the configured limits, commands and `commands.blocked`.
+/// Builds the dispatcher with the configured limits and commands; [`block`] follows once the
+/// plugins' commands are in it.
 pub fn build_dispatcher(
     limits: soulshale_command::limits::Limits,
     config: &soulshale_config::Config,
@@ -141,7 +144,6 @@ pub fn build_dispatcher(
         session: server.debug.session_recording,
     };
     crate::syntax::register_server(&mut dispatcher, options);
-    blocked::block(&mut dispatcher, &server.commands.blocked);
     dispatcher
 }
 
@@ -1185,6 +1187,25 @@ pub fn install_command_runner(
     level.set_loot_access(frame.loot_access());
 }
 
+/// Who a console command comes from; the default is a scheduled task or a plugin.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ConsoleRun {
+    /// [`CommandSource::attended`].
+    pub attended: bool,
+    /// [`CommandSource::sandboxed`].
+    pub sandboxed: bool,
+}
+
+impl ConsoleRun {
+    /// Someone types it at the console.
+    pub fn typed() -> ConsoleRun {
+        ConsoleRun {
+            attended: true,
+            sandboxed: false,
+        }
+    }
+}
+
 /// A console command on the overworld; `execute in` continues at once in the levels `others`
 /// lends (`MinecraftServer.handleConsoleInputs` runs between the ticks with every level).
 /// They are taken only while the command runs: its events before (`ServerCommandEvent`,
@@ -1194,12 +1215,19 @@ pub fn run_console_command(
     others: &dyn LevelSource,
     global: &Parts<'_>,
     line: &str,
-    sandboxed: bool,
+    by: ConsoleRun,
 ) {
     world.frame().record_command("console", line);
     let pos = global.systems.game.spawn();
-    let by = (SourceKind::Console, sandboxed);
-    run_server_command_at(world, others, global, line, by, pos, None);
+    run_server_command_at(
+        world,
+        others,
+        global,
+        line,
+        (SourceKind::Console, by),
+        pos,
+        None,
+    );
 }
 
 /// An RCON command (`DedicatedServer.runCommand`), run on the overworld with the levels
@@ -1221,7 +1249,15 @@ pub fn run_rcon_command(
     let kind = SourceKind::Rcon(Arc::clone(&out));
     let answers = Arc::clone(&global.systems.answers);
     answers.start(&out);
-    run_server_command_at(world, others, global, line, (kind, false), pos, None);
+    run_server_command_at(
+        world,
+        others,
+        global,
+        line,
+        (kind, ConsoleRun::default()),
+        pos,
+        None,
+    );
     if Arc::strong_count(&out) == 1 {
         answers.finish(&out);
         reply(out.answer());
@@ -1287,7 +1323,7 @@ fn run_server_command(
         &NoOtherLevels,
         global,
         line,
-        (kind, false),
+        (kind, ConsoleRun::default()),
         pos,
         None,
     );
@@ -1309,7 +1345,7 @@ pub fn run_console_command_at(
         others,
         global,
         line,
-        (SourceKind::Console, false),
+        (SourceKind::Console, ConsoleRun::typed()),
         pos,
         Some(feedback),
     );
@@ -1320,7 +1356,7 @@ fn run_server_command_at(
     others: &dyn LevelSource,
     global: &Parts<'_>,
     line: &str,
-    (kind, sandboxed): (SourceKind, bool),
+    (kind, by): (SourceKind, ConsoleRun),
     pos: soulshale_base::Vec3,
     feedback: Option<Arc<std::sync::Mutex<Vec<String>>>>,
 ) {
@@ -1347,7 +1383,8 @@ fn run_server_command_at(
         (0.0, 0.0),
         None,
     );
-    source.sandboxed = sandboxed;
+    source.attended = by.attended;
+    source.sandboxed = by.sandboxed;
     source.feedback = feedback;
     if let Some(out) = &source.feedback {
         source.callback = engine::Callback::Record(Arc::clone(out));

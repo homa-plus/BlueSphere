@@ -14,7 +14,7 @@ use soulshale_data::block::property::{HAS_BOTTLE_0, HAS_BOTTLE_1, HAS_BOTTLE_2};
 use soulshale_data::names;
 use soulshale_nbt::{Compound, Tag};
 
-use crate::hooks::HookWorld;
+use crate::hooks::LentLevel;
 use crate::inventory_events;
 use crate::item::ItemStack;
 use crate::state::level::Level;
@@ -205,33 +205,96 @@ impl BrewingStand {
     }
 }
 
-/// `BREW` before a brewing stand brews: `None` when cancelled, else the three bottle slots
-/// as plugins replace them (`None`: unchanged). The results go to plugins as a list of the
-/// three slots (`{}` for an empty one), and a replacement list fills them in that order.
+/// `doBrew` with Bukkit's `BrewEvent` (`BREW`) while `hooks` are given: plugins may cancel the
+/// brew or change its results. The level is lent writable to the handlers, so the brew goes on
+/// with what the stand holds afterwards: without the reagent, or without the stand, nothing
+/// brews, and a bottle slot a handler changed keeps what the handler left there unless it
+/// also set that slot's result. `None` when nothing brewed, else the reagent's remainder to
+/// drop.
 #[allow(
     clippy::option_option,
-    reason = "None: absent; Some(None): present but empty, like Vanilla's optional of an optional"
+    reason = "None: nothing brewed; Some(None): brewed without a remainder to drop"
 )]
-fn brew_event(
+fn brew(
+    level: &mut Level,
     data: &soulshale_gamedata::GameData,
+    hooks: Option<&(dyn crate::hooks::GameHooks + Send)>,
+    pos: BlockPos,
+    state: BlockState,
+) -> Option<Option<ItemStack>> {
+    let BlockEntity::BrewingStand(stand) = level.block_entities.get_mut_unchanged(pos)? else {
+        return None;
+    };
+    let [a, b, c, reagent, _] = &stand.items;
+    let results = [a, b, c].map(|bottle| {
+        data.recipes
+            .brewing_for(Some(data), bottle, reagent)
+            .map(|r| r.output.clone())
+    });
+    let stand = if let Some(hooks) = hooks {
+        let (bottles, reagent) = ([a, b, c].map(Clone::clone), reagent.clone());
+        let results: [ItemStack; 3] =
+            std::array::from_fn(|i| results[i].clone().unwrap_or_else(|| bottles[i].clone()));
+        let brewed = brew_event(level, hooks, pos, state, &results)?;
+        let BlockEntity::BrewingStand(stand) = level.block_entities.get_mut_unchanged(pos)? else {
+            return None;
+        };
+        if !same_kind(&stand.items[3], &reagent) {
+            return None;
+        }
+        for (slot, brewed) in brewed.into_iter().enumerate() {
+            if same(&stand.items[slot], &bottles[slot]) || !same(&brewed, &results[slot]) {
+                stand.items[slot] = brewed;
+            }
+        }
+        stand
+    } else {
+        for (slot, result) in results.into_iter().enumerate() {
+            if let Some(result) = result {
+                stand.items[slot] = result;
+            }
+        }
+        stand
+    };
+    let rest = crate::recipe::crafting_remainder(stand.items[3].item);
+    stand.items[3].shrink(1);
+    let rest = rest.map(|r| ItemStack::new(r, 1));
+    if stand.items[3].is_empty() {
+        if let Some(r) = rest {
+            stand.items[3] = r;
+        }
+        return Some(None);
+    }
+    Some(rest)
+}
+
+/// Whether two stacks hold the same, also after a round trip through a plugin.
+fn same(a: &ItemStack, b: &ItemStack) -> bool {
+    a.count == b.count && a.same_item_same_components(b)
+}
+
+/// Whether `now` still holds items of the kind of `before`, which a handler may have taken out
+/// or replaced.
+pub(super) fn same_kind(now: &ItemStack, before: &ItemStack) -> bool {
+    !now.is_empty() && now.same_item_same_components(before)
+}
+
+/// `BREW` with the three bottle slots after the brew (`results`): `None` when cancelled, else
+/// the slots as plugins left them. They go to plugins as a list (`{}` for an empty one), and a
+/// replacement list fills them in that order.
+fn brew_event(
+    level: &mut Level,
     hooks: &dyn crate::hooks::GameHooks,
     pos: BlockPos,
     state: BlockState,
-    items: &[ItemStack],
-    reagent: &ItemStack,
-) -> Option<Option<[ItemStack; 3]>> {
-    use soulshale_nbt::{List, Tag};
-    let results: [ItemStack; 3] = std::array::from_fn(|slot| {
-        let bottle = items.get(slot).cloned().unwrap_or_default();
-        data.recipes
-            .brewing_for(Some(data), &bottle, reagent)
-            .map_or(bottle, |r| r.output.clone())
-    });
+    results: &[ItemStack; 3],
+) -> Option<[ItemStack; 3]> {
+    use soulshale_nbt::List;
     let list = results
         .iter()
         .map(|s| {
             Tag::Compound(if s.is_empty() {
-                soulshale_nbt::Compound::new()
+                Compound::new()
             } else {
                 soulshale_item::item_nbt::stack_to_nbt(s)
             })
@@ -243,25 +306,17 @@ fn brew_event(
         item: soulshale_nbt::snbt::to_string(&Tag::List(List(list))),
         ..crate::hooks::Event::new(EventKind::Brew)
     };
-    hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
+    hooks.event_level(&mut LentLevel::of(level), &mut ev);
     if ev.cancelled {
         return None;
     }
     let Some(Ok(Tag::List(list))) = ev.item_out.as_deref().map(soulshale_nbt::snbt::parse) else {
-        return Some(None);
+        return Some(results.clone());
     };
-    // A bottle slot holds one item.
-    Some(Some(std::array::from_fn(|slot| match list.0.get(slot) {
-        Some(Tag::Compound(c)) => {
-            let stack = soulshale_item::item_nbt::stack_from_nbt(c);
-            if stack.is_empty() {
-                stack
-            } else {
-                stack.with_count(1)
-            }
-        }
+    Some(std::array::from_fn(|slot| match list.0.get(slot) {
+        Some(Tag::Compound(c)) => soulshale_item::item_nbt::stack_from_nbt(c),
         _ => ItemStack::EMPTY,
-    })))
+    }))
 }
 
 /// `BrewingStandBlockEntity.serverTick`.
@@ -288,23 +343,19 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         // too).
         let (uses, consume) = match level.hooks_for(EventKind::BrewingFuel) {
             None => (uses, true),
-            Some(hooks) => {
-                match inventory_events::brewing_fuel(
-                    &*hooks,
-                    HookWorld::of(level),
-                    pos,
-                    &fuel,
-                    uses,
-                ) {
-                    Some((uses, consume)) => (uses, consume && uses > 0),
-                    None => return,
-                }
-            }
+            Some(hooks) => match inventory_events::brewing_fuel(&*hooks, level, pos, &fuel, uses) {
+                Some((uses, consume)) => (uses, consume && uses > 0),
+                None => return,
+            },
         };
         let Some(BlockEntity::BrewingStand(stand)) = level.block_entities.get_mut_unchanged(pos)
         else {
             return;
         };
+        // A handler took the fuel out: it is not used up a second time.
+        if consume && !same_kind(&stand.items[4], &fuel) {
+            return;
+        }
         stand.fuel = uses;
         stand.total_fuel = uses;
         stand.speed = speed;
@@ -336,34 +387,12 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     let mut remainder = None;
     if stand.brew_time > 0 {
         stand.brew_time -= 1;
-        // Bukkit's `BrewEvent`: plugins may cancel the brew or change its results.
-        let plugin = match hooks.as_deref() {
-            Some(h) if stand.brew_time == 0 && brewable => {
-                brew_event(data, h, pos, state, &stand.items, &reagent)
+        if stand.brew_time == 0 && brewable {
+            if let Some(rest) = brew(level, data, hooks.as_deref(), pos, state) {
+                remainder = rest;
+                finished = true;
+                contents = true;
             }
-            _ => Some(None),
-        };
-        if let (0, true, Some(plugin_results)) = (stand.brew_time, brewable, plugin) {
-            // `doBrew`.
-            for slot in 0..3 {
-                if let Some(r) = recipes.brewing_for(Some(data), &stand.items[slot], &reagent) {
-                    stand.items[slot] = r.output.clone();
-                }
-            }
-            if let Some(results) = plugin_results {
-                stand.items[..3].clone_from_slice(&results);
-            }
-            let rest = crate::recipe::crafting_remainder(reagent.item);
-            stand.items[3].shrink(1);
-            if let Some(r) = rest {
-                if stand.items[3].is_empty() {
-                    stand.items[3] = ItemStack::new(r, 1);
-                } else {
-                    remainder = Some(ItemStack::new(r, 1));
-                }
-            }
-            finished = true;
-            contents = true;
         } else if !brewable || reagent.item != stand.ingredient {
             stand.brew_time = 0;
         }
@@ -378,22 +407,23 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         let mut time = (stand.recipe_time as f32 / speed).ceil() as i32;
         // Bukkit's `BrewingStartEvent`: plugins may change the brew time.
         if let Some(hooks) = &start_hooks {
-            time = inventory_events::cook_start(
-                &**hooks,
-                HookWorld::NONE,
-                EventKind::BrewingStart,
-                pos,
-                state,
-                &reagent,
-                "",
-                time,
+            let kind = EventKind::BrewingStart;
+            time = inventory_events::cook_start_in(
+                &**hooks, level, kind, pos, state, &reagent, "", time,
             );
         }
+        let Some(BlockEntity::BrewingStand(stand)) = level.block_entities.get_mut_unchanged(pos)
+        else {
+            return;
+        };
         stand.brew_time = time;
         stand.total_brew_time = time;
         stand.ingredient = reagent.item;
         changed = true;
     }
+    let Some(BlockEntity::BrewingStand(stand)) = level.block_entities.get_mut_unchanged(pos) else {
+        return;
+    };
     let bottles = [0, 1, 2].map(|i| !stand.items[i].is_empty());
     let bottles_changed = bottles != stand.last_bottles;
     stand.last_bottles = bottles;

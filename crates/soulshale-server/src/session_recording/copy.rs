@@ -71,6 +71,16 @@ pub(super) fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The bytes of the files right in `dir`, 0 without it.
+pub(super) fn dir_size(dir: &Path) -> u64 {
+    soulshale_platform::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok()?.metadata().ok())
+        .map(|m| if m.is_file() { m.len() } else { 0 })
+        .sum()
+}
+
 /// Copies `from` recursively to `to`, omitting links and temporary files that may be
 /// renamed during the copy. A missing `from` copies nothing.
 pub(super) fn copy_tree_all(from: &Path, to: &Path) -> std::io::Result<()> {

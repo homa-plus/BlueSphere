@@ -136,20 +136,24 @@ fn cook_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
             continue;
         }
         let input = stack.clone();
-        let result = recipes(level.game_data())
-            .and_then(|r| {
-                r.recipes
-                    .cooking_for(CookingKind::Campfire, &input)
-                    .map(|r| r.result.clone())
-            })
-            .unwrap_or_else(|| input.clone());
+        let (result, recipe) = recipes(level.game_data())
+            .and_then(|r| r.recipes.cooking_for(CookingKind::Campfire, &input))
+            .map_or_else(
+                || (input.clone(), String::new()),
+                |r| {
+                    let recipe = hooks.as_ref().map(|_| r.id.clone());
+                    (r.result.clone(), recipe.unwrap_or_default())
+                },
+            );
         // Bukkit's `BlockCookEvent`: a cancelled item stays in its slot, plugins may change
         // the result.
         let result = match &hooks {
             None => result,
             Some(hooks) => {
                 let world = HookWorld::of(level);
-                match inventory_events::campfire_cook(&**hooks, world, pos, state, &input, result) {
+                let at = (pos, state);
+                match inventory_events::campfire_cook(&**hooks, world, at, &input, &recipe, result)
+                {
                     Some(result) => result,
                     None => continue,
                 }

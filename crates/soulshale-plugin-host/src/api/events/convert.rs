@@ -121,13 +121,19 @@ impl<'a> Conv<'a> {
 
     /// The stacks of an SNBT list made for this dispatch.
     pub(crate) fn items(&mut self, snbt: &str) -> Vec<ItemStack> {
+        let mut all = self.slots(snbt);
+        all.retain(|&s| s != item_stack::EMPTY);
+        all
+    }
+
+    /// The stacks of an SNBT list of slots, the empty ones in their place.
+    pub(crate) fn slots(&mut self, snbt: &str) -> Vec<ItemStack> {
         let Ok(Tag::List(list)) = soulshale_nbt::snbt::parse(snbt) else {
             return Vec::new();
         };
         list.0
             .iter()
             .map(|tag| self.item(&soulshale_nbt::snbt::to_string(tag)))
-            .filter(|&s| s != item_stack::EMPTY)
             .collect()
     }
 

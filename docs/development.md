@@ -516,7 +516,8 @@ moves it, so a later pre-release never takes `latest` back from a stable.
 does not match them.
 
 The server's update check (`[updates]`, see [Updating](updating.md)) reads GitHub's release list
-and these names. To test it against a fake release, set `SOULSHALE_TEST_RELEASES_URL` to a
+and these names. To test a debug build against a fake release (unsigned; release
+builds ignore it), set `SOULSHALE_TEST_RELEASES_URL` to a
 release list in GitHub's format (`tag_name`, `html_url`, `assets[].name`,
 `assets[].browser_download_url`); the list and its files may then be served over plain HTTP.
 

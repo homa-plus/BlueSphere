@@ -1080,7 +1080,8 @@ fn furnace(
                     pos: at,
                     state,
                     input,
-                    result
+                    result,
+                    recipe: e2_str(e.key),
                 }
             );
             take_item(e, conv, before.as_deref(), r.result);
@@ -1156,7 +1157,7 @@ fn furnace(
             take_item(e, conv, before.as_deref(), r.item);
         }
         k::BREW => {
-            let results = conv.items(e.item);
+            let results = conv.slots(e.item);
             let slot = conv.items_slot();
             record!(
                 h,

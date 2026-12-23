@@ -25,12 +25,14 @@ use crate::block::bell::Bell;
 use crate::block::lectern::Lectern;
 use crate::block::sculk::SculkSensor;
 
+mod chunk_tags;
 mod item_components;
 mod nbt;
 mod order;
 mod pass;
 mod runtime;
 mod update;
+pub use chunk_tags::{ChunkTag, add_stored_chunk_tags, chunk_tags_wire, live_chunk_tags};
 pub use item_components::*;
 pub use nbt::*;
 
@@ -723,9 +725,10 @@ impl Level {
             if side_effects {
                 // `preRemoveSideEffects`, while the block entity is still there:
                 // `Containers.dropContents` reads the stacks, which rolls a loot table first
-                // (shulker boxes drop nothing here).
+                // (shulker boxes drop nothing here, a crafter reads its slots without the loot).
                 if crate::block::container::kind_of(old.block())
                     != Some(crate::block::container::Kind::ShulkerBox)
+                    && !crate::block::chest_loot::reads_unrolled(self, pos)
                 {
                     crate::block::chest_loot::unpack(self, pos, None);
                 }

@@ -438,7 +438,7 @@ impl ContainerView<'_> {
             return true;
         }
         let merchant = ents.store.get(id).map_or(0, |e| e.uuid());
-        if inventory_events::trade_select(&*hooks, self.menu.player, merchant, index) {
+        if inventory_events::trade_select(&*hooks, (self.menu.player, self), merchant, index) {
             return true;
         }
         // The client already moved the payment: it gets the whole menu again.

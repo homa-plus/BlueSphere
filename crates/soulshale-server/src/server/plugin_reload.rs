@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use soulshale_plugin_host::SwitchReply;
 
-use super::{Server, command_limits, lent};
+use super::{Server, lent};
 use crate::commands::plugin_manager::{Reply, reload_summary};
 
 /// The running reload: who to answer.
@@ -97,12 +97,10 @@ impl Server {
     /// Builds the command tree anew (the restarted plugin's old commands leave it) and sends
     /// it to every player.
     fn rebuild_commands(&self) {
-        let mut commands =
-            crate::commands::build_dispatcher(command_limits(&self.config), &self.config);
-        crate::plugins::command_tree::register(
-            &mut commands,
+        let commands = super::builder::command_tree(
+            &self.config,
             &self.global.plugin.plugins.command_trees(),
-            soulshale_command_exec::syntax::CommandId::Plugin,
+            &self.global.systems.blocked,
         );
         *self
             .global

@@ -20,6 +20,8 @@ use crate::state::level::block_entity::BlockEntity;
 use crate::update;
 
 #[cfg(test)]
+mod loot_tests;
+#[cfg(test)]
 mod plugin_write_tests;
 mod sleep;
 
@@ -487,11 +489,22 @@ pub fn add_item_entity(
     into: ContainerRef,
     id: soulshale_world::entity::EntityId,
 ) -> bool {
-    let Some(stack) = level.entities.item(id).map(|d| d.stack.clone()) else {
+    let held = |level: &Level| {
+        let stack = level.entities.item(id).map(|d| d.stack.clone());
+        stack.filter(|s| !s.is_empty())
+    };
+    let Some(mut stack) = held(level) else {
         return false;
     };
-    if stack.is_empty() || !pickup_allowed(level, into, id, &stack) {
-        return false;
+    if let Some(hooks) = level.hooks_for(EventKind::InventoryPickupItem) {
+        if !pickup_allowed(level, &*hooks, into, id, &stack) {
+            return false;
+        }
+        // What the handlers left of both: the copy from before the event is never taken.
+        match held(level) {
+            Some(left) if into.is_present(level) => stack = left,
+            _ => return false,
+        }
     }
     let count = stack.count;
     let rest = add_item(level, None, into, stack, None);
@@ -514,16 +527,15 @@ pub fn add_item_entity(
 }
 
 /// Whether plugins let the hopper or hopper minecart `into` pick up the item entity `id`
-/// holding `stack` (Bukkit's `InventoryPickupItemEvent`). `true` when no plugin listens.
+/// holding `stack` (Bukkit's `InventoryPickupItemEvent`). The level is lent writable to the
+/// handlers, entities included: the caller reads the item and the container again.
 fn pickup_allowed(
-    level: &Level,
+    level: &mut Level,
+    hooks: &dyn crate::hooks::GameHooks,
     into: ContainerRef,
     id: soulshale_world::entity::EntityId,
     stack: &ItemStack,
 ) -> bool {
-    let Some(hooks) = level.hooks_for(EventKind::InventoryPickupItem) else {
-        return true;
-    };
     let store = &level.entities.store;
     let (at, minecart) = match into {
         ContainerRef::Block(p) | ContainerRef::Double(p, _) | ContainerRef::Composter(p, _) => {
@@ -534,8 +546,8 @@ fn pickup_allowed(
             .map_or((Vec3::default(), 0), |e| (e.pos(), e.uuid())),
     };
     let item = store.get(id).map_or(0, |e| e.uuid());
-    let world = crate::hooks::HookWorld::of(level);
-    inventory_events::container_pickup(&*hooks, world, at, minecart, item, stack)
+    let mut lent = crate::hooks::LentLevel::with_entities(level);
+    inventory_events::container_pickup(hooks, &mut lent, at, minecart, item, stack)
 }
 
 /// `HopperBlockEntity.addItem(from, container, stack, face)`: what does not fit.
@@ -574,8 +586,7 @@ fn try_move_in_item(
     let was_empty = into.is_empty_unpacking(level);
     let mut success = false;
     if current.is_empty() {
-        into.set(level, slot, std::mem::take(&mut stack));
-        success = true;
+        success = into.set_when_ready(level, slot, &mut stack);
     } else if current.count <= item::max_stack_size(&current)
         && current.same_item_same_components(&stack)
     {

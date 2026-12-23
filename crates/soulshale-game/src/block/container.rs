@@ -269,6 +269,10 @@ fn trigger_event(level: &mut Level, _: BlockState, pos: BlockPos, a: i32, b: i32
 /// Whether the container at `pos` (or the other half of its double chest) still has a loot
 /// table to roll: what [`unpack_for_signal`] would unpack.
 pub fn has_pending_loot(level: &Level, pos: BlockPos) -> bool {
+    // `CrafterBlockEntity.getRedstoneSignal` counts the slots as they are.
+    if super::chest_loot::reads_unrolled(level, pos) {
+        return false;
+    }
     if super::chest_loot::has_loot(level, pos) {
         return true;
     }
