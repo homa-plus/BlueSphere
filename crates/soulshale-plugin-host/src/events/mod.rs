@@ -750,13 +750,18 @@ mod player;
 
 pub use death::{DeathSound, EntityDying, PlayerDeath, Victim};
 
+/// The id of the plugin a plugin event's name belongs to: what comes before its `:`.
+pub(crate) fn namespace(name: &str) -> Option<&str> {
+    name.split_once(':').map(|(id, _)| id)
+}
+
 impl Inner {
-    /// Fires a plugin event (`index` of its name) to every plugin except the firing plugin
-    /// (`source.0`, `u32::MAX` for none); returns whether it ended cancelled.
+    /// Fires a plugin event (`index` of its name) that the plugin `source.1` fires, to every
+    /// plugin except `source.0`; returns whether it ended cancelled.
     pub(crate) fn fire_custom(
         &self,
         index: usize,
-        source: (u32, &str),
+        source: (Option<u32>, &str),
         data: &[u8],
         world: Option<&mut dyn crate::api::World>,
         cancelled: bool,
@@ -767,12 +772,18 @@ impl Inner {
             .ok_or(status::INVALID_ARGUMENT)?;
         let index32 = u32::try_from(index).map_err(|_| status::INVALID_ARGUMENT)?;
         let kind = event::FIRST_CUSTOM.saturating_add(index32);
-        let except = (source.0 != u32::MAX).then_some(source.0);
-        Ok(self.fire(
-            Slot::Custom(index),
+        let Some(mut list) = self.events.list(Slot::Custom(index)) else {
+            return Ok(cancelled);
+        };
+        let wants_genuine = |s: &bus::Subscriber| s.flags & ev::subscribe_flag::GENUINE != 0;
+        if namespace(&name) != Some(source.1) && list.iter().any(wants_genuine) {
+            list = list.iter().filter(|s| !wants_genuine(s)).cloned().collect();
+        }
+        Ok(self.fire_list(
+            &list,
             kind,
-            world,
-            except,
+            bus::Scope::Local(world),
+            source.0,
             cancelled,
             &mut |c: &mut bool, _: &mut Conv, h: bus::Handlers<'_>| {
                 record!(
@@ -805,7 +816,7 @@ impl PluginHost {
             return None;
         };
         self.inner
-            .fire_custom(index, (u32::MAX, source), data, None, cancelled)
+            .fire_custom(index, (None, source), data, None, cancelled)
             .ok()
     }
 

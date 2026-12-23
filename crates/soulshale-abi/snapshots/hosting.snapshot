@@ -1,7 +1,8 @@
-abi 1.4
+abi 1.5
 type HangReportFn = unsafeextern"C"fn(user:*mutc_void,sink:*constByteSink)
 type HostedLockFn = unsafeextern"C"fn(user:*mutc_void)->Bool
 const hosting_limits::MAX_HOSTED_PLUGINS: u32 = 4096
+const hosting_limits::MAX_CHILD_RIGHTS: u32 = 1024
 const child_state::LOADING: u32 = 0
 const child_state::ENABLED: u32 = 1
 const child_state::DISABLED: u32 = 2
@@ -41,7 +42,11 @@ struct HostedLock size=48 align=8
   try_lock: HostedLockFn @24
   call: Option<HostedLockFn> @32
   user: *mutc_void @40
-struct Hosting size=88 align=8
+struct ChildRights size=40 align=8
+  size: u32 @0
+  rights: Items<Str> @8
+  grant: Str @24
+struct Hosting size=112 align=8
   set_hosted(plugin:PluginId,plugins:Items<HostedPlugin>) [host] @8
   vanilla_server_jar(plugin:PluginId)->Str [host] @16
   reserve_entity_ids(plugin:PluginId,count:u32)->i32 [global] @24
@@ -52,3 +57,6 @@ struct Hosting size=88 align=8
   lock_token(plugin:PluginId)->u64 [host] @64
   wait_lock(plugin:PluginId,lock:In<HostedLock>)->u32 [host] @72
   wake_lock(plugin:PluginId,holder:Ptr) [host] @80
+  open_identity(plugin:PluginId,name:Str)->u32 [host] @88
+  close_identity(plugin:PluginId,identity:u32) [host] @96
+  set_child_rights(plugin:PluginId,child:PluginId,rights:In<ChildRights>) [host] @104

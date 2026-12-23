@@ -17,6 +17,9 @@ decl! {
         pub mod hosting_limits: u32 {
             /// The most entries one `set_hosted` call reports.
             MAX_HOSTED_PLUGINS = 4096,
+            /// Since 1.5. The most rights of a child (`set_child_rights`), each of at most 128
+            /// bytes.
+            MAX_CHILD_RIGHTS = 1024,
         }
         /// Since 1.1. States of a child plugin (`set_child_state`).
         pub mod child_state: u32 {
@@ -122,6 +125,19 @@ decl! {
             /// Passed to `try_lock` and `call`.
             pub user: *mut c_void,
         }
+        /// Since 1.5. What a child plugin may do beyond an ordinary sandboxed one
+        /// (`set_child_rights`): the host decides by it which functions of other plugins the
+        /// child may call (`soulshale.interop`).
+        pub struct ChildRights {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The dangerous rights the child has, by their names (`commands.console`). Among
+            /// them `plugins.call.<id>`: it may call every function of the plugin `<id>`.
+            pub rights: Items<Str>,
+            /// The command that gives a child a right when the child's id and the right follow
+            /// (`/wasm grant`): refusals tell it to the operator. At most 64 bytes; empty: none.
+            pub grant: Str,
+        }
     }
 }
 
@@ -134,7 +150,7 @@ interface! {
     /// its id) and drops what it registered when it is removed. The hosting plugin calls into
     /// the host with the child's id and passes the contexts the host hands to the child's
     /// callbacks; it runs the child's lifecycle itself.
-    pub interface Hosting = "soulshale.hosting" (1, 4), export soulshale_hosting {
+    pub interface Hosting = "soulshale.hosting" (1, 5), export soulshale_hosting {
         /// Replaces the plugins this plugin hosts (at most
         /// [`hosting_limits::MAX_HOSTED_PLUGINS`]; none clears them), from any thread. On
         /// [`status::INVALID_ARGUMENT`] (bad UTF-8, too long, too many) the previous list stays.
@@ -187,6 +203,19 @@ interface! {
         /// Since 1.4. Wakes the threads waiting for the lock with this [`HostedLock::holder`],
         /// after it was set free. Not needed while no thread is in `wait_lock` for it.
         fn wake_lock(plugin: PluginId, holder: Ptr) [host];
+        /// Since 1.5. Gives a plugin this one hosts itself (`set_hosted`) an identity for
+        /// `soulshale.interop` and `events.publish`: its APIs, calls and events then carry its
+        /// name instead of the hosting plugin's. Its id is `name` in lower case with every
+        /// character but `a-z`, `0-9`, `_` and `-` as `_` (`My Shop` is `my_shop`), at most 64.
+        /// Writes a number above 0. [`status::INVALID_ARGUMENT`] when another plugin has that
+        /// id (the console tells it). Child plugins need none: they have an id of their own.
+        fn open_identity(plugin: PluginId, name: Str) -> u32 [host];
+        /// Since 1.5. Ends an identity when its plugin is disabled: its APIs are withdrawn and
+        /// its open calls get no reply any more.
+        fn close_identity(plugin: PluginId, identity: u32) [host];
+        /// Since 1.5. Tells the host the rights of a child, replacing what it was told before.
+        /// Until then the child has none, and no other child may call its functions.
+        fn set_child_rights(plugin: PluginId, child: PluginId, rights: In<ChildRights>) [host];
     }
 }
 

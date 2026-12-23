@@ -380,6 +380,14 @@ flowchart TD
   instance): then the wait ends as refused when nothing else can end the cycle
   (`owner_wait_or_refuse`), and the layer cancels the event instead of skipping its handler. A
   layer from before 1.4 waits on its own, unseen by the server: it can still hang.
+- **Calls between plugins.** A function of another plugin (`soulshale.interop` `call`) runs on the
+  caller's thread with what the caller's context owns, under the provider's lock when the provider
+  is serialized. The wait for that lock lends the caller's world like every other one. A function
+  that can run nested in its plugin (`NESTED`) is handed to the lock's holder as an event handler
+  is; any other ends with `BUSY` when the wait would close a cycle (`owner_wait_or_refuse`), and
+  so may other calls that are in the cycle at that moment. A call that ended with `BUSY` did not
+  run. `call_later` waits for nobody: it runs as a task of the provider, and its answer comes as
+  a task of the caller.
 - **Watchdog.** A wait over 1 ms is logged at debug level; a wait over 1 s logs the whole
   chain of waiting threads and the worlds they wait for, at debug level (a slow tick, which
   "Can't keep up!" shows, as on Paper) or as a warning if the chain is a cycle; a wait over

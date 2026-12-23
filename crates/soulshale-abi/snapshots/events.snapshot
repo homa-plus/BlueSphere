@@ -272,6 +272,8 @@ const event::TICK_END: u32 = 2568
 const event::PLUGIN_ENABLE: u32 = 2569
 const event::PLUGIN_DISABLE: u32 = 2570
 const event::RESOURCES_RELOADED: u32 = 2571
+const event::PLUGIN_API_ADDED: u32 = 2572
+const event::PLUGIN_API_REMOVED: u32 = 2573
 const event::FIRST_CUSTOM: u32 = 65536
 const subscribe_flag::IGNORE_CANCELLED: u32 = 1
 const subscribe_flag::NESTED: u32 = 2
@@ -281,6 +283,7 @@ const subscribe_flag::BATCH_ONCE: u32 = 16
 const subscribe_flag::SOLE: u32 = 32
 const subscribe_flag::NOT_SOLE: u32 = 64
 const subscribe_flag::BATCH_STOPS: u32 = 128
+const subscribe_flag::GENUINE: u32 = 256
 const item_frame_action::PLACE: u32 = 0
 const item_frame_action::REMOVE: u32 = 1
 const item_frame_action::ROTATE: u32 = 2
@@ -2029,10 +2032,16 @@ struct PluginStateEvent size=48 align=8
   header: EventHeader @0
   plugin: Str @16
   version: Str @32
+struct PluginApiEvent size=56 align=8
+  header: EventHeader @0
+  name: Str @16
+  plugin: Str @32
+  major: u32 @48
+  minor: u32 @52
 struct ReloadEvent size=16 align=4
   header: EventHeader @0
   cause: u32 @12
-struct Events size=72 align=8
+struct Events size=80 align=8
   subscribe(plugin:PluginId,spec:In<SubscribeSpec>)->u64 [host] @8
   unsubscribe(plugin:PluginId,handler:u64) [host] @16
   kind_of(plugin:PluginId,name:Str)->u32 [host] @24
@@ -2041,3 +2050,4 @@ struct Events size=72 align=8
   take_stages(plugin:PluginId,ctx:Ctx)->Bool [host] @48
   fire_voice(plugin:PluginId,kind:u32,player:Uuid,whispering:Bool)->Bool [host] @56
   set_armed(plugin:PluginId,handler:u64,armed:Bool) [host] @64
+  publish(plugin:PluginId,ctx:Ctx,identity:u32,kind:u32,data:Bytes)->Bool [host] @72
