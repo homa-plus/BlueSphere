@@ -11,8 +11,10 @@
 //! ([`Take`]) and that subject's stamp when it is called; when the rest of the step changed the
 //! subject before the apply point, the write fails and so does every later write of the same
 //! callback, with one error line naming the plugin: a plugin never hands out something for a
-//! subject the game consumed first.
+//! subject the game consumed first. After the removal of an entity the game took out itself, only
+//! the writes that would copy what the game made of it fail ([`gone`]).
 
+mod gone;
 pub mod keep;
 pub mod overlay;
 
@@ -23,8 +25,10 @@ use soulshale_abi::{self as abi, BlockPos, Uuid, WorldHandle};
 
 use super::{Result, Subject, World};
 use crate::lockcheck::CheckedMutex;
+use gone::{Taken, TooLate};
 use keep::CallArgs;
 
+pub use gone::Remains;
 pub use overlay::{Aspect, Seen};
 
 /// A queued write: the bridge's write function with its own copies of the arguments. It lends
@@ -52,12 +56,12 @@ struct Write {
     subject: Subject,
     /// The plugin that made it.
     plugin: abi::PluginId,
-    /// The callback that made it: a failed take drops the callback's later writes.
+    /// The callback that made it: a failed take drops the callback's later writes ([`TooLate`]).
     callback: u64,
     /// The type of the host call that made it, for its error line ([`call_name`]).
     call: &'static str,
-    /// What it takes and the stamp the subject had when the plugin made the write.
-    take: Option<(Take, u64)>,
+    /// What it takes, as it was when the plugin made the write.
+    take: Option<Taken>,
     /// What it changes, with the stamp each had when the plugin made the write (`None` when a
     /// queued write changed it before, or the world cannot tell): the game changing one later in
     /// its step wins, as it would after the write on Paper.
@@ -72,6 +76,8 @@ struct PluginWrites {
     overlay: overlay::Overlay,
     /// Entities a queued spawn adds: writes to them wait for the spawn.
     drafts: rustc_hash::FxHashSet<u128>,
+    /// The callbacks whose take came too late, while writes wait.
+    too_late: TooLate,
     /// The order number of the next write.
     next: u64,
 }
@@ -140,6 +146,11 @@ impl WriteBehind {
         seen: Vec<(Aspect, Seen)>,
         apply: QueuedWrite,
     ) {
+        let take = take.map(|(take, stamp)| Taken {
+            take,
+            stamp,
+            carried: None,
+        });
         self.push_guarded("", subject, take, Vec::new(), seen, apply);
     }
 
@@ -147,7 +158,7 @@ impl WriteBehind {
         &self,
         call: &'static str,
         subject: Subject,
-        take: Option<(Take, u64)>,
+        take: Option<Taken>,
         guard: Vec<(Aspect, Option<u64>)>,
         seen: Vec<(Aspect, Seen)>,
         apply: QueuedWrite,
@@ -208,9 +219,12 @@ impl WriteBehind {
         }
         let take = match take {
             // A queued write before it took over the subject, or a queued spawn adds it.
-            Some(take) if !self.changed(&take.aspect()) && !self.is_draft(&subject) => {
+            Some(take)
+                if (!self.changed(&take.aspect()) || gone::removal_waits(self, &take))
+                    && !self.is_draft(&subject) =>
+            {
                 let stamp = world.stamp(&take).ok_or_else(super::Error::wrong_owner)?;
-                Some((take, stamp))
+                Some(Taken::new(world, take, stamp))
             }
             _ => None,
         };
@@ -260,14 +274,18 @@ impl WriteBehind {
                 return;
             }
             // Reads during the writes (in the events they fire) read the world they change.
-            let writes = {
+            let (writes, mut too_late) = {
                 let mut queue = self.lock();
                 self.pending.store(false, Ordering::Relaxed);
-                std::mem::take(&mut queue.writes)
+                (
+                    std::mem::take(&mut queue.writes),
+                    std::mem::take(&mut queue.too_late),
+                )
             };
-            let rest = self.apply_writes(writes, world, whole, held);
+            let rest = self.apply_writes(writes, &mut too_late, world, whole, held);
             let stop = rest.is_some();
             let mut queue = self.lock();
+            queue.too_late = too_late;
             if let Some(mut rest) = rest {
                 rest.append(&mut queue.writes);
                 queue.writes = rest;
@@ -279,6 +297,7 @@ impl WriteBehind {
             } else {
                 queue.overlay.clear();
                 queue.drafts.clear();
+                queue.too_late.clear();
             }
             if stop {
                 return;
@@ -288,6 +307,7 @@ impl WriteBehind {
         let dropped = std::mem::take(&mut queue.writes).len();
         queue.overlay.clear();
         queue.drafts.clear();
+        queue.too_late.clear();
         self.pending.store(false, Ordering::Relaxed);
         log::error!(
             "Plugins kept answering their own writes in events; {dropped} writes were dropped"
@@ -299,33 +319,28 @@ impl WriteBehind {
     fn apply_writes(
         &self,
         writes: Vec<Write>,
+        too_late: &mut TooLate,
         world: &mut dyn World,
         whole: bool,
         held: Option<u128>,
     ) -> Option<Vec<Write>> {
-        let mut failed: Vec<u64> = Vec::new();
         // What the writes applied so far changed (their own changes are no game change), and what
         // the game changed before a dropped write (later writes of it lose to the game as well).
         let mut written = rustc_hash::FxHashSet::default();
         let mut lost = rustc_hash::FxHashSet::default();
         let mut writes = writes.into_iter();
         while let Some(mut write) = writes.next() {
-            if failed.contains(&write.callback) {
+            if too_late.bars(&*world, write.plugin, write.callback, &mut write.apply) {
                 continue;
             }
             if matches!(write.subject, Subject::Entity(e) if Some(e.to_u128()) == held) {
                 return Some(kept(write, writes, &*world, &written));
             }
-            if let Some((take, stamp)) = &write.take
-                && world.stamp(take) != Some(*stamp)
+            if let Some(taken) = write
+                .take
+                .take_if(|t| world.stamp(&t.take) != Some(t.stamp))
             {
-                failed.push(write.callback);
-                log::error!(
-                    "Plugin {}: an event changed {take:?} in the world before the plugin's write \
-                     applied; the write and the rest of the plugin's writes of that event were \
-                     dropped",
-                    plugin_name(write.plugin)
-                );
+                too_late.add(&*world, write.plugin, write.callback, taken);
                 continue;
             }
             if let Some(aspect) = game_changed(&write.guard, &*world, &written, &lost) {

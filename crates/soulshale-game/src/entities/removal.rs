@@ -35,12 +35,43 @@ impl Entities {
             return;
         }
         self.record_removal(level, id, cause);
+        self.note_remains(id, !self.leaves_nothing(id, cause));
         if self.vehicle_of(id).is_none() && self.passengers_of(id).is_empty() {
             return;
         }
         self.removing.push(id);
         crate::riding::leave_removed(self, level, id);
         self.removing.retain(|&r| r != id);
+    }
+
+    /// Whether nothing of an entity removed for `cause` goes anywhere: it hit something or exploded,
+    /// or a plugin removed it. A projectile becomes an item only when it is picked up
+    /// (`PICKUP`); one that drops itself notes it before ([`Entities::note_remains`]).
+    fn leaves_nothing(&self, id: EntityId, cause: u32) -> bool {
+        use crate::gameplay_actions::remove_cause::{DISCARD, EXPLODE, HIT, PLUGIN};
+        matches!(cause, HIT | EXPLODE | PLUGIN) || cause == DISCARD && self.is_projectile(id)
+    }
+
+    /// Notes whether something of the entity `id`, which goes now, is `elsewhere`: an item, a
+    /// block, in a container. The first note counts.
+    pub(crate) fn note_remains(&mut self, id: EntityId, elsewhere: bool) {
+        if self.hooks.0.is_some()
+            && let Some(e) = self.store.get(id)
+        {
+            self.remains.push((e.uuid(), elsewhere));
+        }
+    }
+
+    /// Whether something of the entity `uuid`, destroyed since [`Entities::forget_remains`], is
+    /// elsewhere now; `None` for an entity that was not destroyed.
+    pub fn remains(&self, uuid: u128) -> Option<bool> {
+        let noted = self.remains.iter().find(|(gone, _)| *gone == uuid)?;
+        Some(noted.1)
+    }
+
+    /// Forgets the destroyed entities of [`Entities::remains`]: no plugin write waits.
+    pub fn forget_remains(&mut self) {
+        self.remains.clear();
     }
 
     /// `setRemoved(UNLOADED_WITH_PLAYER)` of the vehicle `stack` saved with its player, what rides
