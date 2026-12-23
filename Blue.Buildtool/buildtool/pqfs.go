@@ -44,6 +44,7 @@ type pqFS struct {
 	entries   map[string]bt.Entry
 	entryTime map[string]time.Time
 	dirs      map[string]struct{}
+	pinned    map[string]time.Time // guarded by mu
 
 	mu       sync.RWMutex
 	deleted  map[string]struct{}
@@ -87,6 +88,7 @@ func newPQFS(root string, pkgs []*bt.Package) (*pqFS, error) {
 		entries:   make(map[string]bt.Entry),
 		entryTime: make(map[string]time.Time),
 		dirs:      map[string]struct{}{"": {}},
+		pinned:    make(map[string]time.Time),
 		deleted:   make(map[string]struct{}),
 		handles:   make(map[uint64]*pqHandle),
 
@@ -176,6 +178,27 @@ func (p *pqFS) hidden(rel string) bool {
 	}
 	_, ok := p.deleted[""]
 	return ok
+}
+
+func (p *pqFS) pin(times map[string]time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for rel, t := range times {
+		p.pinned[rel] = t
+	}
+}
+
+func (p *pqFS) unpin(rel string) {
+	p.mu.Lock()
+	delete(p.pinned, rel)
+	p.mu.Unlock()
+}
+
+func (p *pqFS) pinnedTime(rel string) (time.Time, bool) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	t, ok := p.pinned[rel]
+	return t, ok
 }
 
 func (p *pqFS) setDeleted(rel string, deleted bool) {
@@ -302,6 +325,7 @@ func statFromInfo(info fs.FileInfo, stat *fuse.Stat_t) {
 		mode |= fuse.S_IFREG
 	}
 	fillPQStat(stat, mode, info.Size(), info.ModTime())
+	stat.Birthtim = fuse.NewTimespec(bt.FileCreationTime(info))
 	if info.IsDir() {
 		stat.Nlink = 2
 	}
@@ -319,6 +343,8 @@ func (p *pqFS) getattr(rel string, stat *fuse.Stat_t, fh uint64) int {
 	if rc == 0 {
 		if t, ok := p.pinnedTime(rel); ok {
 			tm := fuse.NewTimespec(t)
+			// Cargo uses mtime for incremental rebuilds; Birthtim exposes the
+			// same logical timestamp as the file's creation time on Windows.
 			stat.Mtim, stat.Ctim, stat.Birthtim = tm, tm, tm
 		}
 	}
@@ -648,6 +674,7 @@ func (p *pqFS) Write(name string, buff []byte, offset int64, fh uint64) int {
 	}
 
 	n := h.node
+	p.unpin(n.rel)
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if err := n.makeRaw(p, false); err != nil {
@@ -693,6 +720,7 @@ func (p *pqFS) Truncate(name string, size int64, fh uint64) int {
 	if h != nil {
 		n = h.node
 	}
+	p.unpin(rel)
 	if n == nil {
 		if err := p.materialize(rel); err != nil {
 			return pqErr(err)
@@ -875,6 +903,7 @@ func (p *pqFS) Unlink(name string) int {
 	if p.isDir(rel) {
 		return -fuse.EISDIR
 	}
+	p.unpin(rel)
 	p.memMu.Lock()
 	delete(p.memFiles, rel)
 	p.memMu.Unlock()
@@ -1008,8 +1037,12 @@ func (p *pqFS) Rename(oldName, newName string) int {
 	}
 	p.setDeleted(oldRel, true)
 	p.setDeleted(newRel, false)
-	p.unpinEntry(oldRel)
-	p.unpinEntry(newRel)
+	if t, ok := p.pinnedTime(oldRel); ok {
+		p.mu.Lock()
+		delete(p.pinned, oldRel)
+		p.pinned[newRel] = t
+		p.mu.Unlock()
+	}
 	return 0
 }
 
@@ -1055,6 +1088,7 @@ func (p *pqFS) Utimens(name string, times []fuse.Timespec) int {
 		}
 		return 0
 	}
+	p.unpin(rel)
 	if err := p.materialize(rel); err != nil {
 		return pqErr(err)
 	}
@@ -1219,6 +1253,7 @@ type pqMountResult struct {
 type mountedPQFS struct {
 	filesystem *pqFS
 	host       *fuse.FileSystemHost
+	filesystem *pqFS
 	mountpoint string
 	done       chan pqMountResult
 	once       sync.Once
@@ -1246,6 +1281,7 @@ func mountPQFS(buildDir string, pkgs []*bt.Package, times map[string]time.Time) 
 	mounted := &mountedPQFS{
 		filesystem: filesystem,
 		host:       host,
+		filesystem: filesystem,
 		mountpoint: mountpoint,
 		done:       make(chan pqMountResult, 1),
 	}
@@ -1299,6 +1335,10 @@ func mountPQFS(buildDir string, pkgs []*bt.Package, times map[string]time.Time) 
 			return nil, fmt.Errorf("mount did not become ready in time")
 		}
 	}
+}
+
+func (m *mountedPQFS) pin(times map[string]time.Time) {
+	m.filesystem.pin(times)
 }
 
 func (m *mountedPQFS) Close() error {

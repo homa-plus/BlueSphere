@@ -24,6 +24,8 @@ func mountPQFS(buildDir string, pkgs []*bt.Package, times map[string]time.Time) 
 	return nil, fmt.Errorf("cgofuse is unavailable with CGO disabled on %s", runtime.GOOS)
 }
 
+func (m *mountedPQFS) pin(times map[string]time.Time) {}
+
 func (m *mountedPQFS) Close() error {
 	return nil
 }

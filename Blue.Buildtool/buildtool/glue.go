@@ -67,7 +67,7 @@ func loadPQ(path, role string) (*bt.Package, error) {
 		pkg.Timestamp = time.Unix(0, arc.Meta.Timestamp)
 	} else if info, statErr := os.Stat(path); statErr == nil {
 		// Старые архивы не содержат timestamp: используем время самого файла.
-		pkg.Timestamp = info.ModTime()
+		pkg.Timestamp = bt.FileCreationTime(info)
 	}
 	return pkg, nil
 }
