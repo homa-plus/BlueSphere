@@ -946,7 +946,10 @@ fn spawn_in_play(
 ) -> Result<u128> {
     let pos = soulshale_base::Vec3::new(x, y, z);
     if !level.is_loaded(soulshale_base::BlockPos::containing(x, y, z)) {
-        return Err(Error::not_found("the spawn chunk is not loaded"));
+        return Err(Error::new(
+            soulshale_abi::status::NOT_LOADED,
+            "the spawn chunk is not loaded",
+        ));
     }
     soulshale_command_exec::execute::summon_in_level(level, kind, pos, nbt)
         .ok_or_else(|| Error::invalid("the spawn was refused"))

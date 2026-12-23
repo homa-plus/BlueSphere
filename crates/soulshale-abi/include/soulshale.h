@@ -14985,11 +14985,11 @@ struct SoulBlocks {
     SoulStatus (*biome)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulKey *out);
     /**
      * Sets the biome of a box as `/fillbiome` (loaded chunks; clients get the chunks
-     * again).
+     * again); `status::NOT_LOADED` when one of its chunks is not loaded.
      */
     SoulStatus (*set_biome)(SoulContext *ctx, SoulWorldHandle world, SoulBlockBox area, SoulKey biome);
     /**
-     * The sky and block light at a position.
+     * The sky and block light at a position; `status::NOT_LOADED` outside loaded chunks.
      */
     SoulStatus (*light)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulLight *out);
     /**
@@ -15084,11 +15084,13 @@ struct SoulBlocks {
     SoulStatus (*is_suffocating)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulBool *out);
     /**
      * Since 1.6. A property of the block position (`block_prop`);
-     * `status::INVALID_ARGUMENT` where the block has none.
+     * `status::INVALID_ARGUMENT` where the block has none, `status::NOT_LOADED` outside
+     * loaded chunks.
      */
     SoulStatus (*prop)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, uint32_t prop, SoulValue *out);
     /**
-     * Since 1.6. Sets a property of the block position (`block_prop`).
+     * Since 1.6. Sets a property of the block position (`block_prop`);
+     * `status::NOT_LOADED` outside loaded chunks.
      */
     SoulStatus (*set_prop)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, uint32_t prop, const SoulValue *value);
     /**
@@ -15211,6 +15213,7 @@ struct SoulChunks {
     /**
      * Writes whole sections of a chunk (`ChunkData`): blocks, biomes and block entity
      * data. Light and heightmaps are recomputed; players get each changed section once.
+     * `status::NOT_LOADED` for a chunk that is not loaded (see `batch_flag::LOAD`).
      * `status::INVALID_ARGUMENT` for an unknown block state or biome id, a palette index
      * out of range or a section outside the world's height; nothing is written then.
      */

@@ -286,9 +286,9 @@ interface! {
         /// The biome at a position.
         fn biome(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> Key [read(world, pos)];
         /// Sets the biome of a box as `/fillbiome` (loaded chunks; clients get the chunks
-        /// again).
+        /// again); [`status::NOT_LOADED`] when one of its chunks is not loaded.
         fn set_biome(ctx: Ctx, world: WorldHandle, area: BlockBox, biome: Key) [write(world)];
-        /// The sky and block light at a position.
+        /// The sky and block light at a position; [`status::NOT_LOADED`] outside loaded chunks.
         fn light(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> Light [read(world, pos)];
         /// Since 1.1. Destroys the block as Vanilla's `destroyBlock`: it becomes the fluid it
         /// holds; `flags` from [`destroy_flag`]. The loot is rolled with `tool`
@@ -349,9 +349,11 @@ interface! {
         /// (`BlockState.isSuffocating`).
         fn is_suffocating(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> Bool [read(world, pos)];
         /// Since 1.6. A property of the block position ([`block_prop`]);
-        /// [`status::INVALID_ARGUMENT`] where the block has none.
+        /// [`status::INVALID_ARGUMENT`] where the block has none, [`status::NOT_LOADED`] outside
+        /// loaded chunks.
         fn prop(ctx: Ctx, world: WorldHandle, pos: BlockPos, prop: u32) -> Value [read(world, pos)];
-        /// Since 1.6. Sets a property of the block position ([`block_prop`]).
+        /// Since 1.6. Sets a property of the block position ([`block_prop`]);
+        /// [`status::NOT_LOADED`] outside loaded chunks.
         fn set_prop(ctx: Ctx, world: WorldHandle, pos: BlockPos, prop: u32, value: In<Value>) [write(world, pos)];
         /// Since 1.7. Runs an action of the block at `pos` ([`block_action`]); the
         /// [`Value`] it wrote. [`status::NOT_LOADED`] outside loaded chunks.
