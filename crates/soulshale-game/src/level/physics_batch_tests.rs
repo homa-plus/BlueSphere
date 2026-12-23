@@ -115,24 +115,38 @@ fn run(
     write: Option<Write>,
     batch: bool,
 ) -> (Seen, Vec<usize>, Vec<BlockState>) {
-    let mut level = flat_level();
     let at = |i: usize| CENTER.relative(UPDATE_ORDER[i]);
-    for &(i, block) in layout {
-        level.set_block(at(i), block.default_state(), update::ALL);
+    let blocks: Vec<_> = layout.iter().map(|&(i, block)| (at(i), block)).collect();
+    let cancel = cancel.iter().map(|&i| at(i)).collect();
+    let write = write.map(|(on, to, block)| (at(on), at(to), block));
+    let read: Vec<_> = std::iter::once(CENTER)
+        .chain((0..UPDATE_ORDER.len()).map(at))
+        .collect();
+    run_at(&blocks, cancel, write, batch, &read)
+}
+
+/// [`run`] with positions; the world at `read`.
+fn run_at(
+    blocks: &[(BlockPos, BlockId)],
+    cancel: Vec<BlockPos>,
+    write: Option<(BlockPos, BlockPos, BlockId)>,
+    batch: bool,
+    read: &[BlockPos],
+) -> (Seen, Vec<usize>, Vec<BlockState>) {
+    let mut level = flat_level();
+    for &(pos, block) in blocks {
+        level.set_block(pos, block.default_state(), update::ALL);
     }
     let hooks = Arc::new(Recorder {
         batch,
-        cancel: cancel.iter().map(|&i| at(i)).collect(),
-        write: Mutex::new(write.map(|(on, to, block)| (at(on), at(to), block))),
+        cancel,
+        write: Mutex::new(write),
         seen: Mutex::new(Vec::new()),
         batches: Mutex::new(Vec::new()),
     });
     level.set_hooks(hooks.clone());
     level.set_block(CENTER, ids::REDSTONE_BLOCK.default_state(), update::ALL);
-    let world = std::iter::once(CENTER)
-        .chain((0..UPDATE_ORDER.len()).map(at))
-        .map(|p| level.block(p))
-        .collect();
+    let world = read.iter().map(|&p| level.block(p)).collect();
     let seen = hooks.seen.lock().unwrap().clone();
     let batches = hooks.batches.lock().unwrap().clone();
     (seen, batches, world)
@@ -188,6 +202,42 @@ fn batched_physics_events_match_the_single_events() {
                 assert_eq!(lit, !cancel.contains(&i), "{name}: lamp {i}");
             }
         }
+    }
+}
+
+/// The seven updates of a changed wire share batches: the same events and world as single ones,
+/// also with cancelled events and a write in the middle.
+#[test]
+fn the_updates_of_a_wire_share_batches() {
+    let (wire, stone) = (ids::REDSTONE_WIRE, ids::STONE);
+    let line = |x: i32| BlockPos::new(CENTER.x + x, CENTER.y, CENTER.z);
+    let mut blocks: Vec<_> = (1..=6).map(|x| (line(x).below(), stone)).collect();
+    blocks.extend((1..=5).map(|x| (line(x), wire)));
+    blocks.push((line(6), ids::REDSTONE_LAMP));
+    let read: Vec<_> = (0..=6)
+        .flat_map(|x| [line(x), line(x).below(), line(x).above()])
+        .collect();
+    let above = line(2).above();
+    let cases = [
+        ("plain", vec![], None),
+        ("cancelled", vec![line(3), line(6)], None),
+        ("write", vec![], Some((above, above, stone))),
+        ("wire cut", vec![], Some((above, line(4), ids::AIR))),
+        (
+            "wire cut by its own event",
+            vec![],
+            Some((line(3), line(3), ids::AIR)),
+        ),
+    ];
+    for (name, cancel, write) in cases {
+        let (single, _, world) = run_at(&blocks, cancel.clone(), write, false, &read);
+        let (batched, batches, batched_world) = run_at(&blocks, cancel, write, true, &read);
+        assert!(
+            batches.iter().any(|&n| n > UPDATE_ORDER.len()),
+            "{name}: {batches:?}"
+        );
+        assert_eq!(batched, single, "{name}: events");
+        assert_eq!(batched_world, world, "{name}: world");
     }
 }
 

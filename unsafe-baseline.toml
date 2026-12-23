@@ -113,11 +113,11 @@
 # (`api/audio.rs`, `audio.rs`), and the fake provider of their test (`api/audio_tests.rs`).
 # 233: + `ResourcePacksOut::add` and its reads of the plugin's texts (`events/packs.rs`);
 # `enable` and `disable` are called in one place each (`switch.rs`).
-# 235: + the permission provider of `permissions_tests.rs`: a provider is an
-# `unsafe extern "C" fn` by the plugin interface and reads the node and output it gets.
-# 247: + the wait for a hosting plugin's lock (`wait_lock`): the read of its record and holder,
+# 245: + the wait for a hosting plugin's lock (`wait_lock`): the read of its record and holder,
 # the calls of its two functions, the callback's context before and after the wait, and the C
 # functions of a lock in its tests.
+# 247: + the permission provider of `permissions_tests.rs`: a provider is an
+# `unsafe extern "C" fn` by the plugin interface and reads the node and output it gets.
 "crates/soulshale-plugin-host" = 247
 # 23: + reading the configuration event and its call of `ResourcePacksOut::add`.
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 23

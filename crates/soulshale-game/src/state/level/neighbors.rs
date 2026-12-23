@@ -39,6 +39,8 @@ pub struct NeighborUpdater {
     pub(crate) added_this_layer: Vec<Update>,
     pub(crate) count: i32,
     pub(crate) faces: FaceReads,
+    /// The batch of physics events in the making, kept for its memory.
+    pub(crate) batch: Vec<crate::event::PhysicsEntry>,
 }
 
 /// The blocks a multi-neighbour update read around its source (`center`) while reads were
