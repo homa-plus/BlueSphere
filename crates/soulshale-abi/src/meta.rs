@@ -143,6 +143,12 @@ pub const HANDLE_SITES: &[HandleSite] = &[
         "capture",
     )),
     site("chunk-capture", "soulshale.chunks", "capture_queued", "out"),
+    site(
+        "chunk-capture",
+        "soulshale.chunks",
+        "capture_read",
+        "capture",
+    ),
     consumed(site(
         "chunk-capture",
         "soulshale.chunks",

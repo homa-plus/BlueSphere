@@ -92,7 +92,8 @@
 # the test of a recipe's record reads its lists.
 "crates/soulshale-plugin" = 261
 # 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
-"crates/soulshale-plugin-bridge" = 27
+# 28: + `chunks.capture_read` reads the plugin's record through `read_batch`, as `chunks.read`.
+"crates/soulshale-plugin-bridge" = 28
 # 157: + the calls into a plugin's player data store and the push of its player list
 # (`player_data.rs`).
 # 166: + the calls into a plugin's density functions (create, sample, destroy), the call of a

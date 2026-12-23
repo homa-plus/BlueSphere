@@ -84,9 +84,29 @@ for capture in captures {
 }
 ```
 
+`raw::chunks::capture_read` (`soulshale.chunks` 1.7) reads whole sections of a capture instead,
+with the record `raw::chunks::read` fills: blocks as palette and indices, biomes and block
+entities. That is far cheaper than NBT, works several times and on several threads at once, and
+keeps the capture:
+
+```rust
+let capture = ctx.world(world).capture_chunk(x, z)?; // the chunk as it is now
+// Later, on any thread; `data` is a `ChunkData` with the sections to read and no flags:
+raw::chunks::capture_read(capture.handle(), &mut data)?;
+```
+
+A chunk that was in memory when it was captured reads everywhere, also inside a callback. Any
+other is read from storage at the first `capture_read`, which answers `WRONG_OWNER` inside a
+callback (a background task may wait for it). A capture keeps the blocks it shares in memory once
+the world changes them, up to 8 KiB per section, so free it when you are done. A plugin reads only
+its own captures, and those it still holds are freed when it is disabled.
+
+A capture is a copy, no items move. Writing a captured chest back creates its items a second time
+when somebody took them out since, or when the edit dropped them.
+
 `World::capture_chunks` captures up to 4096 chunks per call in one task on the world's owner;
-`ctx.world(world).capture_chunk(x, z)` captures one inside a callback. A capture dropped
-unread is freed. Chunks that were never generated end with `NOT_FOUND`. The region files of a
+`ctx.world(world).capture_chunk(x, z)` captures one inside a callback. A capture that
+is dropped is freed. Chunks that were never generated end with `NOT_FOUND`. The region files of a
 world lie in its folder (`World::info`), which tells which regions exist.
 
 `event::ChunksSaved` reports, once per tick and world, the chunks that were handed to storage

@@ -803,7 +803,7 @@ fn hash(chunks: &Chunks, codec: &dyn ChunkCodec, radius: i32) {
             let chunk = chunks
                 .checkpoint(ChunkPos::new(x, z))
                 .expect("full chunk in hash area")
-                .into_chunk();
+                .to_chunk();
             let (_, bytes) = codec.encode(&chunk).expect("encode");
             hasher.write(&bytes);
             count += 1;

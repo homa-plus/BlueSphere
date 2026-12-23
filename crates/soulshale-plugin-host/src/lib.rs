@@ -1137,6 +1137,7 @@ impl PluginHost {
             plugin.call_disable(worlds);
             plugin.enabled.store(false, Ordering::Release);
             hang_report::remove_plugin(plugin.abi_id);
+            api::chunks::drop_captures(plugin.abi_id);
         }
         self.inner.tasks.report_slow(true);
         self.inner.tasks.clear(&self.inner);
@@ -1224,6 +1225,7 @@ impl PluginHost {
             *slot = Arc::clone(&new);
         }
         hang_report::remove_plugin(old.abi_id);
+        api::chunks::drop_captures(old.abi_id);
         self.inner.events.remove_plugin(&self.inner, old.local);
         self.inner.registry_modifiers.remove_plugin(old.local);
         self.inner.packets.forget_plugin(old.local);
@@ -1445,6 +1447,7 @@ impl Inner {
         self.remove_children(local);
         if let Some(plugin) = self.plugin(local) {
             hang_report::remove_plugin(plugin.abi_id);
+            api::chunks::drop_captures(plugin.abi_id);
             if let Some(server) = self.server() {
                 server.plugin_disabled(plugin.id());
             }

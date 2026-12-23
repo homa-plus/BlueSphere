@@ -521,11 +521,19 @@ impl World {
 }
 
 /// A captured chunk ([`WorldMut::capture_chunk`], [`World::capture_chunks`]): complete it on
-/// any thread with [`ChunkCapture::nbt`]; dropped unread, it is freed.
+/// any thread with [`ChunkCapture::nbt`], or read its sections as often as needed with
+/// [`ChunkCapture::handle`]; dropped, it is freed, at the latest when the plugin is disabled.
 #[derive(Debug)]
 pub struct ChunkCapture(u64);
 
 impl ChunkCapture {
+    /// The capture's handle for [`raw::chunks::capture_read`], which reads whole sections as
+    /// [`raw::chunks::read`] does, on any thread and without using the capture up. It is valid
+    /// while `self` lives.
+    pub fn handle(&self) -> u64 {
+        self.0
+    }
+
     /// The chunk as Vanilla's chunk NBT, as a region file holds it (blocks, biomes, block
     /// entities, heightmaps, light; a named root with an empty name, uncompressed). May wait
     /// for storage, so call it off the tick (in parallel is fine). An error with

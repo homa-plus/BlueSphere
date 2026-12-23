@@ -15312,7 +15312,7 @@ struct SoulBlocks {
 /* Tier: common. */
 #define SOUL_CHUNKS_NAME "soulshale.chunks"
 #define SOUL_CHUNKS_MAJOR 1
-#define SOUL_CHUNKS_MINOR 6
+#define SOUL_CHUNKS_MINOR 7
 struct SoulChunks {
     uint32_t size;
     uint16_t major;
@@ -15465,6 +15465,25 @@ struct SoulChunks {
      */
     /* Tier: extension. */
     SoulStatus (*packet_data)(SoulContext *ctx, SoulWorldHandle world, int32_t x, int32_t z, const SoulByteSink *out);
+    /**
+     * Since 1.7. Reads whole sections of a capture as `read` reads a loaded chunk
+     * (blocks, biomes and, with `block_entities_out`, the block entities as of the
+     * capture) and keeps the capture: it can be read several times, also by several
+     * threads at once. `data.x` and `data.z` are set to the captured chunk's position;
+     * `data.flags` must be 0, no other flag has a meaning here.
+     *
+     * A capture of a chunk that was in memory reads on any thread, also in a callback.
+     * Any other is read from storage at its first `capture_read` and kept until the
+     * capture is freed; that first read may wait and is `status::WRONG_OWNER` in a
+     * callback, background tasks excepted.
+     *
+     * `status::NOT_FOUND` for an unknown handle, one of another plugin and a chunk that
+     * was never generated to the end; `status::INVALID_ARGUMENT` for a flag or a section
+     * outside the world's height. Free the capture with `release_capture` or
+     * `capture_nbt`; those a plugin still holds are freed when it is disabled.
+     */
+    /* Tier: extension. */
+    SoulStatus (*capture_read)(SoulPluginId plugin, uint64_t capture, SoulChunkData *data);
 };
 
 /**

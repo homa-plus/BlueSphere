@@ -189,6 +189,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "capture_nbt",
             "read_queued",
             "capture_queued",
+            "capture_read",
             "release_capture",
         ],
     ),

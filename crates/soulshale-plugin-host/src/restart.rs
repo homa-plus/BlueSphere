@@ -115,6 +115,7 @@ impl Inner {
     fn drop_registrations(&self, local: u32) {
         if let Some(plugin) = self.plugin(local) {
             crate::hang_report::remove_plugin(plugin.abi_id);
+            crate::api::chunks::drop_captures(plugin.abi_id);
             if let Some(server) = self.server() {
                 server.plugin_disabled(plugin.id());
             }
