@@ -968,7 +968,7 @@ func mountPQFS(buildDir string, pkgs []*bt.Package) (*mountedPQFS, error) {
 	if err := cleanupArchiveBacking(buildDir); err != nil {
 		return nil, fmt.Errorf("preparing archive overlay: %w", err)
 	}
-	mountpoint := filepath.Dir(buildDir) + ".vr"
+	mountpoint := filepath.Dir(buildDir) + string(os.PathSeparator) + "build_vr0"
 
 	filesystem, err := newPQFS(buildDir, pkgs)
 	if err != nil {
