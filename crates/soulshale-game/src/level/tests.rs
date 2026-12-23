@@ -1278,7 +1278,7 @@ fn rolled_loot_leaves_its_seed_and_time() {
     level.set_block(pos, ids::BARREL.default_state(), update::CLIENTS);
     let nbt = soulshale_nbt::snbt::parse_compound(
         "{LootTable:\"minecraft:chests/simple_dungeon\",LootTableSeed:7L,\"Paper.LootableData\":\
-         {lastFill:5L,nextRefill:6L,numRefills:2}}",
+         {numRefills:2,lastFill:5L,nextRefill:6L}}",
     )
     .expect("snbt");
     assert!(level.load_block_entity_nbt_paper(pos, &nbt));
