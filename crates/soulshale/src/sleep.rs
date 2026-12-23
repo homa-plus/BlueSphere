@@ -27,9 +27,10 @@ const SLEEP_PROTOCOLS: &str = "SOULSHALE_SLEEP_PROTOCOLS";
 /// `<listener>[,<connection>|,schedule]`: set for the server that a login, the console or a
 /// scheduled task woke.
 pub const WAKE: &str = "SOULSHALE_WAKE";
-/// The Unix second the sleeping listener wakes the server at (a scheduled task with `wake`).
+/// The Unix second the sleeping listener wakes the server at (a scheduled task with `wake`, a due
+/// backup).
 const SLEEP_WAKE_AT: &str = "SOULSHALE_SLEEP_WAKE_AT";
-/// The marker of a wake for a scheduled task in [`WAKE`].
+/// The marker of a wake for a scheduled task or a backup in [`WAKE`].
 const BY_SCHEDULE: &str = "schedule";
 
 /// Connections the listener serves at once; a new one past it closes the oldest.
@@ -168,7 +169,7 @@ pub fn woken(inheritance: &Inheritance) -> Option<(Inherited, &'static str)> {
     let why = if inherited.connection.is_some() {
         "a player logs in"
     } else if value.ends_with(BY_SCHEDULE) {
-        "a scheduled task"
+        "a scheduled task or a due backup"
     } else if std::env::var_os(crate::control::WAKE_CLIENT).is_some() {
         "a request of the control socket"
     } else {
@@ -232,7 +233,7 @@ struct Sleeper {
     connections: Vec<Connection>,
     console: bool,
     scratch: Vec<u8>,
-    /// When a scheduled task wakes the server.
+    /// When a scheduled task or a due backup wakes the server.
     wake_at: Option<std::time::SystemTime>,
     /// The control socket (`admin.control-socket`).
     control: Option<crate::control::Asleep>,

@@ -293,7 +293,7 @@ pub struct Server {
     /// The default world's generator settings (extra worlds may take a dimension's generator).
     world_gen: crate::world_setup::WorldGen,
     /// When the next automatic backup is due.
-    next_backup: Instant,
+    backup_due: backup_due::BackupDue,
     /// The thread of the running or last backup.
     backup: Option<JoinHandle<()>>,
     /// The disk IO threads of the storage service.
@@ -1139,12 +1139,7 @@ impl Server {
         if self.ticks_until_autosave <= 0 {
             self.autosave();
         }
-        if self.config.server.backup.interval.get().is_some()
-            && soulshale_platform::time::now() >= self.next_backup
-        {
-            self.next_backup = self.backup_due_after();
-            self.start_backup(None);
-        }
+        self.tick_backups(false);
         crate::operator::tick(self, self.tick_count);
     }
 
@@ -1431,6 +1426,7 @@ pub(crate) struct ReloadReport {
 
 #[path = "server/backup.rs"]
 pub(crate) mod backup;
+mod backup_due;
 mod builder;
 mod console;
 #[path = "server/idle.rs"]

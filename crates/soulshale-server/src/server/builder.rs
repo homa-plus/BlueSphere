@@ -1393,6 +1393,7 @@ impl Server {
 
         let (clicks, menu_clicks) = soulshale_platform::thread::mailbox::channel();
         let _ = global.plugin.item_stacks.containers.clicks.set(clicks);
+        let backup_due = super::backup_due::BackupDue::new(&parts.dir);
         let mut server = Server {
             menu_clicks,
             dir: parts.dir,
@@ -1440,7 +1441,7 @@ impl Server {
             extra_locks: soulshale_base::hash::FxHashMap::default(),
             preparing: soulshale_base::hash::FxHashMap::default(),
             world_gen: parts.world_gen,
-            next_backup: soulshale_platform::time::now(),
+            backup_due,
             backup: None,
             io: parts.io,
             events: parts.events,

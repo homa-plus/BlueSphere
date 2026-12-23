@@ -2,7 +2,7 @@
 //! background thread, which uploads it to `backup.remote` afterwards. A restore scheduled with
 //! `/soulshale backup restore` is applied at the next start, before the worlds load.
 
-use soulshale_platform::time::{Duration, Instant};
+use soulshale_platform::time::Duration;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -158,40 +158,20 @@ impl Server {
     pub(super) fn init_backups(&mut self) {
         let backups = settings(&self.config, &self.dir).directory;
         let level = self.config.properties.level_name.clone();
-        // One interval after the newest automatic backup, so that restarts more often than
-        // the interval do not postpone backups forever.
-        let minutes = self.config.server.backup.interval.get();
-        let interval = Duration::from_secs(u64::from(minutes.unwrap_or(0)) * 60);
-        let since_newest = minutes
-            .and_then(|_| {
-                soulshale_storage::backup::list(&backups, &level)
-                    .into_iter()
-                    .find(|b| b.label.is_none())
-            })
-            .and_then(|b| b.modified)
-            .and_then(|t| t.elapsed().ok());
-        self.next_backup = soulshale_platform::time::now()
-            + since_newest.map_or(interval, |age| interval.saturating_sub(age));
+        if let Some(minutes) = self.config.server.backup.interval.get() {
+            let newest = soulshale_storage::backup::list(&backups, &level)
+                .into_iter()
+                .find(|b| b.label.is_none())
+                .and_then(|b| b.modified);
+            self.backup_due
+                .plan(Duration::from_secs(u64::from(minutes) * 60), newest);
+        }
         self.frame.operator.backups.set_location(backups, level);
-    }
-
-    /// When the backup after one starting now is due.
-    pub(super) fn backup_due_after(&self) -> Instant {
-        let minutes = self.config.server.backup.interval.get().unwrap_or(0);
-        soulshale_platform::time::now() + Duration::from_secs(u64::from(minutes) * 60)
     }
 
     /// Ticks until the next autosave round.
     pub(crate) fn ticks_until_autosave(&self) -> i64 {
         self.ticks_until_autosave
-    }
-
-    /// When the next automatic backup is due (`backup.interval`); `None` without.
-    pub(crate) fn next_backup_in(&self) -> Option<Duration> {
-        self.config.server.backup.interval.get().map(|_| {
-            self.next_backup
-                .saturating_duration_since(soulshale_platform::time::now())
-        })
     }
 
     /// Whether a backup or its upload runs.
@@ -275,6 +255,10 @@ impl Server {
         );
         let writer = self.global.world.level.writer().clone();
         let frame = Arc::clone(&self.frame);
+        let automatic = label.is_none();
+        if automatic {
+            self.backing_up_worlds();
+        }
         let thread = soulshale_platform::thread::named("Backup".to_owned()).spawn(move || {
             let saved = wait.recv().unwrap_or(Err(NotSaved::Failed));
             let started = soulshale_platform::time::now();
@@ -312,6 +296,12 @@ impl Server {
                 Err(e) => log::error!("Backup of level '{level_name}' failed: {e}"),
             }
             let written = archive.is_ok();
+            if written
+                && automatic
+                && let Some(handle) = frame.handle.get()
+            {
+                handle.run_global(Server::worlds_backed_up);
+            }
             if let Some(then) = then {
                 then(archive.clone());
             }
