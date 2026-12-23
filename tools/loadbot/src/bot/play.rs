@@ -43,6 +43,8 @@ pub(super) struct PlayState {
     /// The next server teleport sets home (after a respawn).
     pub(super) home_reset: bool,
     pub(super) yaw: f64,
+    /// The look (yaw, pitch) the server knows: of the last move or teleport.
+    pub(super) look: Option<(f32, f32)>,
     pub(super) movement: Movement,
     pub(super) next_turn: Option<tokio::time::Instant>,
     /// Spread: the point this bot flies to (picked when the mode starts).
@@ -297,14 +299,16 @@ fn teleport(
         rel(relative::Y, cy, c.position.y),
         rel(relative::Z, cz, c.position.z),
     );
+    let yaw = rel(relative::Y_ROT, st.yaw, f64::from(c.y_rot));
     conn.queue(&AcceptTeleportation {
         id: t.teleport_id,
         x: p.0,
         y: p.1,
         z: p.2,
-        y_rot: rel(relative::Y_ROT, st.yaw, f64::from(c.y_rot)) as f32,
+        y_rot: yaw as f32,
         x_rot: c.x_rot,
     })?;
+    st.look = Some((yaw.rem_euclid(360.0) as f32, c.x_rot));
     let own = st.cheat.as_mut().is_some_and(CheatState::teleported) || st.pattern.teleported();
     if st.teleported && !own {
         bot.metrics.setbacks.fetch_add(1, Ordering::Relaxed);
@@ -493,17 +497,30 @@ pub(super) async fn tick_moves(
     }
     let rad = st.yaw.to_radians();
     step_position(st, bot, (x, y, z), speed, rad);
-    conn.queue(&MovePlayerPosRot {
-        x: *x,
-        y: *y,
-        z: *z,
-        y_rot: (st.yaw.rem_euclid(360.0)) as f32,
-        x_rot: st.pattern.pitch(),
-        flags: MoveFlags {
-            on_ground: matches!(st.movement, Movement::Random | Movement::Survival),
-            horizontal_collision: false,
-        },
-    })?;
+    let (y_rot, x_rot) = (st.yaw.rem_euclid(360.0) as f32, st.pattern.pitch());
+    let flags = MoveFlags {
+        on_ground: matches!(st.movement, Movement::Random | Movement::Survival),
+        horizontal_collision: false,
+    };
+    // Like the game client, which sends its look only when it changed (`LocalPlayer.sendPosition`):
+    // anti-cheat plugins flag the same look sent twice.
+    if st.look.replace((y_rot, x_rot)) == Some((y_rot, x_rot)) {
+        conn.queue(&MovePlayerPos {
+            x: *x,
+            y: *y,
+            z: *z,
+            flags,
+        })?;
+    } else {
+        conn.queue(&MovePlayerPosRot {
+            x: *x,
+            y: *y,
+            z: *z,
+            y_rot,
+            x_rot,
+            flags,
+        })?;
+    }
     conn.queue(&ClientTickEnd)?;
     if let Some(every) = st.chat_every
         && tokio::time::Instant::now() >= st.next_chat
