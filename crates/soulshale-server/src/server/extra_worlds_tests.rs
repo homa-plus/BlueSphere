@@ -1162,6 +1162,9 @@ mod respawn;
 #[path = "extra_worlds_tests/world_init.rs"]
 mod world_init;
 
+#[path = "extra_worlds_tests/remote_menus.rs"]
+mod remote_menus;
+
 #[path = "extra_worlds_tests/shoot_bow.rs"]
 mod shoot_bow;
 

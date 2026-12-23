@@ -50,9 +50,10 @@ pub(crate) fn on_owner<R>(
 type Call<'f> = dyn FnMut(&mut dyn World) -> Result<()> + 'f;
 
 /// How a write that a view cannot make now waits for its world's next apply point (W): it
-/// copies the write's arguments and keeps the answer the write will give
+/// names the call, copies the write's arguments and keeps the answer the write will give
 /// ([`on_owner_or_queue`]).
-type Queue<'q> = dyn FnMut(&CallArgs, &dyn World) -> Result<write_behind::Queued> + 'q;
+type Queue<'q> =
+    dyn FnMut(&CallArgs, &dyn World) -> Result<(&'static str, write_behind::Queued)> + 'q;
 
 /// [`on_owner`] for a subject the context's own world does not own; a write `queue` can wait
 /// in the queue of the other world's step view it is handed (H).
@@ -119,11 +120,12 @@ pub(crate) fn on_owner_or_queue<R>(
     queue: impl FnOnce(&CallArgs, &dyn World) -> Result<(R, write_behind::Queued)>,
 ) -> Result<R> {
     let answer = Cell::new(None);
+    let call = std::any::type_name_of_val(&f);
     let mut queue = Some(queue);
     let mut queue = |args: &CallArgs, world: &dyn World| match queue.take() {
         Some(queue) => queue(args, world).map(|(r, queued)| {
             answer.set(Some(r));
-            queued
+            (call, queued)
         }),
         None => Err(Error::wrong_owner()),
     };
@@ -190,9 +192,9 @@ fn queue_write(
     let server = std::sync::Arc::clone(inner.server().ok_or_else(Error::wrong_phase)?);
     // Inside the host function whose arguments `queue` copies.
     let args = CallArgs::new(server);
-    let queued = queue(&args, &*world)?;
+    let (call, queued) = queue(&args, &*world)?;
     let behind = world.write_behind().ok_or_else(Error::wrong_owner)?;
-    behind.queue(&*world, *subject, queued)
+    behind.queue(&*world, *subject, call, queued)
 }
 
 /// Runs the `[read]` call `f` on the world that owns `subject`, reached from `ctx`. A read of

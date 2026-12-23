@@ -130,12 +130,17 @@ flowchart TD
   dropped with an error line.
 - **Subjects that leave.** Writes that wait apply before their subject leaves the world with a copy
   of its data: before a player is saved at its quit (`WorldPlayers::leave_end`), and before a
-  player or entity goes to another world (`ServerWorld::apply_writes_before_leaving`,
+  player or entity goes to another world (`ServerWorld::apply_waiting_writes`,
   `take_entity`). Of a vehicle stack they apply before its first entity is copied, so nothing can
   move out of a copy (no dupes). A write to an entity that is in no world any more (removed,
   unloaded, quit) is dropped with a debug line, as on Paper it changes only the object the plugin
-  holds. Every other failed write, also one to a player that is in another world by then, is
-  reported as a warning.
+  holds. Every other failed write is reported as a warning that names the call.
+- **Subjects in another world.** A write whose player is in another world when it applies moves to
+  that world's queue (`WriteBehind::hand_over`), with what reads see of it, and applies there: the
+  player left meanwhile, or a click in a menu over slots of another world ran in the world of the
+  slots, which lends only the player's inventory. That menu's tick applies both queues at once
+  (`LentWorlds::tick_menus`). A taking write does not move: the later writes of its callback stay
+  here and could not be dropped with it (no dupes).
 - **Why this is safe.** The step that fired the event finishes on the state it started with, as
   every entity's step does under Rule 1. No hook site needs re-validation code, and a write can
   never break the invariants of the code that is suspended in the event.

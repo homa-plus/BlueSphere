@@ -62,6 +62,7 @@ pub(crate) fn set_property(raw: Ctx, entity: Uuid, prop: u32, value: &Value) -> 
         let kept = write_behind::keep::Keep::keep(value, args)?;
         let write: write_behind::QueuedWrite = Box::new(move |world: &mut dyn super::World| {
             EntitiesWrite::set(world, entity, prop, &write_behind::keep::Keep::lend(&kept))
+                .map_err(|e| super::Error::new(e.code, format!("property {prop}: {}", e.message())))
         });
         Ok(((), (None, seen, write)))
     };
