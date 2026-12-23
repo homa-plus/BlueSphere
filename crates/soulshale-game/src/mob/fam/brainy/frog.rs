@@ -847,6 +847,10 @@ pub fn trigger(b: &mut Behavior, t: &mut Tick<'_, '_>, now: i64) -> bool {
                             soulshale_data::registry::BLOCK.id(names::block::FROGSPAWN)
                     {
                         let block = soulshale_data::block::BlockId(id).default_state();
+                        if !t.may_change_block(spawn, block) {
+                            brain::brain(t).erase(M::IsPregnant);
+                            return true;
+                        }
                         t.cx.actions
                             .push(crate::mob::WorldAction::SetBlock(spawn, block, 3));
                         crate::mob::living::post_game_event(

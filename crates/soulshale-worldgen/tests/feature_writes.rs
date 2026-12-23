@@ -182,6 +182,16 @@ impl LiveLevel for World {
 
     fn schedule_fluid_tick(&mut self, _pos: BlockPos, _fluid: u16, _delay: i32) {}
 
+    fn block(&self, pos: BlockPos) -> BlockState {
+        let chunk = self.before.iter().find(|c| c.pos() == pos.chunk());
+        let before = || chunk.map_or(BlockState::AIR, |c| c.block(pos.x, pos.y, pos.z));
+        self.blocks
+            .borrow()
+            .get(&pos)
+            .copied()
+            .unwrap_or_else(before)
+    }
+
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>) {
         out.append(&mut self.new);
     }

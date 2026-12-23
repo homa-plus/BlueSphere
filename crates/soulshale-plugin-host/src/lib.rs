@@ -586,6 +586,11 @@ static LOADED: CheckedMutex<Vec<PathBuf>> = CheckedMutex::new("host.loaded", Vec
 impl Inner {
     /// The host and plugin of a plugin id from a C call.
     pub(crate) fn resolve(id: abi::PluginId) -> Option<(Arc<Inner>, Arc<Plugin>)> {
+        Self::resolve_stopped(id).filter(|(_, plugin)| !plugin.removed.load(Ordering::Acquire))
+    }
+
+    /// [`Self::resolve`] also of a removed plugin: the writes it queued before still apply.
+    pub(crate) fn resolve_stopped(id: abi::PluginId) -> Option<(Arc<Inner>, Arc<Plugin>)> {
         let host = usize::try_from(id >> 16).ok()?;
         let inner = HOSTS
             .read()
@@ -593,9 +598,6 @@ impl Inner {
             .get(host)?
             .upgrade()?;
         let plugin = inner.plugin(id & 0xffff)?;
-        if plugin.removed.load(Ordering::Acquire) {
-            return None;
-        }
         Some((inner, plugin))
     }
 

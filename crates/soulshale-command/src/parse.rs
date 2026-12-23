@@ -353,18 +353,19 @@ impl<C: Copy> Dispatcher<C> {
 
     /// Parses `input` from `start` on (suggestions skip a leading `/`).
     pub fn parse_from(&self, input: &str, start: usize, source: &dyn Source) -> ParseResults<C> {
-        self.parse_bounded(input, start, source, self.limits.max_command_length)
+        self.parse_bounded(input, start, source, self.limits.max_command_length, false)
     }
 
     /// [`Dispatcher::parse_command`] of a data pack function's line: Vanilla bounds the length
     /// of command lines only by the packets that carry them, so `max-command-length` does not
-    /// apply (the function loader has its own bound).
+    /// apply (the function loader has its own bound). Where a plugin has a server command's name,
+    /// the line means the server's (`minecraft:<name>`), as on Paper: data packs keep working.
     pub fn parse_function_line(
         &self,
         input: &str,
         source: &dyn Source,
     ) -> Result<Parsed<C>, CommandError> {
-        self.parse_bounded(input, 0, source, usize::MAX)
+        self.parse_bounded(input, 0, source, usize::MAX, true)
             .finish(self)
     }
 
@@ -374,6 +375,7 @@ impl<C: Copy> Dispatcher<C> {
         start: usize,
         source: &dyn Source,
         max_length: usize,
+        in_function: bool,
     ) -> ParseResults<C> {
         let mut reader = StringReader::new(input);
         reader.set_cursor(start);
@@ -389,7 +391,7 @@ impl<C: Copy> Dispatcher<C> {
                 )],
             };
         }
-        let p = self.parse_nodes(Self::ROOT, &reader, context, source, 0);
+        let p = self.parse_nodes(Self::ROOT, &reader, context, (source, in_function), 0);
         ParseResults {
             input: input.to_owned(),
             context: p.context,
@@ -409,10 +411,12 @@ impl<C: Copy> Dispatcher<C> {
 
     /// `getRelevantNodes`: the literal child matching the next word, else the argument
     /// children (`None` and all children: the caller skips those that are no argument).
+    /// `in_function`: a command of the server goes before a plugin's of the same name.
     fn relevant<'a>(
         &'a self,
         node: NodeId,
         reader: &StringReader<'_>,
+        in_function: bool,
     ) -> (Option<NodeId>, &'a [NodeId]) {
         let Some(n) = self.node(node) else {
             return (None, &[]);
@@ -422,10 +426,23 @@ impl<C: Copy> Dispatcher<C> {
             if let Some(NodeKind::Literal(l)) = self.node(c).map(|n| &n.kind)
                 && l == word
             {
-                return (Some(c), &[]);
+                let servers = (in_function && node == Self::ROOT && !word.contains(':'))
+                    .then(|| self.servers_command(word))
+                    .flatten()
+                    .filter(|servers| self.command_of(*servers) != self.command_of(c));
+                return (Some(servers.unwrap_or(c)), &[]);
             }
         }
         (None, &n.children)
+    }
+
+    /// The top-level literal `minecraft:<word>`.
+    fn servers_command(&self, word: &str) -> Option<NodeId> {
+        let root = self.node(Self::ROOT)?;
+        root.children.iter().copied().find(|c| {
+            matches!(self.node(*c).map(|n| &n.kind), Some(NodeKind::Literal(l))
+                if without_namespace(l) == Some(word))
+        })
     }
 
     fn is_argument(&self, node: NodeId) -> bool {
@@ -450,13 +467,18 @@ impl<C: Copy> Dispatcher<C> {
             NodeKind::Root => return Err(CommandError::unknown_command(reader)),
             NodeKind::Literal(l) => {
                 let rest = reader.remaining();
+                // A function's line has the plain name of `minecraft:<name>` ([`Self::relevant`]).
+                let l = match without_namespace(l) {
+                    Some(plain) if without_namespace(rest).is_none() => plain,
+                    _ => l.as_str(),
+                };
                 let ends = rest
-                    .strip_prefix(l.as_str())
+                    .strip_prefix(l)
                     .is_some_and(|after| after.is_empty() || after.starts_with(' '));
                 if !ends {
                     return Err(CommandError::new(
                         "argument.literal.incorrect",
-                        vec![Arg::from(l.as_str())],
+                        vec![Arg::from(l)],
                     )
                     .at(reader));
                 }
@@ -494,15 +516,17 @@ impl<C: Copy> Dispatcher<C> {
     }
 
     /// `parseNodes`. `so_far` goes to the last child that may take it (the others get a copy);
-    /// [`Self::parse_child`] leaves a context unchanged when the child fails.
+    /// [`Self::parse_child`] leaves a context unchanged when the child fails. `by` is the source
+    /// and whether the line is one of a function.
     fn parse_nodes(
         &self,
         node: NodeId,
         original: &StringReader<'_>,
         so_far: Context<C>,
-        source: &dyn Source,
+        by: (&dyn Source, bool),
         depth: usize,
     ) -> Partial<C> {
+        let (source, in_function) = by;
         let mut errors = Vec::new();
         // The first of the potentials with the lowest (input left, has errors), as Brigadier's
         // stable sort picks it.
@@ -514,7 +538,7 @@ impl<C: Copy> Dispatcher<C> {
                 best = Some(p);
             }
         };
-        let (literal, children) = self.relevant(node, original);
+        let (literal, children) = self.relevant(node, original, in_function);
         let single;
         let (candidates, last) = match literal {
             Some(c) => {
@@ -574,7 +598,7 @@ impl<C: Copy> Dispatcher<C> {
                         redirect,
                         &reader,
                         child_context,
-                        source,
+                        by,
                         depth.saturating_add(1),
                     );
                     context.child = Some(Box::new(parse.context));
@@ -584,13 +608,7 @@ impl<C: Copy> Dispatcher<C> {
                         errors: parse.errors,
                     };
                 }
-                consider(self.parse_nodes(
-                    child,
-                    &reader,
-                    context,
-                    source,
-                    depth.saturating_add(1),
-                ));
+                consider(self.parse_nodes(child, &reader, context, by, depth.saturating_add(1)));
             } else {
                 consider(Partial {
                     context,
@@ -608,6 +626,12 @@ impl<C: Copy> Dispatcher<C> {
             errors,
         }
     }
+}
+
+/// `name` without the namespace `minecraft:`; `None` when it has none.
+fn without_namespace(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix(soulshale_data::registry::MINECRAFT)?;
+    rest.strip_prefix(':')
 }
 
 /// The separator after a node: the end of the input or a space.

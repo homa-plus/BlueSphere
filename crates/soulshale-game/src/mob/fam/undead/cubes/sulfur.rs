@@ -384,7 +384,7 @@ pub fn contact_damage(
         let source = if damage.attribute_to_source || ents.player(other).is_some() {
             crate::mob::combat::entity_source(ents, kind, cube, cube)
         } else {
-            crate::state::damage::DamageSource::of(kind)
+            crate::state::damage::DamageSource::shown_by(kind, cube)
         };
         let Some(m) = ents.mob_mut(cube) else {
             return;

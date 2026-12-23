@@ -4,9 +4,12 @@
 //! The server's commands come first, then the plugins' trees in the order they were added:
 //!
 //! - A free name goes to the plugin that asks first.
-//! - A name of the server goes to the plugin, and the server's command becomes
-//!   `minecraft:<name>`, as in Paper's command map. When that is a command of its own already
-//!   (`commands.bukkit-commands` adds one for every Vanilla command), the server keeps both.
+//! - A name of the server goes to the plugin, and the server's command stays as
+//!   `minecraft:<name>`, as in Paper's command map; also when it has that name already
+//!   (`commands.bukkit-commands` adds one for every Vanilla command). The server keeps its name
+//!   where a plugin has `minecraft:<name>`, and those of [`KEPT`].
+//! - The Java layer takes no name the server also has as `minecraft:<name>`: it runs the Java
+//!   plugins' commands itself.
 //! - A plugin that runs inside another one takes no name of the server: its command becomes
 //!   `<plugin id>:<name>`.
 
@@ -25,6 +28,25 @@ const SERVER: &str = "minecraft";
 /// The plugin that brings the Java plugins and their commands. Its trees for the names the
 /// server keeps (`/help`, `/version`) are no loss: it runs such a line itself.
 const PAPER_LAYER: &str = "openbukkit";
+
+/// The commands that run and guard the server. While it also has them as `minecraft:<name>`, no
+/// plugin takes them: a `stop` or `ban` from a console or a hosting panel is the server's.
+const KEPT: [&str; 14] = [
+    "ban",
+    "ban-ip",
+    "banlist",
+    "deop",
+    "kick",
+    "op",
+    "pardon",
+    "pardon-ip",
+    "reload",
+    "save-all",
+    "save-off",
+    "save-on",
+    "stop",
+    "whitelist",
+];
 
 /// What became of the name a tree asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,9 +85,18 @@ fn of_the_server(name: &str) -> bool {
         .is_some_and(|(namespace, _)| matches!(namespace, SERVER | "bukkit"))
 }
 
-/// The place of each tree; `server` are the names of the server's own commands, `child` tells
-/// the id of a plugin that runs inside another one.
-fn assign(server: &[String], trees: &[Tree], child: impl Fn(u32) -> Option<String>) -> Vec<Place> {
+/// How a plugin stands to the names of the server.
+enum Asker {
+    /// It takes them.
+    Plugin,
+    /// It runs inside another one and has this id: it takes none.
+    Child(String),
+    /// [`PAPER_LAYER`]: it takes those without a `minecraft:<name>`.
+    JavaLayer,
+}
+
+/// The place of each tree; `server` are the names of the server's own commands.
+fn assign(server: &[String], trees: &[Tree], asker: impl Fn(u32) -> Asker) -> Vec<Place> {
     let mut names: HashMap<Cow<'_, str>, Option<u32>> = server
         .iter()
         .map(|name| (Cow::Borrowed(name.as_str()), None))
@@ -83,9 +114,12 @@ fn assign(server: &[String], trees: &[Tree], child: impl Fn(u32) -> Option<Strin
                 return Place::Taken(Some(owner));
             }
             let servers = asked.is_some();
-            if (servers || of_the_server(name))
-                && let Some(id) = child(tree.plugin)
-            {
+            let asker = if servers || of_the_server(name) {
+                asker(tree.plugin)
+            } else {
+                Asker::Plugin
+            };
+            if let Asker::Child(id) = &asker {
                 let prefixed = format!("{id}:{name}");
                 if let Some(owner) = names.get(prefixed.as_str()) {
                     return Place::Taken(owner.filter(|p| *p == tree.plugin));
@@ -95,10 +129,13 @@ fn assign(server: &[String], trees: &[Tree], child: impl Fn(u32) -> Option<Strin
             }
             if servers {
                 let moved = format!("{SERVER}:{name}");
-                if names.contains_key(moved.as_str()) {
-                    return Place::Taken(None);
+                match names.get(moved.as_str()) {
+                    None => {
+                        names.insert(Cow::Owned(moved), None);
+                    }
+                    Some(None) if matches!(asker, Asker::Plugin) && !KEPT.contains(&name) => {}
+                    Some(_) => return Place::Taken(None),
                 }
-                names.insert(Cow::Owned(moved), None);
             }
             names.insert(Cow::Borrowed(name), Some(tree.plugin));
             Place::Own
@@ -108,10 +145,15 @@ fn assign(server: &[String], trees: &[Tree], child: impl Fn(u32) -> Option<Strin
 
 /// The place of each of `trees` on this server.
 pub(super) fn places(inner: &Inner, trees: &[Tree]) -> Vec<Place> {
-    assign(&inner.settings.server_commands, trees, |local| {
-        let plugin = inner.plugin(local)?;
-        plugin.parent.is_some().then(|| plugin.id().to_owned())
-    })
+    assign(
+        &inner.settings.server_commands,
+        trees,
+        |local| match inner.plugin(local) {
+            Some(plugin) if plugin.parent.is_some() => Asker::Child(plugin.id().to_owned()),
+            Some(plugin) if plugin.id() == PAPER_LAYER => Asker::JavaLayer,
+            _ => Asker::Plugin,
+        },
+    )
 }
 
 impl Commands {

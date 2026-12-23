@@ -179,9 +179,12 @@ pub fn tick_crystal(t: &mut SpecialTick<'_, '_>) {
     let Some(e) = t.ents.store.get(id) else {
         return;
     };
-    let p = e.pos();
+    let (p, uuid) = (e.pos(), e.uuid());
     let pos = BlockPos::containing(p.x, p.y, p.z);
-    if t.level.block(pos).is_air() {
+    let cause = crate::hooks::codes::ignite_cause::ENDER_CRYSTAL;
+    if t.level.block(pos).is_air()
+        && crate::block::hook_events::entity_may_ignite(t.level, t.ents, pos, cause, uuid)
+    {
         // `BaseFireBlock.getState`: soul fire on soul fire bases, else fire facing its
         // flammable neighbours.
         let fire = crate::block::place::base_fire_state(t.level.game_data(), t.level, pos);

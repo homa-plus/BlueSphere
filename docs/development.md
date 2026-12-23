@@ -251,7 +251,7 @@ reads them from there). Nobody copies numbers by hand:
 | File | What |
 |---|---|
 | `benchmarks/README.md` | Generated summary: regressions and improvements of Soulshale against the previous run at the top, then per scenario tables and mermaid charts, with date, dev commit, versions and hardware. Never edit it. |
-| `benchmarks/results/latest.json` | The newest result of every scenario (each with its own date and commit). |
+| `benchmarks/results/latest.json` | The newest result of every scenario (each with its own date and commit). `software` of a server's result names what ran: `version` and `commit` of Soulshale, `version` of Vanilla, `version`, `build` and `channel` of Paper. |
 | `benchmarks/results/history.json` | One line per run: the numbers the regression check compares. |
 | `benchmarks/results/runs/<time>.json` | Every published run as measured, one line per scenario. |
 

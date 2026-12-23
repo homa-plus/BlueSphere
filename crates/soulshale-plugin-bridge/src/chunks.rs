@@ -297,9 +297,8 @@ impl ChunksWrite for PluginWorld<'_> {
 
     fn set_ticket(&mut self, _world: WorldHandle, x: i32, z: i32, held: bool) -> Result<()> {
         valid_chunk(x, z)?;
-        // The ticket is the calling plugin's: the one whose callback runs on this thread.
-        let plugin = soulshale_plugin_host::crash::current_plugin()
-            .ok_or_else(|| Error::new(status::WRONG_PHASE, "no plugin call"))?;
+        let plugin =
+            soulshale_plugin_host::api::calling_plugin_id().ok_or_else(Error::wrong_phase)?;
         chunk_state::chunk_ticket(self, &plugin, x, z, held);
         Ok(())
     }
@@ -320,6 +319,12 @@ impl ChunksWrite for PluginWorld<'_> {
 /// A read-only view writes nothing but reads chunks that are loaded: block
 /// entities in a chunk's load event.
 impl ChunksWrite for LevelView<'_> {
+    /// Checked at once, the ticket is taken at the end of the step.
+    fn set_ticket(&mut self, _world: WorldHandle, x: i32, z: i32, _held: bool) -> Result<()> {
+        valid_chunk(x, z)?;
+        Err(Error::wrong_owner())
+    }
+
     fn read(&mut self, _world: WorldHandle, data: &mut ChunkData) -> Result<()> {
         // SAFETY: the record comes from the plugin's call, its pointers valid for it.
         unsafe { host_chunks::read_batch(data, |read| Ok(chunk_batch::read_loaded(self, read)?)) }

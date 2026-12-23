@@ -99,7 +99,10 @@ pub(crate) fn damage(
         hurt_world(ents, env.hook_world.level),
         uuid,
         kind,
-        (uuid_of(ents, source.cause), uuid_of(ents, source.direct)),
+        (
+            uuid_of(ents, source.cause),
+            uuid_of(ents, source.event_direct()),
+        ),
         &env.types.get(source.kind).id,
         amount,
     )
@@ -120,7 +123,10 @@ pub(crate) fn destroy(
     let Some((uuid, kind)) = ident(ents, id) else {
         return true;
     };
-    let by = (uuid_of(ents, source.cause), uuid_of(ents, source.direct));
+    let by = (
+        uuid_of(ents, source.cause),
+        uuid_of(ents, source.event_direct()),
+    );
     events::vehicle_destroy(
         env.hooks,
         (env.hook_world.level, ents),
