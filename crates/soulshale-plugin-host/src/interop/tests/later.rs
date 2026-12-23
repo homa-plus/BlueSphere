@@ -154,7 +154,7 @@ fn a_function_may_answer_after_it_returned() {
         "before it was asked"
     );
     ticks(&game.host, 1);
-    assert!(game.statuses().is_empty());
+    assert_eq!(game.statuses(), [] as [Status; 0]);
     // Only the provider answers.
     let forged = on(&game.host, &game.gui).answer(call, status::OK, b"");
     assert_eq!(forged.map_err(|e| e.code), Err(status::NOT_FOUND));

@@ -14,17 +14,17 @@ unsafe extern "C" fn hears(user: *mut c_void, _ctx: abi::Ctx, header: *mut Event
     let (list, text) = unsafe {
         let text = match (*header).kind {
             event::PLUGIN_API_ADDED | event::PLUGIN_API_REMOVED => {
-                let e = &*header.cast::<PluginApiEvent>();
+                let e = &*header.cast::<c_void>().cast::<PluginApiEvent>();
                 let name = e.name.to_str().expect("UTF-8");
                 let plugin = e.plugin.to_str().expect("UTF-8");
                 format!("{name} {}.{} {plugin}", e.major, e.minor)
             }
             _ => {
-                let e = &*header.cast::<CustomEvent>();
+                let e = &*header.cast::<c_void>().cast::<CustomEvent>();
                 e.source.to_str().expect("UTF-8").to_owned()
             }
         };
-        (&*user.cast::<Mutex<Vec<String>>>(), text)
+        (&*user.cast::<CheckedMutex<Vec<String>>>(), text)
     };
     list.lock().expect("the list").push(text);
     status::OK
@@ -67,7 +67,7 @@ fn only_the_owner_of_a_name_publishes_it_and_genuine_handlers_hear_only_that() {
     // Another plugin fires the name as before; who asked for genuine events does not hear it.
     assert!(on(&host, &layer).fire(NO_CTX, kind, b"").is_ok());
     assert_eq!(taken(&every), ["layer"]);
-    assert!(taken(&genuine).is_empty());
+    assert_eq!(taken(&genuine), [] as [String; 0]);
     let forged = on(&host, &layer).publish(NO_CTX, 0, kind, b"");
     assert_eq!(forged.map_err(|e| e.code), Err(status::DENIED));
 
@@ -92,11 +92,11 @@ fn others_hear_of_an_api_once_when_it_comes_and_when_it_goes() {
     let api = offer(&host, &shop, &[open("run")], |_, _| ok(b""));
     host.inner.tell_apis(shop.local, true);
     assert_eq!(taken(&added), ["shop 1.0 shop"]);
-    assert!(taken(&removed).is_empty());
+    assert_eq!(taken(&removed), [] as [String; 0]);
     assert!(on(&host, &gui).withdraw(api).is_err(), "not its own");
     assert!(on(&host, &shop).withdraw(api).is_ok());
     assert!(on(&host, &shop).withdraw(api).is_err());
     host.inner.drop_interop(shop.local);
     assert_eq!(taken(&removed), ["shop 1.0 shop"]);
-    assert!(taken(&added).is_empty());
+    assert_eq!(taken(&added), [] as [String; 0]);
 }

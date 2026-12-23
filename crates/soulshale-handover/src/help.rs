@@ -148,10 +148,9 @@ impl Handed {
             let mut holds = l.holds.borrow_mut();
             for (i, frame) in self.holds.iter().enumerate() {
                 if self.help.frames.contains(frame) {
-                    let below = self.holds[..i].iter().rev();
+                    let mut below = self.holds[..i].iter().rev();
                     let at = below
-                        .filter_map(|b| holds.iter().position(|h| h == b))
-                        .next()
+                        .find_map(|b| holds.iter().position(|h| h == b))
                         .map_or(0, |at| at + 1);
                     holds.insert(at, *frame);
                 }

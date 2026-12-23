@@ -9,8 +9,8 @@ mod events;
 mod later;
 
 use std::ffi::c_void;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
 
 use soulshale_abi::interop::{
     ApiSpec, CallRequest, FunctionCall, FunctionSpec, function_access, function_flag,
@@ -20,6 +20,7 @@ use soulshale_abi::{self as abi, Bytes, Items, Status, Str, owner, size_of, stat
 use crate::api::HostCall;
 use crate::api::interop::InteropHost as _;
 use crate::api::route::tests::plugin_named;
+use crate::lockcheck::CheckedMutex;
 use crate::serial_lock::SerialLock;
 use crate::{NoWorlds, Plugin, PluginHost, RUNNING};
 
@@ -213,7 +214,7 @@ fn ticks(host: &PluginHost, from: u64) {
     }
 }
 
-type Shared<T> = Arc<Mutex<Vec<T>>>;
+type Shared<T> = Arc<CheckedMutex<Vec<T>>>;
 
 fn taken<T>(list: &Shared<T>) -> Vec<T> {
     std::mem::take(&mut *list.lock().expect("the list"))

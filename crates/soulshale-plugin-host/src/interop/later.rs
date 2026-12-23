@@ -234,28 +234,29 @@ impl Inner {
             target: target.clone(),
             caller,
         };
+        let (account, bytes) = (key(&open.caller), open.bytes);
+        let mut open = Some(open);
         let added = self.interop.later.with(|state| {
-            let used = state.used.entry(key(&open.caller)).or_default();
+            let used = state.used.entry(account).or_default();
             if used.calls >= interop_limits::MAX_PENDING as usize
-                || used.bytes + open.bytes > interop_limits::MAX_PENDING_BYTES as usize
+                || used.bytes + bytes > interop_limits::MAX_PENDING_BYTES as usize
             {
-                return Err(open);
+                return None;
             }
             used.calls += 1;
-            used.bytes += open.bytes;
+            used.bytes += bytes;
             state.last += 1;
-            state.calls.insert(state.last, open);
-            Ok(state.last)
+            state.calls.insert(state.last, open.take()?);
+            Some(state.last)
         });
-        let number = match added {
-            Ok(number) => number,
-            Err(open) => {
+        let Some(number) = added else {
+            if let Some(open) = open {
                 open.reply.user.refuse();
-                return Err(Error::new(
-                    status::LIMIT,
-                    "too many calls are open: at most 1024 with 16 MiB per plugin",
-                ));
             }
+            return Err(Error::new(
+                status::LIMIT,
+                "too many calls are open: at most 1024 with 16 MiB per plugin",
+            ));
         };
         let provider = &target.api.provider.plugin;
         let run: (TaskFn, abi::DropFn) = (run_function, drop_function);
@@ -455,7 +456,11 @@ pub(super) fn callers_gone(inner: &Inner, gone: impl Fn(&Who) -> bool) {
 /// itself (a crash) owes an answer. Looks every [`LOOK_EVERY`] ticks.
 pub(super) fn expire(inner: &Inner, now: Instant) {
     let later = &inner.interop.later;
-    if later.ticks.fetch_add(1, Ordering::Relaxed) % LOOK_EVERY == 0 {
+    if later
+        .ticks
+        .fetch_add(1, Ordering::Relaxed)
+        .is_multiple_of(LOOK_EVERY)
+    {
         expire_now(inner, now);
     }
 }

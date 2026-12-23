@@ -15,7 +15,7 @@ fn a_function_gets_the_request_and_learns_who_calls_from_the_host() {
     let host = running();
     let shop = plugin_named(&host, "shop", None);
     let gui = plugin_named(&host, "gui", None);
-    let seen = Arc::new(Mutex::new(Vec::new()));
+    let seen = Shared::<Seen>::default();
     let sees = Arc::clone(&seen);
     offer(
         &host,

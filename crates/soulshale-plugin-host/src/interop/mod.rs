@@ -495,7 +495,7 @@ impl Inner {
             self.interop.directory.store(Arc::new(directory));
             (api, old)
         };
-        self.end_apis(old);
+        self.end_apis(&old);
         if api.provider.runs() && self.is_running() {
             self.tell_api(&api, true);
         }
@@ -524,18 +524,18 @@ impl Inner {
             self.interop.directory.store(Arc::new(directory));
             old
         };
-        self.end_apis(old);
+        self.end_apis(&old);
         true
     }
 
     /// Ends the calls that wait for APIs that left the directory, and tells the others. The
     /// data of an API is freed once no call runs in it.
-    fn end_apis(&self, apis: Vec<Arc<Api>>) {
+    fn end_apis(&self, apis: &[Arc<Api>]) {
         if apis.is_empty() {
             return;
         }
-        later::providers_gone(self, &apis);
-        for api in &apis {
+        later::providers_gone(self, apis);
+        for api in apis {
             self.tell_api(api, false);
         }
     }
