@@ -379,9 +379,10 @@ unsafe code (`soulshale-abi`, `soulshale-plugin`, `soulshale-plugin-host`) with 
 
 | Check | What it sees |
 |---|---|
-| `miri` | The unit tests in the interpreter: breaches of the language's memory model (freed or foreign memory, wrong lifetimes, invalid values, data races, leaks). It loads no libraries. |
+| `miri` | The unit tests in the interpreter: breaches of the language's memory model (freed or foreign memory, wrong lifetimes, invalid values, data races). It loads no libraries. |
 | `address` | All tests with the address sanitizer, also those that load real plugin libraries through the C ABI: the examples and the conformance plugins. |
 
+Leaks are not reported: the host keeps every plugin's record until the process ends, on purpose.
 It needs `rustup toolchain install nightly --component miri --component rust-src`. The nightly
 runs both. The count of `unsafe` per crate is held by `unsafe-baseline.toml` (`cargo xtask
 unsafe-count`): a changed count needs its reason there.

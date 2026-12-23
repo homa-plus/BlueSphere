@@ -752,7 +752,7 @@ fn queue_nothing(_: &CallArgs, _: &dyn World) -> Result<((), write_behind::Queue
 /// call is refused and nothing hangs.
 #[test]
 fn two_worlds_firing_in_turn_at_a_serialized_plugin_reach_each_other() {
-    const ROUNDS: usize = 64;
+    const ROUNDS: usize = if cfg!(miri) { 4 } else { 64 };
     let mut server = Server::default();
     for world in [OTHER, THIRD] {
         server.slots.push((world.index, Slot::new("world")));
@@ -1109,7 +1109,7 @@ fn server_of(worlds: &[WorldHandle]) -> (PluginHost, Arc<Plugin>, Arc<Server>) {
 /// hangs.
 #[test]
 fn worlds_in_turn_at_a_serialized_plugin_answer_reads_their_views_lack() {
-    const ROUNDS: usize = 64;
+    const ROUNDS: usize = if cfg!(miri) { 4 } else { 64 };
     for worlds in [&[OTHER, THIRD][..], &[OTHER, THIRD, FOURTH]] {
         let (_host, plugin, server) = server_of(worlds);
         let lock = SerialLock::default();
@@ -1146,7 +1146,7 @@ fn slot_world(server: &Server, slot: &Slot<Views>) -> WorldHandle {
 /// step to the one that waits for it, so the ring answers every call and nothing hangs.
 #[test]
 fn a_ring_of_worlds_waiting_for_each_other_answers_every_call() {
-    const ROUNDS: usize = 64;
+    const ROUNDS: usize = if cfg!(miri) { 4 } else { 64 };
     let worlds = [OTHER, THIRD, FOURTH];
     let (_host, plugin, server) = server_of(&worlds);
     worlds_in_turn(&server, &worlds, &|slot, behind, next, prev| {

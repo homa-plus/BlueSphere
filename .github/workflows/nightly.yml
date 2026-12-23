@@ -329,10 +329,13 @@ jobs:
         with:
           ref: ${{ needs.revision.outputs.sha }}
       - run: rustup toolchain install nightly --profile minimal --component miri --component rust-src
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-nextest
       - name: Tools present
         env:
           RUSTUP_TOOLCHAIN: nightly
-        run: scripts/ci-tools.sh cargo-miri
+        run: scripts/ci-tools.sh cargo-miri cargo-nextest
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.check }}
