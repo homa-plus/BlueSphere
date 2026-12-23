@@ -965,6 +965,7 @@ fn new_global(
             players: PlayerList::new(max_players),
             access: crate::access::Access::load(
                 dir,
+                env.writer.clone(),
                 config.properties.white_list,
                 config.properties.op_permission_level,
                 config.properties.enforce_whitelist,
