@@ -54,6 +54,8 @@ of Paper's API:
 | `EntitiesLoadEvent`, `EntitiesUnloadEvent` | `event::EntitiesLoad`, `event::EntitiesUnload` |
 | `PlayerEditBookEvent`, `PlayerHarvestBlockEvent`, `PlayerItemFrameChangeEvent` | `event::PlayerEditBook`, `event::PlayerHarvestBlock`, `event::PlayerItemFrameChange` |
 | `PlayerPickBlockEvent`, `PlayerPickEntityEvent` | `event::PlayerPickBlock`, `event::PlayerPickEntity` |
+| `EntityPickupItemEvent`, `PlayerPickupItemEvent` | `event::EntityPickupItem` |
+| `PlayerAttemptPickupItemEvent` for an item that does not fit or belongs to somebody else | `event::PlayerPickupAttempt` |
 | `PlayerTrackEntityEvent`, `PlayerUntrackEntityEvent` | `event::PlayerTrackEntity`, `event::PlayerUntrackEntity` |
 | `PermissionAttachment` | `raw::commands::grant`, `revoke`; `event::PermissionsChanged` |
 | `Player.retrieveCookie` | `raw::client::request_cookie`, `event::CookieResponse` |

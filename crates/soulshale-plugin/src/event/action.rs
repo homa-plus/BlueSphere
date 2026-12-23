@@ -593,12 +593,12 @@ impl EventKind for OpenSign {
 /// the cloud not in the world yet: `flags` 1 when it hit the block `pos` at face `cause`
 /// (`Direction` index), 2 keeps a cloud without effects (changeable, not set at first).
 ///
-/// Kind: `POTION_WATER_SPLASH`.
+/// Kind: `GAMEPLAY_ACTION`.
 #[derive(Debug)]
 pub enum LingeringSplash {}
 
 impl EventKind for LingeringSplash {
-    const KIND: u32 = event::POTION_WATER_SPLASH;
+    const KIND: u32 = event::GAMEPLAY_ACTION;
     type Event<'a> = ActionEvent<'a>;
 
     fn accepts(event: &ActionEvent<'_>) -> bool {

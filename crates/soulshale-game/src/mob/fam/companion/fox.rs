@@ -672,6 +672,10 @@ pub fn can_hold(m: &MobData, s: &ItemStack) -> bool {
 
 /// `Fox.pickUpItem`: one item into the mouth, the rest and the old item thrown out.
 pub fn pick_up(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
+    use crate::mob::equipment::{PickupAnswer, pickup_event};
+    if pickup_event(t, item, true) != PickupAnswer::Take {
+        return false;
+    }
     let Some(stack) = t.ents.item(item).map(|d| d.stack.clone()) else {
         return false;
     };

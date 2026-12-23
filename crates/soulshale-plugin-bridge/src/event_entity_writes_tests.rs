@@ -296,6 +296,26 @@ fn merged_keys_of_other_servers_stay_on_the_entity() {
     }
 }
 
+/// The pickup delay a handler of a pickup sets counts for that pickup; other entities have none.
+#[test]
+fn pickup_listeners_set_the_delay_of_the_item() {
+    let mut level = crate::test_level::flat_level();
+    let item =
+        r#"{id:"minecraft:item",Pos:[0.5d,-59.0d,0.5d],Item:{id:"minecraft:stone",count:3}}"#;
+    let item = parse_snbt(item).expect("item").with("UUID", Tag::uuid(41));
+    assert!(level.load_entity(item));
+    load_mob(&mut level, names::entity_type::PIG, 42);
+    let id = level.entities.store.by_uuid(41).expect("item");
+    let stacks = crate::items::Stacks::default();
+    let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+    view.lent_entities = Some(&mut level.entities);
+    let mut set = |entity| view.merge_nbt(Uuid::from_u128(entity), "{PickupDelay:2000s}");
+    set(41).expect("the delay of the item");
+    assert!(set(42).is_err());
+    let item = level.entities.item(id).expect("item");
+    assert_eq!((item.pickup_delay, item.stack.count), (2000, 3));
+}
+
 /// The player whose own action the event is (a `PlayerInteractEntityEvent` of its packets),
 /// with its data out of the level: `setKiller` on it waits for the world's next apply point
 /// (`WRONG_OWNER` queues it) instead of being refused, then applies once.
