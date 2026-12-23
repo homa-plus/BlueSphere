@@ -153,6 +153,7 @@ interface! {
         fn read(ctx: Ctx, world: WorldHandle, data: InOut<ChunkData>) [write(world)];
         /// Writes whole sections of a chunk ([`ChunkData`]): blocks, biomes and block entity
         /// data. Light and heightmaps are recomputed; players get each changed section once.
+        /// [`status::NOT_LOADED`] for a chunk that is not loaded (see [`batch_flag::LOAD`]).
         /// [`status::INVALID_ARGUMENT`] for an unknown block state or biome id, a palette index
         /// out of range or a section outside the world's height; nothing is written then.
         fn write(ctx: Ctx, world: WorldHandle, data: InOut<ChunkData>) [write(world)];

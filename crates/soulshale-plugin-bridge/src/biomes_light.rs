@@ -36,7 +36,7 @@ pub(super) fn biome(w: &impl ReadWorld, [x, y, z]: [i32; 3]) -> Result<String> {
         return Ok(terrain.biomes().get(id).name.clone());
     }
     let climate = level.climate().ok_or(status::UNSUPPORTED)?;
-    level.chunks.chunk(pos.chunk()).ok_or(status::NOT_FOUND)?;
+    level.chunks.chunk(pos.chunk()).ok_or(status::NOT_LOADED)?;
     let id = level.biome(pos);
     climate
         .biomes
@@ -64,16 +64,16 @@ pub(super) fn set_biome(w: &mut PluginWorld<'_>, area: BlockBox, biome: &str) ->
         &|_| true,
     )
     .map(|_| ())
-    .map_err(|_| status::NOT_FOUND)
+    .map_err(|_| status::NOT_LOADED)
 }
 
-/// `getBrightness(SKY)` and `getBrightness(BLOCK)`; [`status::NOT_FOUND`] outside loaded
+/// `getBrightness(SKY)` and `getBrightness(BLOCK)`; [`status::NOT_LOADED`] outside loaded
 /// chunks.
 pub(super) fn light(w: &impl ReadWorld, [x, y, z]: [i32; 3]) -> Result<(u32, u32)> {
     let level = w.level()?;
     let pos = BlockPos::new(x, y, z);
     if !level.is_loaded(pos) {
-        return Err(status::NOT_FOUND);
+        return Err(status::NOT_LOADED);
     }
     let (sky, block) = level.light(pos);
     let clamp = |v: i32| u32::try_from(v.clamp(0, 15)).unwrap_or(0);

@@ -194,6 +194,11 @@ version shows its section.
   Layer).
 - A placed block that a plugin sets again in `BlockPlaceEvent` updates itself and its neighbours:
   redstone dust gets its power, fences connect, fire burns. Before, it stayed as the plugin set it.
+- **Changed for native and WebAssembly plugins:** `chunks.read` and `chunks.write` answer
+  `NOT_LOADED` for a chunk that is not loaded, as documented. Before, it was `NOT_FOUND`, the same as
+  for a world that is not loaded. Reading light, setting biomes, reading and setting block properties
+  and spawning an item or armor stand in an event do the same. Chunk coordinates outside the world
+  are always refused: the world's chunks are -1,875,000 to 1,874,999.
 
 ### Tunnel
 
