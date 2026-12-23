@@ -367,6 +367,7 @@ version shows its section.
 
 ### Fixes
 
+- Baby zombies in worlds from Minecraft 1.12 run at their normal speed; they were too fast.
 - Dropped items from Paper worlds that nobody could pick up can be picked up again: a `PickupDelay`
   below 0, which earlier versions of Paper saved for items that found no room, counts as none.
 - `/data remove entity` resets the `PickupDelay`, `Age` and `Health` of a dropped item, and clears

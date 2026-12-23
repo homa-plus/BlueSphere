@@ -1789,6 +1789,7 @@ dependencies = [
  "soulshale-base",
  "soulshale-config",
  "soulshale-data",
+ "soulshale-nbt",
  "soulshale-net",
  "soulshale-platform",
  "soulshale-plugin-host",
@@ -1797,6 +1798,7 @@ dependencies = [
  "soulshale-storage",
  "tikv-jemalloc-sys",
  "tikv-jemallocator",
+ "toml",
 ]
 
 [[package]]
