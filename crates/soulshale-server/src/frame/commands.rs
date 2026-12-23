@@ -297,6 +297,15 @@ impl CommandFrame for Frame {
         self.global.diagnostics.session.server_command(origin, line);
     }
 
+    fn players_read_elsewhere(&self) -> bool {
+        // The tests publish the players themselves, without a listening plugin.
+        cfg!(test) || self.global.plugin.plugins.listens()
+    }
+
+    fn player_changed(&self, level: &Level, world: WorldId, player: Option<u128>) {
+        crate::world::republish(level, (&self.global, world), player);
+    }
+
     fn count_intervention(&self) {
         self.global
             .diagnostics

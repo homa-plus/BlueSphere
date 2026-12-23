@@ -12,6 +12,7 @@ pub mod blocked;
 pub mod blocks_cmd;
 pub mod border_cmd;
 pub mod bossbar_cmd;
+mod changed;
 pub mod chat_cmd;
 pub mod compute_cmd;
 pub mod data;
@@ -75,6 +76,7 @@ pub use bans::ban_reason;
 pub use block_runner::BlockCommands;
 pub use blocked::{BLOCKED_LEVEL, block, blocked_by};
 pub use blocks_cmd::{fill_biome_box, resend_biomes};
+pub use changed::Changing;
 pub use data::{apply_entity_nbt, entity_nbt};
 pub use entities_cmd::{dismount, hurt_any, kill_any, mount, mount_refusal};
 pub use exec::permission_event;
@@ -451,9 +453,13 @@ pub fn tick_scheduled<'a>(
 
 /// Runs a parsed line for a source in a new execution (`Commands.executeCommandInContext`).
 fn run_line(env: &mut Env<'_>, line: engine::Line, source: CommandSource) {
+    let changing = Changing::of(&line, &source, env);
     let mut engine = functions::new_engine(env.global, source.world);
     engine.queue_command(line, source, engine::Callback::Empty);
     engine.run(env);
+    if let Some(changing) = changing {
+        changing.publish(env);
+    }
     // `ServerScoreboard.onScoreChanged` and its kin send at once: the changes go out before
     // what the tick does next.
     crate::scoreboard::flush(env.global);

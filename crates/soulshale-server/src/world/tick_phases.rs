@@ -584,3 +584,28 @@ impl ServerWorld {
         lap!(self, PlayerTicks);
     }
 }
+
+/// Publishes the player `player` of `level` (all of them when `None`) as plugins or commands
+/// changed it between its world's ticks, for the callbacks of the other worlds until that
+/// world's tick ends ([`soulshale_game::presence::Presence::rewrite_values`]).
+pub(crate) fn republish(
+    level: &soulshale_game::level::Level,
+    (global, world): (&crate::global::Global, super::WorldId),
+    player: Option<u128>,
+) {
+    let entities = &level.entities;
+    let Some(generation) = global.world.dimensions.generation(world) else {
+        return;
+    };
+    let publish = |id| {
+        if let Some(player) = entities.player(id) {
+            player.connection.presence.rewrite_values(|| {
+                soulshale_plugin_bridge::player_values(entities, id, world.0, generation)
+            });
+        }
+    };
+    match player {
+        Some(uuid) => entities.player_by_uuid(uuid).into_iter().for_each(publish),
+        None => entities.all_players().for_each(|(id, _)| publish(id)),
+    }
+}

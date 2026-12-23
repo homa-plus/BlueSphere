@@ -258,6 +258,7 @@ macro_rules! lap {
 }
 
 mod tick_phases;
+pub(crate) use tick_phases::republish;
 
 impl fmt::Debug for ServerWorld {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

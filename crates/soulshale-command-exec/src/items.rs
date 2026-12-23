@@ -93,7 +93,7 @@ pub fn on_player(
         return true;
     }
     let uuid = target.uuid;
-    env.frame.run_in_world(target.world, move |world| {
+    env.frame.change_in_world(target.world, uuid, move |world| {
         let level = world.level_mut();
         if let Some(id) = select::find_uuid(&level.entities, uuid) {
             f(level, id);
