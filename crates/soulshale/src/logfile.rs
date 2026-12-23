@@ -294,7 +294,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("soulshale-logfile-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         for line in ["first\n", "second\n"] {
-            let file = start(&dir).unwrap();
+            let file = start(&dir, 0).unwrap();
             file.line(line.to_owned());
             file.flush();
         }
