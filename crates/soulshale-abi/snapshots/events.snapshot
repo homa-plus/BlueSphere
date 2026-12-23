@@ -1,4 +1,4 @@
-abi 1.55
+abi 1.56
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -1915,12 +1915,13 @@ struct CommandMessageEvent size=56 align=8
   player: Uuid @16
   message: Str @32
   message_out: *constTextOut @48
-struct UnknownCommandEvent size=72 align=8
+struct UnknownCommandEvent size=80 align=8
   header: EventHeader @0
   player: Uuid @16
   command: Str @32
   message: Str @48
   message_out: *constTextOut @64
+  answer: u64 @72
 struct MaintenanceEvent size=32 align=8
   header: EventHeader @0
   on: Bool @12

@@ -243,6 +243,15 @@ version shows its section.
   or put out, dripleaves, cakes and composters. Protection plugins now cover them.
 - `EntityPickupItemEvent` says how many items stay on the ground for villagers, foxes and piglins.
   It was always 0.
+- Plugins read everything a player achieved in one call: every statistic and every advancement
+  criterion with its time (`Player::records`, plugin ABI `soulshale.players` 1.26). With the next
+  Open Bukkit Layer, Bukkit plugins can still ask a player who left for statistics and advancements,
+  as on Paper.
+- Plugins see the longer reach of creative mode and the speed of sprinting as attribute modifiers,
+  as on Paper. `/attribute` counts them too, like Vanilla: `block_interaction_range` is 5 in
+  creative mode, not 4.5.
+- The event of an unknown command says which RCON client sent it (plugin ABI `soulshale.events`
+  1.56).
 
 ### Bedrock
 

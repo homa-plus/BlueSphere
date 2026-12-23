@@ -7620,7 +7620,7 @@ struct SoulUnknownCommandEvent {
      */
     SoulEventHeader header;
     /**
-     * The player who ran it; nil for the console.
+     * The player who ran it; nil for the console and RCON.
      */
     SoulUuid player;
     /**
@@ -7635,6 +7635,12 @@ struct SoulUnknownCommandEvent {
      * Replaces the error message; an empty text sends none.
      */
     const SoulTextOut *message_out;
+    /**
+     * Since 1.56. Where the command's output goes, as
+     * `Sender::answer` (0 for a player and the
+     * console); read it only when the header's size covers it.
+     */
+    uint64_t answer;
 };
 
 /**
@@ -13177,7 +13183,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 55
+#define SOUL_EVENTS_MINOR 56
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -13374,7 +13380,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 25
+#define SOUL_PLAYERS_MINOR 26
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -13761,6 +13767,17 @@ struct SoulPlayers {
      * `display_name`. `status::NOT_FOUND` for a player that is not online.
      */
     SoulStatus (*list_name)(SoulPluginId plugin, SoulUuid player, SoulStrBuf *out);
+    /**
+     * Since 1.26. Everything `statistic` and `soulshale.advancements`' `progress` tell of
+     * the player, in one call: a JSON object of `stats` (every statistic it counted, by
+     * its criteria name: `{"minecraft.custom:minecraft.jump": 12}`) and `advancements`
+     * (every obtained criterion with when it was obtained, in epoch milliseconds:
+     * `{"minecraft:story/root": {"crafting_table": 1766456000000}}`), in no particular
+     * order. For plugins that keep or compare a player's records, e.g. when it leaves.
+     * `status::WRONG_PHASE` in an event of the player's own packets, which has the
+     * player's data out of the world.
+     */
+    SoulStatus (*records)(SoulContext *ctx, SoulUuid player, SoulStrBuf *out);
 };
 
 /**

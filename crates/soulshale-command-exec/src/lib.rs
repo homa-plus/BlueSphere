@@ -819,9 +819,13 @@ fn command_failed(
         send_error(source, global, error, command);
         return;
     }
+    let answer = match &source.kind {
+        SourceKind::Rcon(out) => out.id(),
+        _ => 0,
+    };
     match source
         .frame
-        .unknown_command(at, source.uuid(), command, &error_message(error))
+        .unknown_command(at, (source.uuid(), answer), command, &error_message(error))
     {
         Message::Vanilla => send_error(source, global, error, command),
         Message::Hidden => {}

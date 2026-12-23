@@ -186,11 +186,11 @@ pub trait CommandFrame: Send + Sync + 'static {
     fn player_kick(&self, world: WorldId, player: u128, reason: Component) -> Option<Component>;
 
     /// Bukkit's `UnknownCommandEvent`; `at`: the level and world the command runs in, which
-    /// the handlers read.
+    /// the handlers read; `from`: the player and the id of the RCON answer (0: none).
     fn unknown_command(
         &self,
         at: Option<(&Level, WorldId)>,
-        player: Option<u128>,
+        from: (Option<u128>, u64),
         command: &str,
         message: &Component,
     ) -> UnknownCommand;

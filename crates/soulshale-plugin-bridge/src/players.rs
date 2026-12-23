@@ -878,6 +878,26 @@ pub(super) fn statistic(w: &impl ReadWorld, player: u128, name: &str) -> Result<
     Ok(p.stats.get(stat))
 }
 
+/// Every statistic and obtained advancement criterion of a player of this world, as JSON.
+fn records(w: &impl ReadWorld, player: u128) -> Result<String> {
+    let entities = w.entities()?;
+    let id = entities
+        .player_by_uuid(player)
+        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let p = entities.player(id).ok_or_else(|| {
+        Error::new(
+            status::WRONG_PHASE,
+            "the player's own packet is being handled",
+        )
+    })?;
+    let mut out = String::from("{\"stats\":{");
+    p.stats.write_members(&mut out);
+    out.push_str("},\"advancements\":{");
+    p.advancements.write_members(&mut out);
+    out.push_str("}}");
+    Ok(out)
+}
+
 /// Sets a statistic of a player; its scores follow at the end of the player's tick.
 pub(super) fn set_statistic(
     w: &mut PluginWorld<'_>,
@@ -1057,6 +1077,10 @@ macro_rules! players_read {
 
             fn statistic(&self, player: AbiUuid, name: &str) -> Result<i32> {
                 statistic(self, player.to_u128(), name)
+            }
+
+            fn records(&self, player: AbiUuid) -> Result<String> {
+                records(self, player.to_u128())
             }
 
             fn advancement_done(&self, player: AbiUuid, advancement: &str) -> Result<bool> {
