@@ -15,6 +15,7 @@ use crate::item::{EquipmentSlot, ItemStack};
 use crate::level::game_event::{EntityListener, GameEventContext, Listener, events};
 use crate::mob::animal::{self, Interaction};
 use crate::mob::boss::warden::LevelAction;
+use crate::mob::equipment::{PickupAnswer, pickup_event};
 use crate::mob::fam::{Hurt, Interact};
 use crate::mob::nav::{MoveKind, NavKind};
 use crate::mob::{Kind, MobData, Tick};
@@ -412,6 +413,18 @@ pub fn wants_to_pick_up(m: &MobData, rules: bool, stack: &ItemStack) -> bool {
         || (inv.same_item_same_components(stack) && inv.count < crate::item::max_stack_size(inv))
 }
 
+/// How many items of `stack` an allay's inventory takes (`SimpleContainer.addItem`).
+fn room_for(inventory: &ItemStack, stack: &ItemStack) -> i32 {
+    let max = crate::item::max_stack_size(stack);
+    if inventory.is_empty() {
+        stack.count.min(max)
+    } else if inventory.same_item_same_components(stack) {
+        (max - inventory.count).min(stack.count).max(0)
+    } else {
+        0
+    }
+}
+
 /// `Mob.aiStep`'s looting with `Allay.canPickUpLoot` (no pickup cooldown, an item in hand),
 /// reach 1, 1, 1 and `InventoryCarrier.pickUpItem`.
 pub fn pick_up_items(t: &mut Tick<'_, '_>) {
@@ -442,21 +455,28 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
         if t.ents.mob_pickup_blocked(id) {
             continue;
         }
-        let stack = data.stack.clone();
-        if !wants_to_pick_up(t.mob_ref(), griefing, &stack) {
+        if !wants_to_pick_up(t.mob_ref(), griefing, &data.stack) {
             continue;
         }
+        let fits = room_for(&allay(t.mob_ref()).inventory, &data.stack);
+        match pickup_event(t, id, fits) {
+            PickupAnswer::Take => {}
+            PickupAnswer::Leave => continue,
+            PickupAnswer::Gone => break,
+        }
+        let Some(stack) = t.ents.item(id).map(|d| d.stack.clone()) else {
+            continue;
+        };
         // `SimpleContainer.addItem`.
         let a = allay_mut(t.mob());
-        let added = if a.inventory.is_empty() {
-            *a.inventory = stack.clone();
-            stack.count
-        } else {
-            let max = crate::item::max_stack_size(&a.inventory);
-            let n = (max - a.inventory.count).min(stack.count).max(0);
-            a.inventory.count += n;
-            n
-        };
+        let added = room_for(&a.inventory, &stack);
+        if added > 0 {
+            if a.inventory.is_empty() {
+                *a.inventory = stack.with_count(added);
+            } else {
+                a.inventory.count += added;
+            }
+        }
         if added > 0 {
             crate::mob::equipment::take(t, id, added);
         }

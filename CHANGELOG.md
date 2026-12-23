@@ -165,6 +165,8 @@ version shows its section.
   dig it then: in reach, inside the world border and outside the spawn protection. A dig no longer
   goes on in another world. The new rule `anticheat.digging.delayed-break-check` is on in every
   profile but `vanilla`, which keeps Vanilla's behaviour.
+- Plugins get `EntityPickupItemEvent` when an allay picks up an item, with the amount that does not
+  fit, as on Paper. They can cancel it, or change or remove the item; no item is lost or doubled.
 - Allays and piglins put items they pick up onto a stack they already carry, as in Vanilla. Before,
   they did so only when both stacks had the same size: an allay soon collected nothing more, and a
   piglin filled its inventory with small stacks.
