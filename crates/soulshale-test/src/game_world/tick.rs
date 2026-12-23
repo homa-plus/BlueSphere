@@ -145,8 +145,8 @@ impl GameWorld {
             soulshale_game::mob::tick_leashes(level, ents, env, &mut discarded);
             discarded
         });
-        for d in discarded {
-            self.level.entities.despawn(d);
+        for (id, cause) in discarded {
+            self.level.entities.despawn_for(id, cause);
         }
         // No chunk tickets or other worlds here: every chunk of the scenario is forced.
         for request in std::mem::take(&mut self.mobs.travel) {

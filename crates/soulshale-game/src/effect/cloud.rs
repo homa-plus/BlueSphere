@@ -722,6 +722,15 @@ pub fn tick(
     id: EntityId,
 ) {
     crate::entity_fire::tick_base_only(ents, id);
+    if ents
+        .store
+        .get(id)
+        .is_some_and(|e| level.below_world(e.pos().y))
+    {
+        let lost = crate::gameplay_actions::remove_cause::OUT_OF_WORLD;
+        ents.despawn_in(Some(level), id, lost);
+        return;
+    }
     let Some(c) = ents.cloud_mut(id) else {
         return;
     };

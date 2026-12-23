@@ -238,7 +238,7 @@ pub fn hurt(
         {
             return false;
         }
-        crate::mob::tame::break_knot(ents, env, target, &mut cx.discarded);
+        crate::mob::tame::break_knot(ents, env, cx, target);
         return true;
     }
     // `VehicleEntity.hurtServer`.

@@ -684,7 +684,7 @@ pub fn explode_creeper(t: &mut Tick<'_, '_>) {
     };
     let m = t.mob();
     m.dead = true;
-    m.removed = true;
+    m.remove_for(crate::gameplay_actions::remove_cause::EXPLODE);
     let pos = t.pos();
     let id = t.id;
     t.cx.actions.push(WorldAction::Explode(ExplosionRequest {

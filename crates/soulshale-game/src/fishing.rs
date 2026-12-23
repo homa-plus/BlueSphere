@@ -285,7 +285,7 @@ fn should_stop(ents: &Entities, bobber: EntityId, owner: EntityId) -> bool {
 }
 
 /// Removes the bobber and clears the owner's `fishing`.
-fn discard(ents: &mut Entities, bobber: EntityId) {
+pub(crate) fn discard(ents: &mut Entities, bobber: EntityId) {
     let owner = ents.missile(bobber).and_then(|d| d.owner);
     if let Some(m) = ents.missile_mut(bobber) {
         m.removed = true;

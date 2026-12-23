@@ -549,7 +549,8 @@ fn set_on_shoulder(t: &mut Tick<'_, '_>, owner: EntityId) -> bool {
     if let Some(mut e) = t.ents.store.get_mut(owner) {
         e.mark_data_dirty();
     }
-    t.mob().removed = true;
+    t.mob()
+        .remove_for(crate::gameplay_actions::remove_cause::PICKUP);
     true
 }
 

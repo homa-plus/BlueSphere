@@ -649,7 +649,7 @@ pub fn thunder_hit(
         // `ExperienceOrb.hurtServer`: the bolt's 5 damage is an orb's whole health.
         d.health -= 5;
         if d.health <= 0 {
-            cx.discarded.push(target);
+            cx.discard_for(target, crate::gameplay_actions::remove_cause::DEATH);
         }
         return;
     }

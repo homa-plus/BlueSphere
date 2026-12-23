@@ -50,7 +50,8 @@ pub(super) fn sulfur_tick(t: &mut Tick<'_, '_>) {
                 },
             ));
         }
-        t.mob().removed = true;
+        t.mob()
+            .remove_for(crate::gameplay_actions::remove_cause::EXPLODE);
         return;
     }
     if can_explode(t.mob_ref()) {

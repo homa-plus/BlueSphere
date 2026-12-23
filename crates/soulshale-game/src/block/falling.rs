@@ -360,7 +360,7 @@ pub fn tick_until_hurt(
 fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
     let data = level.entities.falling_block(id).cloned()?;
     if data.state.is_air() {
-        level.despawn(id);
+        level.despawn_for(id, crate::gameplay_actions::remove_cause::DESPAWN);
         return None;
     }
     let time = data.time + 1;
@@ -621,10 +621,11 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
         time,
         keep,
     } = l;
-    // Bukkit's removal cause of a landed falling block: `DESPAWN`.
-    let remove = |level: &mut Level| {
+    // `DESPAWN` once it is a block again, `DROP` when it breaks or expires.
+    use crate::gameplay_actions::remove_cause::{DESPAWN, DROP};
+    let remove = |level: &mut Level, cause: u32| {
         if !keep {
-            level.despawn_for(id, crate::gameplay_actions::remove_cause::DESPAWN);
+            level.despawn_for(id, cause);
         }
     };
     let Some(data) = level.entities.falling_block(id).cloned() else {
@@ -658,7 +659,7 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
             if data.drop_item && level.settings.entity_drops {
                 drops::spawn_block_item(level, new_pos, block);
             }
-            remove(level);
+            remove(level, DROP);
             removed = true;
         }
     } else {
@@ -667,7 +668,7 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
         if current.is(ids::MOVING_PISTON) {
             // A block moved by a piston: the entity stays for another tick.
         } else if data.cancel_drop {
-            remove(level);
+            remove(level, DESPAWN);
             removed = true;
             on_broken_after_fall(level, data.state, block_pos, new_pos, id);
         } else {
@@ -688,11 +689,11 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
                     if !keep {
                         level.entities.note_remains(id, false);
                     }
-                    remove(level);
+                    remove(level, DESPAWN);
                     removed = true;
                 } else if level.set_block_and_update(block_pos, state) {
                     landed_packets(level, id, block_pos);
-                    remove(level);
+                    remove(level, DESPAWN);
                     removed = true;
                     on_land(level, block_pos, state, current);
                     if let Some(extra) = &*data.block_data {
@@ -700,13 +701,13 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
                     }
                 } else if data.drop_item && level.settings.entity_drops {
                     // A block that could not be set stays an entity unless it drops.
-                    remove(level);
+                    remove(level, DROP);
                     removed = true;
                     on_broken_after_fall(level, data.state, block_pos, new_pos, id);
                     drops::spawn_block_item(level, new_pos, block);
                 }
             } else {
-                remove(level);
+                remove(level, DROP);
                 removed = true;
                 if data.drop_item && level.settings.entity_drops {
                     on_broken_after_fall(level, data.state, block_pos, new_pos, id);

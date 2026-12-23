@@ -390,6 +390,16 @@ pub fn tick(
     {
         d.owner = resolved;
     }
+    // `checkBelowWorld` in `baseTick`: the kinds that move first check it after their move
+    // (throwables in their own tick, before they hit).
+    let checks_first = !kind.moves_before_shot() && kind != MissileKind::Trident;
+    if checks_first && lost_below_world(level, ents, cx, id) {
+        if kind == MissileKind::FishingBobber {
+            crate::fishing::discard(ents, id);
+        }
+        discard_removed(cx, id);
+        return;
+    }
     let fire_from = super::missile_fire::before_tick(ents, id);
     {
         let mut t = MissileTick {
@@ -430,12 +440,45 @@ pub fn tick(
         }
         super::fam::missile_tick(&mut t, kind);
     }
+    if !checks_first {
+        lost_below_world(level, ents, cx, id);
+    }
     if let Some(from) = fire_from {
         super::missile_fire::tick(level, ents, env, cx, id, from);
     }
     if ents.missile(id).is_some_and(|d| d.removed) {
-        cx.discarded.push(id);
+        discard_removed(cx, id);
     }
+}
+
+/// `Entity.checkBelowWorld` of a projectile that is still there: whether it is lost now.
+fn lost_below_world(level: &Level, ents: &mut Entities, cx: &mut MobContext, id: EntityId) -> bool {
+    let below = ents
+        .store
+        .get(id)
+        .is_some_and(|e| level.below_world(e.pos().y));
+    let Some(d) = ents.missile_mut(id).filter(|d| below && !d.removed) else {
+        return false;
+    };
+    d.removed = true;
+    cx.discard_causes
+        .insert(id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
+    true
+}
+
+/// `AbstractHurtingProjectile.killIfTooHigh`: whether one at `pos` is too far above the build
+/// height.
+pub(crate) fn too_high(level: &Level, pos: Vec3) -> bool {
+    soulshale_base::math::floor(pos.y) > level.max_y() + 30
+}
+
+/// The removal of a projectile that is over: `DESPAWN` for plugins, unless what ended it noted
+/// another cause (a hit, the void).
+pub(crate) fn discard_removed(cx: &mut MobContext, id: EntityId) {
+    cx.discarded.push(id);
+    cx.discard_causes
+        .entry(id)
+        .or_insert(crate::gameplay_actions::remove_cause::DESPAWN);
 }
 
 /// `Projectile.getOwner` (`EntityReference.getEntity`): the entity `owner` while it is still

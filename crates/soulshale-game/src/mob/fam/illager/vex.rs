@@ -57,12 +57,12 @@ pub fn before_tick(_t: &mut Tick<'_, '_>) {}
 pub fn after_tick(t: &mut Tick<'_, '_>) {
     t.core_mut().set_flags(EntityFlags::NO_GRAVITY, true);
     let s = st_mut(t.mob());
-    let Some(life) = s.life_ticks.as_mut() else {
+    if !s.limited_life {
         return;
-    };
-    *life -= 1;
-    if *life <= 0 {
-        *life = 20;
+    }
+    s.life_ticks = s.life_ticks.wrapping_sub(1);
+    if s.life_ticks <= 0 {
+        s.life_ticks = 20;
         let source = DamageSource::of(t.env.types.starve);
         let id = t.id;
         combat::hurt(t.level, t.ents, t.env, t.cx, id, source, 1.0);
@@ -262,8 +262,8 @@ pub fn save(s: &State, out: &mut Compound) {
     if let Some(p) = s.bound_origin {
         out.insert("bound_pos", vec![p.x, p.y, p.z]);
     }
-    if let Some(life) = s.life_ticks {
-        out.insert("life_ticks", life);
+    if s.limited_life {
+        out.insert("life_ticks", s.life_ticks);
     }
     if let Some(u) = s.owner {
         out.insert("owner", Tag::uuid(u));
@@ -275,6 +275,8 @@ pub fn load(s: &mut State, tag: &Compound) {
         Some(Tag::IntArray(v)) if v.len() == 3 => Some(BlockPos::new(v[0], v[1], v[2])),
         _ => None,
     };
-    s.life_ticks = crate::mob::entity_nbt::get_int(tag, "life_ticks");
+    let life = crate::mob::entity_nbt::get_int(tag, "life_ticks");
+    s.limited_life = life.is_some();
+    s.life_ticks = life.unwrap_or(s.life_ticks);
     s.owner = tag.get_uuid("owner");
 }

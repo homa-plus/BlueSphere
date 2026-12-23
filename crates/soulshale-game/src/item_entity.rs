@@ -866,6 +866,8 @@ pub struct TickInput {
     pub network_id: i32,
     /// Lowest block y of the world.
     pub min_y: i32,
+    /// The world's void (Paper's settings).
+    pub void: crate::level::VoidDamage,
     /// Ticks until an item despawns (`LIFETIME`, 6000 in Vanilla).
     pub lifetime: i16,
     /// The dimension's `fast_lava` attribute: lava pushes three times as hard.
@@ -1111,7 +1113,7 @@ pub fn tick(
         on_ground: input.on_ground,
         ..Ticked::default()
     };
-    if data.stack.is_empty() || input.pos.y < f64::from(input.min_y) - 64.0 {
+    if data.stack.is_empty() || input.void.reaches(input.pos.y, input.min_y) {
         out.discard = true;
         return out;
     }

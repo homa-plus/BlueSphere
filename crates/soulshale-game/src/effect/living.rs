@@ -48,7 +48,7 @@ pub use add::add_queued_from;
 pub use add::add_to_entity;
 pub use add::add_to_entity_by;
 pub use add::add_to_player;
-pub use add::remove_queued;
+pub use add::{remove_detached_by, remove_queued};
 pub use equipment::{player_equipment_modifiers, player_equipment_update};
 pub use state_modifiers::player_range_update;
 pub(super) use state_modifiers::state_modifier;

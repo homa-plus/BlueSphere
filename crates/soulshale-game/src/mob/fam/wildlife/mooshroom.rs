@@ -252,7 +252,7 @@ pub(crate) fn shear(
         return;
     }
     if let Some(m) = ents.mob_mut(target) {
-        m.removed = true;
+        m.remove_for(crate::gameplay_actions::remove_cause::TRANSFORMATION);
     }
     cx.discarded.push(target);
     if ents.spawned(

@@ -79,7 +79,7 @@ fn zombified_piglins_hold_gold() {
 fn nbt_round_trip() {
     let data: Option<&soulshale_gamedata::GameData> = None;
     let mut m = MobData::new(Kind::ZombieVillager, 9);
-    start_curing(data, &mut m, Some(5), 4000, Difficulty::Normal);
+    set_curing(&mut m, Some(5), 4000);
     super::super::set_baby(&mut m, true);
     let mut out = Compound::new();
     save(data, &m, &mut out);

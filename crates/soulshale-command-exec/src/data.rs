@@ -264,7 +264,10 @@ pub fn write(
                     &mut level.entities,
                     *id,
                     &data,
-                )
+                )?;
+                // The load of a zombie villager with a `ConversionTime` starts its cure.
+                soulshale_game::mob::cure_effects(level_data.as_deref(), &mut level.entities, *id);
+                Ok::<_, CommandError>(())
             })
             .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))??;
             join_team(global, *uuid, &data);

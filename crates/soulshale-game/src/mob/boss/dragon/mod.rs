@@ -832,7 +832,7 @@ pub fn kill(
     let Some(in_fight) = m.boss.dragon().map(|s| s.in_fight) else {
         return false;
     };
-    m.removed = true;
+    m.remove_for(crate::gameplay_actions::remove_cause::DEATH);
     cx.discarded.push(id);
     cx.actions
         .push(WorldAction::Level(super::warden::LevelAction::GameEvent {
