@@ -413,6 +413,53 @@ fn acting_player_sets_its_killer_at_the_next_apply_point() {
     assert!(survival.last_hurt_by_player.is_some());
 }
 
+/// An event that lends the level (a hopper minecart's pickup or move) takes writes into the slots
+/// of a container entity at once; one that lends nothing leaves them to the world's queue.
+#[test]
+fn a_lent_level_takes_writes_into_a_minecarts_slots() {
+    use soulshale_abi::inventories::{Holder, SlotContent, holder};
+    use soulshale_game::hooks::{DamageWorld, HookWorld};
+    use soulshale_plugin_host::api::InventoriesWrite;
+
+    let mut level = crate::test_level::flat_level();
+    let cart = parse_snbt(&format!(
+        r#"{{id:"{}",Pos:[0.5d,-59.0d,0.5d]}}"#,
+        names::entity_type::HOPPER_MINECART
+    ))
+    .expect("cart")
+    .with("UUID", Tag::uuid(7));
+    assert!(level.load_entity(cart));
+    let id = level.entities.store.by_uuid(7).expect("cart");
+    let slots = Holder {
+        size: soulshale_abi::size_of::<Holder>(),
+        kind: holder::ENTITY,
+        entity: Uuid::from_u128(7),
+        pos: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
+        world: soulshale_abi::WorldHandle {
+            index: 0,
+            generation: 0,
+        },
+        container: 0,
+    };
+    let stone = [SlotContent {
+        item: u32::from(soulshale_data::item::ids::STONE.0),
+        count: 3,
+        stack: soulshale_abi::item_stack::EMPTY,
+    }];
+    let stacks = crate::items::Stacks::default();
+    let mut read_only = LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
+    let refused = read_only.set_slot_contents(&slots, 1, &stone);
+    assert_eq!(
+        refused.map_err(|e| e.code),
+        Err(soulshale_abi::status::WRONG_OWNER)
+    );
+    let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+    view.damage = Some(DamageWorld::Level(&mut level));
+    view.set_slot_contents(&slots, 1, &stone).expect("lent");
+    let items = level.entities.container_items(id).expect("slots");
+    assert_eq!((items[0].count, items[1].count), (0, 3));
+}
+
 /// `PlayerDeathEvent` lends the world as the damage event does: one handler's `setKiller`
 /// applies at once, and every later handler of the event reads the new killer.
 #[test]

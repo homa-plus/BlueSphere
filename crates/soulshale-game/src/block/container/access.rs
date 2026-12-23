@@ -293,9 +293,10 @@ impl ContainerRef {
 
     /// [`ContainerRef::unpack`] for a hopper: `false` while the container's loot waits for a
     /// structure search and the hopper leaves it alone.
+    /// A crafter's slots are read without its loot ([`ContainerRef::set_when_ready`]).
     pub fn unpack_when_ready(self, level: &mut Level, slot: usize) -> bool {
         if let Some((p, _)) = self.locate(level, slot) {
-            return super::super::chest_loot::unpack_when_ready(level, p);
+            return super::super::chest_loot::read_when_ready(level, p);
         }
         self.unpack(level, slot);
         true
@@ -306,20 +307,33 @@ impl ContainerRef {
     pub fn is_empty_unpacking(self, level: &mut Level) -> bool {
         match self {
             ContainerRef::Block(p) => {
-                super::super::chest_loot::unpack_when_ready(level, p);
+                super::super::chest_loot::read_when_ready(level, p);
                 ContainerRef::Block(p).is_empty(level)
             }
             ContainerRef::Double(a, b) => {
-                super::super::chest_loot::unpack_when_ready(level, a);
+                super::super::chest_loot::read_when_ready(level, a);
                 if !ContainerRef::Block(a).is_empty(level) {
                     return false;
                 }
-                super::super::chest_loot::unpack_when_ready(level, b);
+                super::super::chest_loot::read_when_ready(level, b);
                 ContainerRef::Block(b).is_empty(level)
             }
             // `isChestVehicleEmpty` reads the stacks as they are.
             ContainerRef::Entity(_) | ContainerRef::Composter(..) => self.is_empty(level),
         }
+    }
+
+    /// `setItem` of a hopper into the empty slot `slot`: `false` (nothing changed) while the
+    /// container's loot waits for a structure search. A crafter rolls its loot only here, after
+    /// its slots were read, so the stack replaces what the roll put into the slot, as in Vanilla.
+    pub fn set_when_ready(self, level: &mut Level, slot: usize, stack: &mut ItemStack) -> bool {
+        if let Some((p, _)) = self.locate(level, slot)
+            && !super::super::chest_loot::unpack_when_ready(level, p)
+        {
+            return false;
+        }
+        self.set(level, slot, std::mem::take(stack));
+        true
     }
 
     /// `isEmpty`.
