@@ -73,7 +73,7 @@ impl Plugin {
     /// Takes the lock of a serialized plugin for `call`, or hands `call` to the thread holding
     /// it when that thread waits for this one, which cannot serve it: the holder runs it nested
     /// in its own call ([`serial_lock::Lock::Help`]). `Err` with the call's status when it ran
-    /// there or was refused.
+    /// there.
     fn lock_or_help<'s, H: context::Held, F: FnOnce(H) -> Status>(
         &self,
         serial: &'s SerialLock,
@@ -87,9 +87,6 @@ impl Plugin {
             };
             let holder = match serial.lock(held) {
                 serial_lock::Lock::Held(guard) => return Ok(guard),
-                serial_lock::Lock::Refused => {
-                    return Err(self.refuse(crash::Refused::Deadlock, what, event));
-                }
                 serial_lock::Lock::Help(holder) => holder,
             };
             let state = events::bus::CallState::current();
@@ -110,6 +107,10 @@ impl Plugin {
                 serial_lock::Helped::Ran => {
                     let (result, state) = ran.unwrap_or((status::PANICKED, state));
                     state.resume();
+                    if result == status::WRONG_PHASE && event.is_some_and(|(k, _)| k != u32::MAX) {
+                        self.refuse(crash::Refused::InUse, what, event);
+                        return Err(events::failure::UNDECIDED);
+                    }
                     return Err(self.panicked(result, what, event));
                 }
             }

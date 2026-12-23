@@ -62,6 +62,11 @@ version shows its section.
   [Suggestions](docs/plugins-commands.md#suggestions).
 - When the last command with slow suggestions is removed, the server answers suggestions on the tick
   again. A development reload also takes over new, changed and removed commands.
+- The server no longer hangs when two plugins, or two worlds that tick at the same time, wait for
+  each other: a Java or native plugin whose event handler waits for another world while a third
+  thread uses its own world, two plugins whose handlers call each other in two worlds (one of the
+  calls was dropped before), and WebAssembly plugins in the same places. For WebAssembly plugins this
+  also needs the next version of the WebAssembly layer; the current one keeps working as before.
 - A world with a plugin's generator keeps the terrain that generator chose when another plugin
   registers a chunk populator (`slots::populator`). Before, such a world also got the server's
   surface, caves, decorations or structures its generator had turned off, and a plugin that replaces

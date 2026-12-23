@@ -129,9 +129,8 @@ pub(crate) enum Refused {
     Reentered,
     /// [`abi::limits::MAX_CALL_DEPTH`] calls are nested already.
     TooDeep,
-    /// The serialized plugin runs on a thread that waits, directly or through other threads,
-    /// for a plugin this thread is in: waiting would deadlock (never returned by [`enter`]).
-    Deadlock,
+    /// The plugin cannot run nested in its own call, and that call waits for this one.
+    InUse,
 }
 
 /// Enters a plugin on this thread. Refused when the thread is inside it already (a host
@@ -162,19 +161,6 @@ pub(crate) fn enter(tag: &'static Tag, nested: bool) -> Result<Entered, Refused>
         slot,
         previous,
         depth,
-    })
-}
-
-/// The ids of the plugins whose calls are running on this thread, outermost first.
-pub(crate) fn current_chain() -> Vec<String> {
-    ENTERED.with_borrow(|tags| {
-        tags.iter()
-            .map(|&addr| {
-                // SAFETY: entries are exposed addresses of leaked tags, never freed.
-                let tag = unsafe { &*ptr::with_exposed_provenance::<Tag>(addr) };
-                tag.id.clone()
-            })
-            .collect()
     })
 }
 
