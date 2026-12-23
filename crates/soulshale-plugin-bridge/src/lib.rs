@@ -1063,13 +1063,13 @@ impl GameHooks for Hooks<'_> {
         source: BlockState,
         entries: &mut [soulshale_game::hooks::PhysicsEntry],
     ) -> Option<usize> {
-        let taker = self.host.physics_batch_taker()?;
         const EMPTY: soulshale_abi::events::PhysicsEntry = soulshale_abi::events::PhysicsEntry {
             pos: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
             state: 0,
             source: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
             cancelled: 0,
         };
+        let taker = self.host.physics_batch_taker()?;
         // Most batches are the neighbours of one position: only a wire's need the long one.
         let (mut few, mut many);
         let batch: &mut [_] = if entries.len() <= 6 {
