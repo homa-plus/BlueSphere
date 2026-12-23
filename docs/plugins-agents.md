@@ -82,7 +82,8 @@ flowchart LR
     thread, the plugin's own thread): the call waits until that world's thread reaches its next
     safe point (usually microseconds) and hands the world over.
 - **Plugins are never unloaded.** `load` registers, `enable` starts tasks, `disable` runs at
-  shutdown ([Lifecycle](plugins-concepts.md#lifecycle)).
+  shutdown and when an operator turns the plugin off (end your threads there; a fresh copy of the
+  library loads when it is turned on, with players already online) ([Lifecycle](plugins-concepts.md#lifecycle)).
 
 ```mermaid
 sequenceDiagram

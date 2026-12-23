@@ -12,7 +12,7 @@ use soulshale_plugin_host::GlobalWorlds;
 /// Vanilla's autosave period in seconds of game time.
 const AUTOSAVE_SECONDS: f32 = 300.0;
 
-pub(crate) type AfterSave = Box<dyn FnOnce(bool) + Send + 'static>;
+pub(crate) use soulshale_command_exec::{AfterSave, NotSaved};
 
 /// How long a save somebody waits for (`save-all`, a backup) waits for a moment in which no
 /// player or entity is between two worlds.
@@ -36,11 +36,15 @@ pub(super) struct WaitingSaves {
 impl WaitingSaves {
     /// Answers all of them at the stop, after the last save and before the server waits for a
     /// backup that is one of them.
-    pub(super) fn answer(&mut self, saved: bool) {
+    pub(super) fn answer(&mut self, saved: Result<(), NotSaved>) {
         for save in std::mem::take(&mut self.saves) {
             (save.done)(saved);
         }
     }
+}
+
+fn written(ok: bool) -> Result<(), NotSaved> {
+    if ok { Ok(()) } else { Err(NotSaved::Failed) }
 }
 
 struct SaveDone {
@@ -64,21 +68,21 @@ impl SaveDone {
         // Also when a chunk could not be saved: the others are published without it.
         if let Some(handle) = self.group.clone() {
             handle.run_global(move |server| {
-                server.publish_worlds(Some(Box::new(move |ok| self.finish(ok))));
+                server.publish_worlds(Some(Box::new(move |saved| self.finish(saved))));
             });
         } else if self.flush {
-            self.finish(self.writer.barrier());
+            self.finish(written(self.writer.barrier()));
         } else {
             // Complete behind the queued writes without blocking the tick.
-            self.writer.clone().submit(move || self.finish(true));
+            self.writer.clone().submit(move || self.finish(Ok(())));
         }
     }
 
-    fn finish(&self, drained: bool) {
+    fn finish(&self, drained: Result<(), NotSaved>) {
         // A drained queue may still have files retained for retry.
-        let saved = drained
-            && !self.failed.load(Ordering::Relaxed)
-            && self.writer.health().unwritten() == 0;
+        let saved = drained.and_then(|()| {
+            written(!self.failed.load(Ordering::Relaxed) && self.writer.health().unwritten() == 0)
+        });
         let then = self
             .then
             .lock()
@@ -87,7 +91,7 @@ impl SaveDone {
         if let Some(then) = then {
             then(saved);
         }
-        if saved {
+        if saved.is_ok() {
             self.events.saved(self.flush);
         }
     }
@@ -118,7 +122,8 @@ impl Server {
 
     /// Vanilla's `saveEverything`: the players, `level.dat`, the saved data and the chunks of
     /// every world; after `/save-off` the chunks only when `force`d. Each world saves between
-    /// its ticks. `then` receives the result after the chunk commits and small file writes.
+    /// its ticks, which go on meanwhile; with `flush` the save also has the light of the blocks
+    /// changed before. `then` receives the result after the chunk commits and small file writes.
     pub(crate) fn save_everything(&mut self, flush: bool, force: bool, then: Option<AfterSave>) {
         let skip_chunks = !force && !self.global.world.level.auto_save.load(Ordering::Relaxed);
         self.global.systems.game.save(&self.global.world.level);
@@ -141,7 +146,7 @@ impl Server {
                 id,
                 Box::new(move |w| {
                     // The autosave writes the entities like a journal cut.
-                    w.save(flush, skip_chunks, force);
+                    w.save_in_ticks(flush, skip_chunks, force);
                     w.when_saved(Box::new(move |ok| done.world_saved(ok)));
                 }),
             );
@@ -179,14 +184,14 @@ impl Server {
         // Rare: the previous cut is still being written (a save right after it).
         worlds.wait_for_fence();
         let (begun, ready) = worlds.begin_group();
-        if !ready {
+        if let Err(why) = ready {
             worlds.finish_group(&begun);
             if let Some(j) = writer.journal() {
                 j.not_ready();
                 j.request();
             }
             drop(worlds);
-            self.wait_for_cut(waiting);
+            self.wait_for_cut(waiting, why);
             return;
         }
         fence.hold();
@@ -196,7 +201,7 @@ impl Server {
             move || complete.release(),
             move |ok| {
                 for save in waiting {
-                    (save.done)(ok);
+                    (save.done)(written(ok));
                 }
             },
         );
@@ -205,7 +210,7 @@ impl Server {
 
     /// No joint cut was possible for `waiting`: they try again until their time is over. After
     /// a crash none will ever be.
-    fn wait_for_cut(&mut self, waiting: Vec<WaitingSave>) {
+    fn wait_for_cut(&mut self, waiting: Vec<WaitingSave>, why: NotSaved) {
         let now = soulshale_platform::time::now();
         for save in waiting {
             if self.crashed.is_empty() && now < save.until {
@@ -215,13 +220,12 @@ impl Server {
             }
             if self.crashed.is_empty() {
                 log::warn!(
-                    "Cannot save the worlds together now: for {} seconds a player or entity was \
-                     on its way between two worlds, or in a chunk that is still loading. It is \
-                     tried again on its own",
+                    "Cannot save the worlds together after {} seconds: {why}. It is tried again on \
+                     its own",
                     CUT_WAIT.as_secs()
                 );
             }
-            (save.done)(false);
+            (save.done)(Err(why));
         }
     }
 
@@ -255,7 +259,7 @@ impl Server {
         if j.take_explicit() {
             let journal = Arc::clone(j);
             self.publish_worlds(Some(Box::new(move |ok| {
-                if !ok {
+                if ok.is_err() {
                     journal.request_explicit();
                 }
             })));

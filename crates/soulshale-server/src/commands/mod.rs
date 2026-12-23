@@ -12,6 +12,7 @@ mod lag_cmd;
 mod multiversion_cmd;
 mod operator;
 pub(crate) mod plugin_manager;
+pub(crate) mod plugin_switch;
 pub(crate) mod plugins_cmd;
 mod pregen_cmd;
 mod restart_cmd;

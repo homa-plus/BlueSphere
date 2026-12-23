@@ -2429,6 +2429,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-switch-plugin"
+version = "0.1.0-beta.36"
+dependencies = [
+ "soulshale-plugin",
+]
+
+[[package]]
 name = "soulshale-test"
 version = "0.1.0-beta.36"
 dependencies = [

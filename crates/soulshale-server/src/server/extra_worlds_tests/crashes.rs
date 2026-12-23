@@ -12,7 +12,11 @@ const STAND: u128 = 0x1_0000_0002_0000_0003_0000_0004;
 
 fn save_and_wait(server: &mut Server) {
     let (done, result) = std::sync::mpsc::channel();
-    server.save_everything(true, true, Some(Box::new(move |ok| done.send(ok).unwrap())));
+    server.save_everything(
+        true,
+        true,
+        Some(Box::new(move |ok| done.send(ok.is_ok()).unwrap())),
+    );
     let deadline = Instant::now() + WAIT;
     let saved = loop {
         if let Ok(saved) = result.try_recv() {

@@ -9,6 +9,17 @@ use crate::serial_lock::{self, SerialLock};
 use crate::{Plugin, context, crash, events, lockcheck};
 
 impl Plugin {
+    /// A call that runs also while the plugin is disabled.
+    pub(crate) fn enter_always(
+        &self,
+        what: &str,
+        event: Option<(u32, bool)>,
+        f: impl FnOnce() -> Status,
+    ) -> Status {
+        self.enter_if(|_| true, what, event, true, (), |()| f())
+    }
+
+    /// A call that runs only while the plugin takes calls.
     pub(crate) fn enter<H: context::Held>(
         &self,
         what: &str,
@@ -17,6 +28,27 @@ impl Plugin {
         held: H,
         f: impl FnOnce(H) -> Status,
     ) -> Status {
+        self.enter_if(Plugin::takes_calls, what, event, locked, held, f)
+    }
+
+    /// `may_run` is asked right before the plugin runs, when the thread is known to be in it
+    /// and has its lock: a plugin that was stopped while the call waited gets no call.
+    fn enter_if<H: context::Held>(
+        &self,
+        may_run: fn(&Plugin) -> bool,
+        what: &str,
+        event: Option<(u32, bool)>,
+        locked: bool,
+        held: H,
+        f: impl FnOnce(H) -> Status,
+    ) -> Status {
+        let f = |held| {
+            if may_run(self) {
+                f(held)
+            } else {
+                status::DISABLED
+            }
+        };
         lockcheck::assert_free(self.id(), what);
         let nested = event.is_some_and(|(_, n)| n);
         let _entered = match crash::enter(self.tag, nested) {

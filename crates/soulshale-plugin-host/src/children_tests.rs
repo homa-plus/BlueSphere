@@ -296,3 +296,36 @@ fn files(dir: &Path) -> Vec<String> {
     let names = entries.flatten().map(|e| e.file_name());
     names.map(|n| n.to_string_lossy().into_owned()).collect()
 }
+
+#[test]
+fn a_child_that_is_turned_off_does_not_load_until_it_is_turned_on() {
+    let hosted = Hosted::new("off");
+    let child = hosted.child("chat");
+    let inner = &hosted.host.inner;
+    assert_eq!(inner.off.set("wasm:chat", true), Ok(()));
+    assert!(inner.remove_child(&hosted.layer, child.abi_id).is_ok());
+    let refused = hosted.add("chat");
+    assert!(
+        refused.is_err_and(|e| e.contains("/soulshale plugins enable wasm:chat")),
+        "the answer names the way back"
+    );
+    let found = hosted.host.find_targets("Chat");
+    assert_eq!(found.len(), 1);
+    assert!(!found[0].running && found[0].key == "wasm:chat");
+    assert_eq!(inner.off.set("wasm:chat", false), Ok(()));
+    let again = hosted.child("chat");
+    let found = hosted.host.find_targets("wasm:chat");
+    assert!(found.len() == 1 && found[0].running);
+
+    // A crashed one stays known after its layer removed it.
+    let crashed = soulshale_abi::hosting::child_state::CRASHED;
+    for state in [crashed, soulshale_abi::hosting::child_state::DISABLED] {
+        assert!(
+            inner
+                .set_child_state(&hosted.layer, again.abi_id, state)
+                .is_ok()
+        );
+    }
+    assert!(inner.remove_child(&hosted.layer, again.abi_id).is_ok());
+    assert!(hosted.host.find_targets("chat").iter().any(|t| !t.running));
+}

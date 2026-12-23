@@ -59,6 +59,12 @@ version shows its section.
 
 ### Plugins
 
+- `/soulshale plugins disable <plugin>` and `enable <plugin>` work for native and WebAssembly plugins
+  too, not only for Java plugins, while the server runs and players stay online. A plugin that is off
+  stays off after a restart until you enable it. `enable` also starts a plugin that crashed. A few
+  native plugins, for example terrain generators, cannot be turned off while the server runs; the
+  answer says why. WebAssembly plugins need the next version of their layer. More in
+  [Plugins](docs/plugins.md#turning-plugins-off-and-on).
 - The commands of a WebAssembly plugin work as soon as it is loaded with `/wasm grant`,
   `/wasm approve` or `/wasm reload`, also in the suggestions of players who are online, without a
   restart.
@@ -255,6 +261,9 @@ version shows its section.
 
 ### Fixes
 
+- The server no longer stands still for up to many seconds when a tick needs a chunk while many
+  players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
+  loaded area. That chunk is generated first now, before the players' views.
 - A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone
   when the connection of one player cannot be taken over. Only that player has to join again, and
   the console says who it was and why.

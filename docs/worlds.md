@@ -346,9 +346,12 @@ at the start) stops the start.
   and renamed over the old one; `level.dat_old` and `<uuid>.dat_old` keep the previous version
   as in Vanilla.
 - `save-all` and backups wait up to 10 seconds while a player or an entity is on its way between two
-  worlds, so that both worlds are saved together.
-- `save-all flush`, `stop`, Ctrl+C and SIGTERM save every world completely before the server
-  exits. `session.lock` keeps a second server from opening the same world.
+  worlds, so that both worlds are saved together. If that is not enough, the answer names the
+  reason.
+- `stop`, Ctrl+C and SIGTERM save every world completely before the server exits.
+  `save-all flush` does the same while the server keeps running: it answers `Saved the game` once
+  everything changed before it, with its light, is on the disk. `session.lock` keeps a second
+  server from opening the same world.
 - **Something cannot be written** (a full disk, a read-only folder, one broken file): everything
   else is saved. What is missing stays in memory, the server keeps running and tries it again
   until it works. The console says at once what is not saved, since when and what you can do, and
