@@ -372,6 +372,10 @@ pub fn cave_vines_use(
     if !state.flag(BERRIES) {
         return Interaction::Pass;
     }
+    let picked = state.set(BERRIES, false);
+    if source.is_some_and(|s| !crate::hook_events::change_block_in(level, s, pos, picked)) {
+        return Interaction::Success;
+    }
     let harvest = interact_loot(level, names::loot_table::HARVEST_CAVE_VINE, state);
     let Some(harvest) = harvest_event(level, source, hand, pos, harvest) else {
         return Interaction::Pass;
@@ -527,6 +531,14 @@ fn statue_use_item_on(
         }
         return ItemInteraction::Pass;
     }
+    // `Pose.getNextPose`: standing, sitting, running, star, then standing again.
+    let pose = state.index_of(COPPER_GOLEM_POSE).unwrap_or(0);
+    let next = state
+        .with_index(COPPER_GOLEM_POSE, (pose + 1) % 4)
+        .unwrap_or(state);
+    if !crate::hook_events::change_block_in(level, ctx.player, pos, next) {
+        return ItemInteraction::Pass;
+    }
     level.play_block_sound(
         None,
         pos,
@@ -535,11 +547,6 @@ fn statue_use_item_on(
         1.0,
         1.0,
     );
-    // `Pose.getNextPose`: standing, sitting, running, star, then standing again.
-    let pose = state.index_of(COPPER_GOLEM_POSE).unwrap_or(0);
-    let next = state
-        .with_index(COPPER_GOLEM_POSE, (pose + 1) % 4)
-        .unwrap_or(state);
     level.set_block_and_update(pos, next);
     level.game_event_at(Some(ctx.player), events().block_change, pos);
     ItemInteraction::Done(Interaction::Success)

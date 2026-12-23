@@ -18,7 +18,7 @@ use soulshale_game::hooks::{GameHooks, StatEventsExt as _};
 use soulshale_game::item::ItemStack;
 use soulshale_game::item_obfuscation::ItemObfuscation;
 use soulshale_game::level::Level;
-use soulshale_game::player::{self, Actor, PlayContext, PlayerData, throw_item};
+use soulshale_game::player::{self, Actor, PlayContext, PlayerData};
 use soulshale_game::stats::custom;
 use soulshale_nbt::{List, Tag};
 use soulshale_protocol::SharedPacket;
@@ -129,7 +129,15 @@ impl WorldPlayers {
             let Some(player) = players.get_mut(row) else {
                 continue;
             };
-            tick_inventory(&ctx, level, player, &me);
+            let drops = tick_inventory(&ctx, level, player, &me);
+            if !drops.is_empty() {
+                // The handlers of the drop event read and change the player in the level.
+                level.entities.restore_players(std::mem::take(&mut players));
+                for drop in drops {
+                    player::drop_in_level(level, id, drop);
+                }
+                players = level.entities.lend_players();
+            }
         }
         level.entities.restore_players(players);
         self.deliver_tick_lists(level, (global, world), frame, dimension_name, lists);
@@ -1279,16 +1287,20 @@ fn pickup_event(
 }
 
 /// `Inventory.tick` of maps and lodestone compasses and the map updates, then the open
-/// container's `broadcastChanges` and `stillValid` (or the inventory menu's changes).
+/// container's `broadcastChanges` and `stillValid` (or the inventory menu's changes). What a
+/// menu that closes gives back and does not fit, for the player to drop.
 #[inline]
-fn tick_inventory(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerData, me: &Ticking) {
+fn tick_inventory(
+    ctx: &TickShared<'_>,
+    level: &mut Level,
+    player: &mut PlayerData,
+    me: &Ticking,
+) -> Vec<soulshale_game::inventory::Drop> {
     let Ticking {
-        id,
-        aabb,
-        uuid,
-        actor,
+        id, uuid, actor, ..
     } = *me;
     let (global, dimension_name) = (ctx.global, ctx.dimension_name);
+    let mut drops = Vec::new();
     // `Inventory.tick` of maps and lodestone compasses, and the map updates.
     {
         let owner = soulshale_game::carried::Owner {
@@ -1332,7 +1344,6 @@ fn tick_inventory(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerDa
                 // What a dead player's menu holds drops, as when it respawns.
                 disconnected: dead,
             };
-            let mut drops = Vec::new();
             let sink = std::sync::Arc::clone(sink);
             // The handlers of its events read the player.
             player.acting(level, id, |player, level| {
@@ -1345,17 +1356,9 @@ fn tick_inventory(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerDa
                     soulshale_game::hooks::codes::menu_flag::UNUSABLE,
                 );
             });
-            let mut world = WorldLevel {
-                level: &mut *level,
-                spectators: ctx.spectators,
-                actor: Some((id, aabb)),
-                dimension: dimension_name,
-            };
-            for drop in drops {
-                throw_item(&mut world, &actor, drop, &mut player.survival.random);
-            }
         }
     }
+    drops
 }
 
 /// `containerMenu.broadcastChanges` of the players in `only` (all without): what changed of

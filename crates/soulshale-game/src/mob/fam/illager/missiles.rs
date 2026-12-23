@@ -347,7 +347,12 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
                 if t.ents.incendiary(me).unwrap_or(vanilla) {
                     let (x, y, z) = super::shulker::step(face);
                     let fire_pos = BlockPos::new(pos.x + x, pos.y + y, pos.z + z);
-                    if t.level.block(fire_pos).is_air() {
+                    let shooter = owner(t.ents, d);
+                    if t.level.block(fire_pos).is_air()
+                        && crate::block::hook_events::may_projectile_ignite(
+                            t.level, t.ents, fire_pos, me, shooter,
+                        )
+                    {
                         let below =
                             t.level
                                 .block(BlockPos::new(fire_pos.x, fire_pos.y - 1, fire_pos.z));

@@ -284,14 +284,17 @@ impl soulshale_command::Source for CommandSource {
         super::items::encode_component(component, value, &self.global()).map(|_| ())
     }
 
+    /// A player gets the names it may see, all with Paper's
+    /// `paper.bypass-visibility.tab-completion`.
     fn online_player_names(&self) -> Vec<String> {
-        self.global()
-            .roster
-            .players
-            .snapshot()
-            .into_iter()
-            .map(|p| p.name)
-            .collect()
+        let global = self.global();
+        let players = &global.roster.players;
+        let bypasses = || self.has_permission_node("paper.bypass-visibility.tab-completion");
+        let shown = match self.uuid() {
+            Some(viewer) if players.hides_any() && !bypasses() => players.visible_to(Uuid(viewer)),
+            _ => players.snapshot(),
+        };
+        shown.into_iter().map(|p| p.name).collect()
     }
 
     fn has_permission_node(&self, node: &str) -> bool {

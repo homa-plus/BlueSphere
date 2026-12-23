@@ -1162,6 +1162,7 @@ fn trample_turtle_egg(t: &mut Tick<'_, '_>, randomness: i32) {
         && t.env.rules.bool(Rule::MOB_GRIEFING);
     t.cx.actions.push(super::WorldAction::TrampleTurtleEgg {
         pos,
+        by: t.id,
         can_destroy,
         randomness,
     });

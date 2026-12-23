@@ -290,6 +290,9 @@ fn transform(ctx: &mut PlayContext<'_>, click: Click, transformer: item::Transfo
     } else {
         target
     };
+    if !may_change(ctx, pos, updated) {
+        return Used::Cancelled;
+    }
     ctx.trigger_at(TriggerKind::ITEM_USED_ON_BLOCK, pos, |state| {
         Event::ItemUsedOnBlock(pos, state, stack.clone())
     });
@@ -410,6 +413,22 @@ fn pop_resource_from_face(level: &mut Level, pos: BlockPos, face: Direction, sta
 }
 
 /// Sets the block an item changed and tells the world, the player in it for the plugins.
+/// Bukkit's `EntityChangeBlockEvent` of the player: whether plugins let its item turn the block
+/// at `pos` into `state`.
+pub(super) fn may_change(ctx: &mut PlayContext<'_>, pos: BlockPos, state: BlockState) -> bool {
+    let Some(player) = ctx.actor.entity else {
+        return true;
+    };
+    if !crate::hook_events::wants_change_block(ctx.hooks) {
+        return true;
+    }
+    ctx.lend_level(|level| {
+        level
+            .level_mut()
+            .is_none_or(|level| crate::hook_events::change_block_in(level, player, pos, state))
+    })
+}
+
 fn lend_change(
     ctx: &mut PlayContext<'_>,
     pos: BlockPos,
@@ -486,6 +505,9 @@ fn honeycomb(ctx: &mut PlayContext<'_>, click: Click) -> Used {
     let Some(waxed) = crate::block::dispenser::waxed(old) else {
         return Used::Pass;
     };
+    if !may_change(ctx, pos, waxed) {
+        return Used::Cancelled;
+    }
     ctx.trigger_at(TriggerKind::ITEM_USED_ON_BLOCK, pos, |state| {
         Event::ItemUsedOnBlock(pos, state, stack)
     });
@@ -630,6 +652,12 @@ fn water_bottle_on_mud(ctx: &mut PlayContext<'_>, click: Click) -> Used {
     {
         return Used::Pass;
     }
+    if !may_change(ctx, pos, blocks::MUD.default_state()) {
+        return Used::Cancelled;
+    }
+    let Some(level) = ctx.level.level_mut() else {
+        return Used::Pass;
+    };
     let splash = sound_id("entity.generic.splash");
     level.play_block_sound(None, pos, splash, SOUND_BLOCKS, 1.0, 1.0);
     filled_result(ctx, click.hand, ItemStack::new(items::GLASS_BOTTLE.0, 1));

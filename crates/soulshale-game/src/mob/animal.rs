@@ -560,7 +560,6 @@ fn fill_held_with(
 ) {
     let creative = infinite(ents, player);
     let i = hand_index(ents, player, hand);
-    let pos = ents.store.get(player).map_or(Vec3::ZERO, |e| e.pos());
     let Some(p) = ents.player_mut(player) else {
         return;
     };
@@ -579,18 +578,7 @@ fn fill_held_with(
     if s.is_empty() {
         *s = filled;
     } else if !p.inventory.add(None, &mut filled, false) {
-        // `drop(filled, false)`: it falls in front of the player.
-        let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
-        env.out.push(Effect::DropItem {
-            dropper: None,
-            random: item_random,
-            uuid,
-            pos: pos + Vec3::new(0.0, 1.32, 0.0),
-            velocity: Vec3::new(0.0, 0.1, 0.0),
-            y_rot,
-            pickup_delay: 40,
-            stack: filled,
-        });
+        Game::drop_from_player(ents, env, player, filled, false);
     }
 }
 

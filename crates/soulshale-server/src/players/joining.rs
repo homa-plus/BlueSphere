@@ -907,37 +907,24 @@ fn handle_drops(play: &mut PlayContext<'_>, connection: &Connection) {
                 Swing::Drop,
             ));
         }
-        // Bukkit's `PlayerDropItemEvent` with the item entity before it joins the
-        // world: cancelled, the stack goes back into the inventory (what no longer
-        // fits still falls).
-        if drop.thrown
-            && !drop.stack.is_empty()
+        // Bukkit's `PlayerDropItemEvent` with the item entity before it joins the world, for
+        // thrown stacks and for what the inventory had no room for.
+        if !drop.stack.is_empty()
             && soulshale_game::hooks::GameHooks::wants(
                 hooks,
                 soulshale_game::hooks::EventKind::PlayerDropItem,
             )
         {
-            let (item, count) = (drop.stack.item, drop.stack.count);
-            match soulshale_game::player::throw_item_event(
-                play,
-                &actor,
-                std::mem::take(&mut drop.stack),
-            ) {
-                Ok(false) => continue,
-                Ok(true) => {
-                    play.award_stat(Stat::of(StatType::Dropped, item), count);
-                    play.award_stat(custom::DROP, 1);
+            let thrown = drop.thrown;
+            match soulshale_game::player::throw_item_event(play, &actor, drop) {
+                Ok(fell) => {
+                    if thrown && !fell.is_empty() {
+                        play.award_stat(Stat::of(StatType::Dropped, fell.item), fell.count);
+                        play.award_stat(custom::DROP, 1);
+                    }
                     continue;
                 }
-                Err(mut back) => {
-                    let selected = play.inventory.selected;
-                    play.inventory.add(Some(selected), &mut back, false);
-                    play.inventory.add(None, &mut back, false);
-                    if back.is_empty() {
-                        continue;
-                    }
-                    drop.stack = back;
-                }
+                Err(back) => drop = back,
             }
         }
         // `ServerPlayer.drop` of a stack thrown from the hand.
@@ -1188,7 +1175,7 @@ fn load_saved_extras(
 
 /// The tab list of a joining player: everyone to it (itself included), it to everyone else.
 fn send_tab_list(global: &Global, sink: &dyn PacketSink, uuid: u128) {
-    let entries = global.roster.players.info_entries_for(Uuid(uuid));
+    let entries = global.roster.players.list(Uuid(uuid));
     sink.send(&player::player_info_add(&entries));
     if let Some(own) = entries.iter().find(|e| e.uuid == uuid) {
         global

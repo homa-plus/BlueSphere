@@ -57,6 +57,12 @@ pub struct Presence {
     /// Published at the end of the world's tick while plugins are loaded.
     pub(crate) values: Mutex<Slots<PlayerValues>>,
     pub(crate) hidden: std::sync::atomic::AtomicBool,
+    /// The entities and players (by UUID) plugins told this player to see (true) or not to see
+    /// (false) otherwise than by their default. The only place that keeps it: every world and
+    /// the player list read it here.
+    pub(crate) told: std::sync::RwLock<soulshale_base::hash::FxHashMap<u128, bool>>,
+    /// Whether `told` holds anything: what everybody asks first.
+    pub(crate) has_told: std::sync::atomic::AtomicBool,
     pub(crate) item_use: std::sync::atomic::AtomicU8,
     /// The respawns of this login (`PlayerList.respawn` makes a new `ServerPlayer`).
     pub(crate) lives: std::sync::atomic::AtomicU32,

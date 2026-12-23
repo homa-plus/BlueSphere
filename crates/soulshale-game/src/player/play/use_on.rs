@@ -240,6 +240,7 @@ impl Digging {
                 any_block_use(ctx, hand, pos, self.use_before);
                 return true;
             }
+            self.plugin_denied |= result == item_use::Used::Cancelled;
             return false;
         }
         if let Some(done) = self.spawn_egg_on_spawner(ctx, hand, pos, &stack, sink) {
@@ -490,7 +491,7 @@ impl Digging {
                 }
                 _ => (None, false),
             };
-            apply_player_effects(ctx, hand);
+            self.plugin_denied |= apply_player_effects(ctx, hand);
             self.open_requested(ctx, sink);
             if let Some(
                 result @ (crate::block::Interaction::Success
@@ -666,7 +667,7 @@ impl Digging {
             let done = if used == soulshale_data::item::ids::FLINT_AND_STEEL {
                 self.use_flint_and_steel(ctx, hand, pos, face)
             } else {
-                use_ender_eye(ctx, hand, pos)
+                use_ender_eye(ctx, hand, pos, &mut self.plugin_denied)
             };
             if done {
                 // `ItemStack.useOn` of a successful item interaction, then

@@ -1359,6 +1359,12 @@ fn eat_berries(t: &mut Tick<'_, '_>, pos: BlockPos) {
     match state.block().name() {
         names::block::SWEET_BERRY_BUSH => {
             let age: i32 = state.get(AGE).unwrap_or(0);
+            if state
+                .with(AGE, 1)
+                .is_some_and(|s| !t.may_change_block(pos, s))
+            {
+                return;
+            }
             let mut count = 1 + t.env.random.next_int_bounded(2) + i32::from(age == 3);
             if t.mob_ref()
                 .equipment

@@ -16,6 +16,11 @@ pub use crate::state::presence::{
     Elsewhere, PLAYER_PROPS, PlayerValues, PlayersElsewhere, Presence, RemotePlayer, life,
 };
 
+pub use soulshale_world::tracking::may_see;
+
+/// The most entities one player is told to see otherwise than by their default.
+const MAX_TOLD: usize = 65_536;
+
 impl Presence {
     /// The respawns of this login: the player object an attached rocket follows across worlds.
     pub fn lives(&self) -> u32 {
@@ -44,6 +49,55 @@ impl Presence {
     /// Publishes an owner change to the entity flag immediately for command completions.
     pub fn set_hidden_by_default(&self, hidden: bool) {
         self.hidden.store(hidden, Ordering::Release);
+    }
+
+    /// Whether plugins told this player to see something otherwise than by its default; false
+    /// for nearly every player, and then nobody asks [`Presence::told`].
+    #[inline]
+    pub fn has_told(&self) -> bool {
+        self.has_told.load(Ordering::Acquire)
+    }
+
+    /// What plugins told this player about the entity or player `uuid`: to see it (true), not
+    /// to see it (false), or nothing (its default counts; [`may_see`]).
+    #[inline]
+    pub fn told(&self, uuid: u128) -> Option<bool> {
+        if !self.has_told() {
+            return None;
+        }
+        let told = self.told.read().unwrap_or_else(PoisonError::into_inner);
+        told.get(&uuid).copied()
+    }
+
+    /// Tells this player to see the entity or player `uuid` (or not), `None` to forget it.
+    /// `false` when it was told about too many already.
+    pub fn tell(&self, uuid: u128, visible: Option<bool>) -> bool {
+        if visible.is_none() && !self.has_told() {
+            return true;
+        }
+        let mut told = self.told.write().unwrap_or_else(PoisonError::into_inner);
+        match visible {
+            Some(visible) if told.len() < MAX_TOLD || told.contains_key(&uuid) => {
+                told.insert(uuid, visible);
+            }
+            Some(_) => return false,
+            None => {
+                told.remove(&uuid);
+            }
+        }
+        self.has_told.store(!told.is_empty(), Ordering::Release);
+        true
+    }
+
+    /// Everything plugins told this player ([`Presence::told`]).
+    pub fn all_told(&self) -> Vec<(u128, bool)> {
+        if !self.has_told() {
+            return Vec::new();
+        }
+        let told = self.told.read().unwrap_or_else(PoisonError::into_inner);
+        told.iter()
+            .map(|(&uuid, &visible)| (uuid, visible))
+            .collect()
     }
 
     /// Whether the player travels between worlds (out of one, not yet in another): what it
