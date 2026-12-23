@@ -1,0 +1,6 @@
+id = "switchy"
+name = "Switchy"
+version = "1.0.0"
+api = "1.0"
+library = "soulshale_switch_plugin"
+threading = "concurrent"
