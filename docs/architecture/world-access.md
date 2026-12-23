@@ -80,6 +80,7 @@ parallel chunk ticks need. Do not hand an entity tick `&mut Level`.
 - While a tick waits, the steps the chunk needs go before all other chunk work and the rest
   waits (`ChunkSystem::want`, `Jobs::Wanted`): in the usual order the chunk comes last, after
   everything the players' views still miss.
+  A wait that finds nothing to run for about half a second runs all jobs again.
 - Counter: `Chunks::sync_loads` (count and time waited); every load is logged at debug level
   with its chunk and wait, and a world with loads in the last minute logs one debug line
   (Paper prints neither; `/soul profile` shows the loads).

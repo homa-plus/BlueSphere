@@ -3,6 +3,17 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## Unreleased
+
+- The server no longer stands still for up to many seconds when a tick needs a chunk while many
+  players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
+  loaded area. That chunk is generated first now, before the players' views.
+- When a plugin cancels an event, for example a protection plugin, all plugins after it see that,
+  no matter whether they are Java, native or WebAssembly plugins. If you use plugins of more than
+  one kind, please update.
+- Programs that embed the server: a world whose stop could not save a player can be started again
+  in the same process, and the new start saves as usual.
+
 ## 0.1.0-beta.37
 
 ### Worlds
