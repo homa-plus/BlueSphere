@@ -1178,12 +1178,12 @@ pub fn with_host_from<R>(
 
 /// `LivingEntity.remove(KILLED)` → `triggerOnDeathMobEffects`: Oozing spawns slimes, Weaving
 /// spreads cobwebs, Wind Charged bursts (`WindChargedMobEffect.onMobRemoved`), then the
-/// effects are gone.
+/// effects are gone (Bukkit's `EntityPotionEffectEvent` with the cause `DEATH` per effect).
 pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
     if t.mob_ref().effects.is_empty() {
         return;
     }
-    let effects = t.mob().effects.take_all();
+    let effects: Vec<_> = t.mob_ref().effects.iter().cloned().collect();
     let pos = t.pos();
     for e in &effects {
         match e.effect {
@@ -1254,6 +1254,9 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
             _ => {}
         }
     }
+    active::clear_by(&mut MobHost { t: &mut *t }, active::effect_cause::DEATH);
+    // Cancelled events keep nothing: the map is emptied after them.
+    t.mob().effects.take_all();
 }
 
 /// The knockback multiplier of a Wind Charged burst (`AbstractWindCharge.EXPLOSION_DAMAGE_CALCULATOR`).

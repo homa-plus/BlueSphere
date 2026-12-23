@@ -33,7 +33,7 @@ mod names;
 mod reductions;
 mod rewards;
 
-pub use names::{attacker_name, custom_name_of, own_type_name_key, source_names};
+pub use names::{attacker_name, custom_name_of, own_type_name, source_names};
 pub(crate) use names::{custom_named_item, mob_name};
 mod knock;
 pub use knock::apply_knockback_by;

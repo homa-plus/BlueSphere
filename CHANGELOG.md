@@ -289,6 +289,10 @@ version shows its section.
   for Java plugins with the next Open Bukkit Layer.
 - The event of an unknown command says which RCON client sent it (plugin ABI `soulshale.events`
   1.56).
+- `PotionSplashEvent`, `LingeringPotionSplashEvent` and `ExpBottleEvent` name the block and face
+  that were hit, and the first two also come for potions without effects. `WaterBottleSplashEvent`
+  comes for every potion that breaks, as on Paper; cancelled, no fire goes out (plugin ABI
+  `soulshale.events` 1.59, for Java plugins with the next Open Bukkit Layer).
 
 ### Bedrock
 
@@ -463,6 +467,8 @@ version shows its section.
   EssentialsX. Before, they appeared only in the server console. As on Paper, output a plugin sends
   after its command ended is not sent. Native plugins: `Invocation::reply` answers over RCON too;
   the plugin ABI has `answer`, `hold_answer` and `release_answer` in `soulshale.commands` 1.9.
+- `/summon`, `/kill`, `/say` and the other messages name a falling block with its block ("Falling
+  Sand"), and death messages name a villager by its profession, as in Vanilla.
 
 ## 0.1.0-beta.36
 

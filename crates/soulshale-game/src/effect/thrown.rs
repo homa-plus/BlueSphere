@@ -382,7 +382,19 @@ fn on_hit(
         Game::aim_deflect(t.ents, target, owner, owner);
     }
     Game::land_event(t.env.out, t.level, id, owner, block.map(|(b, _)| b), at);
+    let broken = super::cloud::PotionBreak {
+        potion: id,
+        owner,
+        stack: &stack,
+        aabb: potion_box,
+        margin,
+        entity: hit_entity,
+        block,
+    };
+    // Its event comes before the water does anything, also to the fire around.
+    let water = super::cloud::water_splash(t.level, t.ents, t.env.data, &broken);
     if let Some((pos, face)) = block
+        && water.is_some()
         && PotionContents::of_stack(&stack).is_in(
             t.level.game_data(),
             soulshale_data::tags::potion::DOUSES_FIRE.name(),
@@ -401,18 +413,7 @@ fn on_hit(
             douse_fire(t, at.relative(d), owner);
         }
     }
-    super::cloud::potion_hit(
-        t.level,
-        t.ents,
-        t.env,
-        t.cx,
-        Some(id),
-        owner,
-        &stack,
-        potion_box,
-        margin,
-        hit_entity,
-    );
+    super::cloud::potion_hit(t.level, t.ents, t.env, t.cx, &broken, water);
     t.cx.discard_hit(id);
 }
 
@@ -569,3 +570,6 @@ pub(crate) fn enderman_potion_hurts(
     };
     Some(hurts)
 }
+
+#[cfg(test)]
+mod tests;

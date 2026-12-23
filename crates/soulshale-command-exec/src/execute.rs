@@ -1167,7 +1167,7 @@ fn made(env: &Env<'_>, kind: EntityTypeId, uuid: u128) -> Target {
         game_mode: soulshale_config::GameMode::Survival,
         kind,
         custom: None,
-        type_key: None,
+        type_name: None,
     }
 }
 

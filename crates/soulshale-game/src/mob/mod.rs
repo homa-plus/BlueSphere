@@ -96,7 +96,7 @@ pub use brain::behavior::swing as behavior_swing;
 pub use brain::{MemValue, MemoryType, brain};
 pub use combat::{
     MobHurt, attacker_name, blame_and_die, combat_tracker, custom_name_of, entity_source,
-    hurt as combat_hurt, mob_attack, own_type_name_key, source_names,
+    hurt as combat_hurt, mob_attack, own_type_name, source_names,
 };
 pub use common::{CommonGoal, target_anger_on_load, tell_neutral_mobs_player_died};
 pub use entity_nbt::{

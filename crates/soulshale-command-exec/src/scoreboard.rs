@@ -567,7 +567,9 @@ fn killed_by(
     if let Some(kind) = kind
         && let Some(p) = entities.player_mut(victim)
     {
-        p.stats.award(
+        // `ServerPlayer.die` counts the death after its killer.
+        p.stats.award_before(
+            soulshale_game::stats::custom::DEATHS,
             soulshale_game::stats::Stat::of(soulshale_game::stats::StatType::KilledBy, kind.0),
             1,
         );

@@ -5,6 +5,14 @@ use crate::prelude::*;
 decl! {
     types {}
     consts {
+        /// Since 1.59. What the water of a breaking potion does to an entity besides hurting it
+        /// (bits of [`PotionSplashEvent::water`]).
+        pub mod potion_water: u32 {
+            /// It puts out the burning entity.
+            EXTINGUISH = 1,
+            /// It gives the axolotl air.
+            REHYDRATE = 2,
+        }
         /// Why an entity spawns ([`EntitySpawnEvent::reason`]): Vanilla's `EntitySpawnReason`
         /// from 1 on.
         pub mod spawn_reason: u32 {
@@ -570,6 +578,17 @@ decl! {
             /// Their intensities (0 to 1) in the order of `entities`; changeable (0 leaves the
             /// entity out).
             pub intensities: ItemsMut<f64>,
+            /// Since 1.59. The entity the potion hit ([`Uuid::NIL`] for a block or none).
+            pub hit: Uuid,
+            /// Since 1.59. The block the potion hit.
+            pub pos: BlockPos,
+            /// Since 1.59. Its state ([`block_state::NONE`] when the potion hit no block).
+            pub state: BlockState,
+            /// Since 1.59. The face hit, one of [`face`].
+            pub face: u32,
+            /// Since 1.59. `POTION_WATER_SPLASH`: bits of [`potion_water`] in the order of
+            /// `entities`; changeable. Empty for the other kinds.
+            pub water: ItemsMut<u32>,
         }
         /// Since 1.8. A slot of an [`EquipmentChangeEvent`].
         pub struct EquipmentChange {

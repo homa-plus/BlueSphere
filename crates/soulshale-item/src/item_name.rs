@@ -50,6 +50,18 @@ pub fn description_id(item: u16) -> String {
     }
 }
 
+/// `Block.getDescriptionId`: `block.minecraft.<path>`; the wall variants of torches, signs, heads
+/// and banners are named like the standing block (`Blocks.wallVariant`), coral fans are not.
+pub fn block_description_id(block: soulshale_data::block::BlockId) -> String {
+    let name = block.name();
+    let path = name.rsplit(':').next().unwrap_or(name);
+    if path.contains("coral") {
+        format!("block.minecraft.{path}")
+    } else {
+        format!("block.minecraft.{}", path.replacen("wall_", "", 1))
+    }
+}
+
 /// A text component's wire value; the limit is `NbtAccounter`'s (more than the raw bytes).
 fn decode(bytes: &[u8]) -> Option<Component> {
     Component::decode_limited(&mut Reader::new(bytes), 2_097_152).ok()

@@ -1172,7 +1172,8 @@ impl EventKind for ProjectileHit {
 }
 
 ///  Since 1.3. A splash potion is about to apply its effects
-///  (`PotionSplashEvent`); cancellable.
+///  (`PotionSplashEvent`); cancellable. Since 1.59
+///  also of a potion without effects.
 #[derive(Debug)]
 pub enum PotionSplash {}
 
@@ -1190,6 +1191,21 @@ pub enum AreaEffectCloudApply {}
 
 impl EventKind for AreaEffectCloudApply {
     const KIND: u32 = abi::events::event::AREA_EFFECT_CLOUD_APPLY;
+    type Event<'a> = PotionSplashEvent<'a>;
+}
+
+///  Since 1.59. A splash or lingering potion of any contents breaks, before its water
+///  works (`PotionSplashEvent`: `entities` are those
+///  the water hurts, extinguishes or rehydrates, none for most potions; `intensities`
+///  1 for those it hurts, else 0; `water` what else it does). Cancellable: the water
+///  does nothing and puts out no fire. `POTION_SPLASH` or
+///  `LINGERING_SPLASH` follows;
+///  with both cancelled the potion breaks without particles and sound.
+#[derive(Debug)]
+pub enum PotionWaterSplash {}
+
+impl EventKind for PotionWaterSplash {
+    const KIND: u32 = abi::events::event::POTION_WATER_SPLASH;
     type Event<'a> = PotionSplashEvent<'a>;
 }
 

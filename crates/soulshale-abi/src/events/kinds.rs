@@ -377,13 +377,22 @@ decl! {
             /// A projectile hits something ([`ProjectileHitEvent`](crate::events::ProjectileHitEvent)); cancellable.
             PROJECTILE_HIT = 0x302,
             /// Since 1.3. A splash potion is about to apply its effects
-            /// ([`PotionSplashEvent`](crate::events::PotionSplashEvent)); cancellable.
+            /// ([`PotionSplashEvent`](crate::events::PotionSplashEvent)); cancellable. Since 1.59
+            /// also of a potion without effects.
             POTION_SPLASH = 0x303,
             /// Since 1.31. An area effect cloud is about to apply its effects to the living
             /// entities in reach ([`PotionSplashEvent`](crate::events::PotionSplashEvent):
             /// `potion` is the cloud, `shooter` its owner, every intensity 1; an intensity set
             /// to 0 leaves the entity out); cancellable: no entity is affected this time.
             AREA_EFFECT_CLOUD_APPLY = 0x304,
+            /// Since 1.59. A splash or lingering potion of any contents breaks, before its water
+            /// works ([`PotionSplashEvent`](crate::events::PotionSplashEvent): `entities` are those
+            /// the water hurts, extinguishes or rehydrates, none for most potions; `intensities`
+            /// 1 for those it hurts, else 0; `water` what else it does). Cancellable: the water
+            /// does nothing and puts out no fire. `POTION_SPLASH` or
+            /// [`LINGERING_SPLASH`](crate::events::gameplay_action::LINGERING_SPLASH) follows;
+            /// with both cancelled the potion breaks without particles and sound.
+            POTION_WATER_SPLASH = 0x305,
             /// An entity is about to mount a vehicle ([`VehicleEvent`](crate::events::VehicleEvent)); cancellable.
             VEHICLE_ENTER = 0x401,
             /// An entity is about to leave its vehicle ([`VehicleEvent`](crate::events::VehicleEvent)); cancellable where

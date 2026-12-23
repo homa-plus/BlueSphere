@@ -315,6 +315,18 @@ impl StatsCounter {
         self.scores.push((stat, ScoreChange::Add(count)));
     }
 
+    /// [`StatsCounter::award`] of an increase Vanilla awards before `later`, which was awarded
+    /// already: the plugins see it first while `later` has not fired yet.
+    pub fn award_before(&mut self, later: Stat, stat: Stat, count: i32) {
+        self.award(stat, count);
+        let mut fresh = self.scores.iter().skip(self.fired);
+        if let Some(at) = fresh.position(|&(s, _)| s == later)
+            && let Some(award) = self.scores.pop()
+        {
+            self.scores.insert(self.fired.saturating_add(at), award);
+        }
+    }
+
     /// A plugin's `setStatistic`: the value, and the scores of its criterion to it.
     #[inline]
     pub fn set_by_plugin(&mut self, stat: Stat, value: i32) {
@@ -629,6 +641,29 @@ mod tests {
         );
         assert_eq!(Stat::by_criteria_name("minecraft.mined:nope"), None);
         assert_eq!(Stat::by_criteria_name("foo:bar"), None);
+    }
+
+    #[test]
+    fn an_earlier_award_fires_first() {
+        let killed_by = Stat::of(StatType::KilledBy, 0);
+        let mut stats = StatsCounter::default();
+        stats.award(custom::DEATHS, 1);
+        stats.reset(custom::TIME_SINCE_DEATH);
+        stats.award_before(custom::DEATHS, killed_by, 1);
+        let mut fired = Vec::new();
+        let mut events = stats.prepare_new(true).unwrap();
+        events.fire_with(|stat, new, old| {
+            fired.push((stat, new, old));
+            false
+        });
+        assert_eq!(fired, [(killed_by, 1, 0), (custom::DEATHS, 1, 0)]);
+        stats.apply_new(events);
+        // A death that fired before keeps its place.
+        stats.award_before(custom::DEATHS, killed_by, 1);
+        assert_eq!(
+            stats.take_score_changes()[3],
+            (killed_by, ScoreChange::Add(1))
+        );
     }
 
     #[test]

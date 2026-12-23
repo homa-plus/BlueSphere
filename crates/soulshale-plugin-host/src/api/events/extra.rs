@@ -148,17 +148,30 @@ pub(crate) fn fire(
                 }
             );
         }
-        event::POTION_SPLASH | event::AREA_EFFECT_CLOUD_APPLY => potion_splash(e, text, c, h),
+        event::POTION_SPLASH | event::AREA_EFFECT_CLOUD_APPLY | event::POTION_WATER_SPLASH => {
+            potion_splash(e, text, c, conv, h);
+        }
         _ => more(e, text, c, conv, h),
     }
 }
 
-/// `POTION_SPLASH` and `AREA_EFFECT_CLOUD_APPLY`: the entities in reach and their intensities
-/// from `uuid=intensity;...` (UUIDs as 32 hex digits); changed intensities go back in the same
-/// form.
-fn potion_splash(e: &GameEvent<'_>, text: &mut TextSlot, c: &mut bool, h: Handlers<'_>) {
-    let (entities, mut intensities) = affected(e.text);
-    let before = intensities.clone();
+/// `POTION_SPLASH`, `AREA_EFFECT_CLOUD_APPLY` and `POTION_WATER_SPLASH`: the entities in reach,
+/// their intensities and what the water does to them from `uuid=intensity,water;...` (UUIDs as 32
+/// hex digits); changes go back in the same form. `source` is the entity hit, `pos`,
+/// `block_state` and `cause` the block and face.
+fn potion_splash(
+    e: &GameEvent<'_>,
+    text: &mut TextSlot,
+    c: &mut bool,
+    conv: &mut Conv,
+    h: Handlers<'_>,
+) {
+    let (entities, mut intensities, mut water) = affected(e.text);
+    if e.kind != event::POTION_WATER_SPLASH {
+        water.clear();
+    }
+    let before = (intensities.clone(), water.clone());
+    let state = conv.state_or(e.block_state, e.state);
     record!(
         h,
         c,
@@ -171,29 +184,44 @@ fn potion_splash(e: &GameEvent<'_>, text: &mut TextSlot, c: &mut bool, h: Handle
                 ptr: intensities.as_mut_ptr(),
                 len: intensities.len()
             },
+            hit: u(e.source),
+            pos: block_pos(e.pos),
+            state,
+            face: e.cause,
+            water: ItemsMut {
+                ptr: water.as_mut_ptr(),
+                len: water.len()
+            },
         }
     );
-    if intensities != before {
+    if (&intensities, &water) != (&before.0, &before.1) {
         let mut out = String::new();
-        for (id, i) in entities.iter().zip(&intensities) {
+        for (n, (id, i)) in entities.iter().zip(&intensities).enumerate() {
             if !out.is_empty() {
                 out.push(';');
             }
-            let _ = write!(out, "{:032x}={i}", id.to_u128());
+            let water = water.get(n).copied().unwrap_or(0);
+            let _ = write!(out, "{:032x}={i},{water}", id.to_u128());
         }
         text.set(NewText::Plain(out));
     }
 }
 
-/// The entities and intensities of `uuid=intensity;...`; malformed entries are skipped.
-fn affected(text: &str) -> (Vec<Uuid>, Vec<f64>) {
-    text.split(';')
-        .filter_map(|entry| {
-            let (id, intensity) = entry.split_once('=')?;
-            let id = u128::from_str_radix(id.trim(), 16).ok()?;
-            Some((u(id), intensity.trim().parse::<f64>().ok()?))
-        })
-        .unzip()
+/// The entities, intensities and water bits of `uuid=intensity,water;...`; malformed entries are
+/// skipped.
+fn affected(text: &str) -> (Vec<Uuid>, Vec<f64>, Vec<u32>) {
+    let mut out = (Vec::new(), Vec::new(), Vec::new());
+    for (id, intensity, water) in text.split(';').filter_map(|entry| {
+        let (id, does) = entry.split_once('=')?;
+        let (intensity, water) = does.split_once(',')?;
+        let id = u128::from_str_radix(id, 16).ok()?;
+        Some((id, intensity.parse().ok()?, water.parse().ok()?))
+    }) {
+        out.0.push(u(id));
+        out.1.push(intensity);
+        out.2.push(water);
+    }
+    out
 }
 
 #[allow(
