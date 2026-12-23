@@ -38,7 +38,7 @@ pub(crate) mod tests;
 pub use container::data::{menu_recipe, merchant_menu};
 pub use container::plugin::{
     open_bound, open_entity, open_merchant, open_player_storage, own_offers, prepare_bound,
-    set_own_offers, with_menu_owner,
+    prepare_entity, set_own_offers, with_menu_owner,
 };
 pub use container::{
     AnvilFields, ContainerView, MenuKind, Opener, SharedContainer, SharedItems, Storage,

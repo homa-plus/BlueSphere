@@ -1247,3 +1247,28 @@ fn replaced_contents_show_in_the_open_menu() {
     );
     assert_eq!(dropped(&level, "diamond"), 0);
 }
+
+/// A container a plugin opens rolls its loot table ahead of the plugin's open event, once.
+#[test]
+fn prepared_menus_have_their_loot() {
+    use crate::block::chest_loot::{entity_has_loot, has_loot};
+    use crate::block::spawner_tests::add_player;
+    use soulshale_config::GameMode;
+    install_data();
+    let parse = |s: &str| soulshale_nbt::snbt::parse_compound(s).expect("snbt");
+    let table = "LootTable:\"minecraft:chests/simple_dungeon\",LootTableSeed:7L";
+    let (mut level, _) = open_chest(&[]);
+    assert!(level.load_block_entity_nbt(CHEST, &parse(&format!("{{{table}}}"))));
+    assert!(level.load_entity(parse(&format!(
+        "{{id:\"minecraft:chest_minecart\",UUID:[I;0,0,0,9],Pos:[1.5d,-60.0d,1.5d],{table}}}"
+    ))));
+    let cart = level.entities.store.by_uuid(9).expect("cart");
+    let viewer = add_player(&mut level, Vec3::new(0.5, -60.0, 0.5), GameMode::Survival);
+    let name = soulshale_data::names::menu::GENERIC_9X3;
+    assert_eq!(
+        super::prepare_bound(&mut level, viewer, name, CHEST, 1),
+        Some(true)
+    );
+    assert_eq!(super::prepare_entity(&mut level, viewer, cart), Some(true));
+    assert!(!has_loot(&level, CHEST) && !entity_has_loot(&level, cart));
+}

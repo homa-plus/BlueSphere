@@ -66,8 +66,9 @@ impl Kept {
 
 /// Whether a key of saved block entity data is one another server or a mod adds and Vanilla
 /// never reads: Bukkit's persistent data (`PublicBukkitValues`), keys with a `Bukkit.`, `Paper.`
-/// or `Spigot.` prefix (but the records of a container's loot, which it saves itself) and mod data ([`crate::state::entities::mod_data_key`]). Soulshale keeps them
-/// on the block entity and saves them again.
+/// or `Spigot.` prefix (but the records of a container's loot, which it saves itself) and mod
+/// data ([`crate::state::entities::mod_data_key`]). Soulshale keeps them on the block entity and
+/// saves them again.
 pub fn foreign_key(key: &str) -> bool {
     key == "PublicBukkitValues"
         || key.starts_with("Bukkit.")

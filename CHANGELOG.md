@@ -163,6 +163,10 @@ version shows its section.
   readable after that, as on Paper (`LOOT_SEED`, `LOOT_LAST_FILLED` and `LOOT_NEXT_REFILL` of plugin ABI
   `soulshale.blocks` 1.16 and `soulshale.entities` 1.28). Who looted a container on Paper stays
   saved next to its loot table.
+- A chest, minecart or chest boat a plugin opens for a player rolls its loot table before the plugins'
+  open event, which shows the loot as on Paper instead of an empty container.
+- `/say`, `/me`, `/msg` and `/teammsg` name an entity a selector finds like Vanilla: with its own type and
+  its team's colours when you point at it, not as a player you can message.
 - Plugins name the command block of a command block minecart without renaming the minecart
   (`COMMAND_BLOCK_NAME`), and changing other data of the minecart no longer mixes up the two names.
 - Plugins can change the message of `/say`, `/me`, `/msg` and `/teammsg` also when another command

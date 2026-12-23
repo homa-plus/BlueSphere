@@ -6,7 +6,7 @@ use soulshale_command::error::CommandError;
 use soulshale_command::selector::EntitySelector;
 use soulshale_command::values::Anchor;
 use soulshale_command::{GameProfileArg, Message, Parsed, Source as _};
-use soulshale_game::player::{ChatMessage, display_name};
+use soulshale_game::player::ChatMessage;
 use soulshale_protocol::packets::play::clientbound::{LookAtEntity, PlayerLookAt};
 use soulshale_protocol::text::Component;
 
@@ -148,7 +148,7 @@ pub fn resolve_message(
     for part in &message.parts {
         let names = select::select(&part.selector, source, env)
             .into_iter()
-            .map(|t| display_name(&t.name, t.uuid))
+            .map(|t| t.display(env.global))
             .collect();
         if previous < part.start {
             out = out.append(Component::text(
