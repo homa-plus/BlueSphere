@@ -53,11 +53,12 @@ client gets shows only what the player may use. Texts are translatable
 | `/soulshale pregen [status]` | level 4 | The running pregenerations: done and total chunks, chunks per second, time left and the disk space used so far, with buttons to pause, continue and cancel. Progress also goes to the log and to the player who started it every 30 seconds. `/soulshale pregen pause [<world>]`, `continue [<world>]` (also `resume`) and `cancel [<world>]` act on one world, or every world without one. |
 | `/soulshale tunnel [status]` | level 4 | Play with friends without port forwarding ([tunnel](tunnel.md)): whether the tunnel to the relay is on, the address friends join (a click copies it), the relay, and why it waits or was refused. `/soulshale tunnel on` and `off` turn it on and off (`tunnel.enabled`, kept across restarts); with `online-mode=false` in `server.properties`, `on` refuses with a warning (anyone on the internet could join under any name, also as an operator, and the connections are not encrypted) until `/soulshale tunnel on confirm`, `/soulshale tunnel name <name>` asks the relay for an own name (`tunnel.name`), `/soulshale tunnel name` alone goes back to the name the relay gave. Also from the console. |
 | `/soulshale multiversion blocks [<version> [<page>]]` | level 4 | The stand-in blocks clients of older versions see ([`multiversion-blocks.toml`](configuration.md#stand-in-blocks-for-older-clients)). Without a version: the file's entries in effect, each with the versions whose clients see it. With a version (a release name like `1.21.4`): every block that version lacks and the block its clients see instead, in pages of ten, the file's choices marked. Also from the console. |
-| `/soulshale dump` | level 4 | Writes `dumps/dump-<date>.zip` for bug reports: version, system, tick times, worlds, plugins, threads, `soulshale.toml` and `server.properties` with every password, secret, token and key replaced by `<redacted>`, and the end of `logs/latest.log` with IP addresses masked. Nothing is uploaded; check the file before sharing it. |
+| `/soulshale dump` | level 4 | Writes `dumps/dump-<date>.zip` for bug reports: version, system, tick times, worlds, plugins, threads, `soulshale.toml` and `server.properties` with every password, secret, token and key, the seeds and the address of the resource pack replaced by `<redacted>`, and the end of `logs/latest.log` with IP addresses masked. Nothing is uploaded; check the file before sharing it. |
 
 Secrets (`proxy.velocity-secret`, `proxy.bungeeguard-tokens` and other keys marked secret) are
 shown as `<redacted>` in every answer, also in the console, and only the console can change
-them (not players and not RCON).
+them: not players, RCON, plugins or scheduled tasks. The same holds for the folders of backups
+and recordings and for where backups are uploaded (`backup.remote`).
 
 ## Vanilla commands and worlds
 
@@ -87,8 +88,9 @@ The plugins that ship next to the server (not part of it) bring their own comman
 `commands.blocked` in `soulshale.toml` lists commands nobody may run: not players, operators,
 command blocks, functions or the console. They are left out of the command tree players get,
 so they are not suggested either, and a player who types one gets Vanilla's "Unknown or
-incomplete command". An entry is a command (its namespaced name is blocked too) or a command
-with subcommands; an entry for `soulshale` also covers `/soul`:
+incomplete command". An entry is a command or a command with subcommands. It covers every name
+of the command: the namespaced one and the aliases (`teleport` also blocks `/tp`, `soulshale`
+also `/soul`). Commands of plugins can be blocked too:
 
 ```toml
 [commands]
@@ -98,7 +100,9 @@ blocked = ["stop", "save-off", "save-on", "soulshale pregen"]
 
 or as a variable: `SOULSHALE_COMMANDS__BLOCKED='["stop", "soulshale pregen"]'`. The list is read
 at the start. Only the source `admin` of the [control socket](control-socket.md) runs blocked
-commands.
+commands or changes the list with `/soulshale config`; else change it in the file. With
+`soulshale restart` or `soulshale backup` blocked, `/soulshale schedule` adds and runs no such
+tasks; those in `soulshale.toml` still run at their times.
 
 ## Finding lag
 

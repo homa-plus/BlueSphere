@@ -96,7 +96,10 @@ mod windows {
     /// Logs the crash record of process `pid`, if Windows has one.
     #[cfg(windows)]
     pub(super) fn report(pid: u32) {
-        let output = std::process::Command::new("wevtutil")
+        // By its path: a bare name also finds a program in the current folder.
+        let system = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        let wevtutil = std::path::Path::new(&system).join(r"System32\wevtutil.exe");
+        let output = std::process::Command::new(wevtutil)
             .args([
                 "qe",
                 "Application",

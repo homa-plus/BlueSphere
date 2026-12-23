@@ -5,7 +5,8 @@
 //! `search <text>` finds keys. The keys come from the rule catalogue, the same one that
 //! generates `docs/configuration.md`, so new rules appear here by themselves.
 //!
-//! Secrets are never shown and only the console may change them. Everything that reads or
+//! Secrets are never shown and only the console may change them, like the folders and the
+//! storage of backups ([`may_change`]). Everything that reads or
 //! writes the configuration runs on the server thread, like `soulshale reload config`.
 
 use soulshale_command::SuggestionsBuilder;
@@ -17,6 +18,7 @@ use soulshale_config::{Config, SOULSHALE_FILE, toml};
 use soulshale_protocol::text::style;
 use soulshale_protocol::text::{ClickEvent, Component};
 
+use super::BLOCKED_LEVEL;
 use super::soulshale_cmd::{not_running, t};
 use super::source::{CommandSource, SourceKind};
 use crate::global::Global;
@@ -66,9 +68,7 @@ pub(super) fn run(
         }
         SoulshaleOp::ConfigReset => {
             let path = key(arg("key"))?;
-            if console_only_key(&path) && !console(source) {
-                return Err(console_only(&path));
-            }
+            may_change(&path, source)?;
             let source = source.clone();
             handle.run_global(move |s: &mut Server| {
                 for line in reset(s, &path) {
@@ -103,9 +103,10 @@ fn dimensions(server: &Server) -> Vec<String> {
         .collect()
 }
 
-/// Whether the sender is the server console (secrets may be changed there only, not over RCON).
+/// Whether the command was typed at the server console (not over RCON, by a scheduled task or a
+/// plugin).
 fn console(source: &CommandSource) -> bool {
-    matches!(source.kind, SourceKind::Console)
+    source.attended && matches!(source.kind, SourceKind::Console)
 }
 
 /// A failure with a plain text.
@@ -116,35 +117,53 @@ fn failure(text: impl Into<String>) -> CommandError {
     )
 }
 
-/// Folders the server writes into and deletes from: like secrets, changed from the console
-/// only (not in game, not over RCON).
-const FOLDER_KEYS: &[&str] = &["backup.directory", "debug.session-recording-dir"];
+/// Where the server writes to and deletes from: like secrets, changed from the console only
+/// (not in game, not over RCON).
+const TARGET_KEYS: &[&str] = &[
+    "backup.directory",
+    "backup.remote.endpoint",
+    "backup.remote.bucket",
+    "backup.remote.prefix",
+    "backup.remote.region",
+    "backup.remote.path-style",
+    "debug.session-recording-dir",
+];
 
-/// Whether a key may only be changed from the console.
-fn console_only_key(path: &KeyPath) -> bool {
-    path.secret() || FOLDER_KEYS.contains(&path.key())
-}
+/// The list that binds the console too: changed by the `admin` source of the control socket or
+/// in the file.
+const BLOCKED_KEY: &str = "commands.blocked";
 
-fn console_only(path: &KeyPath) -> CommandError {
-    let (key, fallback) = if path.secret() {
-        (
+/// Whether `source` may change a key.
+fn may_change(path: &KeyPath, source: &CommandSource) -> Result<(), CommandError> {
+    let refused = if path.key() == BLOCKED_KEY {
+        (source.level < BLOCKED_LEVEL).then_some((
+            "config.file_only",
+            "%s also binds the console: change it in soulshale.toml",
+        ))
+    } else if console(source) {
+        None
+    } else if path.secret() {
+        Some((
             "config.console_only",
             "%s is a secret and can only be changed from the console",
-        )
+        ))
     } else {
-        (
-            "config.console_only_folder",
-            "%s is a folder of the server and can only be changed from the console",
-        )
+        TARGET_KEYS.contains(&path.key()).then_some((
+            "config.console_only_target",
+            "%s decides where the server writes and can only be changed from the console",
+        ))
     };
-    CommandError::new(
+    let Some((key, fallback)) = refused else {
+        return Ok(());
+    };
+    Err(CommandError::new(
         "%s",
         vec![ErrArg::Component(Box::new(t(
             key,
             fallback,
             vec![super::soulshale_cmd::plain(path.display())],
         )))],
-    )
+    ))
 }
 
 /// The key of a command, or an error naming similar keys.
@@ -167,9 +186,7 @@ fn key(text: &str) -> Result<KeyPath, CommandError> {
 fn setting(text: &str, source: &CommandSource) -> Result<(KeyPath, toml::Value), CommandError> {
     let (key_text, value) = text.split_once(' ').unwrap_or((text, ""));
     let path = key(key_text)?;
-    if console_only_key(&path) && !console(source) {
-        return Err(console_only(&path));
-    }
+    may_change(&path, source)?;
     if value.trim().is_empty() {
         return Err(failure(format!(
             "{}: missing value; allowed: {}",

@@ -285,6 +285,9 @@ pub struct CommandSource {
     /// The server's handle and operator tools, for the suggestions of the operator commands.
     pub frame: Arc<dyn crate::CommandFrame>,
     pub kind: SourceKind,
+    /// Typed at the server console, unlike what runs as the console for someone else
+    /// (scheduled tasks, plugins).
+    pub attended: bool,
     /// The sender at creation, independent of changes by execute as, at or positioned.
     sender_location: Option<(u128, soulshale_plugin_host::Location)>,
     /// Permission level 0..=4.
@@ -742,6 +745,7 @@ impl CommandSource {
             frame,
             sender_location,
             kind,
+            attended: false,
             level,
             world,
             pos,

@@ -72,8 +72,9 @@ What to know:
 
 1. It asks GitHub's release list at once (not waiting for the daily check) for the newest
    build of `updates.channel` for this server's Minecraft version.
-2. It downloads that build in the background, verifies it against the release's `SHA256SUMS`
-   and puts it next to the server program as `<name>.new`, exactly like `updates.auto-update`.
+2. It downloads that build in the background, checks the signature of the release's
+   `SHA256SUMS` (made by the project's own build workflow for exactly this version), verifies
+   the download against it and puts it next to the server program as `<name>.new`, exactly like `updates.auto-update`.
    The ticks go on meanwhile.
 3. It runs the new program once (`<name>.new version`) and then schedules the restart like
    `/soulshale restart update`, with the countdown of `restart.countdown`.
@@ -101,7 +102,8 @@ The answers:
   program was built from source (not the release's binary: build the new version yourself or
   download it and replace the program), the server runs in a container whose image holds the
   program (pull the new image and recreate the container), the download failed or did not
-  match its checksum (nothing is left behind), or another update download is running.
+  match its checksum, the release is not signed or its signature is not valid (nothing is left
+  behind, and nothing of it ran), or another update download is running.
 - On Windows and macOS (and with `restart.keep-players = false`) the server cannot restart
   into the new program in the same process: after the countdown it exits with
   `restart.exit-code` (75), and the answer says that the start script, panel, systemd,

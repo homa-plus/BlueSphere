@@ -43,7 +43,7 @@ Keys of a task (`[schedule.tasks.<name>]`, the name has 1 to 32 letters, digits,
 | `type` | `restart`, `backup`, `announce`, `command` | What the task does. |
 | `when` | see below | When it runs. |
 | `text` | text | `announce`: the message; `restart`: the reason in the countdown (optional). |
-| `command` | command line | `command`: run as the console, with or without `/`. |
+| `command` | command line | `command`: run as the console, with or without `/`. Settings that only the console may change (secrets, folders, where backups go) are not changed by a task. |
 | `action-bar` | `true`/`false` (default `false`) | `announce`: above the hotbar instead of the chat. |
 | `paused` | `true`/`false` (default `false`) | A paused task does not run (`/soulshale schedule pause`). |
 | `catch-up` | `true`/`false` (default `true` for backups, else `false`) | A run missed while the server was off, asleep or suspended runs once after the start. Never for restarts. |

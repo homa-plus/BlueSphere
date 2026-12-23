@@ -294,6 +294,26 @@ version shows its section.
 - The console shows the chat message of a completed advancement ("Steve has made the advancement
   [Diamonds!]"), as on Paper.
 
+### Updates and settings
+
+- `/soulshale update`, `updates.auto-update` and the downloads of the plugin build check that a
+  release was built and signed by the project before anything of it runs. A release without a
+  valid signature is not installed, and the answer says why. All releases since 0.1.0-beta.8 are
+  signed, development builds since 23 December 2026.
+- The install script writes `server.properties` and `eula.txt` as the server's own user. With
+  `cosign` on the machine it accepts only a release signed for exactly the chosen version, else it
+  says that the signature was not checked. `--require-signature` stops without `cosign`.
+- `commands.blocked` covers every name of a command (`teleport` also blocks `/tp`) and the commands
+  of plugins. If you block `soulshale restart` or `soulshale backup`, nobody can add or run a
+  scheduled task for it by command; the tasks in `soulshale.toml` still run. The list itself is
+  changed in the file or by the source `admin` of the control socket.
+- Where backups are uploaded (`backup.remote`) is changed from the console only, like secrets and
+  folders. Commands of scheduled tasks and plugins do not count as the console for this.
+- `/soulshale dump` leaves out seeds, the address of the resource pack and IPv6 addresses.
+- `plugins.openbukkit.pins` checks every `*.jar` file in `plugins/`, also damaged ones.
+- A session recording (`debug.session-recording`) starts at most every ten minutes and not when the
+  disk has too little space for the copy of the worlds.
+
 ### Fixes
 
 - The server no longer stands still for up to many seconds when a tick needs a chunk while many

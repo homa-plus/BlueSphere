@@ -113,15 +113,23 @@ fn install_dev(plugins: &Path, rules: &OpenBukkitRules, tag: &str, installed: Op
 }
 
 /// The layer archive of the development build `tag` for this platform, with its SHA-256 from
-/// the build's `SHA256SUMS`.
+/// the build's signed `SHA256SUMS`.
 fn dev_archive(tag: &str) -> Result<Archive> {
     let file = dev_file();
-    let sums = crate::layer_setup::agent()
-        .get(format!("{DEV_DOWNLOADS}{tag}/SHA256SUMS"))
-        .call()
-        .and_then(|r| r.read_to_string(1 << 20))
-        .map_err(|e| format!("SHA256SUMS: {e}"))?;
-    let sha256 = dev_checksum(&sums, &file).ok_or_else(|| format!("{tag} has no {file}"))?;
+    let read = |name: &str| {
+        crate::layer_setup::agent()
+            .get(format!("{DEV_DOWNLOADS}{tag}/{name}"))
+            .call()
+            .and_then(|r| r.read_to_string(soulshale_release::MAX_SIZE))
+            .map_err(|e| format!("{name}: {e}"))
+    };
+    let sums = soulshale_release::verify(
+        read(soulshale_release::SUMS)?,
+        read(soulshale_release::SIGNATURE)?.as_bytes(),
+        &soulshale_release::dev_build_signer(),
+        &soulshale_release::Authority::SIGSTORE,
+    )?;
+    let sha256 = sums.sha256(&file)?;
     Ok(Archive {
         version: tag.to_owned(),
         url: format!("{DEV_DOWNLOADS}{tag}/{file}"),
@@ -139,18 +147,27 @@ fn dev_file() -> String {
     )
 }
 
-/// The SHA-256 `SHA256SUMS` names for `file`.
-fn dev_checksum(sums: &str, file: &str) -> Option<String> {
-    sums.lines()
-        .filter_map(|line| line.split_once(char::is_whitespace))
-        .find(|(_, name)| name.trim_start().trim_start_matches('*') == file)
-        .map(|(hash, _)| hash.to_ascii_lowercase())
-        .filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+/// Every file the layer opens as a plugin: named `*.jar` (also just `.jar`), whatever is in it.
+/// What a jar holds is not asked here, since Java may read a damaged archive differently.
+fn jar_files(plugins: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(plugins) else {
+        return Vec::new();
+    };
+    let mut jars: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+            name.ends_with(".jar") && !e.path().is_dir()
+        })
+        .map(|e| e.path())
+        .collect();
+    jars.sort();
+    jars
 }
 
 /// Whether the Bukkit jars in `plugins` may run: always without `plugins.openbukkit.pins`, else only
-/// when every jar's SHA-256 is pinned. Logs the jars that are not. Checked at the start and
-/// before every `soulshale plugins` operation that loads jars.
+/// when the SHA-256 of every jar file there is pinned. Logs the jars that are not. Checked at the
+/// start and before every `soulshale plugins` operation that loads jars.
 pub fn jars_allowed(plugins: &Path, rules: &OpenBukkitRules) -> bool {
     let pins: Vec<String> = rules
         .pins
@@ -168,7 +185,7 @@ pub fn jars_allowed(plugins: &Path, rules: &OpenBukkitRules) -> bool {
         return true;
     }
     let mut allowed = true;
-    for jar in loader::bukkit_jars(plugins) {
+    for jar in jar_files(plugins) {
         let sha256 = sha256_file(&jar).unwrap_or_default();
         if !pins.contains(&sha256) {
             log::error!(
@@ -766,6 +783,15 @@ mod tests {
             &plugins,
             &rules(format!("A.jar={a}, {}", b.to_uppercase()))
         ));
+        // What the layer opens too: a jar without a name and one this server cannot read.
+        for name in [".jar", "C.jar"] {
+            fs::write(plugins.join(name), "no archive").unwrap();
+            assert!(
+                !jars_allowed(&plugins, &rules(format!("{a},{b}"))),
+                "{name}"
+            );
+            fs::remove_file(plugins.join(name)).unwrap();
+        }
         let _ = fs::remove_dir_all(&plugins);
     }
 }
