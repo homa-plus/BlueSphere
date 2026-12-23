@@ -220,7 +220,7 @@ pub(super) fn server_dir(spec: &WorldSpec) -> Result<PathBuf, String> {
     )
     .map_err(io)?;
     let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
+        || crate::golden::workspace_root().join("target/vanilla-cache"),
         PathBuf::from,
     );
     let cache = std::fs::canonicalize(&cache).unwrap_or(cache);

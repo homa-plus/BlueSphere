@@ -215,7 +215,8 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let (bin_dir, base) = if let Some(dir) = &o.prebuilt {
         (dir.clone(), dir.join("loadtest-weak"))
     } else {
-        let mut build = vec!["build", "--locked", "--profile", o.profile, "-p", "loadbot"];
+        let mut build = vec!["-p", "loadbot"];
+        let mut programs = vec!["loadbot"];
         if o.binary.is_none() {
             // The allocator of the release builds: the memory figures and the memory gate
             // are those of the server users run.
@@ -225,10 +226,10 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
                 "--features",
                 "soulshale/release-allocator",
             ]);
+            programs.push("soulshale");
         }
-        crate::devenv::run(crate::devenv::cargo(root).args(&build))?;
         (
-            crate::target_dir(root).join(o.profile),
+            crate::devenv::build_programs(root, o.profile, &build, &programs)?,
             crate::target_dir(root).join("loadtest-weak"),
         )
     };

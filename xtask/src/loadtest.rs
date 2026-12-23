@@ -307,9 +307,11 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     }
     let o = parse(args)?;
     let host = bench_host()?;
-    let mut build = vec!["build", "--locked", "--profile", o.profile, "-p", "loadbot"];
+    let mut build = vec!["-p", "loadbot"];
+    let mut programs = vec!["loadbot".to_owned()];
     if o.deploy && o.binary.is_none() && o.targets.contains(&Target::Soulshale) {
         build.extend(["-p", "soulshale"]);
+        programs.push("soulshale".to_owned());
     }
     let packages = o
         .plugins
@@ -317,8 +319,9 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         .map(|p| package_name(&p.dir))
         .collect::<Result<Vec<_>>>()?;
     build.extend(packages.iter().flatten().flat_map(|p| ["-p", p.as_str()]));
-    crate::devenv::run(crate::devenv::cargo(root).args(&build))?;
-    let bin_dir = crate::target_dir(root).join(o.profile);
+    programs.extend(packages.iter().flatten().map(|p| plugin_file(p)));
+    let programs: Vec<_> = programs.iter().map(String::as_str).collect();
+    let bin_dir = crate::devenv::build_programs(root, o.profile, &build, &programs)?;
     let mut specs = o.movements.clone();
     specs.dedup();
     for spec in &specs {
