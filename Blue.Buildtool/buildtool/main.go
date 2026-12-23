@@ -178,7 +178,7 @@ func build(r *bt.Runner, prof bt.Profile, enableVrFs bool, buildDir, distDir str
 		mounted, err = mountPQFS(buildDir, pkgs)
 	}
 
-	if enableVrFs || err != nil {
+	if !enableVrFs || err != nil {
 		if !enableVrFs {
 			say(-1, "virtual filesystem unavailable: %v; falling back to package extraction", err)
 		}
