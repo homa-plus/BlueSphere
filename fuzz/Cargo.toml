@@ -23,6 +23,8 @@ soulshale-protocol = { path = "../crates/soulshale-protocol" }
 
 [profile.release]
 debug = 1
+# An overflow in a length or an index is a finding, not a silent wrong value.
+overflow-checks = true
 
 [[bin]]
 name = "nbt_read"
