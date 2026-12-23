@@ -12,7 +12,7 @@ use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::game_events::events;
-use crate::hooks::LentLevel;
+use crate::hooks::HookWorld;
 use crate::inventory_events;
 use crate::item::ItemStack;
 use crate::output::GameEventContext;
@@ -183,14 +183,14 @@ fn use_item_on(
 
 /// A book of `player`'s `stack` goes on the lectern, behind Paper's
 /// `PlayerInsertLecternBookEvent`: a cancelled one stays in the hand, plugins may change the
-/// book placed. It takes the place of a book the handlers put on the lectern, as on Paper;
-/// it stays in the hand when they took the lectern away (Paper loses it).
+/// book placed. The level is only read: the player acts out of it, and what the handlers write
+/// to the inventory must wait until the player is back.
 fn insert_book(level: &mut Level, pos: BlockPos, player: EntityId, stack: &mut ItemStack) {
     let mut placed = None;
     if let Some(hooks) = level.hooks_for(EventKind::LecternInsert) {
         let uuid = level.entities.store.get(player).map_or(0, |e| e.uuid());
         match inventory_events::lectern(
-            |ev| hooks.event_level(&mut LentLevel::of(level), ev),
+            |ev| hooks.event(HookWorld::of(level), ev),
             EventKind::LecternInsert,
             uuid,
             pos,

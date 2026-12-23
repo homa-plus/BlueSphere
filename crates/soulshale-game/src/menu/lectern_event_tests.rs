@@ -28,6 +28,11 @@ impl GameHooks for On {
         kind == self.0
     }
 
+    /// The level is only read here: `.1` gets one of its own.
+    fn event(&self, _: HookWorld<'_>, ev: &mut Event) {
+        (self.1)(&mut level_with(POS, blocks::LECTERN.default_state()), ev);
+    }
+
     fn event_lent(&self, _: HookWorld<'_>, ev: &mut Event, _: u128, lent: &mut dyn LentMenu) {
         (self.1)(lent.level_mut().expect("the menu lends its level"), ev);
     }
@@ -182,13 +187,5 @@ fn an_inserted_book_stays_in_the_hand_or_lies_on_the_lectern() {
     let (level, hand) = insert(|_, _| {});
     assert_eq!((hand, on_lectern(&level).count), (1, 1));
     let (level, hand) = insert(|_, ev| ev.cancelled = true);
-    assert_eq!((hand, on_lectern(&level).count), (2, 0));
-    // The player's book takes the place of the handler's.
-    let (level, hand) = insert(|level, _| {
-        assert!(place_book(level, None, POS, stack("written_book", 1)));
-    });
-    assert_eq!(hand, 1);
-    assert_eq!(on_lectern(&level).item, stack("writable_book", 1).item);
-    let (level, hand) = insert(break_lectern);
     assert_eq!((hand, on_lectern(&level).count), (2, 0));
 }
