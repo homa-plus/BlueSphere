@@ -362,7 +362,10 @@ flowchart TD
   the owner's step goes on and serves the holder's call at its next safe point. The handler's
   event state (taking the rest of the dispatch, its changes) goes along and back. A thread that
   would decline a request through such a lock wait, or through a thread running a handed call,
-  waits instead and wakes the lock waiter. Running the call on the holder rather than lending
+  waits instead and wakes the lock waiter. While a thread runs a handed call inside a wait for a
+  world, nobody lends that world to the wait, which could not take it before the call ends. A
+  thread that handed its own call over and is handed another one meanwhile takes its call back if
+  nobody runs it yet, and its worlds as soon as it ended. Running the call on the holder rather than lending
   the lock to the owner keeps the plugin's own monitors reentrant, as on Paper. Only with
   contention: an uncontended lock runs no new code.
   The same way out ends every other cycle through a plugin's lock: two threads that each hold
