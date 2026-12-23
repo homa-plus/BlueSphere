@@ -5,9 +5,9 @@
 //  2. запускает check_env (и setup_env при необходимости);
 //  3. находит core и plugins, читает манифесты и строит distinfo;
 //  4. сравнивает distinfo с вшитым в результат сборки: при совпадении сразу run;
-//  5. иначе: пишет файлы пакетов в build, применяет prepare-инструменты,
-//     diff и generate-инструменты, запускает build, копирует результат в dist
-//     и вшивает distinfo;
+//  5. иначе монтирует пакеты как виртуальную ФС (при неудаче использует старую
+//     распаковку), применяет prepare-инструменты, diff и generate-инструменты,
+//     запускает build, копирует результат в dist и вшивает distinfo;
 //  6. запускает run.
 package main
 
@@ -146,9 +146,6 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	// if err := os.WriteFile(filepath.Join(distDir, "distinfo"), info, 0o644); err != nil {
-	// 	return err
-	// }
 	say(4, "procedure for application: %s", strings.Join(packageIDs(order), " -> "))
 
 	// Шаги 3–4: сравнение с вшитым distinfo результата.
@@ -170,25 +167,75 @@ func run() error {
 	return r.Interactive(prof.Run.Command, distDir)
 }
 
-// build — шаг 5: запись пакетов, инструменты и diff, сборка и копирование результата.
-func build(r *bt.Runner, prof bt.Profile, buildDir, distDir string, pkgs, order []*bt.Package, info []byte, say bt.Printer) error {
-	if err := bt.WritePackages(buildDir, pkgs, say); err != nil {
+// build пытается открыть пакеты через WinFsp/cgofuse. При любой ошибке
+// инициализации или монтирования возвращается к прежней физической распаковке.
+func build(r *bt.Runner, prof bt.Profile, buildDir, distDir string, pkgs, order []*bt.Package, info []byte, say bt.Printer) (resultErr error) {
+	mounted, err := mountPQFS(buildDir, pkgs)
+	if err != nil {
+		say(-1, "virtual filesystem unavailable: %v; falling back to package extraction", err)
+		return buildInDir(r, prof, buildDir, distDir, pkgs, order, info, say, true)
+	}
+	defer func() {
+		if err := mounted.Close(); err != nil && resultErr == nil {
+			resultErr = fmt.Errorf("unmounting package filesystem: %w", err)
+		}
+	}()
+
+	workDir := mounted.mountpoint
+	previousEnv := r.Env
+	r.Env = setBuildDirEnv(r.Env, workDir)
+	defer func() {
+		r.Env = previousEnv
+	}()
+	say(3, "package filesystem mounted: %s", workDir)
+	return buildInDir(r, prof, workDir, distDir, pkgs, order, info, say, false)
+}
+
+func setBuildDirEnv(env []string, buildDir string) []string {
+	result := make([]string, 0, len(env)+1)
+	replaced := false
+	for _, value := range env {
+		if strings.HasPrefix(value, "BT_BUILD=") {
+			if !replaced {
+				result = append(result, "BT_BUILD="+buildDir)
+				replaced = true
+			}
+			continue
+		}
+		result = append(result, value)
+	}
+	if !replaced {
+		result = append(result, "BT_BUILD="+buildDir)
+	}
+	return result
+}
+
+// buildInDir содержит общий pipeline для виртуального и legacy-режимов.
+// В виртуальном режиме записи в mountpoint сохраняются в обычном buildDir,
+// а при последующем чтении имеют приоритет над данными .pq.
+func buildInDir(r *bt.Runner, prof bt.Profile, workDir, distDir string, pkgs, order []*bt.Package, info []byte, say bt.Printer, extract bool) error {
+	if extract {
+		if err := bt.WritePackages(workDir, pkgs, say); err != nil {
+			return err
+		}
+	}
+	if err := bt.RunTools(r, workDir, order, bt.PhasePrepare, say); err != nil {
 		return err
 	}
-	if err := bt.RunTools(r, buildDir, order, bt.PhasePrepare, say); err != nil {
+	// ApplyDiffs читает исходник из текущего view и записывает результат обратно.
+	// В виртуальном режиме эта запись проходит в disk-backed overlay, поэтому
+	// все последующие diff и инструменты видят уже изменённый файл с диска.
+	if err := bt.ApplyDiffs(workDir, order, applyPatch, say); err != nil {
 		return err
 	}
-	if err := bt.ApplyDiffs(buildDir, order, applyPatch, say); err != nil {
-		return err
-	}
-	if err := bt.RunTools(r, buildDir, order, bt.PhaseGenerate, say); err != nil {
+	if err := bt.RunTools(r, workDir, order, bt.PhaseGenerate, say); err != nil {
 		return err
 	}
 	say(3, "build: %s", prof.Build.Command)
-	if err := r.Shell(prof.Build.Command, buildDir); err != nil {
+	if err := r.Shell(prof.Build.Command, workDir); err != nil {
 		return err
 	}
-	dst, err := bt.ProduceArtifact(buildDir, distDir, prof.Build.Result, info, embedDistinfo, say)
+	dst, err := bt.ProduceArtifact(workDir, distDir, prof.Build.Result, info, embedDistinfo, say)
 	if err != nil {
 		return err
 	}
