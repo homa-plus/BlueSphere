@@ -112,6 +112,7 @@ impl World {
 
 /// A block state as a number of this server run (`blocks.parse_state`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(transparent)]
 pub struct BlockState(pub abi::BlockState);
 
 impl BlockState {
@@ -202,8 +203,8 @@ fn split_state(text: &str) -> (&str, impl Iterator<Item = (&str, &str)>) {
 /// A world on the owner of the context.
 #[derive(Clone, Copy, Debug)]
 pub struct WorldMut<'c> {
-    ctx: &'c Ctx<'c>,
-    world: WorldHandle,
+    pub(crate) ctx: &'c Ctx<'c>,
+    pub(crate) world: WorldHandle,
 }
 
 impl Props for WorldMut<'_> {

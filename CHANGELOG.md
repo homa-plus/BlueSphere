@@ -64,6 +64,9 @@ version shows its section.
 
 ### Plugins
 
+- Native plugins read and write whole chunk sections with safe calls and a reusable buffer
+  (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
+  in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).
 - A menu a plugin opens over another player's inventory or ender chest stays open when that player
   dies and respawns, also in another world, as on Paper. Items put into the inventory on the death
   screen are kept.
