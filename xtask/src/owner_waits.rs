@@ -110,6 +110,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "a thread of the configuration event owns no world",
     ),
     (
+        "crates/soulshale-plugin-bridge/src/resources.rs",
+        "ended.recv_timeout(INTERVAL)",
+        "the thread that reads the memory and CPU use owns no world",
+    ),
+    (
         "crates/soulshale-server/src/blocks.rs",
         ".join()",
         "loading the game data at start, before the worlds exist",

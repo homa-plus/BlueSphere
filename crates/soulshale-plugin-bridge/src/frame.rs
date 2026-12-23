@@ -48,6 +48,8 @@ pub struct PluginParts {
     pub worlds: crate::world_slots::WorldSlots,
     /// The registry tags as `/reload` replaces them: hook views read them (a structure search).
     pub tags: soulshale_command_exec::systems::SharedTags,
+    /// The memory and CPU use of the process, read once a plugin asks.
+    pub(crate) resources: crate::resources::ResourceUse,
 }
 
 impl PluginParts {
@@ -73,6 +75,7 @@ impl PluginParts {
             input_waiting: std::sync::atomic::AtomicBool::new(false),
             worlds: crate::world_slots::WorldSlots::default(),
             tags,
+            resources: crate::resources::ResourceUse::default(),
         }
     }
 }
