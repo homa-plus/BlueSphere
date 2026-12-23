@@ -69,7 +69,17 @@ fn input_named(name: &str) -> Option<ContainerInput> {
     })
 }
 
-/// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`, `!pick <x> <y> <z>`: a
+/// The hand the word at `i` names: `off`, else the main hand.
+fn hand(words: &[&str], i: usize) -> Hand {
+    if words.get(i) == Some(&"off") {
+        Hand::OffHand
+    } else {
+        Hand::MainHand
+    }
+}
+
+/// Sends one `say` text: a block action (`!dig`, `!use <x> <y> <z> [face [main|off [yaw pitch]]]`: with a
+/// look the item is used right after, as a client does that expects nothing of the block, `!slot`, `!pick <x> <y> <z>`: a
 /// middle click on the block), a click into the menu
 /// `screen` opened last (`!click <slot> [button]`, `!clicks <slot> ...` at once,
 /// `!button <id>`, `!shift <slot>`, `!number <slot> <key>`
@@ -121,7 +131,7 @@ pub(crate) fn say(
         Some("!use") => {
             if let Some(pos) = pos() {
                 conn.queue(&UseItemOn {
-                    hand: Hand::MainHand,
+                    hand: hand(&words, 5),
                     pos,
                     face: num(4).unwrap_or(1),
                     cursor_x: 0.5,
@@ -131,6 +141,16 @@ pub(crate) fn say(
                     world_border_hit: false,
                     sequence: next(sequence),
                 })?;
+                if let (Some(yaw), Some(pitch)) = (num(6), num(7)) {
+                    #[allow(clippy::cast_precision_loss, reason = "whole degrees")]
+                    let (y_rot, x_rot) = (yaw as f32, pitch as f32);
+                    conn.queue(&UseItem {
+                        hand: hand(&words, 5),
+                        sequence: next(sequence),
+                        y_rot,
+                        x_rot,
+                    })?;
+                }
             }
         }
         Some("!slot") => {
