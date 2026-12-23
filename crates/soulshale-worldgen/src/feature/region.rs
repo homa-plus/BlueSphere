@@ -235,14 +235,15 @@ impl<'a> WorldGenRegion<'a> {
         self.far = far;
     }
 
-    /// Whether every block write must be reported: to the live world or the record. Writes
-    /// straight into a section then go through [`Self::set_reported_section_block`].
+    /// Whether every block write must be reported: to the live world, the record or the plugins'
+    /// transformers of a structure part. Writes straight into a section then go through
+    /// [`Self::set_reported_section_block`].
     pub(crate) fn reports_writes(&self) -> bool {
-        self.live.is_some() || self.journal.is_some()
+        self.live.is_some() || self.journal.is_some() || self.structure_writes.is_some()
     }
 
     /// A block written straight into a section (`LevelChunkSection.setBlockState`) while
-    /// [`Self::reports_writes`]: it goes to the live world or into the record with
+    /// [`Self::reports_writes`]: it goes to the live world or into the records with
     /// [`flags::SECTION`].
     pub(crate) fn set_reported_section_block(&mut self, pos: BlockPos, state: BlockState) {
         if let Some(live) = self.live.as_deref_mut() {
@@ -253,6 +254,12 @@ impl<'a> WorldGenRegion<'a> {
         let old = self
             .chunk_mut(pos)
             .set_block_in_section(pos.x, pos.y, pos.z, state);
+        if self.is_read_only(pos) {
+            self.note_read_only_write(pos, state);
+        }
+        if let Some(writes) = &mut self.structure_writes {
+            writes.blocks.push((pos, state, old, flags::SECTION));
+        }
         if let Some(journal) = &mut self.journal {
             journal.push(Write {
                 pos,
@@ -800,6 +807,11 @@ impl<'a> WorldGenRegion<'a> {
         for (i, &(pos, state, _, update_flags)) in writes.blocks.iter().enumerate() {
             let new = out[i];
             if new != state && placed.get(&pos).is_some_and(|&(last, _)| last == i) {
+                if self.is_read_only(pos) {
+                    // Only writes straight into its sections reach a read-only chunk.
+                    self.set_reported_section_block(pos, new);
+                    continue;
+                }
                 self.set_block(pos, new, update_flags);
                 self.retype_block_entity(pos, new);
             }
