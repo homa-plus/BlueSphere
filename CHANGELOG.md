@@ -82,6 +82,9 @@ version shows its section.
   `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
   once, and a removed command leaves nothing in memory. More in
   [Commands and permissions](docs/plugins-commands.md#commands-while-the-plugin-runs).
+- Plugins can ask what is hidden from a player, for example so that a live map leaves out a vanished
+  player (`Player::can_see`, `Player::hidden`, plugin ABI `soulshale.players` 1.27). WebAssembly
+  plugins get this with the next version of their layer.
 - Plugins written in Rust free what their command handlers hold when they are turned off, reloaded
   or restarted. Before, it stayed in memory until the server stopped.
 - A WebAssembly plugin with commands leaves nothing in memory when it is reloaded with

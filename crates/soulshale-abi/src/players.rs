@@ -424,7 +424,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes, PlayerPosition);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (1, 26), export soulshale_players {
+    pub interface Players = "soulshale.players" (1, 27), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -641,7 +641,8 @@ interface! {
         /// moving the player. Never queues a move.
         fn move_now(ctx: Ctx, player: Uuid, to: In<Location>) [host];
         /// Since 1.19. Online players whose `VISIBLE_BY_DEFAULT` is off, before any
-        /// viewer-specific overrides. Collected in one call without world access.
+        /// viewer-specific overrides (`hidden_from` has them). Collected in one call without
+        /// world access.
         fn hidden_by_default(plugin: PluginId) -> Each<Uuid> [global];
         /// Since 1.20. The online player's current item use hand (one of `hand`, -1 if
         /// idle). Available in packet callbacks without borrowing the player's world.
@@ -695,6 +696,22 @@ interface! {
         /// [`status::WRONG_PHASE`] in an event of the player's own packets, which has the
         /// player's data out of the world.
         fn records(ctx: Ctx, player: Uuid) -> Str [read(player)];
+        /// Since 1.27. Whether the online player `viewer` may see `entity` (Bukkit's
+        /// `Player.canSee`), whatever worlds they are in: what `set_entity_hidden` told the
+        /// viewer about it, else the entity's default
+        /// ([`super::entities::prop::VISIBLE_BY_DEFAULT`]). A player always sees itself.
+        /// Distance, the invisibility effect and spectator mode do not count. The entity, its
+        /// player list entry and the locator bar follow the same rule.
+        /// [`status::NOT_FOUND`] when the viewer is not online, and for an `entity` that is
+        /// neither an online player nor one the viewer was told about: of another entity only
+        /// its world knows the default, so read the property there.
+        fn can_see(plugin: PluginId, viewer: Uuid, entity: Uuid) -> Bool [global];
+        /// Since 1.27. Everything hidden from the online player `viewer`, in one call and in no
+        /// particular order: the online players `can_see` answers 0 for, in any world, and the
+        /// other entities `set_entity_hidden` hid from it. Entities other than players that are
+        /// only hidden by default are not among them. [`status::NOT_FOUND`] when the viewer is
+        /// not online.
+        fn hidden_from(plugin: PluginId, viewer: Uuid) -> Each<Uuid> [global];
     }
 }
 
