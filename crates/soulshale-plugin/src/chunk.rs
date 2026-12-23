@@ -619,7 +619,8 @@ impl WorldMut<'_> {
         out: &mut ChunkSections,
     ) -> Result<()> {
         out.read((x, z), sections, read, |data| {
-            raw::chunks::read(self.ctx, self.world, data)
+            // SAFETY: `ChunkSections` built the record from buffers it lends for the call.
+            unsafe { raw::chunks::read(self.ctx, self.world, data) }
         })
     }
 
@@ -649,7 +650,8 @@ impl WorldMut<'_> {
         write: ChunkWrite<'_>,
     ) -> Result<u32> {
         sections.write((x, z), write, |data| {
-            raw::chunks::write(self.ctx, self.world, data)
+            // SAFETY: `ChunkSections` built the record from buffers it lends for the call.
+            unsafe { raw::chunks::write(self.ctx, self.world, data) }
         })
     }
 }
@@ -671,7 +673,8 @@ impl World {
         out: &mut ChunkSections,
     ) -> Result<()> {
         out.read((x, z), sections, read, |data| {
-            raw::chunks::read_queued(self.0, data)
+            // SAFETY: `ChunkSections` built the record from buffers it lends for the call.
+            unsafe { raw::chunks::read_queued(self.0, data) }
         })
     }
 
@@ -685,7 +688,8 @@ impl World {
         write: ChunkWrite<'_>,
     ) -> Result<u32> {
         sections.write((x, z), write, |data| {
-            raw::chunks::write_queued(self.0, data)
+            // SAFETY: `ChunkSections` built the record from buffers it lends for the call.
+            unsafe { raw::chunks::write_queued(self.0, data) }
         })
     }
 }
