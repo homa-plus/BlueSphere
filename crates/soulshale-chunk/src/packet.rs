@@ -77,13 +77,30 @@ pub fn encode_chunk_with_sections(
     sections: &[std::sync::Arc<Section>],
     block_entities: &[BlockEntityWire<'_>],
 ) {
-    debug_assert_eq!(sections.len(), chunk.sections().len());
-    let data_size: usize = sections.iter().map(|s| s.serialized_size()).sum();
-    out.reserve(
-        64 + 3 * 300 + data_size + block_entities.len() * 8 + light_size_hint(chunk.light()),
-    );
     out.extend_from_slice(&x.to_be_bytes());
     out.extend_from_slice(&z.to_be_bytes());
+    encode_chunk_data(
+        out,
+        chunk,
+        sections,
+        block_entities,
+        light_size_hint(chunk.light()),
+    );
+    encode_light_data(out, chunk.light());
+}
+
+/// Appends the chunk part of `level_chunk_with_light` (`ClientboundLevelChunkPacketData`):
+/// heightmaps, section data and block entities; `extra` bytes are reserved for what follows.
+pub fn encode_chunk_data(
+    out: &mut Vec<u8>,
+    chunk: &Chunk,
+    sections: &[std::sync::Arc<Section>],
+    block_entities: &[BlockEntityWire<'_>],
+    extra: usize,
+) {
+    debug_assert_eq!(sections.len(), chunk.sections().len());
+    let data_size: usize = sections.iter().map(|s| s.serialized_size()).sum();
+    out.reserve(64 + 3 * 300 + data_size + block_entities.len() * 8 + extra);
 
     // Heightmaps: a map keyed by type id, in id order (EnumMap).
     let heightmaps = chunk.heightmaps();
@@ -109,8 +126,6 @@ pub fn encode_chunk_with_sections(
         write_varint(out, entity.type_id);
         out.extend_from_slice(entity.nbt);
     }
-
-    encode_light_data(out, chunk.light());
 }
 
 /// Appends the body of `light_update`: VarInt position and light data.

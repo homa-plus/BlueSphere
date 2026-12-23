@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::{FxHashMap, FxHashSet};
-use soulshale_chunk::packet::BlockEntityWire;
+use soulshale_game::level::{ChunkTag as BlockEntityTag, add_stored_chunk_tags, chunk_tags_wire};
 use soulshale_game::player::{ChunkSource, PacketSink, PlayerChunks};
 use soulshale_protocol::packets::play::clientbound::LevelChunkWithLight;
 use soulshale_protocol::{Packet, SharedPacket};
@@ -579,7 +579,7 @@ impl Encoder<'_> {
     fn encode(&self, pos: ChunkPos) -> Option<Arc<SharedPacket>> {
         let chunk = self.chunks.chunk(pos)?;
         let mut tags = self.live_tags(pos);
-        add_stored_tags(&mut tags, chunk);
+        add_stored_chunk_tags(&mut tags, chunk);
         // Anti-Xray: one check per chunk; masked sections are copies.
         let masked = self
             .anti_xray
@@ -616,47 +616,9 @@ impl Encoder<'_> {
         ))
     }
 
-    /// The update tags of the live block entities of a chunk (`getUpdateTag`), from the level.
+    /// The update tags of the live block entities of a chunk, from the level.
     fn live_tags(&self, pos: ChunkPos) -> Vec<BlockEntityTag> {
-        let mut tags = Vec::new();
-        for (bpos, entity) in self.block_entities.in_chunk(pos) {
-            let Some(id) = self.chunks.block(bpos) else {
-                continue;
-            };
-            let state = soulshale_data::block::BlockState(id);
-            let kind = state.block().info().block_entity;
-            if kind == u16::MAX {
-                continue;
-            }
-            let mut nbt = Vec::new();
-            // An empty update tag goes out as no tag at all (`BlockEntityInfo.create`).
-            match soulshale_game::level::block_entity_update_tag(entity, state) {
-                Some(tag) if !tag.is_empty() => {
-                    if soulshale_nbt::write::write_network_compound(&tag, &mut nbt).is_err() {
-                        nbt = vec![0];
-                    }
-                }
-                _ => nbt.push(0),
-            }
-            tags.push((bpos, u32::from(kind), nbt));
-        }
-        tags
-    }
-}
-
-/// A block entity in a chunk packet: position, type and update tag.
-type BlockEntityTag = (soulshale_base::BlockPos, u32, Vec<u8>);
-
-/// Adds the stored block entities of kinds the level does not model, with their type only,
-/// after the live ones ([`Encoder::live_tags`]).
-fn add_stored_tags(tags: &mut Vec<BlockEntityTag>, chunk: &soulshale_chunk::ProtoChunk) {
-    for be in &chunk.block_entities {
-        if tags.iter().any(|(p, _, _)| *p == be.pos) {
-            continue;
-        }
-        if let Some(kind) = be.kind {
-            tags.push((be.pos, u32::from(kind), vec![0]));
-        }
+        soulshale_game::level::live_chunk_tags(self.chunks, self.block_entities, pos)
     }
 }
 
@@ -672,17 +634,7 @@ fn encode_packet(
     if trim_block_entities {
         crate::oversized_chunks::trim_block_entities(tags, pos);
     }
-    let block_entities: Vec<BlockEntityWire<'_>> = tags
-        .iter()
-        .filter_map(|(bpos, kind, nbt)| {
-            Some(BlockEntityWire {
-                packed_xz: (((bpos.x & 15) << 4) | (bpos.z & 15)) as u8,
-                y: i16::try_from(bpos.y).ok()?,
-                type_id: *kind,
-                nbt,
-            })
-        })
-        .collect();
+    let block_entities = chunk_tags_wire(tags);
     let mut body = Vec::with_capacity(16 * 1024);
     soulshale_protocol::codec::write_varint(&mut body, LevelChunkWithLight::ID);
     soulshale_chunk::packet::encode_chunk_with_sections(
@@ -1096,6 +1048,60 @@ mod tests {
                 assert_eq!(sent, *pos != changed, "{players} players, {pos:?}");
             }
         }
+    }
+
+    /// `chunks.packet_data` gives plugins the chunk part of the packet players get.
+    #[test]
+    fn plugins_read_the_chunk_part_of_the_packet() {
+        use soulshale_game::level::{Level, LevelSettings, update};
+        use soulshale_plugin_host::api::ChunksRead;
+
+        let mut level = Level::new(
+            crate::anti_xray::tests::flat_chunks(),
+            LevelSettings::default(),
+            Arc::new(soulshale_game::block::Behaviours::vanilla()),
+            Arc::new(soulshale_world::entity::NetworkIds::new()),
+            0,
+        );
+        for (x, name) in [(3, "minecraft:chest"), (5, "minecraft:oak_sign")] {
+            let state = soulshale_data::block::BlockId::by_name(name)
+                .expect(name)
+                .default_state();
+            let at = soulshale_base::BlockPos::new(x, -60, 7);
+            assert!(level.set_block(at, state, update::CLIENTS));
+        }
+        let pos = ChunkPos::new(0, 0);
+        assert_eq!(level.block_entities.in_chunk(pos).count(), 2);
+        let encoder = super::Encoder {
+            chunks: &level.chunks,
+            block_entities: &level.block_entities,
+            when_full: true,
+            trim_block_entities: false,
+            anti_xray: None,
+        };
+        let packet = encoder.encode(pos).expect("a loaded chunk");
+        let mut around = Vec::new();
+        soulshale_protocol::codec::write_varint(
+            &mut around,
+            <super::LevelChunkWithLight as soulshale_protocol::Packet>::ID,
+        );
+        around.extend_from_slice(&[0; 8]);
+        let stacks = soulshale_plugin_bridge::Stacks::default();
+        let view = soulshale_plugin_bridge::LevelView::new(
+            soulshale_game::hooks::HookWorld::of(&level),
+            0,
+            0,
+            &stacks,
+        );
+        let world = soulshale_abi::WorldHandle {
+            index: 0,
+            generation: 0,
+        };
+        around.extend(view.packet_data(world, 0, 0).expect("a loaded chunk"));
+        let light = level.chunks.chunk(pos).expect("loaded").chunk.light();
+        soulshale_chunk::packet::encode_light_data(&mut around, light);
+        assert_eq!(packet.body(), around);
+        assert!(view.packet_data(world, 1000, 1000).is_err());
     }
 
     #[test]

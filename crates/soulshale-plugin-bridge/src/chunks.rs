@@ -94,6 +94,25 @@ fn light(level: &soulshale_game::level::Level, x: i32, z: i32) -> Result<Vec<u8>
     Ok(out)
 }
 
+/// The chunk part of a loaded chunk's packet, as [`Level`](soulshale_game::level::Level) has
+/// it now: nothing hidden, nothing trimmed.
+fn packet_data(level: &soulshale_game::level::Level, x: i32, z: i32) -> Result<Vec<u8>> {
+    use soulshale_game::level::{add_stored_chunk_tags, chunk_tags_wire, live_chunk_tags};
+    let proto = loaded_chunk(level, x, z)?;
+    let pos = soulshale_base::ChunkPos::new(x, z);
+    let mut tags = live_chunk_tags(&level.chunks, &level.block_entities, pos);
+    add_stored_chunk_tags(&mut tags, proto);
+    let mut out = Vec::new();
+    soulshale_chunk::packet::encode_chunk_data(
+        &mut out,
+        &proto.chunk,
+        proto.chunk.sections(),
+        &chunk_tags_wire(&tags),
+        0,
+    );
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,6 +215,10 @@ macro_rules! chunks_read {
 
             fn light(&self, _world: WorldHandle, x: i32, z: i32) -> Result<Vec<u8>> {
                 light(self.level()?, x, z)
+            }
+
+            fn packet_data(&self, _world: WorldHandle, x: i32, z: i32) -> Result<Vec<u8>> {
+                packet_data(self.level()?, x, z)
             }
 
             fn loaded(&self, _world: WorldHandle, out: &mut dyn FnMut(&i64)) -> Result<()> {

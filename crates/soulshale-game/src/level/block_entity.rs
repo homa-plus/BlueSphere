@@ -25,12 +25,14 @@ use crate::block::bell::Bell;
 use crate::block::lectern::Lectern;
 use crate::block::sculk::SculkSensor;
 
+mod chunk_tags;
 mod item_components;
 mod nbt;
 mod order;
 mod pass;
 mod runtime;
 mod update;
+pub use chunk_tags::{ChunkTag, add_stored_chunk_tags, chunk_tags_wire, live_chunk_tags};
 pub use item_components::*;
 pub use nbt::*;
 

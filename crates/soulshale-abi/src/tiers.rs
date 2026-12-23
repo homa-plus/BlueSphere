@@ -83,6 +83,7 @@ const EXTENSION_FUNCTIONS: &[(&str, &[&str])] = &[
             "release_capture",
             "read_queued",
             "write_queued",
+            "packet_data",
         ],
     ),
 ];

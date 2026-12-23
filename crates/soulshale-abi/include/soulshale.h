@@ -15116,7 +15116,7 @@ struct SoulBlocks {
 /* Tier: common. */
 #define SOUL_CHUNKS_NAME "soulshale.chunks"
 #define SOUL_CHUNKS_MAJOR 1
-#define SOUL_CHUNKS_MINOR 5
+#define SOUL_CHUNKS_MINOR 6
 struct SoulChunks {
     uint32_t size;
     uint16_t major;
@@ -15256,6 +15256,17 @@ struct SoulChunks {
      */
     /* Tier: extension. */
     SoulStatus (*release_capture)(SoulPluginId plugin, uint64_t capture);
+    /**
+     * Since 1.6. The chunk part of Vanilla's `level_chunk_with_light` packet of a loaded
+     * chunk (`ClientboundLevelChunkPacketData`): heightmaps, section data and block
+     * entities with their update tags, for a plugin that builds chunk packets itself. The
+     * bytes have the format of the server's newest Minecraft version and may change with
+     * each one: nothing to store. The position and the light are not part of them (see
+     * `light`). They show every block, also those Anti-Xray hides from players.
+     * `status::NOT_LOADED` for a chunk that is not loaded.
+     */
+    /* Tier: extension. */
+    SoulStatus (*packet_data)(SoulContext *ctx, SoulWorldHandle world, int32_t x, int32_t z, const SoulByteSink *out);
 };
 
 /**
