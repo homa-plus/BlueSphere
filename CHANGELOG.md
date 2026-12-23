@@ -76,6 +76,12 @@ version shows its section.
   `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
   once, and a removed command leaves nothing in memory. More in
   [Commands and permissions](docs/plugins-commands.md#commands-while-the-plugin-runs).
+- Plugins written in Rust free what their command handlers hold when they are turned off, reloaded
+  or restarted. Before, it stayed in memory until the server stopped.
+- A WebAssembly plugin with commands leaves nothing in memory when it is reloaded with
+  `/wasm reload`, `/wasm grant` or `/wasm revoke`, or turned off. Before, a part of the old build
+  stayed after each time until the server stopped. This needs the next version of the WebAssembly
+  layer.
 - Command suggestions of a Rust plugin can begin at any place of the typed text
   (`SuggestRequest::set_start`), so `/place max n` offers `north` and not `max north`. Slow ones are
   found off the tick (`Command::suggests_async`, `Command::async_suggestions`). WebAssembly plugins
