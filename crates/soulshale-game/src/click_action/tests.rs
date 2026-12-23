@@ -44,7 +44,7 @@ fn bundle(inside: &[ItemStack]) -> ItemStack {
     for stack in inside {
         *inv.item_mut(STORAGE).expect("slot") = stack.clone();
         let ctx = ClickContext { infinite: false };
-        let (slot, input) = (STORAGE as i16, ContainerInput::Pickup);
+        let (slot, input) = (9, ContainerInput::Pickup);
         inv.click(Some(&data), slot, 0, input, ctx, &mut Vec::new());
         assert!(inv.item(STORAGE).is_empty(), "{stack:?} does not fit");
     }
@@ -215,7 +215,7 @@ fn a_click_does_what_its_event_says() {
                     *inv.item_mut(key).expect("slot") = in_key.clone();
                     inv.menu.carried = on_cursor.clone();
                     inv.menu.creative = infinite;
-                    let at = slot.map_or(CLICKED_OUTSIDE, |s| s as i16);
+                    let at = slot.map_or(CLICKED_OUTSIDE, |s| i16::try_from(s).expect("slot"));
                     let told = Told::default();
                     let click = (at, button, input);
                     assert!(crate::inventory::click_events(
@@ -225,7 +225,10 @@ fn a_click_does_what_its_event_says() {
                         1,
                         click
                     ));
-                    let told = told.0.into_inner().expect("told").expect("an event") as u32;
+                    let told = told.0.into_inner().expect("told").expect("an event");
+                    let told = (0..64)
+                        .find(|&a| (f64::from(a) - told).abs() < 0.5)
+                        .expect("an action");
                     let before = inv.clone();
                     let mut drops = Vec::new();
                     let ctx = ClickContext { infinite };

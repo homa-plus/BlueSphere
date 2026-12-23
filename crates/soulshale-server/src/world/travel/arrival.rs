@@ -324,17 +324,15 @@ impl ServerWorld {
             died,
             ..
         } = traveller;
-        let id = self.level.entities.spawn_player_as(
-            network_id,
-            uuid,
-            body.pos,
-            Rotation {
-                y_rot: body.y_rot,
-                x_rot: body.x_rot,
-                y_head_rot: body.y_rot,
-            },
-            data,
-        );
+        let rotation = Rotation {
+            y_rot: body.y_rot,
+            x_rot: body.x_rot,
+            y_head_rot: body.y_rot,
+        };
+        let id = self
+            .level
+            .entities
+            .spawn_player_as(network_id, uuid, body.pos, rotation, data);
         if let Some(died) = died {
             self.hand_over_menus(global, from_world, died, id);
         }
@@ -346,11 +344,7 @@ impl ServerWorld {
             network_id.0,
             cause,
             body.pos,
-            Rotation {
-                y_rot: body.y_rot,
-                x_rot: body.x_rot,
-                y_head_rot: body.y_rot,
-            },
+            rotation,
         );
         self.level.entities.set_tags(id, tags);
         self.level.entities.set_persistent_data(id, persistent);
