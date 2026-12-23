@@ -1,12 +1,10 @@
 //! Hook points of logins, deaths, world changes, game modes and interactions.
 
-use std::cell::Cell;
-
 use soulshale_abi::events::{self as ev, event};
 use soulshale_abi::{self as abi};
 
 use super::bus::{self, record};
-use super::{InteractTarget, LoginOutcome, PlayerDeath, TextSlot, block_pos, id, uuid};
+use super::{InteractTarget, LoginOutcome, TextSlot, block_pos, id};
 use crate::PluginHost;
 use crate::api::events::convert::{Conv, from_location};
 
@@ -150,89 +148,6 @@ impl PluginHost {
             message: slot.take(),
             profile: None,
         })
-    }
-
-    /// A player died; `message` is its death message as JSON (empty when none is shown) and
-    /// `access` its world as far as the hook site lends it. `None` when no plugin listens.
-    #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
-    pub fn player_death(
-        &self,
-        access: Option<&mut dyn crate::api::World>,
-        world: u32,
-        player: u128,
-        damage_type: &str,
-        killer: Option<u128>,
-        message: &str,
-        keep_inventory: bool,
-    ) -> Option<PlayerDeath> {
-        let kind = event::PLAYER_DEATH;
-        if !self.wants(kind) {
-            return None;
-        }
-        let slot = TextSlot::display();
-        let keep = Cell::new(keep_inventory);
-        let message = abi::Str::new(message);
-        self.inner.fire_kind(
-            kind,
-            access,
-            false,
-            &mut |c: &mut bool, conv: &mut Conv, h: bus::Handlers<'_>| {
-                let r = record!(
-                    h,
-                    c,
-                    event::PLAYER_DEATH,
-                    ev::PlayerDeathEvent {
-                        world: conv.world(world),
-                        player: id(player),
-                        damage_type: Conv::key(damage_type),
-                        killer: uuid(killer),
-                        message,
-                        message_out: slot.out(),
-                        keep_inventory: u32::from(keep.get()),
-                    }
-                );
-                keep.set(r.keep_inventory != 0);
-            },
-        );
-        Some(PlayerDeath {
-            message: slot.take(),
-            keep_inventory: keep.get(),
-        })
-    }
-
-    /// A mob died; `access` is its world as far as the hook site lends it.
-    pub fn entity_death(
-        &self,
-        access: Option<&mut dyn crate::api::World>,
-        world: u32,
-        entity: u128,
-        entity_type: &str,
-        damage_type: &str,
-        killer: Option<u128>,
-    ) {
-        let kind = event::ENTITY_DEATH;
-        if !self.wants(kind) {
-            return;
-        }
-        self.inner.fire_kind(
-            kind,
-            access,
-            false,
-            &mut |c: &mut bool, conv: &mut Conv, h: bus::Handlers<'_>| {
-                record!(
-                    h,
-                    c,
-                    event::ENTITY_DEATH,
-                    ev::EntityDeathEvent {
-                        world: conv.world(world),
-                        entity: id(entity),
-                        kind: Conv::key(entity_type),
-                        damage_type: Conv::key(damage_type),
-                        killer: uuid(killer),
-                    }
-                );
-            },
-        );
     }
 
     /// A player respawned (`respawn`) or arrived from another world, now in `world` at `pos`

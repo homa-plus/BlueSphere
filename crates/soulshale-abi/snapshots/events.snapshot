@@ -1,4 +1,4 @@
-abi 1.49
+abi 1.50
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -112,6 +112,7 @@ const event::ENDERMAN_ATTACK_PLAYER: u32 = 552
 const event::ENTITY_INSIDE_BLOCK: u32 = 553
 const event::SLIME_PATHFIND: u32 = 554
 const event::PLAYER_NATURAL_SPAWN: u32 = 555
+const event::ENTITY_DYING: u32 = 556
 const event::PROJECTILE_LAUNCH: u32 = 769
 const event::PROJECTILE_HIT: u32 = 770
 const event::POTION_SPLASH: u32 = 771
@@ -319,6 +320,9 @@ const fish_state::CAUGHT_FISH: u32 = 2
 const fish_state::IN_GROUND: u32 = 3
 const fish_state::REEL_IN: u32 = 4
 const chat_format::CHAT_LINE: u32 = 2
+const level_fate::WITH_INVENTORY: u32 = 0
+const level_fate::KEEP: u32 = 1
+const level_fate::RESET: u32 = 2
 const spawn_reason::DEFAULT: u32 = 0
 const spawn_reason::NATURAL: u32 = 1
 const spawn_reason::CHUNK_GENERATION: u32 = 2
@@ -777,7 +781,7 @@ struct PlayerBlockEvent size=88 align=8
   item: ItemStack @72
   experience: i32 @80
   drop_items: Bool @84
-struct PlayerDeathEvent size=96 align=8
+struct PlayerDeathEvent size=192 align=8
   header: EventHeader @0
   world: WorldHandle @12
   player: Uuid @24
@@ -786,6 +790,21 @@ struct PlayerDeathEvent size=96 align=8
   message: Str @64
   message_out: *constTextOut @80
   keep_inventory: Bool @88
+  level_fate: u32 @92
+  drops: Items<ItemStack> @96
+  drops_out: *constItemsOut @112
+  experience: i32 @120
+  new_level: i32 @124
+  new_total_experience: i32 @128
+  new_experience: i32 @132
+  sound: Key @136
+  sound_source: u32 @140
+  sound_volume: f32 @144
+  sound_pitch: f32 @148
+  play_sound: Bool @152
+  revive_health: f64 @160
+  full_message: Str @168
+  screen_message_out: *constTextOut @184
 struct PlayerWorldEvent size=80 align=8
   header: EventHeader @0
   player: Uuid @16
@@ -945,6 +964,22 @@ struct EntityDeathEvent size=64 align=8
   kind: Key @40
   damage_type: Key @44
   killer: Uuid @48
+struct EntityDyingEvent size=128 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  entity: Uuid @24
+  kind: Key @40
+  killer: Uuid @48
+  damage_type: Key @64
+  drops: Items<ItemStack> @72
+  drops_out: *constItemsOut @88
+  experience: i32 @96
+  sound: Key @100
+  sound_source: u32 @104
+  sound_volume: f32 @108
+  sound_pitch: f32 @112
+  play_sound: Bool @116
+  revive_health: f64 @120
 struct EntitySpawnEvent size=96 align=8
   header: EventHeader @0
   entity: Uuid @16

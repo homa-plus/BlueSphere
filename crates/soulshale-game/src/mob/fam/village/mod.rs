@@ -272,6 +272,12 @@ impl FamilyHooks for Hooks {
             after_hurt(h, amount)
         );
     }
+    fn on_dying(h: &mut Hurt<'_, '_>) {
+        by_kind!(
+            h.ents.mob(h.target).map_or(Kind::Villager, |m| m.kind),
+            on_dying(h)
+        );
+    }
     fn on_die(h: &mut Hurt<'_, '_>) {
         by_kind!(
             h.ents.mob(h.target).map_or(Kind::Villager, |m| m.kind),

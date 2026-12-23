@@ -563,7 +563,7 @@ impl FamilyHooks for Hooks {
         damage
     }
 
-    fn on_die(h: &mut Hurt<'_, '_>) {
+    fn on_dying(h: &mut Hurt<'_, '_>) {
         if h.ents.mob(h.target).is_some_and(|m| is_raider(m.kind)) {
             Game::on_raider_death(h.ents, h.target, h.source.cause, h.env.out);
         }

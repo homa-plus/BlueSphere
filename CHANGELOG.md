@@ -99,6 +99,15 @@ version shows its section.
 - `ShootBowEvent.consumable` of a player's bow is the one arrow that is shot, not the whole stack.
 - `VehicleDamageEvent.damage` has the damage of the hit also when the vehicle breaks
   (`VEHICLE_DESTROY`); it was 0 (`soulshale.events` 1.48).
+- Plugins can cancel a death, like on Paper: `PLAYER_DEATH` is cancellable, and the new
+  `ENTITY_DYING` asks about mobs, armor stands and the ender dragon before anything of the death
+  happens. Who lives on keeps every item, the level and the experience, with the health the plugin
+  sets. Both events have the drops, the experience and the death sound to change; a player's also
+  the level and experience after the respawn, apart from the inventory, and the text of the death
+  screen (plugin ABI `soulshale.events` 1.50). Bukkit plugins get this with the next Open Bukkit
+  Layer.
+- What a plugin writes into the inventory of a dying piglin or allay in the death event no longer
+  ends in an error line in the console.
 - Plugins can read, change and replace the projectile of a bow or crossbow while it is shot: it is
   there during `ShootBowEvent`, what they write flies, and another entity's UUID in
   `ShootBowEvent.projectile` takes its place (`soulshale.events` 1.49). A projectile removed there,

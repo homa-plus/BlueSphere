@@ -73,7 +73,8 @@ decl! {
             /// A bed or respawn anchor is about to become a player's respawn point
             /// ([`PlayerBlockEvent`](crate::events::PlayerBlockEvent)); cancellable.
             PLAYER_SPAWN_CHANGE = 0x11B,
-            /// A player died ([`PlayerDeathEvent`](crate::events::PlayerDeathEvent)).
+            /// A player died ([`PlayerDeathEvent`](crate::events::PlayerDeathEvent)); since 1.50
+            /// cancellable: it lives on and nothing of the death happens.
             PLAYER_DEATH = 0x11C,
             /// A player respawned ([`PlayerWorldEvent`](crate::events::PlayerWorldEvent)).
             PLAYER_RESPAWN = 0x11D,
@@ -359,6 +360,10 @@ decl! {
             /// [`gameplay_action::PLAYER_NATURAL_SPAWN`](crate::events::gameplay_action::PLAYER_NATURAL_SPAWN));
             /// cancellable. Its own kind: it comes every tick for every player while mobs spawn.
             PLAYER_NATURAL_SPAWN = 0x22B,
+            /// Since 1.50. A mob or armor stand is about to die
+            /// ([`EntityDyingEvent`](crate::events::EntityDyingEvent)); cancellable: it lives on,
+            /// keeps what it carries and neither `ENTITY_DEATH` nor `ENTITY_DROPS` follows.
+            ENTITY_DYING = 0x22C,
             /// A projectile is launched ([`ProjectileLaunchEvent`](crate::events::ProjectileLaunchEvent)); cancellable: it is removed.
             PROJECTILE_LAUNCH = 0x301,
             /// A projectile hits something ([`ProjectileHitEvent`](crate::events::ProjectileHitEvent)); cancellable.

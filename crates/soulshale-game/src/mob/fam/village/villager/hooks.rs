@@ -221,7 +221,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn on_die(h: &mut Hurt<'_, '_>) {
+    fn on_dying(h: &mut Hurt<'_, '_>) {
         let source: DamageSource = h.source;
         let mut t = crate::mob::fam::brainy::hurt_tick(h);
         // `tellWitnessesThatIWasMurdered`.
@@ -237,6 +237,11 @@ impl FamilyHooks for Hooks {
             }
         }
         release_all_pois(&mut t);
+    }
+
+    fn on_die(h: &mut Hurt<'_, '_>) {
+        let source: DamageSource = h.source;
+        let mut t = crate::mob::fam::brainy::hurt_tick(h);
         stop_sleeping(&mut t);
         merchant::stop_trading(&mut t);
         if let Some(killer) = source.cause {

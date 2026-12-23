@@ -259,7 +259,8 @@ impl EventKind for PlayerSpawnChange {
     type Event<'a> = PlayerBlockEvent<'a>;
 }
 
-///  A player died (`PlayerDeathEvent`).
+///  A player died (`PlayerDeathEvent`); since 1.50
+///  cancellable: it lives on and nothing of the death happens.
 #[derive(Debug)]
 pub enum PlayerDeath {}
 
@@ -1117,6 +1118,17 @@ pub enum PlayerNaturalSpawn {}
 impl EventKind for PlayerNaturalSpawn {
     const KIND: u32 = abi::events::event::PLAYER_NATURAL_SPAWN;
     type Event<'a> = ActionEvent<'a>;
+}
+
+///  Since 1.50. A mob or armor stand is about to die
+///  (`EntityDyingEvent`); cancellable: it lives on,
+///  keeps what it carries and neither `ENTITY_DEATH` nor `ENTITY_DROPS` follows.
+#[derive(Debug)]
+pub enum EntityDying {}
+
+impl EventKind for EntityDying {
+    const KIND: u32 = abi::events::event::ENTITY_DYING;
+    type Event<'a> = EntityDyingEvent<'a>;
 }
 
 ///  A projectile is launched (`ProjectileLaunchEvent`); cancellable: it is removed.

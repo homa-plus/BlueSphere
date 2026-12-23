@@ -1,4 +1,4 @@
-use crate::event::{Death, Event, FishCatch, GoalAction, GoalMob, PhysicsEntry, codes};
+use crate::event::{Death, Dying, Event, FishCatch, GoalAction, GoalMob, PhysicsEntry, codes};
 use crate::event::{EventKind, item_snbt};
 use crate::state::callback::{World, WorldTypes};
 use soulshale_base::BlockPos;
@@ -641,6 +641,16 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         _damage_type: &str,
         _killer: Option<u128>,
         _death: &mut Death,
+    ) {
+    }
+
+    /// A mob or armor stand is about to die; hooks may cancel it and change what the death does.
+    /// `entities` are lent as for [`Self::event_entities`].
+    fn entity_dying(
+        &self,
+        _level: Option<&C::Level>,
+        _entities: &mut C::Entities,
+        _dying: &mut Dying,
     ) {
     }
 

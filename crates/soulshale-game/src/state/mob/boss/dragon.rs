@@ -23,6 +23,8 @@ pub struct State {
     pub o_flap_time: f32,
     pub in_wall: bool,
     pub death_time: i32,
+    /// The experience of its death when plugins were asked about it.
+    pub death_experience: Option<i32>,
     pub y_rot_a: f32,
     pub nearest_crystal: Option<EntityId>,
     /// `fightOrigin`.
