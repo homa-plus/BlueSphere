@@ -201,7 +201,8 @@ impl GameHooks for Move {
     }
 
     fn event(&self, _: HookWorld<'_>, event: &mut Event) {
-        *self.fired.lock().unwrap() += 1;
+        let mut fired = self.fired.lock().unwrap();
+        *fired = fired.saturating_add(1);
         event.cancelled = self.refuse;
     }
 
