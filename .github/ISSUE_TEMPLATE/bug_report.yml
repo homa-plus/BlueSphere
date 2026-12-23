@@ -1,16 +1,19 @@
 name: Bug report
-description: Something behaves differently from Vanilla, crashes or does not work.
+description: Something crashes, does not work or behaves differently from Vanilla.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Security problems: please do not open an issue, report them privately (see SECURITY.md).
-  - type: textarea
-    id: what
+        **Security problem?** Please do not open an issue. [Report it privately](https://github.com/hthoene/soulshale/security/advisories/new).
+
+        Please try the [newest version](https://soulshale.org/downloads) first: the bug may be fixed already.
+  - type: input
+    id: version
     attributes:
-      label: What happened
-      description: What you saw, and what Vanilla (or the documentation) does instead.
+      label: Soulshale version
+      description: "The first line of the console shows it, and so does `/soulshale version`."
+      placeholder: Soulshale 0.1.0-beta.… (Minecraft …)
     validations:
       required: true
   - type: textarea
@@ -24,40 +27,56 @@ body:
         3. ...
     validations:
       required: true
-  - type: input
-    id: version
+  - type: textarea
+    id: what
     attributes:
-      label: Soulshale version
-      description: The release tag or commit (the server logs it at startup).
+      label: What happened
+      description: What you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What Vanilla or the documentation does instead.
     validations:
       required: true
   - type: dropdown
-    id: bukkit-plugins
+    id: plugins
     attributes:
-      label: Were you using Bukkit plugins when the bug occurred?
+      label: Which kinds of plugins are installed?
+      description: Choose every kind that is in your `plugins/` folder.
+      multiple: true
       options:
-        - "Yes"
-        - "No"
+        - No plugins
+        - Native plugins (.soul)
+        - WebAssembly plugins (.wasm)
+        - Java plugins (.jar)
     validations:
       required: true
+  - type: textarea
+    id: plugin-list
+    attributes:
+      label: Plugins and their versions
+      description: "`/plugins` lists them. If you can, say whether the bug also happens without plugins."
   - type: input
     id: client
     attributes:
       label: Client
-      description: Java or Bedrock edition and its version; proxy if any.
+      description: Java or Bedrock Edition and its version. Name the proxy if you use one.
   - type: input
     id: platform
     attributes:
-      label: Platform
-      description: Operating system and how you run it (binary, Docker, Pterodactyl).
+      label: System
+      description: Your operating system and how you run the server (program, Docker, Pterodactyl, server jar).
   - type: input
     id: profile
     attributes:
-      label: Profile and configuration
-      description: The profile (balanced, vanilla, ...) and any changed settings.
+      label: Profile and changed settings
+      description: The profile (balanced, vanilla, ...) and every setting you changed.
   - type: textarea
     id: logs
     attributes:
-      label: Logs
-      description: The relevant part of the server log or a crash report.
+      label: Log
+      description: The part of the server log around the problem, or the crash report. Remove IP addresses and other private data first.
       render: text
