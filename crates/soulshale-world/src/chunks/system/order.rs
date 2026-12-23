@@ -129,7 +129,6 @@ impl ChunkSystem {
                 if busy {
                     self.hurry(pos);
                 } else {
-                    self.dequeue(pos);
                     self.enqueue(pos, port);
                 }
             }
@@ -146,6 +145,8 @@ impl ChunkSystem {
             self.hurry(on);
         } else if !self.is_wanted(on, holder.next_reach()) {
             self.want(on, ChunkStatus::Features.reach(), port);
+        } else if self.queued.contains_key(&on) {
+            self.enqueue(on, port);
         }
     }
 
