@@ -4,7 +4,6 @@
 //! like a native plugin's, while its hosting plugin runs its lifecycle and calls into the host
 //! with the child's id. Removing a child drops what it registered as an unload does.
 
-use crate::lockcheck::CheckedMutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
 
@@ -14,7 +13,11 @@ use soulshale_abi::{self as abi, status};
 use crate::api::generate::str_arg;
 use crate::api::{Error, Result};
 use crate::loader::{Manifest, Threading};
-use crate::{Inner, Plugin, crash, entry, timing};
+use crate::switch::TURNED_OFF;
+use crate::{Inner, Plugin, entry, off};
+
+/// Why a crashed child does not run.
+const CRASHED: &str = "it crashed";
 
 /// The longest name, version, group or website of a child.
 const MAX_SHORT: usize = 256;
@@ -85,7 +88,16 @@ impl Inner {
         }
         let manifest = manifest(spec)?;
         let group = text(spec.group, MAX_SHORT, "group")?;
+        let group = (!group.is_empty()).then_some(group);
         let sha256 = text(spec.sha256, 64, "SHA-256")?;
+        let key = off::key(Some(group.as_deref().unwrap_or("plugin")), &manifest.id);
+        if self.off.contains(&key) {
+            self.list_off(&manifest, group.as_deref(), TURNED_OFF);
+            return Err(Error::new(
+                status::DENIED,
+                format!("it is turned off; /soulshale plugins enable {key} turns it on"),
+            ));
+        }
         let mut plugins = self.plugins.write().unwrap_or_else(PoisonError::into_inner);
         let live = |p: &&Arc<Plugin>| !p.removed.load(Ordering::Acquire);
         if plugins.iter().filter(live).any(|p| p.id() == manifest.id) {
@@ -109,32 +121,17 @@ impl Inner {
         let data_dir = parent.data_dir.join(&manifest.id);
         soulshale_platform::fs::create_dir_all(&data_dir)
             .map_err(|e| Error::new(status::ERROR, format!("{}: {e}", data_dir.display())))?;
-        let tag = crash::Tag::new(&manifest.id, &sha256);
+        let abi_id = (u32::from(self.index) << 16) | local;
+        let info = entry::Entry::child(spec.flags);
         plugins.push(Arc::new(Plugin {
-            local,
-            abi_id: (u32::from(self.index) << 16) | local,
-            data_dir,
-            sha256,
-            info: entry::Entry::child(spec.flags),
-            tag,
-            serialized: None,
-            enabled: AtomicBool::new(true),
-            stopped: CheckedMutex::new("host.stopped", None),
-            panics: CheckedMutex::new("host.panics", Vec::new()),
-            config: CheckedMutex::new("host.config", None),
-            refused: CheckedMutex::new("host.refused", std::collections::HashSet::new()),
-            timing: timing::Timing::default(),
             parent: Some(Arc::clone(parent)),
-            group: (!group.is_empty()).then_some(group),
-            child_loading: AtomicBool::new(true),
-            removed: AtomicBool::new(false),
-            writes: std::sync::atomic::AtomicU64::new(0),
-            gate: crate::api::route::Counts::default(),
-            keeps_awake: AtomicBool::new(false),
-            new_keys: std::sync::atomic::AtomicU32::new(0),
-            manifest,
+            group,
+            loading: AtomicBool::new(true),
+            ..Plugin::new(manifest, (local, abi_id), data_dir, sha256, info)
         }));
-        Ok((u32::from(self.index) << 16) | local)
+        drop(plugins);
+        self.unlist(&key);
+        Ok(abi_id)
     }
 
     /// A child of `parent` by its id.
@@ -172,11 +169,11 @@ impl Inner {
                 false,
                 child.stopped_by().or_else(|| Some("it is disabled".into())),
             ),
-            child_state::CRASHED => (false, true, Some("it crashed".into())),
+            child_state::CRASHED => (false, true, Some(CRASHED.into())),
             _ => return Err(Error::invalid("unknown child state")),
         };
         child.set_stopped(why);
-        child.child_loading.store(loading, Ordering::Release);
+        child.loading.store(loading, Ordering::Release);
         child.enabled.store(enabled, Ordering::Release);
         Ok(())
     }
@@ -197,17 +194,31 @@ impl Inner {
         }
     }
 
-    /// Disables a child, drops its registrations and its commands, and refuses its id.
+    /// Removes a child; one that was turned off or crashed stays listed, so an operator finds
+    /// it and can turn it on again.
     fn drop_child(&self, child: &Plugin) {
-        child.child_loading.store(false, Ordering::Release);
-        child.enabled.store(false, Ordering::Release);
-        self.forget(child.local);
-        self.commands.drop_plugin(child.local);
+        self.unload(child);
+        let why = if self.off.contains(&child.key()) {
+            TURNED_OFF
+        } else if child.stopped_by().is_some_and(|why| why == CRASHED) {
+            CRASHED
+        } else {
+            return;
+        };
+        self.list_off(&child.manifest, child.group.as_deref(), why);
+    }
+
+    /// Disables a plugin, drops its registrations and its commands, and refuses its id.
+    pub(crate) fn unload(&self, plugin: &Plugin) {
+        plugin.loading.store(false, Ordering::Release);
+        plugin.enabled.store(false, Ordering::SeqCst);
+        self.forget(plugin.local);
+        self.commands.drop_plugin(plugin.local);
         self.commands.request_rebuild();
-        self.drop_permission_defaults(child.local);
-        child.removed.store(true, Ordering::Release);
+        self.drop_permission_defaults(plugin.local);
+        plugin.removed.store(true, Ordering::SeqCst);
         // Again after the flag: a report set meanwhile got in before `set` saw it.
-        crate::hang_report::remove_plugin(child.abi_id);
+        crate::hang_report::remove_plugin(plugin.abi_id);
     }
 }
 

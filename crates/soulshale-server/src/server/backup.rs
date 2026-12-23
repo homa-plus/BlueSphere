@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
 
+use soulshale_command_exec::NotSaved;
 use soulshale_config::{BackupFormat, Config};
 use soulshale_storage::backup::remote::Remote;
 use soulshale_storage::backup::{BackupSettings, Format};
@@ -275,9 +276,11 @@ impl Server {
         let writer = self.global.world.level.writer().clone();
         let frame = Arc::clone(&self.frame);
         let thread = soulshale_platform::thread::named("Backup".to_owned()).spawn(move || {
-            let saved = wait.recv().unwrap_or(false);
+            let saved = wait.recv().unwrap_or(Err(NotSaved::Failed));
             let started = soulshale_platform::time::now();
-            let archive = if saved {
+            let archive = if let Err(why) = saved {
+                Err(why.to_string())
+            } else {
                 log::info!("Backing up level '{level_name}'");
                 let create = || {
                     soulshale_storage::backup::create_backup(
@@ -299,8 +302,6 @@ impl Server {
                     create()
                 }
                 .map_err(|e| e.to_string())
-            } else {
-                Err("World save failed".to_owned())
             };
             match &archive {
                 Ok(path) => log::info!(

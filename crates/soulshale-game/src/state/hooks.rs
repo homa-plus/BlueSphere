@@ -297,6 +297,9 @@ pub struct DamageReductions {
     pub absorption: f32,
     /// Something on its head (`#damages_helmet` takes a quarter off).
     pub helmet: bool,
+    /// The last hit's damage, which a hit within its cool-down does not deal again
+    /// (`lastHurt`); 0 outside the cool-down or where the damage type bypasses it.
+    pub last_hurt: f32,
 }
 
 impl Default for DamageReductions {
@@ -309,6 +312,7 @@ impl Default for DamageReductions {
             resistance: -1,
             absorption: 0.0,
             helmet: false,
+            last_hurt: 0.0,
         }
     }
 }

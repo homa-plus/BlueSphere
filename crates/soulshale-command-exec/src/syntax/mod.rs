@@ -108,6 +108,10 @@ pub mod suggest {
     pub const ADVANCEMENT_CRITERIA: &str = "advancement.criteria";
     /// Names of the server's plugins (`/version <plugin>`).
     pub const PLUGINS: &str = "plugins";
+    /// The plugins `/soulshale plugins enable` can start.
+    pub const PLUGINS_OFF: &str = "plugins.off";
+    /// The plugins `/soulshale plugins disable` can stop.
+    pub const PLUGINS_ON: &str = "plugins.on";
     /// Plugin files in the plugins folder that are not loaded (`/soulshale plugins load`).
     pub const PLUGIN_FILES: &str = "plugin.files";
     /// Common durations in seconds (`/soulshale profile`, `/soulshale lag`, `/soulshale restart`).

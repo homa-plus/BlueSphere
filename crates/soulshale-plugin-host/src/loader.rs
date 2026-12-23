@@ -188,7 +188,7 @@ pub fn library_file(name: &str) -> String {
 }
 
 /// A discovered package, before loading.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Package {
     /// The directory or `.soul` file.
     pub path: PathBuf,

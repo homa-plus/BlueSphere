@@ -9,7 +9,7 @@ use soulshale_command::error::CommandError;
 use soulshale_command::{Args, Parsed, SuggestionsBuilder};
 use soulshale_command_exec::syntax::{CommandId, suggest};
 use soulshale_command_exec::{
-    CommandFrame, CommandSource, Env, Parts, SourceKind, SurvivalAction, UnknownCommand,
+    AfterSave, CommandFrame, CommandSource, Env, Parts, SourceKind, SurvivalAction, UnknownCommand,
     WorldPorts, WorldTask,
 };
 use soulshale_game::entities::Entities;
@@ -47,7 +47,7 @@ impl CommandFrame for Frame {
         self.run_in_world(world, move |w: &mut ServerWorld| task(w))
     }
 
-    fn save_all(&self, flush: bool, then: Box<dyn FnOnce(bool) + Send>) -> bool {
+    fn save_all(&self, flush: bool, then: AfterSave) -> bool {
         let Some(handle) = self.handle.get() else {
             return false;
         };
@@ -159,16 +159,16 @@ impl CommandFrame for Frame {
     fn unknown_command(
         &self,
         at: Option<(&Level, WorldId)>,
-        player: Option<u128>,
+        from: (Option<u128>, u64),
         command: &str,
         message: &Component,
     ) -> UnknownCommand {
         let Some((level, world)) = at else {
-            return crate::plugins::unknown_command(self, None, player, command, message);
+            return crate::plugins::unknown_command(self, None, from, command, message);
         };
         let hooks = crate::plugins::hooks_of_world(&self.global, world);
         let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
-        crate::plugins::unknown_command(self, Some(&mut view), player, command, message)
+        crate::plugins::unknown_command(self, Some(&mut view), from, command, message)
     }
 
     fn server_command<'a>(
@@ -198,6 +198,17 @@ impl CommandFrame for Frame {
         let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
         let at = [pos.x, pos.y, pos.z];
         crate::plugins::block_command(self, (&mut view, world), (at, minecart), command)
+    }
+
+    fn command_message(
+        &self,
+        (level, world): (&Level, WorldId),
+        player: Option<u128>,
+        message: &Component,
+    ) -> Option<Component> {
+        let hooks = crate::plugins::hooks_of_world(&self.global, world);
+        let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
+        crate::plugins::command_message(self, &mut view, player, message)
     }
 
     fn player_command(
@@ -321,7 +332,9 @@ impl CommandFrame for Frame {
         args: &Args,
         builder: &mut SuggestionsBuilder<'_>,
     ) -> bool {
-        use crate::commands::{backup_cmd, config_cmd, plugin_manager, plugins_cmd, schedule_cmd};
+        use crate::commands::{
+            backup_cmd, config_cmd, plugin_manager, plugin_switch, plugins_cmd, schedule_cmd,
+        };
         if provider.starts_with(soulshale_plugin_host::SUGGEST_PREFIX) {
             let input = builder.input().to_owned();
             let args = soulshale_command_exec::dispatch::plugin_args(None, source, args, &input)
@@ -346,6 +359,8 @@ impl CommandFrame for Frame {
         let frame = self.shared();
         let names = match provider {
             suggest::PLUGINS => plugins_cmd::names(&self.global),
+            suggest::PLUGINS_OFF => plugin_switch::names(&self.global, true),
+            suggest::PLUGINS_ON => plugin_switch::names(&self.global, false),
             suggest::PLUGIN_FILES => plugin_manager::files(&self.global),
             suggest::SOULSHALE_BACKUPS => backup_cmd::names(&frame),
             suggest::SOULSHALE_SCHEDULE_TASKS => schedule_cmd::names(&frame),

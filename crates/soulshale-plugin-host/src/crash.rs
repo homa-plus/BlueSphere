@@ -47,6 +47,8 @@ struct Slot {
     /// it there ([`waker_of`]).
     waker: soulshale_handover::Waker,
     plugin: AtomicPtr<Tag>,
+    /// Every plugin the thread is in, outermost first ([`threads_in`]).
+    chain: [AtomicPtr<Tag>; abi::limits::MAX_CALL_DEPTH as usize],
     /// Ticks (or world tasks) the thread runs right now; written by the thread only.
     ticking: AtomicU32,
 }
@@ -67,6 +69,7 @@ fn slot() -> &'static Slot {
             thread: thread.name().unwrap_or("unnamed").to_owned(),
             waker: soulshale_handover::waker(),
             plugin: AtomicPtr::new(ptr::null_mut()),
+            chain: [const { AtomicPtr::new(ptr::null_mut()) }; _],
             ticking: AtomicU32::new(0),
         }));
         SLOTS
@@ -101,6 +104,9 @@ pub(crate) struct Entered {
 impl Drop for Entered {
     fn drop(&mut self) {
         self.slot.plugin.store(self.previous, Ordering::Release);
+        if let Some(place) = self.slot.chain.get(self.depth) {
+            place.store(ptr::null_mut(), Ordering::Release);
+        }
         ENTERED.with_borrow_mut(|tags| tags.truncate(self.depth));
     }
 }
@@ -146,7 +152,12 @@ pub(crate) fn enter(tag: &'static Tag, nested: bool) -> Result<Entered, Refused>
         tags.push(tag.expose_provenance());
         Ok(depth)
     })?;
-    let previous = slot.plugin.swap(tag, Ordering::AcqRel);
+    if let Some(place) = slot.chain.get(depth) {
+        place.store(tag, Ordering::Relaxed);
+    }
+    // Sequentially consistent with the plugin's `enabled` flag: either the call that follows
+    // sees that the plugin was stopped, or `threads_in` sees the call.
+    let previous = slot.plugin.swap(tag, Ordering::SeqCst);
     Ok(Entered {
         slot,
         previous,
@@ -186,6 +197,26 @@ pub fn active_plugins() -> Vec<(String, String)> {
             let tag = unsafe { slot.plugin.load(Ordering::Acquire).as_ref() }?;
             Some((slot.thread.clone(), tag.id.clone()))
         })
+        .collect()
+}
+
+/// The names of the threads that run a call into the plugin of `tag` right now, also below
+/// calls into other plugins.
+pub(crate) fn threads_in(tag: &'static Tag) -> Vec<String> {
+    let inside = |slot: &&&'static Slot| {
+        let innermost = slot.plugin.load(Ordering::SeqCst);
+        ptr::eq(innermost, tag)
+            || slot
+                .chain
+                .iter()
+                .any(|place| ptr::eq(place.load(Ordering::Acquire), tag))
+    };
+    SLOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .filter(inside)
+        .map(|slot| slot.thread.clone())
         .collect()
 }
 

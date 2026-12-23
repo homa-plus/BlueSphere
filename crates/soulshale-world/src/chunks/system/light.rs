@@ -129,6 +129,7 @@ impl ChunkSystem {
             if !lit {
                 // Unloaded: its light was saved as it was.
                 port.relight_queue().remove(&center);
+                self.awaited_light.remove(&center);
                 self.wake(center, port);
                 continue;
             }
@@ -166,7 +167,7 @@ impl ChunkSystem {
         let light = Arc::clone(&self.slots.light);
         let tx = self.done_tx.clone();
         self.slots.executor.spawn(
-            0,
+            crate::chunks::order::SOON,
             Box::new(move || {
                 let start = soulshale_platform::time::now();
                 let mut read = read;
@@ -183,6 +184,33 @@ impl ChunkSystem {
                 });
             }),
         );
+    }
+
+    /// Notes the changes whose light is still to be applied: those queued in `queue` and those
+    /// of the running update. [`ChunkSystem::awaited_light_applied`] tells when they are, however
+    /// many new ones come meanwhile.
+    pub(in crate::chunks) fn await_light(&mut self, queue: &FxHashMap<ChunkPos, Vec<BlockPos>>) {
+        self.awaited_light.clear();
+        for center in self.relighting.iter().chain(queue.keys()) {
+            *self.awaited_light.entry(*center).or_default() += 1;
+        }
+    }
+
+    /// Whether the light of all changes noted by [`ChunkSystem::await_light`] is applied.
+    pub(in crate::chunks) fn awaited_light_applied(&self) -> bool {
+        self.awaited_light.is_empty()
+    }
+
+    /// The update of `center` is applied, or queued `again` together with its queued changes.
+    fn light_applied(&mut self, center: ChunkPos, again: bool) {
+        if let Some(left) = self.awaited_light.get_mut(&center)
+            && (*left > 1 || !again)
+        {
+            *left -= 1;
+            if *left == 0 {
+                self.awaited_light.remove(&center);
+            }
+        }
     }
 
     /// Applies a light update, except where the light of a chunk it writes changed since the
@@ -241,7 +269,9 @@ impl ChunkSystem {
         self.relights.computed += computed as u64;
         let mut thrown = 0;
         for (center, blocks) in changes {
-            if discarded(&mut groups, center) {
+            let again = discarded(&mut groups, center);
+            self.light_applied(center, again);
+            if again {
                 thrown += 1;
                 port.relight_queue()
                     .entry(center)

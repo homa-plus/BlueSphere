@@ -102,8 +102,8 @@ pub(super) fn spawn_with_deaths(
     }
 }
 
-/// [`spawn_with_deaths`] of a player's death: its death count, then the kill by a player of
-/// this world, or `ENTITY_KILLED_BY` of a killer in another world (which gets its part
+/// [`spawn_with_deaths`] of a player's death: its menu closes for the plugins, its death count,
+/// then the kill by a player of this world, or `ENTITY_KILLED_BY` of a killer in another world (which gets its part
 /// there).
 fn player_died(
     level: &mut Level,
@@ -121,6 +121,7 @@ fn player_died(
     else {
         return;
     };
+    crate::players::close_menu_of_dead(level, victim);
     let here = killer.filter(|&k| k != victim);
     let elsewhere = if here.is_some() { None } else { killer_kind };
     let none = crate::scoreboard::died(

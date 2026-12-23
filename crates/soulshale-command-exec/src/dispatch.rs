@@ -174,7 +174,16 @@ pub fn chat_message(
     name: &str,
 ) -> Result<ChatMessage, CommandError> {
     let message = parsed.args.message(name).ok_or_else(|| missing(name))?;
-    let formatted = resolve_message(env, source, message)?;
+    let mut formatted = resolve_message(env, source, message)?;
+    if env
+        .frame
+        .wants_event(soulshale_abi::events::event::COMMAND_MESSAGE)
+        && let Some(new) =
+            env.frame
+                .command_message((&*env.level, env.world), source.uuid(), &formatted)
+    {
+        formatted = new;
+    }
     let mut out = match signed.get(name) {
         Some(m) => m.clone(),
         None => ChatMessage::system(message.text.clone()),
@@ -916,16 +925,12 @@ fn plugin_command(
     command: u32,
 ) -> Result<i32, CommandError> {
     let args = plugin_args(Some(env), source, &parsed.args, &parsed.input)?;
-    env.frame
-        .plugin_command(
-            env.level,
-            env.world,
-            command,
-            &source.plugin_sender(),
-            &parsed.input,
-            &args,
-        )
-        .ok_or_else(|| CommandError::new("command.failed", vec![]))
+    let sender = source.plugin_sender();
+    soulshale_plugin_host::api::run_sandboxed(source.sandboxed, || {
+        env.frame
+            .plugin_command(env.level, env.world, command, &sender, &parsed.input, &args)
+    })
+    .ok_or_else(|| CommandError::new("command.failed", vec![]))
 }
 
 /// The result of a command `execute` already dispatched: never reached, kept for an exhaustive

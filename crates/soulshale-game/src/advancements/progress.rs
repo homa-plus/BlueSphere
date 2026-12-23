@@ -212,6 +212,37 @@ impl PlayerAdvancements {
         out
     }
 
+    /// Writes the obtained criteria as the members of a JSON object, in no particular order: an
+    /// object per advancement with progress, its criteria with when they were obtained (epoch
+    /// milliseconds).
+    pub fn write_members(&self, out: &mut String) {
+        let mut comma = "";
+        for (&index, times) in &self.progress {
+            let Some(a) = self.set.get(index) else {
+                continue;
+            };
+            let mut obtained = a.criteria.iter().zip(times.iter());
+            let mut obtained = std::iter::from_fn(|| {
+                obtained.find_map(|(c, time)| Some((c.name.as_str(), (*time)?)))
+            });
+            let Some(mut next) = obtained.next() else {
+                continue;
+            };
+            let _ = write!(out, "{comma}\"{}\":{{", a.id);
+            comma = ",";
+            loop {
+                push_json_string(out, next.0);
+                let _ = write!(out, ":{}", next.1);
+                let Some(more) = obtained.next() else {
+                    break;
+                };
+                out.push(',');
+                next = more;
+            }
+            out.push('}');
+        }
+    }
+
     /// The advancements.
     pub fn advancements(&self) -> &Arc<Advancements> {
         &self.set
@@ -936,6 +967,17 @@ pub fn fire_slot_changes(
             crate::inventory_events::slot_change(hooks, world, kind, uuid, slot, &change.old, now);
     }
 }
+/// Appends a JSON string; a name without characters to escape as it is.
+fn push_json_string(out: &mut String, s: &str) {
+    if s.bytes().all(|b| b >= 0x20 && b != b'"' && b != b'\\') {
+        out.push('"');
+        out.push_str(s);
+        out.push('"');
+    } else {
+        let _ = write!(out, "{}", serde_json::Value::from(s));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -1026,6 +1068,13 @@ mod tests {
         // A hidden advancement stays hidden until it is done.
         let packet = p.flush(false).unwrap();
         assert!(packet.added.is_empty() && packet.progress.len() == 1);
+        let mut members = String::new();
+        p.write_members(&mut members);
+        let members: serde_json::Value = serde_json::from_str(&format!("{{{members}}}")).unwrap();
+        assert_eq!(members.as_object().unwrap().len(), 2);
+        let obtained = |path| members.pointer(path).and_then(serde_json::Value::as_i64);
+        assert_eq!(obtained("/minecraft:root/x"), p.criterion_time(root, 0));
+        assert!(obtained("/minecraft:child/b").is_some());
         let json = p.to_json();
         let back = PlayerAdvancements::load(Arc::clone(&set), Some(&json));
         assert!(back.is_done(root) && back.is_done(child) && !back.is_done(secret));
