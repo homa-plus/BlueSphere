@@ -715,6 +715,15 @@ fn main() -> ExitCode {
         eprintln!("error: {e}");
         return ExitCode::FAILURE;
     }
+    let runs_servers = against_vanilla
+        || matches!(
+            args.as_slice(),
+            ["roundtrip" | "robustness", ..]
+                | ["multiversion", "real-clients" | "client-parity", ..]
+        );
+    if runs_servers && let Some(status) = devenv::through_gate(&args) {
+        return status;
+    }
     if !matches!(args.as_slice(), ["clean-stale" | "merge-driver", ..]) {
         clean::auto(&repo_root());
     }

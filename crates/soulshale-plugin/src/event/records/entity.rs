@@ -113,6 +113,14 @@ impl<'a> EntityDamageEvent<'a> {
     pub fn helmet(&self) -> bool {
         self.raw.helmet != 0
     }
+
+    ///  Since 1.57. The damage of the last hit while its cool-down keeps this one from
+    ///  dealing it again (`invulnerableTime`; Bukkit's `INVULNERABILITY_REDUCTION`
+    ///  modifier): only what is above it counts. 0 outside the cool-down and for
+    ///  damage that bypasses it.
+    pub fn last_hurt(&self) -> f32 {
+        self.raw.last_hurt
+    }
 }
 
 ///  `ENTITY_DEATH`.

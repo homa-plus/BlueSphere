@@ -738,6 +738,13 @@ fn reductions(
             .unwrap_or(-1),
         absorption: player.survival.absorption,
         helmet: !player.inventory.get(39).is_empty(),
+        last_hurt: if player.survival.cooling_down()
+            && !env.types.is(source.kind, tag::BYPASSES_COOLDOWN)
+        {
+            player.survival.last_hurt
+        } else {
+            0.0
+        },
     }
 }
 
