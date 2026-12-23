@@ -95,6 +95,7 @@ use cold::{Slot, ThawLog};
 use holders::Holders;
 pub use light_change::LightChange;
 use order::{NOT_URGENT, job_priority};
+pub use reads::{LoadWait, load_now};
 pub use ready::ReadyChanges;
 pub use save_pipeline::SaveFence;
 pub use settings::{ChunkSettings, PREGEN_GROUP_SIDE, PlayerArea, SaveSettings};
@@ -599,6 +600,9 @@ pub struct Chunks {
     sync_loads: SyncLoads,
     /// The world is prepared on its own thread before it ticks ([`Chunks::set_off_tick`]).
     off_tick: bool,
+    /// A synchronous load runs now ([`LoadWait`]): the chunks answer reads, no other
+    /// synchronous load can start.
+    loading: bool,
     /// How long a synchronous load may wait without any progress before it gives up
     /// ([`STALL_LIMIT`]).
     stall_limit: Duration,
@@ -784,6 +788,7 @@ impl Chunks {
             unread: AtomicUsize::new(0),
             sync_loads: SyncLoads::default(),
             off_tick: false,
+            loading: false,
             stall_limit: STALL_LIMIT,
             sync_loads_in_tick: false,
             waste: ChunkWaste::default(),

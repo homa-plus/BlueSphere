@@ -70,6 +70,13 @@ pub trait Handover: Send + Sync {
     /// world, a plugin's lock) lend it to the threads that wait for it, so no wait cycle can
     /// form.
     fn hold(&self, world: &mut dyn api::World, f: &mut dyn FnMut());
+    /// Runs `f`, a turn of a synchronous chunk load of `world`, while this thread holds the
+    /// view `world` for generator code only: the generators, populators and structure
+    /// listeners in the chunk jobs `f` runs or serves reach it, every other thread waits for
+    /// the owner's next safe point ([`soulshale_handover::Slot::hold_for_generators`]).
+    fn hold_for_generators(&self, _world: &mut dyn api::World, f: &mut dyn FnMut()) {
+        f();
+    }
     /// Runs `f`, a callback at a safe point of `world` (a command, a scheduled task), with
     /// `world` open: while the plugin runs its own code in it outside host calls, a thread
     /// that waits for the world takes it for its call

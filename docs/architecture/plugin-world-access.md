@@ -212,7 +212,7 @@ flowchart TD
   - A holds the Layer's serialized lock and waits for B while B waits for that lock: B's lock
     wait serves A.
   - An owner waits for a generation job, and the job's plugin generator reads that world: the
-    join serves the job.
+    load serves the job (see *Chunk loads that wait* below).
   - An owner runs plugin code at a safe point (a command, a scheduled task, a plugin's
     enable or disable) that blocks on the plugin's own threads, which wait for that world (a
     Java plugin's `awaitTermination` while its threads read players): the world is open (see
@@ -254,6 +254,23 @@ flowchart TD
   whole world, and so do the points after chunk work (light, chunk sending) and after entity
   tracking. Saving has no safe point: an entity moved between two chunk captures could be
   written twice. Between ticks the slot wakes its owner with a world task.
+- **Chunk loads that wait.** While a synchronous chunk load of the level waits for its chunk
+  jobs, it lends the level as the view of its step (`GameHooks::while_loading`,
+  `Slot::hold_for_generators`) to generator code only: generators, populators, structure events
+  and their transformers, in jobs on worker threads and in those the waiting thread runs itself.
+  Their reads answer from the level as far as it is loaded, their writes wait in the world's
+  queue (W). It does so for the jobs of every world: two worlds may each wait for a chunk whose
+  generator asks the other one. The worlds that wait for their turn (sequential dimensions) are
+  lent whole the same way. Every other thread waits for the owner's next safe point, since the
+  load is in the middle of a step. Before each turn the chunks that became live get their block
+  entities; their `ChunkLoad` events come once, after the wait. The chunk system is out of the
+  chunks meanwhile, so a load inside the load is refused. The entity whose step loads the chunk
+  may be out of the level: a player is then read as its world published it at the end of its
+  last tick; a mob is not found until its step ends, where Paper finds it. What is still
+  declined: calls that need the whole world (its ports, a chunk load) from the jobs the load
+  waits for. The waits of a full save for its chunks lend nothing; generator code that asks
+  the world then waits for the next safe point if the save does not wait for its job, else it is
+  declined.
 - **Waits that cannot lend.** A wait whose world is in use by the waiting code itself (a part of
   a parallel tick phase, a wait inside a host function) keeps the request queued; the owner
   answers it at its next safe point. A write that the view of the owner's step cannot make
@@ -262,9 +279,8 @@ flowchart TD
   because waiting would close a cycle, each when no free frame of the world can make it: a
   request from a thread that waits for the owner through a chain of waits of worlds alone
   (`cycle`), and a request of plugin code in a chunk job of the world to that world while it
-  waits for a synchronous chunk load (generators, populators, structure events and their
-  transformers, `generator`); generator code of another world's job waits for the owner's next
-  safe point, as the load does not wait for it. The gate counts
+  waits for a synchronous chunk load (`generator`); generator code of another world's job waits
+  for the owner's next safe point, as the load does not wait for it. The gate counts
   declined calls by reason per plugin and warns at every power of two, with the reason, the
   plugin and the subject. A declined read is answered from what the world publishes for every
   thread when that answers it (its spawn, as Paper reads it from any thread); a callback that

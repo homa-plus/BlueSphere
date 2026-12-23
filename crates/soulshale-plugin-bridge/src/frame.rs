@@ -197,8 +197,9 @@ pub trait PluginFrame: CommandFrame {
 
     /// Runs `f` while this thread holds the worlds that wait for their turn while it ticks
     /// another one (sequential dimensions) whole, so that the waits inside `f` lend them to
-    /// the threads that wait for them (H); just runs `f` otherwise.
-    fn hold_idle_worlds(&self, f: &mut dyn FnMut());
+    /// the threads that wait for them (H), with `generators` only to generator code; just runs
+    /// `f` otherwise.
+    fn hold_idle_worlds(&self, generators: bool, f: &mut dyn FnMut());
 
     /// Runs `f`, a plugin callback at a safe point, with the worlds that wait for their turn
     /// while this thread ticks another one open ([`soulshale_handover::Slot::open`]); just

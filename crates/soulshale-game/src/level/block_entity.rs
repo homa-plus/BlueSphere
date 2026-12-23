@@ -1199,12 +1199,10 @@ impl Level {
     /// worker before the world is attached, so leave notifications to the usual owner.
     pub fn prepare_chunk_runtime(&mut self) {
         self.chunks.prepare_tick();
-        let mut prepared = std::mem::take(&mut self.prepared_chunks);
-        self.activate_promoted(&mut prepared);
-        self.prepared_chunks = prepared;
+        self.prepare_promoted();
     }
 
-    fn activate_promoted(&mut self, chunks: &mut Vec<ChunkPos>) {
+    pub(super) fn activate_promoted(&mut self, chunks: &mut Vec<ChunkPos>) {
         let start = chunks.len();
         self.chunks.take_promoted(chunks);
         for &chunk in &chunks[start..] {

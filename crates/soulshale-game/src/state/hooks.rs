@@ -345,6 +345,14 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// (the player whose packets are handled).
     fn safe_point(&self, _level: &mut C::Level, _held: Option<u128>) {}
 
+    /// Runs `run`, a turn of a synchronous chunk load of `level`: it runs a chunk job on this
+    /// thread or answers the threads that run them. Generator code in these jobs (generators,
+    /// populators, structure events) reaches `level` meanwhile, in the middle of the step that
+    /// loads, as far as it is loaded; what it writes waits for the next apply point.
+    fn while_loading(&self, _level: &mut C::Level, run: &mut dyn FnMut()) {
+        run();
+    }
+
     /// Fires an event of the generic kinds; the handlers' changes are written back.
     fn event(&self, _world: HookWorld<'_, C>, _event: &mut Event) {}
 
