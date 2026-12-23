@@ -59,6 +59,12 @@ version shows its section.
 
 ### Plugins
 
+- `/soulshale plugins disable <plugin>` and `enable <plugin>` work for native and WebAssembly plugins
+  too, not only for Java plugins, while the server runs and players stay online. A plugin that is off
+  stays off after a restart until you enable it. `enable` also starts a plugin that crashed. A few
+  native plugins, for example terrain generators, cannot be turned off while the server runs; the
+  answer says why. WebAssembly plugins need the next version of their layer. More in
+  [Plugins](docs/plugins.md#turning-plugins-off-and-on).
 - The commands of a WebAssembly plugin work as soon as it is loaded with `/wasm grant`,
   `/wasm approve` or `/wasm reload`, also in the suggestions of players who are online, without a
   restart.
@@ -150,6 +156,16 @@ version shows its section.
 - Plugins are asked before a player or mob loads a crossbow (`ENTITY_LOAD_CROSSBOW`, plugin ABI
   `soulshale.events` 1.52): they can cancel it, or let it cost no arrow or rocket. Bukkit plugins get
   `EntityLoadCrossbowEvent` with the next Open Bukkit Layer.
+- Plugins make camels, pandas, foxes, cats, dogs and parrots sit down and stand up like on Paper, with
+  the event and a camel's sound (`SITTING`), and let a player jump on the server until they stop it
+  (`JUMPING`, plugin ABI `soulshale.entities` 1.27).
+- Plugins can change the message of `/say`, `/me`, `/msg` and `/teammsg` also when another command
+  such as `/execute` runs them (`COMMAND_MESSAGE`, plugin ABI `soulshale.events` 1.55).
+- Plugins hear that a dying player's menu closes before its death counts in the statistics, as on
+  Paper.
+- `/item` no longer reaches the inventory of an allay, as in Vanilla.
+- Plugins can let the explosion of a TNT minecart set fire, and what they add to the data of any
+  entity under a `Paper.` or `Bukkit.` key stays there.
 - Plugins can stop players and villagers from filling a composter, and villagers from taking its bone
   meal, like on Paper: `COMPOST_ITEM` and `ENTITY_CHANGE_BLOCK` come for them too, and
   `CompostEvent.levels` has by how many levels the item raises it (`soulshale.events` 1.52).
@@ -235,7 +251,7 @@ version shows its section.
   as on Paper. `/attribute` counts them too, like Vanilla: `block_interaction_range` is 5 in
   creative mode, not 4.5.
 - The event of an unknown command says which RCON client sent it (plugin ABI `soulshale.events`
-  1.54).
+  1.56).
 
 ### Bedrock
 
@@ -264,6 +280,9 @@ version shows its section.
 
 ### Fixes
 
+- The server no longer stands still for up to many seconds when a tick needs a chunk while many
+  players explore new terrain, for example for water flowing into it or `/fill` at the edge of the
+  loaded area. That chunk is generated first now, before the players' views.
 - A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone
   when the connection of one player cannot be taken over. Only that player has to join again, and
   the console says who it was and why.

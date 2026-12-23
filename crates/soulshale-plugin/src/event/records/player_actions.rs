@@ -930,7 +930,7 @@ impl<'a> UnknownCommandEvent<'a> {
         self.lent.set_text(self.raw.message_out, text);
     }
 
-    ///  Since 1.54. Where the command's output goes, as
+    ///  Since 1.56. Where the command's output goes, as
     ///  `Sender::answer` (0 for a player and the
     ///  console); read it only when the header's size covers it.
     pub fn answer(&self) -> u64 {

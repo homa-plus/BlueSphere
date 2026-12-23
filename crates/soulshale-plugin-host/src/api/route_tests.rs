@@ -19,7 +19,7 @@ use crate::api::{self, Caller, Error, Owned, Result, World};
 use crate::context::CallCtx;
 use crate::lockcheck::CheckedMutex;
 use crate::serial_lock::SerialLock;
-use crate::{Handover, Plugin, PluginHost, ServerHost, WorldTask, crash, entry, timing};
+use crate::{Handover, Plugin, PluginHost, ServerHost, WorldTask, entry};
 
 const WORLD: WorldHandle = WorldHandle {
     index: 1,
@@ -336,44 +336,33 @@ pub(crate) fn plugin_named(
             .len(),
     )
     .unwrap_or(u32::MAX);
+    let manifest = crate::loader::Manifest {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        version: "0".to_owned(),
+        api: (abi::ABI_MAJOR, abi::ABI_MINOR),
+        library: String::new(),
+        depends: Vec::new(),
+        soft_depends: Vec::new(),
+        threading: crate::loader::Threading::Concurrent,
+        uses: Vec::new(),
+        provides: Vec::new(),
+        description: String::new(),
+        authors: Vec::new(),
+        website: String::new(),
+        sleep_safe: false,
+    };
+    let abi_id = (u32::from(inner.index) << 16) | local;
+    let info = entry::Entry::child(0);
     let plugin = Arc::new(Plugin {
-        manifest: crate::loader::Manifest {
-            id: id.to_owned(),
-            name: id.to_owned(),
-            version: "0".to_owned(),
-            api: (abi::ABI_MAJOR, abi::ABI_MINOR),
-            library: String::new(),
-            depends: Vec::new(),
-            soft_depends: Vec::new(),
-            threading: crate::loader::Threading::Concurrent,
-            uses: Vec::new(),
-            provides: Vec::new(),
-            description: String::new(),
-            authors: Vec::new(),
-            website: String::new(),
-            sleep_safe: false,
-        },
-        local,
-        abi_id: (u32::from(inner.index) << 16) | local,
-        data_dir: std::path::PathBuf::new(),
-        sha256: String::new(),
-        info: entry::Entry::child(0),
-        tag: crash::Tag::new(id, "0"),
         serialized,
-        enabled: AtomicBool::new(true),
-        stopped: CheckedMutex::new("host.stopped", None),
-        panics: CheckedMutex::new("host.panics", Vec::new()),
-        config: CheckedMutex::new("host.config", None),
-        refused: CheckedMutex::new("host.refused", std::collections::HashSet::new()),
-        timing: timing::Timing::default(),
-        parent: None,
-        group: None,
-        child_loading: AtomicBool::new(false),
-        removed: AtomicBool::new(false),
-        writes: AtomicU64::new(0),
-        gate: super::Counts::default(),
-        keeps_awake: AtomicBool::new(false),
-        new_keys: std::sync::atomic::AtomicU32::new(0),
+        ..Plugin::new(
+            manifest,
+            (local, abi_id),
+            std::path::PathBuf::new(),
+            "0".to_owned(),
+            info,
+        )
     });
     inner
         .plugins

@@ -156,7 +156,11 @@ fn large_records_are_saved_with_everything_else(format: &str) {
     });
 
     let (done, result) = std::sync::mpsc::channel();
-    server.save_everything(true, true, Some(Box::new(move |ok| done.send(ok).unwrap())));
+    server.save_everything(
+        true,
+        true,
+        Some(Box::new(move |ok| done.send(ok.is_ok()).unwrap())),
+    );
     let deadline = Instant::now() + WAIT;
     let saved = loop {
         if let Ok(ok) = result.try_recv() {
@@ -186,7 +190,8 @@ fn large_records_are_saved_with_everything_else_soulshale() {
 }
 
 /// A player file that can be neither read nor written does not hold back the other players and
-/// the chunks, and the stop says that not everything is saved.
+/// the chunks, and the stop says that not everything is saved. The stopped server does not try
+/// it again: the next one may run by then.
 #[test]
 fn a_failed_file_holds_nothing_else_back() {
     let (dir, mut server) = start("failed-file", "");
@@ -222,6 +227,11 @@ fn a_failed_file_holds_nothing_else_back() {
     );
 
     fs::remove_dir(&path).unwrap();
+    // A stopping server tries kept writes every second: one that still did would now open a
+    // log, and the next server could not open its own.
+    std::thread::sleep(Duration::from_millis(1500));
+    let log = dir.join("world/soulshale/transfer.tmp");
+    assert!(!log.exists(), "the stopped server still writes");
     let mut server = start_in(&dir, "");
     with_overworld(&mut server, |world| {
         let level = world.level_mut();

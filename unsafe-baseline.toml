@@ -107,8 +107,9 @@
 # 199: + the call of an HTTP handler of the game port (`http.rs`).
 # 232: + the calls into the audio provider and the reads of the consumers' strings
 # (`api/audio.rs`, `audio.rs`), and the fake provider of their test (`api/audio_tests.rs`).
-# 234: + `ResourcePacksOut::add` and its reads of the plugin's texts (`events/packs.rs`).
-"crates/soulshale-plugin-host" = 234
+# 233: + `ResourcePacksOut::add` and its reads of the plugin's texts (`events/packs.rs`);
+# `enable` and `disable` are called in one place each (`switch.rs`).
+"crates/soulshale-plugin-host" = 233
 # 23: + reading the configuration event and its call of `ResourcePacksOut::add`.
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 23
 # 3: the allocator setting jemalloc reads by symbol name and the two steps of taking over an

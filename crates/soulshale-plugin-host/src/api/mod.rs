@@ -369,6 +369,32 @@ pub fn calling_plugin_id() -> Option<String> {
     Some(plugin.id().to_owned())
 }
 
+/// Whether the caller of [`calling_plugin_id`] is a child plugin ([`Caller::sandboxed`]), or
+/// the thread runs a plugin command for one ([`run_sandboxed`]).
+pub fn calling_sandboxed() -> bool {
+    SANDBOXED.get()
+        || crate::context::calling_plugin()
+            .and_then(crate::Inner::resolve)
+            .is_some_and(|(_, plugin)| plugin.parent.is_some())
+}
+
+/// Runs a plugin's command; what the plugin runs in it counts as the child plugin's that ran
+/// the command (`sandboxed`), so no command of a trusted plugin lends it more rights.
+pub fn run_sandboxed<R>(sandboxed: bool, run: impl FnOnce() -> R) -> R {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            SANDBOXED.set(self.0);
+        }
+    }
+    let _reset = Reset(SANDBOXED.replace(sandboxed));
+    run()
+}
+
+thread_local! {
+    static SANDBOXED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// A call of a `[host]` function: the host and the calling plugin.
 #[derive(Debug)]
 pub(crate) struct HostCall<'a> {

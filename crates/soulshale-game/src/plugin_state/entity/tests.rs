@@ -1252,3 +1252,22 @@ fn a_removed_container_drops_its_contents_once() {
         }
     }
 }
+
+/// `Sittable.setSitting` reaches every mob that sits, and no other.
+#[test]
+fn plugins_let_every_sitting_mob_sit_and_stand_up() {
+    use crate::mob::plugin_state::{set_sitting, sitting};
+    let mut level = flat_level();
+    for kind in ["camel", "panda", "fox", "cat", "wolf", "parrot", "zombie"] {
+        let id = load(
+            &mut level,
+            &format!(r#"{{id:"minecraft:{kind}",Pos:[0.5d,-60.0d,0.5d]}}"#),
+        );
+        let sits = kind != "zombie";
+        for on in [true, false] {
+            let done = with_tick(&mut level, id, 100, |t| set_sitting(t, on));
+            let now = level.entities.mob(id).and_then(sitting);
+            assert_eq!((done, now), (sits, sits.then_some(on)), "{kind} {on}");
+        }
+    }
+}

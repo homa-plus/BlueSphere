@@ -210,3 +210,24 @@ pub fn unknown_command(
         Some(text) => UnknownCommandMessage::Plugin(Box::new(new_component(&text))),
     }
 }
+
+/// Paper's `AsyncChatCommandDecorateEvent` (`COMMAND_MESSAGE`) of the `message` a command sends as
+/// the `player` it runs as; `world` is the command's world for the handlers. The message a plugin
+/// put in its place.
+pub fn command_message(
+    global: &dyn PluginFrame,
+    world: &mut dyn soulshale_plugin_host::api::World,
+    player: Option<u128>,
+    message: &Component,
+) -> Option<Component> {
+    let json = message.to_json_string();
+    let mut ev = GameEvent {
+        kind: event::COMMAND_MESSAGE,
+        entity: player.unwrap_or(0),
+        entity_type: names::entity_type::PLAYER,
+        text: &json,
+        ..GameEvent::default()
+    };
+    global.plugin().plugins.game_event(Some(world), &mut ev);
+    ev.text_out.map(|text| new_component(&text))
+}

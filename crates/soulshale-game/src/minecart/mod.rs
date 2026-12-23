@@ -515,6 +515,7 @@ pub(crate) fn explode(
     let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
         return;
     };
+    let fire = ents.incendiary(id).unwrap_or(false);
     let Some(m) = ents.minecart_mut(id) else {
         return;
     };
@@ -532,8 +533,7 @@ pub(crate) fn explode(
         };
         let ignited_by = m.ignited_by;
         // Bukkit's `ExplosionPrimeEvent`: cancelled, the minecart stays.
-        let Some((radius, fire)) =
-            crate::gameplay_actions::explosion_prime(ents, id, radius, false)
+        let Some((radius, fire)) = crate::gameplay_actions::explosion_prime(ents, id, radius, fire)
         else {
             return;
         };

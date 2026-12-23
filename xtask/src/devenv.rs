@@ -1,7 +1,7 @@
 //! Local development tasks and optional remote benchmark hosts.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitCode};
 
 use crate::Result;
 
@@ -56,6 +56,33 @@ pub fn run(cmd: &mut Command) -> Result<()> {
     } else {
         Err(format!("{cmd:?} failed: {status}"))
     }
+}
+
+/// Runs this command again through the program `HEAVY_RUN_GATE` names (`<gate> run <command>`)
+/// and returns its status; `None` without one. For machines shared with other heavy work: the
+/// gate starts a command that runs servers once there is room for them.
+pub fn through_gate(args: &[&str]) -> Option<ExitCode> {
+    let gate = std::env::var_os("HEAVY_RUN_GATE").filter(|gate| !gate.is_empty())?;
+    let status = std::env::current_exe().and_then(|xtask| {
+        Command::new(&gate)
+            .arg("run")
+            .arg(xtask)
+            .args(args)
+            .env_remove("HEAVY_RUN_GATE")
+            .status()
+    });
+    Some(match status {
+        Ok(status) => ExitCode::from(
+            status
+                .code()
+                .and_then(|c| u8::try_from(c).ok())
+                .unwrap_or(1),
+        ),
+        Err(e) => {
+            eprintln!("error: {}: {e}", gate.display());
+            ExitCode::FAILURE
+        }
+    })
 }
 
 /// Builds the `soulshale` binary with `profile` and returns its path.

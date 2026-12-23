@@ -59,7 +59,8 @@ From zero to the first plugin:
    give the host a world type for the owner-bound functions.
 2. Call `PluginHost::load` with your `plugins/` folder, `set_server`, then `enable_all` once the
    worlds exist.
-3. Each tick: `run_global_tasks`, `run_world_tasks` per world, the queued world tasks and writes,
+3. Each tick: `run_global_tasks`, `finish_switches` (plugins turned on or off with `turn_on` and
+   `turn_off`), `run_world_tasks` per world, the queued world tasks and writes,
    and the event functions at your hook points (`player_join`, `player_chat`, ...).
 4. At shutdown, while the worlds still exist: `disable_all`, with the worlds as for `enable_all`.
 5. Put a plugin package into `plugins/<id>/` (the Open Bukkit Layer's `plugins/openbukkit/`,
@@ -138,9 +139,10 @@ ProtocolLib reach.
    commands, events, permissions, providers, generators.
 3. Once the server runs, it calls `enable(ctx)`: on the global owner, or with
    `EXCLUSIVE_LIFECYCLE` on the exclusive owner with every world.
-4. At shutdown (or before a development reload) it calls `disable(ctx)`, on the same owner as
-   `enable`. Libraries are never
-   unloaded while the process runs, except child plugins.
+4. At shutdown, before a development reload or when an operator turns the plugin off it calls
+   `disable(ctx)`, on the same owner as `enable`. To turn a plugin on again it loads a new copy of the
+   library file and starts at step 1: released plugins expect `load` once per loaded library.
+   Libraries are never unloaded while the process runs, except child plugins.
 5. When `load` or `enable` fails, the host logs it and disables that plugin. The others keep
    running.
 6. A plugin call that panics answers `PANICKED`. The host disables the plugin and the server

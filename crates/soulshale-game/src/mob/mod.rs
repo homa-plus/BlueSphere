@@ -264,8 +264,8 @@ pub fn tempt_range(kind: EntityTypeId) -> f64 {
     ranges.get(usize::from(kind.0)).copied().unwrap_or(10.0)
 }
 
-/// The `SimpleContainer` of a mob that has one (`InventoryCarrier`), as `getSlot(300 + i)`
-/// reaches it: villagers, wandering traders and piglins (8 slots), pillagers (5), allays (1).
+/// The `SimpleContainer` of a mob that has one (`InventoryCarrier`): villagers, wandering traders
+/// and piglins (8 slots), pillagers (5), allays (1). `getSlot(300 + i)` reaches all but the allays'.
 pub fn inventory(m: &MobData) -> Option<&[crate::item::ItemStack]> {
     static EMPTY: [crate::item::ItemStack; 8] = [const { crate::item::ItemStack::EMPTY }; 8];
     match m.kind {

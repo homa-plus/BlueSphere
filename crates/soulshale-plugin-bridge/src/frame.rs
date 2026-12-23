@@ -146,8 +146,8 @@ pub trait PluginFrame: CommandFrame {
     fn bedrock(&self) -> Option<&soulshale_bedrock::Forms>;
 
     /// Runs `line` as the console's command with the server's next tick; false when the
-    /// server does not run.
-    fn console(&self, line: String) -> bool;
+    /// server does not run. `sandboxed`: a sandboxed plugin runs it.
+    fn console(&self, line: String, sandboxed: bool) -> bool;
 
     /// The message of the day as it is now, as a JSON text component.
     fn motd(&self) -> Arc<String>;

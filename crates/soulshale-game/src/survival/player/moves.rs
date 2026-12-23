@@ -22,11 +22,6 @@ pub fn on_move(
     let crouching = flags.contains(EntityFlags::CROUCHING);
     if mv.was_on_ground && !mv.on_ground && mv.moved_upwards {
         // `ServerPlayer.jumpFromGround`.
-        let cost = if sprinting {
-            exhaustion::SPRINT_JUMP
-        } else {
-            exhaustion::JUMP
-        };
         jump_from_ground(entity, player, env, mv.from, sprinting.then_some(mv.y_rot));
         // The world lent with the jump's event ([`event_world`]).
         let me = (entity.as_ref().uuid(), entity.as_ref().rot());
@@ -34,13 +29,7 @@ pub fn on_move(
         event_world_if(env, entity, player, kind, (), |hooks, world| {
             crate::gameplay_actions::player_jump(hooks, world, me, mv.from, mv.to);
         });
-        player.stats.award(custom::JUMP, 1);
-        let reason = if sprinting {
-            crate::gameplay_events::exhaustion_reason::JUMP_SPRINT
-        } else {
-            crate::gameplay_events::exhaustion_reason::JUMP
-        };
-        cause_food_exhaustion(player, cost, reason);
+        jump_costs(player, sprinting);
     }
     if mv.stuck {
         entity.set_velocity(Vec3::ZERO);
@@ -125,8 +114,58 @@ pub fn on_move(
     movement_statistics(player, entity, env, mv);
 }
 
-/// `LivingEntity.jumpFromGround` of a jump the client reported, from where it jumped: the jump
-/// power (`JUMP_STRENGTH` times the block's jump factor plus Jump Boost) as upward motion, a
+/// The statistic and the exhaustion of `ServerPlayer.jumpFromGround`.
+fn jump_costs(player: &mut PlayerData, sprinting: bool) {
+    use crate::gameplay_events::exhaustion_reason;
+    let (cost, reason) = if sprinting {
+        (exhaustion::SPRINT_JUMP, exhaustion_reason::JUMP_SPRINT)
+    } else {
+        (exhaustion::JUMP, exhaustion_reason::JUMP)
+    };
+    player.stats.award(custom::JUMP, 1);
+    cause_food_exhaustion(player, cost, reason);
+}
+
+/// The jumping of `LivingEntity.aiStep` for a player a plugin lets jump (`setJumping`), before its
+/// travel: up in a fluid, else off the ground with Paper's `EntityJumpEvent` and ten ticks between
+/// two jumps. Its client moves the player and hears nothing of it.
+pub(super) fn plugin_jump(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
+    // `isImmobile`.
+    let immobile = player.survival.is_dead_or_dying() || player.survival.sleeping_pos.is_some();
+    let paper = &mut player.connection.paper;
+    paper.no_jump_delay = paper.no_jump_delay.saturating_sub(1);
+    paper.jumping &= !immobile;
+    if !paper.jumping || player.survival.flying {
+        paper.no_jump_delay = 0;
+        return;
+    }
+    let on_ground = entity.as_ref().flags().contains(EntityFlags::ON_GROUND);
+    let threshold = if on_ground { 0.4 } else { 0.0 };
+    let fluids = player.survival.fluids;
+    if fluids.water_height > threshold || fluids.lava_height > threshold {
+        let v = entity.as_ref().velocity();
+        entity.set_velocity(Vec3::new(v.x, v.y + f64::from(0.04_f32), v.z));
+    } else if on_ground && paper.no_jump_delay == 0 {
+        let uuid = entity.as_ref().uuid();
+        let kind = crate::hooks::EventKind::EntityJump;
+        let may = event_world_if(env, entity, player, kind, true, |hooks, world| {
+            crate::gameplay_actions::entity_jump_of(hooks, world, uuid)
+        });
+        if !may {
+            player.connection.paper.jumping = false;
+            return;
+        }
+        let e = entity.as_ref();
+        let sprinting = e.flags().contains(EntityFlags::SPRINTING);
+        let (pos, y_rot) = (e.pos(), e.rot().y_rot);
+        jump_from_ground(entity, player, env, pos, sprinting.then_some(y_rot));
+        jump_costs(player, sprinting);
+        player.connection.paper.no_jump_delay = 10;
+    }
+}
+
+/// `LivingEntity.jumpFromGround` of a jump the client reported or a plugin asked for, from
+/// where it jumped: the jump power (`JUMP_STRENGTH` times the block's jump factor plus Jump Boost) as upward motion, a
 /// push in the facing while sprinting, and the viewers get the motion (`needsSync`). A hit
 /// in the air then keeps the jump's motion like in Vanilla.
 fn jump_from_ground(

@@ -142,6 +142,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,6 +201,7 @@ jobs:
     name: Clippy
     needs: vanilla-data
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
@@ -236,6 +238,7 @@ jobs:
     name: Tests (all other crates)
     needs: vanilla-data
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: sccache
@@ -312,6 +315,7 @@ jobs:
     name: Tests (game and world ${{ matrix.slice }}/2)
     needs: vanilla-data
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -377,6 +381,7 @@ jobs:
     name: Tests (parity scenarios ${{ matrix.shard }}/3)
     needs: vanilla-data
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -452,6 +457,7 @@ jobs:
     name: Doc tests and codegen
     needs: vanilla-data
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: sccache
@@ -515,6 +521,7 @@ jobs:
     name: Portability (wasm32-wasip1-threads, Windows)
     needs: vanilla-data
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       WASI_SDK: wasi-sdk-34.0-x86_64-linux
       XWIN_ACCEPT_LICENSE: "1"
@@ -586,6 +593,7 @@ jobs:
     name: Tests (world generation ${{ matrix.part }})
     needs: vanilla-data
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       # Two parts of about equal length: the slowest golden binaries and all the rest (the
@@ -658,6 +666,7 @@ jobs:
     name: Binary size
     needs: vanilla-data
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: sccache
@@ -788,6 +797,7 @@ jobs:
     if: needs.changes.outputs.check == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev'))
     continue-on-error: true
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: sccache
@@ -840,6 +850,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
@@ -862,7 +873,16 @@ jobs:
       - run: cargo deny --log-level warn --all-features check
       # Every publishable crate packages against crates.io: none depends, even optionally, on a
       # crate that is never published (scripts/package-check.sh, also in the quick check).
-      - run: bash scripts/package-check.sh
+      # Takes seconds; one that hangs is stopped and tried once more.
+      - run: |
+          status=0
+          timeout -k 10 180 bash scripts/package-check.sh || status=$?
+          if (( status == 124 || status == 137 )); then
+            echo "::warning::package-check.sh hung for 3 minutes, trying again"
+            status=0
+            timeout -k 10 180 bash scripts/package-check.sh || status=$?
+          fi
+          exit "$status"
       # The third-party licences the releases ship (scripts/release/third-party-licenses.py):
       # fails when a dependency of the server has no readable or no allowed licence.
       - run: python3 scripts/release/third-party-licenses.py --output "$RUNNER_TEMP/THIRD-PARTY-LICENSES"

@@ -55,7 +55,7 @@ const OVERLOADED_WARNING_INTERVAL: u64 = 10 * NANOS_PER_SECOND;
 pub type GlobalTask = Box<dyn FnOnce(&mut Server) + Send + 'static>;
 
 enum ServerMsg {
-    Console(String),
+    Console(console::ConsoleLine),
     Global(GlobalTask),
     Stop,
     /// A task for a world owned by the server thread (sequential mode).
@@ -180,7 +180,7 @@ impl ServerHandle {
 
     /// Queues a console command for the next global post-phase (after the worlds ticked).
     pub fn console(&self, line: String) {
-        let _ = self.sender.send(ServerMsg::Console(line));
+        let _ = self.sender.send(ServerMsg::Console(line.into()));
     }
 
     /// Queues work for the next global pre-phase.
@@ -232,7 +232,7 @@ pub struct Server {
     /// Global tasks and console commands that came in, for the next global phase.
     global_queue: VecDeque<ServerMsg>,
     /// Console commands the pre-phase took, for the start of the post-phase.
-    console_lines: VecDeque<String>,
+    console_lines: VecDeque<console::ConsoleLine>,
     remote_menus: Vec<lent::RemoteMenu>,
     menu_clicks: Receiver<(u32, u128)>,
     tick_count: u64,

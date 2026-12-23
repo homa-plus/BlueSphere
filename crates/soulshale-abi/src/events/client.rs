@@ -179,6 +179,17 @@ decl! {
             /// The command block minecart; nil for a command block.
             pub entity: Uuid,
         }
+        /// `COMMAND_MESSAGE`. Since 1.55.
+        pub struct CommandMessageEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The player the command runs as; nil for anything else.
+            pub player: Uuid,
+            /// The message with its selectors resolved, as a JSON text component.
+            pub message: Str,
+            /// Replaces the message.
+            pub message_out: *const TextOut,
+        }
         /// `UNKNOWN_COMMAND`. Since 1.3.
         pub struct UnknownCommandEvent {
             /// Header (not cancellable).
@@ -191,7 +202,7 @@ decl! {
             pub message: Str,
             /// Replaces the error message; an empty text sends none.
             pub message_out: *const TextOut,
-            /// Since 1.54. Where the command's output goes, as
+            /// Since 1.56. Where the command's output goes, as
             /// [`Sender::answer`](crate::commands::Sender::answer) (0 for a player and the
             /// console); read it only when the header's size covers it.
             pub answer: u64,

@@ -33,7 +33,7 @@ const HORSE_STANDING: u8 = 32;
 const SNIFFER_LAST_STATE: i32 = 6;
 
 fn ours(p: u32) -> bool {
-    p == prop::CREEPER_IGNITER
+    matches!(p, prop::CREEPER_IGNITER | prop::SITTING)
         || (prop::FOX_INTERESTED..=prop::VEX_OWNER).contains(&p)
             && !(prop::TRIDENT_LOYALTY..=prop::FIREWORK_ATTACHED).contains(&p)
 }
@@ -79,7 +79,7 @@ fn kind_has(p: u32, k: Kind) -> bool {
 fn mob_of(ents: &Entities, entity: u128, p: u32) -> Result<EntityId> {
     let id = any_entity(ents, entity)?;
     let m = ents.mob(id).ok_or(status::INVALID_ARGUMENT)?;
-    if kind_has(p, m.kind) {
+    if kind_has(p, m.kind) || p == prop::SITTING && mob::plugin_state::sitting(m).is_some() {
         Ok(id)
     } else {
         Err(status::INVALID_ARGUMENT)
@@ -141,6 +141,7 @@ fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
                 .and_then(|s| s.targets.get(head).copied().flatten());
             uuid_of(ents, target.map(|(t, _)| t))
         }
+        prop::SITTING => flag(mob::plugin_state::sitting(m).unwrap_or(false)),
         prop::CREEPER_IGNITER => uuid(mob::creeper(m).igniter()),
         prop::HORSE_EATING => flag(comp.horse_flags & HORSE_EATING != 0),
         prop::HORSE_REARING => flag(comp.horse_flags & HORSE_STANDING != 0),
@@ -220,12 +221,25 @@ fn entity_of(ents: &Entities, v: &Value) -> Result<Option<EntityId>> {
 /// Sets one of this module's properties that need the mob's tick (a sniffer's state), `None`
 /// for the others.
 pub(super) fn set(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Option<Result<()>> {
-    (p == prop::SNIFFER_STATE).then(|| sniff(w, entity, p, v))
+    match p {
+        prop::SNIFFER_STATE => Some(sniff(w, entity, p, v)),
+        prop::SITTING => Some(sit(w, entity, p, v)),
+        _ => None,
+    }
 }
 
 /// Whether `p` is one of this module's properties that need the mob's tick.
 pub(super) fn needs_tick(p: u32) -> bool {
-    p == prop::SNIFFER_STATE
+    matches!(p, prop::SNIFFER_STATE | prop::SITTING)
+}
+
+fn sit(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()> {
+    mob_of(w.0.entities(), entity, p)?;
+    let on = boolean(v)?;
+    super::goals::with_mob(w, entity, |t| {
+        mob::plugin_state::set_sitting(t, on);
+        Ok(())
+    })
 }
 
 fn sniff(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()> {
