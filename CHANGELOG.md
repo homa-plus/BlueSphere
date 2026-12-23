@@ -188,6 +188,12 @@ version shows its section.
 - `setFlyAtPlayer` of `PlayerAttemptPickupItemEvent` and `PlayerPickupItemEvent` works as on Paper:
   a plugin can hide that a picked up item flies to the player, or show it although it cancelled the
   event (plugin ABI `soulshale.events` 1.61, for Java plugins with the next Open Bukkit Layer).
+- `BlockPhysicsEvent` also comes for the placed or changed block itself, for plants that lose their
+  ground and for every block next to a redstone wire that changed, and it names the block that caused
+  it, as on Paper (plugin ABI `soulshale.events` 1.62, for Java plugins with the next Open Bukkit
+  Layer).
+- A placed block that a plugin sets again in `BlockPlaceEvent` updates itself and its neighbours:
+  redstone dust gets its power, fences connect, fire burns. Before, it stayed as the plugin set it.
 - **Changed for native and WebAssembly plugins:** `chunks.read` and `chunks.write` answer
   `NOT_LOADED` for a chunk that is not loaded, as documented. Before, it was `NOT_FOUND`, the same as
   for a world that is not loaded. Reading light, setting biomes, reading and setting block properties

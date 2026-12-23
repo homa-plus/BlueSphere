@@ -60,6 +60,8 @@ enum Step {
     Neighbor {
         pos: BlockPos,
         source: BlockId,
+        /// The block that changed; `pos` for an update of one block, as on Paper.
+        from: BlockPos,
         /// The neighbour mask of a wire's multi-neighbour update already said that the block
         /// at `pos` may have `neighborChanged`: the memo's inert check is skipped.
         live: bool,
@@ -150,7 +152,7 @@ impl Level {
                 ..
             } => self.idle_shape_step(*direction, *pos, *neighbour_pos),
             // Wire's own updates go through its neighbour mask (`next_live_step`); with a
-            // physics listener the step fires the event.
+            // physics listener every step fires its event.
             Update::Multi {
                 source_pos,
                 source,
@@ -278,6 +280,8 @@ impl Level {
 
     /// `runUpdates()`.
     fn run_updates(&mut self) {
+        // With a listener every step of a wire's update runs, as each fires its event.
+        let physics = self.wants_hook(crate::hooks::EventKind::BlockPhysics);
         while !self.updater.stack.is_empty() || !self.updater.added_this_layer.is_empty() {
             // The collected updates go on the stack so that the first added runs first.
             let updater = &mut self.updater;
@@ -296,12 +300,12 @@ impl Level {
                 let mask = match top {
                     Update::Multi {
                         source_pos, source, ..
-                    } if source == ids::REDSTONE_WIRE => self.neighbour_mask(source_pos),
+                    } if source == ids::REDSTONE_WIRE && !physics => {
+                        self.neighbour_mask(source_pos)
+                    }
                     _ => None,
                 };
-                if mask.is_none()
-                    && let Some(more) = self.physics_batch_step(top)
-                {
+                if physics && let Some(more) = self.physics_batch_step(top) {
                     if !more {
                         break;
                     }
@@ -317,7 +321,7 @@ impl Level {
                 if !more {
                     self.updater.stack.pop();
                 }
-                self.run_step(step);
+                self.run_step(step, physics);
                 if !more {
                     break;
                 }
@@ -330,12 +334,12 @@ impl Level {
 
     /// The next steps of the multi-neighbour update `update` (on top of the stack) with one
     /// batch of `BLOCK_PHYSICS` events when a plugin listens and takes batches: from its next
-    /// neighbour on, those without `neighborChanged` (whose steps do nothing but their event)
-    /// and the first one with it, which ends the batch. Between those steps no update is added,
-    /// and the plugin ends the batch at an event whose handlers wrote the level (the updates of
-    /// that write run next, then the rest in a new batch), so each event sees the state its own
-    /// step would read; the last neighbour's `neighborChanged` runs after the events, where its
-    /// step runs it. `None` when nothing was batched (the step runs alone); else whether more
+    /// neighbour on, those whose steps do nothing but their event (without `neighborChanged`, or
+    /// a wire that has its power) and the first other one, which ends the batch. Between those
+    /// steps no update is added, and the plugin ends the batch at an event whose handlers wrote
+    /// the level (the updates of that write run next, then the rest in a new batch), so each
+    /// event sees the state its own step would read; the last neighbour's `neighborChanged` runs
+    /// after the events, where its step runs it. `None` when nothing was batched (the step runs alone); else whether more
     /// steps of the update follow.
     fn physics_batch_step(&mut self, update: Update) -> Option<bool> {
         let Update::Multi {
@@ -347,24 +351,15 @@ impl Level {
         else {
             return None;
         };
-        if source == ids::REDSTONE_WIRE {
-            return None;
-        }
-        if !self
-            .hooks
-            .as_ref()
-            .is_some_and(|h| h.wants(crate::hooks::EventKind::BlockPhysics))
-        {
-            return None;
-        }
         let mut entries = [PhysicsEntry {
             pos: source_pos,
             state: BlockState::AIR,
+            source: source_pos,
             cancelled: false,
         }; UPDATE_ORDER.len()];
         // The update's next neighbour after each entry.
         let mut follow = [index; UPDATE_ORDER.len()];
-        let (mut n, mut next, mut live) = (0, index, false);
+        let (mut n, mut next) = (0, index);
         let mut read = FaceReads::NONE;
         while next < UPDATE_ORDER.len() {
             let direction = UPDATE_ORDER[next];
@@ -385,6 +380,7 @@ impl Level {
             entries[n] = PhysicsEntry {
                 pos,
                 state,
+                source: source_pos,
                 cancelled: false,
             };
             next += 1;
@@ -398,8 +394,10 @@ impl Level {
                 .get(state.block())
                 .neighbor_changed
                 .is_some()
+                && !(state.block() == ids::REDSTONE_WIRE
+                    && self.behaviours.vanilla_wire()
+                    && crate::block::redstone::wire::settled(self, state, pos))
             {
-                live = true;
                 break;
             }
         }
@@ -412,7 +410,6 @@ impl Level {
         #[cfg(test)]
         STEPS.with(|s| s.set(s.get() + fired as u64));
         let last = batch[fired - 1];
-        live &= fired == n;
         next = follow[fired - 1];
         let more = next < UPDATE_ORDER.len();
         match self.updater.stack.last_mut() {
@@ -421,8 +418,7 @@ impl Level {
                 self.updater.stack.pop();
             }
         }
-        if live
-            && !last.cancelled
+        if !last.cancelled
             && !crate::block::hook_events::dropped_since(self, dropped, last.pos, last.state)
             && let Some(f) = self.behaviours.get(last.state.block()).neighbor_changed
         {
@@ -435,7 +431,7 @@ impl Level {
         clippy::needless_pass_by_value,
         reason = "the popped step is destructured in place; a borrow would copy every field out"
     )]
-    fn run_step(&mut self, step: Option<Step>) {
+    fn run_step(&mut self, step: Option<Step>, physics: bool) {
         #[cfg(test)]
         STEPS.with(|s| s.set(s.get() + 1));
         match step {
@@ -495,11 +491,16 @@ impl Level {
                     self.update_or_destroy(current, new, pos, flags, limit);
                 }
             }
-            Some(Step::Neighbor { pos, source, live }) => {
+            Some(Step::Neighbor {
+                pos,
+                source,
+                from,
+                live,
+            }) => {
                 // `NeighborUpdater.executeUpdate`. In wire cascades, blocks without
                 // `neighborChanged` (air, most blocks around wire) are remembered while reads
                 // are pure: the update does nothing, and the read it saves has no side effect.
-                let pure = source == ids::REDSTONE_WIRE && self.chunks.reads_are_pure();
+                let pure = source == ids::REDSTONE_WIRE && !physics && self.chunks.reads_are_pure();
                 let key = self.chunks.view().read_key();
                 let known = if pure {
                     self.redstone_memo.known(key, pos)
@@ -528,7 +529,7 @@ impl Level {
                     }
                     None => self.block_loading(pos),
                 };
-                if !crate::block::hook_events::physics(self, pos, state, source) {
+                if !crate::block::hook_events::physics(self, pos, state, source, from) {
                     return;
                 }
                 match self.behaviours.get(state.block()).neighbor_changed {
@@ -542,7 +543,7 @@ impl Level {
                 pos,
                 source,
                 moved,
-            }) if crate::block::hook_events::physics(self, pos, state, source) => {
+            }) if crate::block::hook_events::physics(self, pos, state, source, pos) => {
                 self.handle_neighbor_changed(state, pos, source, moved);
             }
             Some(Step::Full { .. }) | None => {}
@@ -575,6 +576,7 @@ fn next_step(update: &mut Update) -> (Option<Step>, bool) {
             Some(Step::Neighbor {
                 pos,
                 source,
+                from: pos,
                 live: false,
             }),
             false,
@@ -608,6 +610,7 @@ fn next_step(update: &mut Update) -> (Option<Step>, bool) {
                 Some(Step::Neighbor {
                     pos: source_pos.relative(direction),
                     source,
+                    from: source_pos,
                     live: false,
                 }),
                 *index < UPDATE_ORDER.len(),
@@ -674,9 +677,12 @@ fn count_steps(steps: u64) {
 fn next_step_live(update: &mut Update) -> (Option<Step>, bool) {
     let (step, more) = next_step(update);
     let step = match step {
-        Some(Step::Neighbor { pos, source, .. }) => Some(Step::Neighbor {
+        Some(Step::Neighbor {
+            pos, source, from, ..
+        }) => Some(Step::Neighbor {
             pos,
             source,
+            from,
             live: true,
         }),
         step => step,

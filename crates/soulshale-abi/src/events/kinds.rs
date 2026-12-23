@@ -489,6 +489,8 @@ decl! {
             FLUID_LEVEL_CHANGE = 0x519,
             /// Since 1.7. A block is about to react to a change next to it
             /// ([`PhysicsEvent`](crate::events::PhysicsEvent)); cancellable: it keeps its state. Very frequent.
+            /// Since 1.62 also for a block that changed itself, before its neighbours' shapes follow, for a
+            /// plant that cannot stay, and for every block next to a redstone wire that changed.
             BLOCK_PHYSICS = 0x51A,
             /// Since 1.7. A player starts to break a block ([`BlockDamageEvent`](crate::events::BlockDamageEvent));
             /// cancellable.

@@ -483,8 +483,11 @@ fn dragon_egg_teleport(level: &mut Level, state: BlockState, pos: BlockPos) {
             // `BlockUtil.packDifferenceInPosition(pos, testPos, 16, 8, 16)`.
             let packed = ((dx + 16) & 0xFF) << 16 | ((dy + 8) & 0xFF) << 8 | ((dz + 16) & 0xFF);
             level.level_event(None, 2015, pos, packed);
-            level.set_block(test, state, update::CLIENTS);
-            level.remove_block(pos, false);
+            // One egg in both places: plugin writes wait until the old one is gone.
+            level.while_moving_items(|level| {
+                level.set_block(test, state, update::CLIENTS);
+                level.remove_block(pos, false);
+            });
             return;
         }
     }

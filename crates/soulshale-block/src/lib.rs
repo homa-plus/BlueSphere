@@ -102,6 +102,11 @@ pub trait BlockLevel {
     /// `getBlockTicks().hasScheduledTick(pos, block)`.
     fn has_block_tick(&self, pos: BlockPos, block: BlockId) -> bool;
 
+    /// Whether the plant at `pos`, which cannot stay there, goes (plugins may keep it).
+    fn plant_goes(&mut self, _pos: BlockPos) -> bool {
+        true
+    }
+
     /// The collision boxes (relative to `pos`) of the moving piston at `pos`, from its block
     /// entity (`PistonMovingBlockEntity.getCollisionShape`); none without one.
     fn moving_piston_boxes(&self, _pos: BlockPos, _out: &mut Vec<[f64; 6]>) {}

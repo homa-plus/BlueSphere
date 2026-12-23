@@ -20,6 +20,11 @@ pub const SKIP_SHAPE_UPDATE_ON_WIRE: u32 = 128;
 pub const SKIP_BLOCK_ENTITY_SIDEEFFECTS: u32 = 256;
 /// `onPlace` is not called (`UPDATE_SKIP_ON_PLACE`).
 pub const SKIP_ON_PLACE: u32 = 512;
+/// Not Vanilla's: the plugins' event of the changed block (`BLOCK_PHYSICS`) lends the level
+/// writable also without [`NEIGHBORS`], as nothing the change belongs to is on its way.
+pub const LEND: u32 = 1 << 30;
+/// Not Vanilla's: no plugin event of the changed block (`BLOCK_PHYSICS`).
+pub const NO_OWN_EVENT: u32 = 1 << 29;
 /// No updates at all (`UPDATE_NONE`).
 pub const NONE: u32 = KNOWN_SHAPE | INVISIBLE;
 /// Neighbours and clients (`UPDATE_ALL`).
