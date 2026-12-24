@@ -394,9 +394,13 @@ flowchart TD
   call, reads and writes as through H. Every host call of the holder takes the worlds back
   first (`back`, in the host gate's context check), waiting for a call that uses one, and
   opens them again when it returns; one atomic per host call, only on a thread with open
-  worlds. An event inside a step opens the step's view: a call that needs the whole world waits
-  for the owner's next point that has it. Events open worlds only for a plugin that has used a
-  context on a thread of its own, so handlers of other plugins cost nothing more. A callback
+  worlds. An event handler's world is lent with two limits, since the step around the event is
+  not over (`in_event_world`): a write never applies there at once, whose own events could wait
+  for a lock the handler holds, but waits in the world's queue, or without one for the owner's
+  next point with the whole world; and an entity the step has out of the level is not reported
+  as not found (`Owned::may_lack`): a player answers as its last tick left it, anything else
+  waits like such a write. Events open worlds only for a plugin that has used a context on a
+  thread of its own, so handlers of other plugins cost nothing more. A callback
   inside a host call or a hold opens nothing. A host call that
   loads or unloads a world takes the open worlds off for the rest of the callback
   (`withdraw`), since that may move them. The other worlds a world's callback has idle
