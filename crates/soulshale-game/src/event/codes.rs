@@ -606,6 +606,16 @@ codes! {
         ENDER_CRYSTAL = 8,
     }
 
+    /// What an explosion does to its blocks (`ExplosionBlocksEvent::effect`). Since 1.72.
+    pub mod explosion_effect {
+        /// It destroys them; all drop.
+        DESTROY = 0,
+        /// It destroys them; each drops with a chance.
+        DESTROY_WITH_DECAY = 1,
+        /// It triggers doors, buttons, levers, bells and candles, as a wind charge does.
+        TRIGGER = 2,
+    }
+
     /// What makes something grow (`GrowthBlocksEvent::cause`). Since 1.71.
     pub mod grow_cause {
         /// It grows on its own.
@@ -699,7 +709,8 @@ codes! {
         TRIDENT = 2,
         /// A command.
         COMMAND = 3,
-        /// A skeleton trap.
+        /// A skeleton trap that springs. The strike of a thunderstorm that brings the trap horse
+        /// is `WEATHER`.
         TRAP = 4,
         /// A plugin.
         CUSTOM = 5,

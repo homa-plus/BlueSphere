@@ -248,34 +248,7 @@ pub(super) fn bamboo_random_tick(level: &mut Level, state: BlockState, pos: Bloc
     if height >= 16 {
         return;
     }
-    // `growBamboo`.
-    let below_state = level.block(pos.below());
-    let two_below_pos = below_n(pos, 2);
-    let two_below = level.block(two_below_pos);
-    let mut leaves = BambooLeaves::None;
-    if height >= 1 {
-        if !below_state.is(ids::BAMBOO) || below_state.get(LEAVES) == Some(BambooLeaves::None) {
-            leaves = BambooLeaves::Small;
-        } else {
-            leaves = BambooLeaves::Large;
-            if two_below.is(ids::BAMBOO) {
-                level.set_block_and_update(
-                    pos.below(),
-                    below_state.set(LEAVES, BambooLeaves::Small),
-                );
-                level
-                    .set_block_and_update(two_below_pos, two_below.set(LEAVES, BambooLeaves::None));
-            }
-        }
-    }
-    let age = i32::from(!(state.get(AGE) != Some(1) && !two_below.is(ids::BAMBOO)));
-    let stage = i32::from(!((height < 11 || level.random().next_float() >= 0.25) && height != 15));
-    let grown = ids::BAMBOO
-        .default_state()
-        .set(AGE, age)
-        .set(LEAVES, leaves)
-        .set(STAGE, stage);
-    he::spread(level, pos, pos.above(), grown, update::ALL);
+    super::bonemeal::grow_bamboo(level, state, pos, height);
 }
 
 /// `GrowingPlantHeadBlock.randomTick` of kelp, weeping, twisting and cave vines.

@@ -633,6 +633,7 @@ impl EventKind for VoiceSpeak {
 }
 
 ///  An entity is about to take damage (`EntityDamageEvent`); cancellable.
+///  Since 1.72 also a lying item that fire, lava, a cactus or an explosion hurts.
 #[derive(Debug)]
 pub enum EntityDamage {}
 
@@ -680,6 +681,7 @@ impl EventKind for EntityTarget {
 }
 
 ///  An explosion is about to happen (`ExplodeEvent`); cancellable.
+///  Before it hurts anything; the event after the damage is `EXPLOSION_BLOCKS`.
 ///  Since 1.67 also for the blocks an ender dragon is about to fly through (`mobGriefing`), with the
 ///  dragon as the source and a radius of 0: up to three times per tick while it touches
 ///  blocks, once per part of its body. Cancelled, the blocks stay and its flight goes on.
@@ -1156,6 +1158,20 @@ pub enum EntityLoadCrossbow {}
 impl EventKind for EntityLoadCrossbow {
     const KIND: u32 = abi::events::event::ENTITY_LOAD_CROSSBOW;
     type Event<'a> = LoadCrossbowEvent<'a>;
+}
+
+///  Since 1.72. An explosion is about to destroy or trigger blocks, after it hurt and
+///  pushed what it hit (`ExplosionBlocksEvent`).
+///  Not for an explosion that leaves the blocks alone. A handler can take single blocks
+///  out or change how likely they drop. Cancellable: every block stays and no fire
+///  starts. Also for the blocks an ender dragon is about to fly through, after
+///  `ENTITY_EXPLODE`.
+#[derive(Debug)]
+pub enum ExplosionBlocks {}
+
+impl EventKind for ExplosionBlocks {
+    const KIND: u32 = abi::events::event::EXPLOSION_BLOCKS;
+    type Event<'a> = ExplosionBlocksEvent<'a>;
 }
 
 ///  A projectile is launched (`ProjectileLaunchEvent`); cancellable: it is removed.

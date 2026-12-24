@@ -27,7 +27,7 @@ use crate::survival::Survival;
 
 /// The events whose handlers read the acting player from the level, or change it through the
 /// menu their event lends.
-const EVENTS: [EventKind; 51] = [
+const EVENTS: [EventKind; 53] = [
     EventKind::InventoryOpen,
     EventKind::InventoryClose,
     EventKind::InventoryClick,
@@ -61,6 +61,8 @@ const EVENTS: [EventKind; 51] = [
     EventKind::LootGenerate,
     EventKind::BlockPhysics,
     EventKind::BlockRedstone,
+    EventKind::BlockGrow,
+    EventKind::BlockSpread,
     EventKind::BlockForm,
     EventKind::BlockFade,
     EventKind::BlockIgnite,

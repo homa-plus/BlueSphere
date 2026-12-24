@@ -344,6 +344,7 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::ENTITY_COMBUST, "CombustEvent"),
     record(event::ENTITY_SHOOT_BOW, "ShootBowEvent"),
     record(event::ENTITY_LOAD_CROSSBOW, "LoadCrossbowEvent"),
+    record(event::EXPLOSION_BLOCKS, "ExplosionBlocksEvent"),
     record(event::ENTITY_CHANGE_BLOCK, "ChangeBlockEvent"),
     record(event::ENTITY_EXHAUSTION, "ExhaustionEvent"),
     record(event::ITEM_DAMAGE, "ItemDamageEvent"),

@@ -125,6 +125,7 @@ impl WorldMobs {
                         reacts: &|s| level.has_entity_inside(s),
                         // Set by the item's tick where a plugin listens.
                         veto: None,
+                        harm: None,
                     },
                 )
             };

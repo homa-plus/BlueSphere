@@ -307,6 +307,21 @@ version shows its section.
 - While a crafter is open, plugins can read and change the player and all others when its result is
   prepared. Before, `Player.getFoodLevel()` and `getHealth()` failed there.
 - Items a plugin drops in the event of an explosion are in the world at once instead of after the event.
+- **Plugins get a second event of an explosion, after it hurt what it hit** (`EXPLOSION_BLOCKS`, plugin
+  ABI `soulshale.events` 1.72). It comes only when blocks are destroyed or triggered, names them and
+  how likely they drop, and can keep single ones. `ENTITY_EXPLODE` stays the event before the damage.
+  With the next Open Bukkit Layer `EntityExplodeEvent` and `BlockExplodeEvent` come at that point, as
+  on Paper.
+- Plugins hear of the damage that fire, lava, a cactus or an explosion does to a lying item, with the
+  block it comes from, and can cancel it.
+- Bone meal on crops, stems, cocoa and pitcher crops asks the grow event (Java: `BlockGrowEvent`), as
+  on Paper; cancelled, the plant stays as it is and the bone meal is used up. A bamboo whose growth a
+  plugin cancels keeps its leaves, and mud above dripstone asks the form event before it turns to clay.
+- The bolt of a skeleton trap that springs asks the lightning event, with the cause `TRAP`. The
+  strike of a thunderstorm that brings the trap horse now has the cause `WEATHER`, as on Paper.
+- The event of a blooming sculk catalyst names the block where the charge starts (`start`).
+- The drops of an explosion a plugin makes follow the entity it names as the source, as on Paper: without
+  one every block drops, with TNT the rule for TNT counts, with any other the rule for mobs.
 - What a plugin puts on the cursor, into the hotbar or into the grid during a craft stays: the click no
   longer brings the old stack back or adds to the new one.
 - The statistic of crafted items counts like Vanilla when a result is thrown with Q or taken with a

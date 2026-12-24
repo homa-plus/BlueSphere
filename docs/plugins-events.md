@@ -226,7 +226,8 @@ fungus it is, for example `minecraft:fancy_oak`:
 | A single plant grows on its own (`BlockGrow`, `BlockSpread`) | no | | |
 
 - **Order:** `BlockFertilize` and `StructureGrow` come first and name only the block that grows: cancel
-  there what needs no list. Nothing has changed yet when `GrowthBlocks` fires, so the world still shows
+  there what needs no list. Bone meal on crops, stems, cocoa and pitcher crops then asks `BlockGrow`
+  too, and the spread of a plant `BlockSpread`. Nothing has changed yet when `GrowthBlocks` fires, so the world still shows
   the blocks as they are.
 - **Cancelled**, nothing grows, also not in the water next to the block. A player keeps the bone meal,
   a dispenser uses it up, and the plugin function `bone_meal` answers false. A sapling may try again

@@ -97,6 +97,7 @@ typedef struct SoulEntitySpawnEvent SoulEntitySpawnEvent;
 typedef struct SoulEntityDropsEvent SoulEntityDropsEvent;
 typedef struct SoulEntityTargetEvent SoulEntityTargetEvent;
 typedef struct SoulExplodeEvent SoulExplodeEvent;
+typedef struct SoulExplosionBlocksEvent SoulExplosionBlocksEvent;
 typedef struct SoulPickupEvent SoulPickupEvent;
 typedef struct SoulPickupAttemptEvent SoulPickupAttemptEvent;
 typedef struct SoulTameEvent SoulTameEvent;
@@ -3794,6 +3795,59 @@ struct SoulExplodeEvent {
 };
 
 /**
+ * `EXPLOSION_BLOCKS`. Since 1.72.
+ */
+struct SoulExplosionBlocksEvent {
+    /**
+     * Header; cancellable: every block stays and no fire starts.
+     */
+    SoulEventHeader header;
+    /**
+     * The world.
+     */
+    SoulWorldHandle world;
+    /**
+     * Its source entity, `Uuid::NIL` for none. It can be gone, as an end crystal is.
+     */
+    SoulUuid source;
+    /**
+     * The type of the source entity; `key::NONE` for none.
+     */
+    SoulKey source_kind;
+    /**
+     * Without a source entity the block that exploded (a bed or respawn anchor), else the
+     * block at the centre.
+     */
+    SoulBlockPos source_pos;
+    /**
+     * The state of the bed or respawn anchor that exploded, else `block_state::NONE`.
+     */
+    SoulBlockState source_state;
+    /**
+     * The centre; for an ender dragon its position.
+     */
+    SoulVec3 center;
+    /**
+     * One of `explosion_effect`.
+     */
+    uint32_t effect;
+    /**
+     * The chance of each block to drop its loot, 0 to 1; changeable. For an ender dragon
+     * 0: then only what is in the blocks drops.
+     */
+    float drop_chance;
+    /**
+     * The blocks (not air) it reaches.
+     */
+    SoulItems_BlockPos blocks;
+    /**
+     * Per block: 1 leaves it to the explosion; a handler sets 0 to keep the block out of
+     * it. With every entry 0 no fire starts either.
+     */
+    SoulItemsMut_Bool destroy;
+};
+
+/**
  * `ENTITY_PICKUP_ITEM`.
  */
 struct SoulPickupEvent {
@@ -5580,6 +5634,10 @@ struct SoulSculkBloomEvent {
      * The charge it spreads; changeable.
      */
     int32_t charge;
+    /**
+     * Since 1.72. Where the charge starts: the block the mob died in.
+     */
+    SoulBlockPos start;
 };
 
 /**
@@ -13959,7 +14017,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 71
+#define SOUL_EVENTS_MINOR 72
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -15541,7 +15599,9 @@ struct SoulWorlds {
      */
     SoulStatus (*set_border)(SoulContext *ctx, SoulWorldHandle world, const SoulBorderInfo *border);
     /**
-     * An explosion as TNT makes it.
+     * An explosion. Since 1.72 of the events its blocks drop as those of its source: all
+     * without one, by `tnt_explosion_drop_decay` for TNT and its minecart, by
+     * `mob_explosion_drop_decay` for any other entity.
      */
     SoulStatus (*explode)(SoulContext *ctx, SoulWorldHandle world, const SoulExplosionSpec *spec);
     /**
@@ -18491,6 +18551,7 @@ struct SoulInterop {
 #define SOUL_EVENT_PLAYER_NATURAL_SPAWN 555u
 #define SOUL_EVENT_ENTITY_DYING 556u
 #define SOUL_EVENT_ENTITY_LOAD_CROSSBOW 557u
+#define SOUL_EVENT_EXPLOSION_BLOCKS 558u
 #define SOUL_EVENT_PROJECTILE_LAUNCH 769u
 #define SOUL_EVENT_PROJECTILE_HIT 770u
 #define SOUL_EVENT_POTION_SPLASH 771u
@@ -18872,6 +18933,13 @@ struct SoulInterop {
 #define SOUL_COMBUST_CAUSE_OTHER 0u
 #define SOUL_COMBUST_CAUSE_ENTITY 1u
 #define SOUL_COMBUST_CAUSE_BLOCK 2u
+
+/**
+ * Since 1.72. What an explosion does to its blocks (`ExplosionBlocksEvent::effect`).
+ */
+#define SOUL_EXPLOSION_EFFECT_DESTROY 0u
+#define SOUL_EXPLOSION_EFFECT_DESTROY_WITH_DECAY 1u
+#define SOUL_EXPLOSION_EFFECT_TRIGGER 2u
 
 /**
  * Since 1.4. What makes a player exhausted (`ExhaustionEvent::reason`).
