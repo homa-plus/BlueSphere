@@ -702,9 +702,10 @@ impl Survival {
 
     /// `restoreFrom` for a respawn after death: health, food and air start over; experience,
     /// score and the death location survive only as Vanilla keeps them.
-    /// `keep_inventory` is the game rule or a spectator dying.
+    /// `keep_inventory` is the game rule or a spectator dying. With `keep_modifiers` the player
+    /// keeps its attribute modifiers, as on Paper, whose dead player goes on as the same one.
     #[must_use]
-    pub fn respawned(&self, keep_inventory: bool) -> Survival {
+    pub fn respawned(&self, keep_inventory: bool, keep_modifiers: bool) -> Survival {
         // `restoreFrom`: the portal state and the credits carry over.
         let mut s = Survival {
             last_death: self.last_death.clone(),
@@ -746,15 +747,26 @@ impl Survival {
             }
         }
         s.xp.seed = self.xp.seed;
-        // `assignBaseValues`: the base values carry over, the permanent modifiers do not.
         s.attributes = self.attributes.clone();
-        for a in &mut s.attributes.0 {
-            a.modifiers.clear();
+        if keep_modifiers {
+            let mut effects = self.effects.clone();
+            effects.take_all();
+            s.effects.modifiers = effects.modifiers;
+            // The new client player has none of them yet.
+            let kept: Vec<_> = s.effects.modifiers.iter().map(|m| m.attribute).collect();
+            for a in kept {
+                s.effects.modifiers.touch(a);
+            }
+        } else {
+            // `assignBaseValues`: the base values carry over, the permanent modifiers do not.
+            for a in &mut s.attributes.0 {
+                a.modifiers.clear();
+            }
+            for (a, v) in self.effects.modifiers.bases() {
+                s.effects.modifiers.set_base(a, v);
+            }
+            s.effects.modifiers.take_dirty();
         }
-        for (a, v) in self.effects.modifiers.bases() {
-            s.effects.modifiers.set_base(a, v);
-        }
-        s.effects.modifiers.take_dirty();
         s.health = s.max_health();
         s
     }

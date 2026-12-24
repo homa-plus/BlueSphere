@@ -53,11 +53,16 @@ impl StructureType for JungleTempleStructure {
 #[derive(Clone, Debug)]
 pub struct JungleTemplePiece {
     pub scattered: ScatteredPiece,
-    pub placed_main_chest: bool,
-    pub placed_hidden_chest: bool,
-    pub placed_trap1: bool,
-    pub placed_trap2: bool,
 }
+
+/// `placedMainChest`, in [`PieceBase::placed`].
+const MAIN_CHEST: u8 = 1;
+/// `placedHiddenChest`.
+const HIDDEN_CHEST: u8 = 2;
+/// `placedTrap1`.
+const TRAP1: u8 = 4;
+/// `placedTrap2`.
+const TRAP2: u8 = 8;
 
 impl JungleTemplePiece {
     /// `new JungleTemplePiece(random, west, north)` with the direction already drawn.
@@ -73,10 +78,6 @@ impl JungleTemplePiece {
                 15,
                 direction,
             ),
-            placed_main_chest: false,
-            placed_hidden_chest: false,
-            placed_trap1: false,
-            placed_trap2: false,
         }
     }
 
@@ -197,7 +198,7 @@ impl JungleTemplePiece {
 
     /// `postProcess`, part 2: the two tripwire traps with their dispensers.
     fn place_traps(
-        &mut self,
+        &self,
         level: &mut crate::feature::WorldGenRegion<'_>,
         bb: &BoundingBox,
         random: &mut DecorationRandom,
@@ -250,8 +251,9 @@ impl JungleTemplePiece {
             bb,
         );
         self.place_block(level, mossy, 3, -3, 1, bb);
-        if !self.placed_trap1 {
-            self.placed_trap1 = self.create_dispenser(
+        let placed = &self.scattered.base.placed;
+        if !placed.is_done(TRAP1)
+            && self.create_dispenser(
                 level,
                 bb,
                 random,
@@ -260,7 +262,9 @@ impl JungleTemplePiece {
                 1,
                 Direction::North,
                 DISPENSER_LOOT,
-            );
+            )
+        {
+            placed.set_done(TRAP1);
         }
         let vine = ids::VINE.default_state();
         self.place_block(level, vine.set(SOUTH, true), 3, -2, 2, bb);
@@ -316,9 +320,10 @@ impl JungleTemplePiece {
         );
         self.place_block(level, mossy, 9, -3, 4, bb);
         self.place_block(level, wire_ns, 9, -2, 4, bb);
-        if !self.placed_trap2 {
-            self.placed_trap2 =
-                self.create_dispenser(level, bb, random, 9, -2, 3, Direction::West, DISPENSER_LOOT);
+        if !placed.is_done(TRAP2)
+            && self.create_dispenser(level, bb, random, 9, -2, 3, Direction::West, DISPENSER_LOOT)
+        {
+            placed.set_done(TRAP2);
         }
     }
 }
@@ -350,37 +355,48 @@ impl StructurePiece for JungleTemplePiece {
     }
 
     fn height_settled(&self) -> bool {
-        self.scattered.height_position >= 0
+        self.scattered.height_position() >= 0
     }
 
     /// `addAdditionalSaveData`.
     fn additional_save_data(&self) -> Option<Compound> {
+        let placed = &self.scattered.base.placed;
         Some(
             self.scattered
                 .save_data()
-                .with("placedMainChest", self.placed_main_chest)
-                .with("placedHiddenChest", self.placed_hidden_chest)
-                .with("placedTrap1", self.placed_trap1)
-                .with("placedTrap2", self.placed_trap2),
+                .with("placedMainChest", placed.is_done(MAIN_CHEST))
+                .with("placedHiddenChest", placed.is_done(HIDDEN_CHEST))
+                .with("placedTrap1", placed.is_done(TRAP1))
+                .with("placedTrap2", placed.is_done(TRAP2)),
         )
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
         _reference: BlockPos,
     ) {
+        let settled = self
+            .scattered
+            .update_average_ground_height(ctx.level, chunk_bb, 0);
+        if let Some(scattered) = settled {
+            let own = Self { scattered };
+            own.place(ctx, chunk_bb);
+            self.scattered
+                .base
+                .placed
+                .add_done(&own.scattered.base.placed);
+        }
+    }
+}
+
+impl JungleTemplePiece {
+    /// `postProcess` of the settled piece.
+    fn place(&self, ctx: &mut PieceContext<'_, '_>, bb: &BoundingBox) {
         let level = &mut *ctx.level;
         let random = &mut *ctx.random;
-        if !self
-            .scattered
-            .update_average_ground_height(level, chunk_bb, 0)
-        {
-            return;
-        }
-        let bb: &BoundingBox = chunk_bb;
         let mut stone = MossStoneSelector(BlockState::AIR);
         self.build_temple(level, bb, random, &mut stone);
         self.place_traps(level, bb, random);
@@ -403,8 +419,10 @@ impl StructurePiece for JungleTemplePiece {
         };
         self.place_block(level, vine.set(EAST, true), 8, -1, 3, bb);
         self.place_block(level, vine.set(EAST, true), 8, -2, 3, bb);
-        if !self.placed_main_chest {
-            self.placed_main_chest = self.create_chest(level, bb, random, 8, -3, 3, CHEST_LOOT);
+        let placed = &self.scattered.base.placed;
+        if !placed.is_done(MAIN_CHEST) && self.create_chest(level, bb, random, 8, -3, 3, CHEST_LOOT)
+        {
+            placed.set_done(MAIN_CHEST);
         }
         self.place_block(level, mossy, 9, -3, 2, bb);
         self.place_block(level, mossy, 8, -3, 1, bb);
@@ -451,8 +469,10 @@ impl StructurePiece for JungleTemplePiece {
             10,
             bb,
         );
-        if !self.placed_hidden_chest {
-            self.placed_hidden_chest = self.create_chest(level, bb, random, 9, -3, 10, CHEST_LOOT);
+        if !placed.is_done(HIDDEN_CHEST)
+            && self.create_chest(level, bb, random, 9, -3, 10, CHEST_LOOT)
+        {
+            placed.set_done(HIDDEN_CHEST);
         }
     }
 }

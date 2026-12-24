@@ -353,6 +353,12 @@ impl Entities {
         self.acting.as_deref().is_some_and(|a| a.menu_out)
     }
 
+    /// Whether this is the empty set a level has while a step holds its entities
+    /// ([`crate::level::Level::lend_entities`]): only a level's own set has its plugin hooks.
+    pub fn stand_in(&self) -> bool {
+        self.hooks.0.is_none()
+    }
+
     /// The inventory of the acting player `player`, where it is here with its living data.
     pub fn acting_inventory(
         &self,

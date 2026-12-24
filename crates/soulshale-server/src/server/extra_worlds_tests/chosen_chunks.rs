@@ -43,8 +43,13 @@ fn aside<T: Send + 'static>(
     }
 }
 
-/// Removes `chunks` for the editor: how many went and what became of each.
+/// Removes `chunks` for the editor: how many went and what became of each. The ticket of a load
+/// right before keeps its chunk for two ticks, and a paused server unloads nothing.
 fn choose(server: &mut Server, run: &str, chunks: &[ChunkPos]) -> (u64, Vec<u32>) {
+    server.set_pause_when_empty(0);
+    for _ in 0..2 {
+        server.step_once();
+    }
     let (run, chunks) = (run.to_owned(), chunks.to_vec());
     aside(server, move |trim| {
         let region = (chunks[0].x >> 5, chunks[0].z >> 5);

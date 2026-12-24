@@ -1,6 +1,8 @@
 //! A world's save (`saveEverything`): the players, the dimension's saved data and the chunks,
 //! in full or as a journal cut.
 
+use std::sync::Arc;
+
 use super::ServerWorld;
 
 impl ServerWorld {
@@ -11,12 +13,15 @@ impl ServerWorld {
     /// but with the journal it writes as a journal cut (`Level::save_cut`).
     pub(crate) fn save(&mut self, flush: bool, skip_chunks: bool, full: bool) {
         log::debug!("Saving {} (flush: {flush})", self.dimension);
+        if !skip_chunks {
+            // Ahead of the players: an item a plugin moves in the event is saved in one place.
+            self.fire_save();
+        }
         self.players.save_all(&self.level);
         if skip_chunks {
             // Like the main world's, with `/save-off` too.
             self.save_values();
         } else {
-            self.fire_save();
             let journal = self.frame.global.world.level.writer().journal().is_some();
             self.save_world_with(flush, full || flush || !journal);
         }
@@ -34,7 +39,9 @@ impl ServerWorld {
         }
     }
 
-    pub(crate) fn fire_save(&self) {
+    /// The plugins' `WORLD_SAVE`. What they write in it is in the world when it returns, so the
+    /// save has it, as on Paper: after an unload no later save would.
+    pub(crate) fn fire_save(&mut self) {
         if let Some(hooks) = self
             .level
             .hooks_for(soulshale_game::hooks::EventKind::WorldSave)
@@ -43,6 +50,8 @@ impl ServerWorld {
                 soulshale_game::hooks::HookWorld::of(&self.level),
                 &mut soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WorldSave),
             );
+            let global = Arc::clone(&self.frame.global);
+            self.apply_waiting_writes(&global);
         }
     }
 

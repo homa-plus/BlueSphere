@@ -605,7 +605,7 @@ fn structure_transformers_of_one_structure_run_on_two_threads_at_once() {
             let mut chunks: Vec<ChunkPos> = start
                 .pieces()
                 .iter()
-                .flat_map(|piece| chunks_of(piece.bounding_box()))
+                .flat_map(|piece| chunks_of(&piece.bounding_box()))
                 .collect();
             chunks.sort_by_key(|c| (c.x, c.z));
             chunks.dedup();

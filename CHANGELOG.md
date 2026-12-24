@@ -573,8 +573,11 @@ version shows its section.
 - **Protection plugins can let a tree grow up to the border of a region.** Before a tree or huge
   mushroom grows, or bone meal changes grass, moss, water or a plant, plugins see all blocks that will
   change and can take single ones out or change their states (`GROWTH_BLOCKS`, plugin ABI
-  `soulshale.events` 1.71). Before, they could only refuse the whole tree. More in
-  [Growing trees and bone meal](docs/plugins-events.md#growing-trees-and-bone-meal).
+  `soulshale.events` 1.71). Before, they could only refuse the whole tree. A tree without room is
+  asked about as well, with only its saplings in the list. More in
+  [Growing trees and bone meal](docs/plugins-events.md#growing-trees-and-bone-meal). With the next
+  Open Bukkit Layer `StructureGrowEvent` and `BlockFertilizeEvent` of Java plugins have the full list
+  too, as on Paper; before, it was empty.
 - Plugins can read an attribute they registered for a player or mob that does not have it by default.
   Before, `getAttribute` failed right after `registerAttribute` in Java plugins.
 - Plugins see whether an entity left because it moved to another world or because its chunk unloaded
@@ -586,6 +589,21 @@ version shows its section.
 - Plugins can leave a data pack they put into the world folder at the start for the first reload
   (`defer_data_pack`, plugin ABI `soulshale.data` 1.10). A pack the world already uses still loads at
   the start.
+- **Attribute modifiers a Java plugin adds with `addTransientModifier` are no longer saved,** as on
+  Paper. Before, they came back at the next login, and a plugin that gives them at every login under a
+  new name made players stronger each time. Native plugins get the same with `add_transient_modifier`
+  (plugin ABI `soulshale.entities` 1.32, for Java plugins with the next Open Bukkit Layer).
+  **Modifiers an earlier version already saved stay,** as nothing tells them apart from those a plugin
+  wants to keep. `/data get entity <player> attributes` lists them and
+  `/attribute <player> <attribute> modifier remove <id>` removes one. A plugin that uses the same name
+  each time can remove its own with `removeModifier` before it adds it.
+- With the Open Bukkit Layer, players keep the attribute modifiers of plugins and commands when they
+  die, as on Paper. Without it they lose them, as in Vanilla.
+- Java plugins can add attribute modifiers to a mob before it spawns (`World.spawn` with a function,
+  `createEntity`), for example more health. Before, that failed (with the next Open Bukkit Layer).
+- **The server no longer hangs when a plugin's event handler waits for one of the plugin's own
+  threads.** With LevelledMobs, many mobs spawning at once could stop the server until the watchdog
+  ended it after 60 seconds.
 
 ### Tunnel
 

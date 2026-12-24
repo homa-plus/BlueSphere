@@ -8,10 +8,11 @@
 //! so the order they run in changes nothing.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, jcast};
+use soulshale_platform::thread::lock_briefly;
 
 use super::placement::{ConcentricRings, java_round};
 use super::state::StructureState;
@@ -70,7 +71,8 @@ pub(crate) struct RingSearch {
     random: LegacyRandom,
     found: OnceLock<ChunkPos>,
     /// Held by the generation worker that searches: it does not wait for a background search
-    /// of lower priority, the other workers wait for it.
+    /// of lower priority, the other workers wait for it. A world thread that generates a chunk
+    /// does not ([`lock_briefly`]): it searches as well, until one of them has found it.
     foreground: Mutex<()>,
 }
 
@@ -137,9 +139,12 @@ impl<'g> StructureState<'g> {
         if !rings.placeable {
             return &[];
         }
-        rings
-            .searches
-            .get_or_init(|| Arc::from(ring_starts(rings, self.generator().concentric_rings_seed())))
+        if let Some(searches) = rings.searches.get() {
+            return searches;
+        }
+        // Not in the initialisation: others would wait for this thread.
+        let searches = ring_starts(rings, self.generator().concentric_rings_seed());
+        rings.searches.get_or_init(|| Arc::from(searches))
     }
 
     /// The ring positions of `rings`, in ring order.
@@ -183,10 +188,7 @@ impl<'g> StructureState<'g> {
         if let Some(position) = search.found() {
             return Some(position);
         }
-        let _searching = search
-            .foreground
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _searching = lock_briefly(&search.foreground);
         let position = self.search_ring(rings, search);
         if position.is_none() {
             let control = self.generator().search_control();

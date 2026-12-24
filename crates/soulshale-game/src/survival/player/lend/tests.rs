@@ -494,7 +494,7 @@ fn death_event_cancels_or_changes_the_whole_death() {
             assert!(drops.is_empty() && orbs.is_empty());
         } else {
             assert_eq!((drops, orbs), (vec![9], vec![12]));
-            let xp = p.survival.respawned(true).xp;
+            let xp = p.survival.respawned(true, false).xp;
             assert_eq!((xp.level, xp.total), (3, 42));
         }
     }

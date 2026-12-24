@@ -28,7 +28,12 @@ pub fn qualified_key(plugin: &str, key: &str) -> Option<String> {
 /// namespace its id.
 pub fn key(key: &str) -> Result<String> {
     let plugin = super::calling_build().ok_or_else(Error::wrong_phase)?;
-    qualified_key(&plugin.id, key)
+    key_of(&plugin.id, key)
+}
+
+/// [`key`] for the plugin with the id `plugin`, where no owner-bound call runs.
+pub fn key_of(plugin: &str, key: &str) -> Result<String> {
+    qualified_key(plugin, key)
         .ok_or_else(|| Error::invalid(format!("{key:?} is no valid persistent data key")))
 }
 

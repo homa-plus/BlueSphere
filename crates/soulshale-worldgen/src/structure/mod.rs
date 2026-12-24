@@ -54,8 +54,7 @@
 //!   `level.getRandom()`), the decoration `random` and the `generator`. `chunk_bb` is the
 //!   writable area of the decorated chunk, fresh per start and shared by its pieces and
 //!   `after_place` (`&mut`: pieces that `encapsulate` it in Vanilla grow it); reborrow it as
-//!   `let bb: &BoundingBox = chunk_bb;` for the helpers. Pieces must not lock other starts'
-//!   pieces (the start's own pieces are locked while they are placed).
+//!   `let bb: &BoundingBox = chunk_bb;` for the helpers.
 //! - The base class helpers are provided trait methods with Vanilla's names in snake case:
 //!   `world_pos`/`base().world_x`/`world_y`/`world_z`, `place_block`, `get_block`,
 //!   `is_interior`, `generate_box` (edge/fill), `generate_box_in` (a box), `generate_box_with`
@@ -70,7 +69,9 @@
 //!   their structure's generator on concrete types and push boxed pieces into the
 //!   [`StructurePiecesBuilder`] (`find_collision_piece` works on its `pieces`).
 //! - Pieces are shared by every chunk the start reaches, and changes a piece makes to itself in
-//!   `post_process` (settled height, placed chests) are seen by later chunks, as in Vanilla.
+//!   `post_process` (settled height, placed chests) are seen by later chunks, as in Vanilla. It
+//!   takes `&self`: they go into [`PieceBase::placed`] ([`placed::Placed`], atomics), as other
+//!   threads place the same piece in other chunks meanwhile and none waits for another.
 //!   `after_place` and the `Beardifier` downcast with `<dyn StructurePiece>::downcast_ref`.
 //! - Jigsaw pieces ([`pool::PoolElementStructurePiece`], built by `JigsawPlacement` in
 //!   [`kinds::jigsaw`]) implement [`StructurePiece::pool_element`] for the `Beardifier`.
@@ -99,6 +100,7 @@ pub mod kinds;
 pub mod long_set;
 pub mod piece;
 pub mod pieces;
+pub mod placed;
 pub mod placement;
 pub mod pool;
 pub mod rings;

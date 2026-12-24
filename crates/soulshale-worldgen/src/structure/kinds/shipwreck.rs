@@ -112,7 +112,7 @@ impl StructureType for ShipwreckStructure {
             let mut piece =
                 ShipwreckPiece::new(name, template.get(), offset, rotation, self.is_beached);
             if piece.is_too_big_to_fit_in_world_gen_region() {
-                let bb = *piece.bounding_box();
+                let bb = piece.bounding_box();
                 let height = if self.is_beached {
                     // Vanilla passes `(minX, xSpan, minZ, zSpan)` to `getLowestY(context, minX,
                     // minZ, sizeX, sizeZ)`; the swapped arguments are kept.
@@ -139,7 +139,7 @@ impl StructureType for ShipwreckStructure {
 pub struct ShipwreckPiece {
     pub template: TemplatePiece,
     pub is_beached: bool,
-    pub height_adjusted: bool,
+    height_adjusted: bool,
 }
 
 impl ShipwreckPiece {
@@ -186,7 +186,14 @@ impl ShipwreckPiece {
         min_y - self.template.template.size().y / 2 - random.next_int_bounded(3)
     }
 
-    /// `adjustPositionHeight(newHeight)`.
+    /// The template's height once `adjustPositionHeight` ran: when the piece was generated or
+    /// first placed.
+    fn adjusted_height(&self) -> Option<i32> {
+        let generated = (self.height_adjusted).then_some(self.template.template_position.y);
+        generated.or_else(|| Some(self.template.base.placed.settled()?.height))
+    }
+
+    /// `adjustPositionHeight(newHeight)` while the piece is generated.
     pub fn adjust_position_height(&mut self, height: i32) {
         self.height_adjusted = true;
         let p = self.template.template_position;
@@ -214,7 +221,7 @@ impl StructurePiece for ShipwreckPiece {
     }
 
     fn height_settled(&self) -> bool {
-        self.height_adjusted
+        self.adjusted_height().is_some()
     }
 
     /// `addAdditionalSaveData`.
@@ -224,7 +231,7 @@ impl StructurePiece for ShipwreckPiece {
                 .save_data()
                 .with("isBeached", self.is_beached)
                 .with("Rot", self.template.settings.rotation.legacy_name())
-                .with("height_adjusted", self.height_adjusted),
+                .with("height_adjusted", self.adjusted_height().is_some()),
         )
     }
 
@@ -237,13 +244,16 @@ impl StructurePiece for ShipwreckPiece {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
         reference: BlockPos,
     ) {
-        if !self.height_adjusted && !self.is_too_big_to_fit_in_world_gen_region() {
+        let mut position = self.template.template_position;
+        if let Some(height) = self.adjusted_height() {
+            position.y = height;
+        } else if !self.is_too_big_to_fit_in_world_gen_region() {
             let level = &*ctx.level;
             let mut min_y = level.max_y() + 1;
             let mut mean = 0;
@@ -254,7 +264,7 @@ impl StructurePiece for ShipwreckPiece {
                 HeightmapKind::OceanFloorWg
             };
             let base_size = size.x * size.z;
-            let p = self.template.template_position;
+            let p = position;
             if base_size == 0 {
                 mean = height_or_min(level, kind, p.x, p.z);
             } else {
@@ -267,15 +277,28 @@ impl StructurePiece for ShipwreckPiece {
                 }
                 mean /= base_size;
             }
-            let height = if self.is_beached {
+            let drawn_before = ctx.random.clone();
+            position.y = if self.is_beached {
                 self.calculate_beached_position(min_y, &mut *ctx.random)
             } else {
                 mean
             };
-            self.adjust_position_height(height);
+            let at = self.template.settled_at(position);
+            let (at, first) = self.template.base.placed.settle_once(at, |_| true);
+            if !first {
+                // Another chunk settled the piece meanwhile: here as if it had done so before.
+                *ctx.random = drawn_before;
+                position.y = at.height;
+            }
+        }
+        if self.adjusted_height().is_some() {
+            self.template
+                .base
+                .placed
+                .settle(self.template.settled_at(position));
         }
         self.template
-            .place(ctx, chunk_bb, reference, |marker, pos, ctx, _| {
+            .place(ctx, chunk_bb, position, reference, |marker, pos, ctx, _| {
                 // `handleDataMarker`: `RandomizableContainer.setBlockEntityLootTable`.
                 let loot = match marker {
                     "map_chest" => names::loot_table::CHESTS_SHIPWRECK_MAP,

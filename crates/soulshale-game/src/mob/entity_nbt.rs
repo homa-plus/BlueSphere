@@ -240,7 +240,8 @@ impl NbtAttributes {
     }
 }
 
-fn modifier_tag(x: &Modifier) -> Tag {
+/// A modifier as the `modifiers` list of an attribute saves it.
+pub fn modifier_tag(x: &Modifier) -> Tag {
     let mut c = Compound::new();
     c.insert("id", x.id.to_string());
     c.insert("amount", x.amount);

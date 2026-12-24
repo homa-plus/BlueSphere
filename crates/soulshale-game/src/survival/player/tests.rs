@@ -85,7 +85,7 @@ fn keep_inventory_override_is_saved() {
         s.save(&mut nbt);
         assert_eq!(Survival::load(&nbt).keep_inventory_override, Some(keep));
         // Respawned, the choice is gone and so is its key.
-        s.respawned(false).save(&mut nbt);
+        s.respawned(false, false).save(&mut nbt);
         assert_eq!(Survival::load(&nbt).keep_inventory_override, None);
     }
 }
@@ -104,7 +104,7 @@ fn invulnerable_and_silent_tags_are_saved() {
     s.save(&mut nbt);
     let back = Survival::load(&nbt);
     assert!(back.invulnerable && back.silent);
-    let back = s.respawned(false);
+    let back = s.respawned(false, false);
     assert!(back.invulnerable && back.silent);
     assert_eq!((back.max_air, back.max_damage_cooldown), (Some(200), 4));
 }

@@ -850,7 +850,7 @@ impl StructurePiece for MonumentBuilding {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         chunk_pos: ChunkPos,
@@ -918,7 +918,7 @@ impl StructurePiece for MonumentBuilding {
                 generate_water_box(self, level, chunk_bb, -i, i * 2, 58 + i, 57 + i, 23, 58 + i);
             }
         }
-        for child in &mut self.children {
+        for child in &self.children {
             if child.bounding_box().intersects(chunk_bb) {
                 child.post_process(ctx, chunk_bb, chunk_pos, reference);
             }

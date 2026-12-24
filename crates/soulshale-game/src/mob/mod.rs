@@ -104,7 +104,8 @@ pub use combat::{
 pub use common::{CommonGoal, target_anger_on_load, tell_neutral_mobs_player_died};
 pub use entity_nbt::{
     get_float as nbt_get_float, get_int as nbt_get_int, last_hurt_by_mob_uuid, load_base,
-    motion as nbt_motion, rotation as nbt_rotation, save_full as nbt_save_full, vec3 as nbt_vec3,
+    modifier_tag as nbt_modifier, motion as nbt_motion, rotation as nbt_rotation,
+    save_full as nbt_save_full, vec3 as nbt_vec3,
 };
 pub use equipment::{save_equipment, tracking_update};
 pub use fam::brainy::armadillo::{is_scared as armadillo_is_scared, roll_out, roll_up};
