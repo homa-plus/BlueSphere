@@ -14,6 +14,8 @@ version shows its section.
   blocks around them) stay connected. A connection that is behind gets the changed chunks again as
   a whole, at the pace its client takes them. The same holds for thousands of signs or other block
   data changed at once, and a sign the player is writing on stays open meanwhile.
+- Very large building changes need far less memory until their light is computed: about 70 MiB
+  instead of 250 MiB for 16.8 million blocks.
 - Chunks from a Paper world at the edge of the area players visited keep their stored light until it
   is computed again. Before, they could be saved without sky light, and map plugins drew them black.
 - What does not fit into a saved chunk or player any more (above 1 GiB) still goes to a file in

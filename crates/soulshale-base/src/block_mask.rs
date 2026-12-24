@@ -33,6 +33,17 @@ impl BlockMask {
         new
     }
 
+    /// Adds the blocks of `other`; how many were missing.
+    #[inline]
+    pub fn insert_all(&mut self, other: &Self) -> usize {
+        let mut new = 0;
+        for (word, &add) in self.0.iter_mut().zip(&other.0) {
+            new += (add & !*word).count_ones() as usize;
+            *word |= add;
+        }
+        new
+    }
+
     /// Whether the block at `index` (below 4096) is in the set.
     #[inline]
     pub fn contains(&self, index: usize) -> bool {
@@ -106,6 +117,14 @@ mod tests {
         assert_eq!(mask.iter().collect::<Vec<_>>(), indices);
         assert_eq!(mask.layer(0), [1 | 2 | 1 << 63, 1, 0, 1 << 63]);
         assert_eq!(mask.layer(1), [1, 0, 0, 0]);
+
+        let mut more = BlockMask::default();
+        for index in [1, 2, 4000] {
+            more.insert(index);
+        }
+        assert_eq!(more.insert_all(&mask), indices.len() - 1);
+        assert_eq!(more.insert_all(&mask), 0);
+        assert_eq!(more.count(), indices.len() + 2);
 
         let section = SectionPos::new(-2, -4, 3);
         let positions: Vec<BlockPos> = mask.positions(section).collect();

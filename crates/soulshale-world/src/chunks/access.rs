@@ -6,7 +6,7 @@
 
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
-use soulshale_base::{BlockMask, SectionPos};
+use soulshale_base::SectionPos;
 use soulshale_chunk::SectionWrite;
 
 impl Chunks {
@@ -249,20 +249,19 @@ impl Chunks {
                 self.block_changes.push(block);
             }
         }
-        let mut relight = Vec::new();
+        let light = &self.slots.light;
         // Edits mostly change runs of blocks alike.
         let mut last = None;
-        for (index, old, new) in write.changes() {
+        let relight = write.changes().filter(|&(_, old, new)| {
             let changes_light = match last {
                 Some((states, known)) if states == (old, new) => known,
-                _ => self.slots.light.changes_light(old, new),
+                _ => light.changes_light(old, new),
             };
             last = Some(((old, new), changes_light));
-            if changes_light {
-                relight.push(BlockMask::position(section, index));
-            }
-        }
-        self.relight.add(pos, relight);
+            changes_light
+        });
+        self.relight
+            .add_section(section, count, relight.map(|(index, ..)| index));
         Some(count)
     }
 

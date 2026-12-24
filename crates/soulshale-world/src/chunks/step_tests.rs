@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_base::{BlockMask, BlockPos, ChunkPos, SectionPos};
 use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::slots::{
     ChunkGenerator, ChunkStatus, ChunkStore, LightEngine, MemoryStore, Neighbours, NullCodec,
@@ -590,6 +590,57 @@ fn a_joint_save_point_leaves_its_encoding_to_the_pool() {
         pool.queued() > 0,
         "the kept jobs start once the fence is released"
     );
+}
+
+/// Notes the changes of each light update and leaves the light as it is.
+struct Noted(Mutex<Vec<Vec<BlockPos>>>);
+
+impl LightEngine for Noted {
+    fn initialize_light(&self, _: &mut [ProtoChunk]) {}
+    fn light_chunks(&self, _: &mut [ProtoChunk], _: &mut Neighbours<'_>) {}
+    fn relight(&self, changes: &[BlockPos], area: &Neighbours<'_>) -> Vec<(ChunkPos, ChunkLight)> {
+        let mut noted = changes.to_vec();
+        noted.sort_unstable();
+        self.0.lock().unwrap().push(noted);
+        let pos = changes[0].chunk();
+        let light = area.get(pos).map(|chunk| chunk.chunk.light().clone());
+        light.into_iter().map(|light| (pos, light)).collect()
+    }
+}
+
+/// The light of a chunk changes while an update for many of its blocks runs: the update is
+/// thrown away and its changes join those made meanwhile.
+#[test]
+fn changes_of_a_discarded_light_update_join_the_new_ones() {
+    let noted = Arc::new(Noted(Mutex::default()));
+    let (mut chunks, pool) = world_lit_by(Arc::clone(&noted) as Arc<dyn LightEngine>);
+    let pos = ChunkPos::new(0, 0);
+    chunks.add_ticket(pos, 30);
+    settle(&mut chunks, &pool, 0..=0, 0..=0);
+    pool.run(usize::MAX);
+    chunks.tick();
+    let section = SectionPos::new(0, 0, 0);
+    chunks.relight.add_section(section, 100, 0..100);
+    chunks.end_tick();
+    chunks.relight.add_section(section, 100, 50..150);
+    chunks.relight.push(pos, BlockMask::position(section, 4095));
+    let holder = chunks.holders.map_mut().get_mut(&pos).unwrap();
+    let chunk = Arc::make_mut(holder.chunk.as_mut().unwrap());
+    chunk.chunk.light_mut().block_mut()[1].set(0, 0, 0, 7);
+    for _ in 0..3 {
+        pool.run(usize::MAX);
+        chunks.tick();
+    }
+    assert_eq!(chunks.relights().discarded, 1);
+    let changed = (0..150).chain([4095]);
+    let mut all: Vec<BlockPos> = changed
+        .map(|index| BlockMask::position(section, index))
+        .collect();
+    all.sort_unstable();
+    let updates = noted.0.lock().unwrap();
+    assert_eq!(updates.len(), 2);
+    assert_eq!(updates[0].len(), 100);
+    assert_eq!(updates[1], all);
 }
 
 /// `save-all flush` waits for the light of the blocks changed before it over the ticks, not in
