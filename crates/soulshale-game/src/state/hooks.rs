@@ -414,6 +414,12 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         false
     }
 
+    /// The queue of plugin writes these hooks keep for their world, for the plugin bridge, which
+    /// knows its type.
+    fn plugin_writes(&self) -> Option<&dyn std::any::Any> {
+        None
+    }
+
     /// The flag the level's apply points check ([`crate::level::Level::plugin_safe_point`]):
     /// set while plugin writes wait for the world. Asked once when the hooks are installed.
     fn safe_point_flag(&self) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {

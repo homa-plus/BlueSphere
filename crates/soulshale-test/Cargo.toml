@@ -40,6 +40,7 @@ mimalloc = { version = "0.1", default-features = false }
 
 [dev-dependencies]
 soulshale-datagen.workspace = true
+soulshale-platform.workspace = true
 microbench.workspace = true
 # The allocator of the parity tests (see `tests/parity.rs`).
 mimalloc = { version = "0.1", default-features = false }

@@ -10,7 +10,7 @@
 use soulshale_data::names;
 use std::io::{BufWriter, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
@@ -36,9 +36,10 @@ const SESSION_GAP: u64 = 12_000;
 const KEEP_FREE: u64 = 1 << 30;
 
 /// The session recording of the server (`debug.session-recording`).
+#[derive(Default)]
 pub(crate) struct Recorder {
     /// Whether recording is on; while it is off every call returns at once.
-    on: AtomicBool,
+    on: bool,
     state: Mutex<State>,
 }
 
@@ -47,15 +48,6 @@ impl std::fmt::Debug for Recorder {
         f.debug_struct("Recorder")
             .field("on", &self.is_on())
             .finish_non_exhaustive()
-    }
-}
-
-impl Default for Recorder {
-    fn default() -> Self {
-        Recorder {
-            on: AtomicBool::new(false),
-            state: Mutex::new(State::default()),
-        }
     }
 }
 
@@ -144,6 +136,16 @@ pub(super) struct Session {
     checkpointing: Option<Arc<Parts>>,
     /// Snapshot conversions and checkpoint writers.
     threads: Vec<JoinHandle<()>>,
+    /// Why it ends with this tick.
+    failed: Option<Failure>,
+}
+
+/// Why a session cannot go on.
+enum Failure {
+    /// A dimension could not be copied.
+    Snapshot(String),
+    /// `packets.jsonl` could not be written: entries are missing at its end.
+    Packets(std::io::Error),
 }
 
 /// What a world does for the session at the start of its tick.
@@ -173,7 +175,7 @@ impl Recorder {
         config: &soulshale_config::Config,
     ) -> Recorder {
         Recorder {
-            on: AtomicBool::new(dir.is_some()),
+            on: dir.is_some(),
             state: Mutex::new(State {
                 dir,
                 checkpoint_ticks: u64::from(checkpoint_minutes) * 1200,
@@ -189,19 +191,11 @@ impl Recorder {
 
     /// Whether recording is on.
     pub(crate) fn is_on(&self) -> bool {
-        self.on.load(Ordering::Relaxed)
+        self.on
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
         lock(&self.state)
-    }
-
-    /// Turns recording off after a failure.
-    fn turn_off(&self, state: &mut State, why: &str) {
-        log::error!("Session recording is off: {why}");
-        state.end("recording failed");
-        state.dir = None;
-        self.on.store(false, Ordering::Relaxed);
     }
 
     /// Before the worlds tick server tick `tick` (the `worlds` are loaded): ends a session
@@ -234,7 +228,14 @@ impl Recorder {
         {
             match Session::create(&root, tick, worlds, applied) {
                 Ok(session) => state.session = Some(session),
-                Err(e) => return self.turn_off(state, &e),
+                Err(e) => {
+                    log::error!(
+                        "No session recording for {} minutes: {e}",
+                        SESSION_GAP / 1200
+                    );
+                    state.pause_until = tick + SESSION_GAP;
+                    return;
+                }
             }
         }
         let (checkpoint_ticks, overworld) = (
@@ -258,6 +259,9 @@ impl Recorder {
         }
         let mut state = self.state();
         let state = &mut *state;
+        if state.end_failed() {
+            return;
+        }
         let Some(session) = &mut state.session else {
             return;
         };
@@ -278,7 +282,7 @@ impl Recorder {
             // The next tick starts a new session with the players still online.
             state.end("the length limit was reached");
         } else if ticks.is_multiple_of(200) {
-            let _ = session.out.flush();
+            session.flush();
             if ticks.is_multiple_of(1200) {
                 session.write_meta(false);
             }
@@ -322,7 +326,7 @@ impl Recorder {
     }
 
     /// Copies the saved chunk files of the world `info` (of `dimension`) into `target`; the
-    /// overworld also gives the session's metadata (`start`). A failure turns recording off.
+    /// overworld also gives the session's metadata (`start`). A failure ends the session.
     pub(crate) fn snapshot(
         &self,
         info: &WorldInfo,
@@ -334,14 +338,16 @@ impl Recorder {
         // Copied without the lock: the worlds copy their dimensions at the same time.
         let copied = snapshot_dimension(info, target, journal);
         let mut state = self.state();
-        let state = &mut *state;
-        let converting = match copied {
-            Ok(c) => c,
-            Err(e) => return self.turn_off(state, &e),
-        };
         let server = state.server.clone();
         let Some(session) = &mut state.session else {
             return;
+        };
+        let converting = match copied {
+            Ok(c) => c,
+            Err(e) => {
+                session.failed = Some(Failure::Snapshot(e));
+                return;
+            }
         };
         session.threads.extend(converting);
         if let Some(start) = start {
@@ -371,7 +377,7 @@ impl Recorder {
             part.parts.skip();
             return;
         };
-        let _ = session.out.flush();
+        session.flush();
         let players = session.checkpoint_players(&part.players, entities);
         if players.len() < part.players.len() {
             // A player left the world between the plan and the capture (a command sent it into
@@ -440,7 +446,7 @@ impl Recorder {
             .marks
             .push((tick, note.chars().take(MAX_MARK_NOTE).collect()));
         if first {
-            let _ = session.out.flush();
+            session.flush();
             session.write_meta(false);
         }
         log::info!("Session {} marked at tick {tick}", session.dir.display());
@@ -455,23 +461,43 @@ impl Recorder {
 }
 
 impl State {
-    /// Ends the running session.
+    /// Ends the running session if it failed, once every world has ticked (none copies into its
+    /// folder any more); the next one may start after [`SESSION_GAP`].
+    fn end_failed(&mut self) -> bool {
+        let Some(session) = self.session.as_ref().filter(|s| s.failed.is_some()) else {
+            return false;
+        };
+        self.pause_until = session.start + session.tick + SESSION_GAP;
+        self.end("recording failed");
+        true
+    }
+
+    /// Ends the running session. A failed one is not marked complete; without its snapshot
+    /// nothing can replay it, and its folder is removed.
     fn end(&mut self, why: &str) {
         let Some(mut session) = self.session.take() else {
             return;
         };
-        let _ = session.out.flush();
-        session.write_meta(true);
+        session.flush();
+        let failed = session.failed.take();
+        if failed.is_none() {
+            session.write_meta(true);
+        }
         if let Some((parts, worlds)) = session.capture.take() {
             for _ in worlds {
                 parts.skip();
             }
         }
-        log::info!(
-            "Session recording ended after {} ticks ({why}): {}",
-            session.tick + 1,
-            session.dir.display()
-        );
+        let (ticks, shown) = (session.tick + 1, session.dir.display());
+        match &failed {
+            None => log::info!("Session recording ended after {ticks} ticks ({why}): {shown}"),
+            Some(Failure::Snapshot(e)) => {
+                log::error!("Session recording failed, {shown} is removed: {e}");
+            }
+            Some(Failure::Packets(e)) => log::error!(
+                "Session recording failed after {ticks} ticks, {shown} is incomplete: {e}"
+            ),
+        }
         // Marked complete once its snapshot conversions and checkpoints are written.
         let threads = std::mem::take(&mut session.threads);
         let dir = session.dir;
@@ -481,7 +507,15 @@ impl State {
                 for thread in threads {
                     let _ = thread.join();
                 }
-                mark_complete(&dir);
+                match failed {
+                    None => mark_complete(&dir),
+                    Some(Failure::Snapshot(_)) => {
+                        if let Err(e) = soulshale_platform::fs::remove_dir_all(&dir) {
+                            log::warn!("Session {}: {e}", dir.display());
+                        }
+                    }
+                    Some(Failure::Packets(_)) => {}
+                }
             });
         match spawned {
             Ok(t) => self.finishing.push(t),
@@ -600,6 +634,7 @@ impl Session {
             capture: None,
             checkpointing: None,
             threads: Vec::new(),
+            failed: None,
         })
     }
 
@@ -796,10 +831,75 @@ impl Session {
         }
     }
 
+    /// Adds a line to `packets.jsonl`; after a failed write nothing more, so that no entry is
+    /// missing between others.
     fn write(&mut self, line: &str) {
-        let _ = self
+        if self.failed.is_some() {
+            return;
+        }
+        if let Err(e) = self
             .out
             .write_all(line.as_bytes())
-            .and_then(|()| self.out.write_all(b"\n"));
+            .and_then(|()| self.out.write_all(b"\n"))
+        {
+            self.failed = Some(Failure::Packets(e));
+        }
+    }
+
+    fn flush(&mut self) {
+        if self.failed.is_none()
+            && let Err(e) = self.out.flush()
+        {
+            self.failed = Some(Failure::Packets(e));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests may unwrap the values they build")]
+
+    use super::*;
+
+    fn session(root: &Path) -> (State, PathBuf) {
+        let session = Session::create(root, 100, &[], 0).unwrap();
+        let dir = session.dir.clone();
+        let mut state = State::default();
+        state.session = Some(session);
+        (state, dir)
+    }
+
+    #[test]
+    fn failed_sessions_are_not_marked_complete() {
+        let root = std::env::temp_dir().join(format!("soulshale-recorder-{}", std::process::id()));
+
+        let (mut state, dir) = session(&root.join("good"));
+        assert!(!state.end_failed());
+        state.stop();
+        assert!(dir.join(super::super::COMPLETE).is_file());
+
+        let (mut state, dir) = session(&root.join("snapshot"));
+        state.session.as_mut().unwrap().failed = Some(Failure::Snapshot("no space".to_owned()));
+        assert!(state.end_failed());
+        assert_eq!(state.pause_until, 100 + SESSION_GAP);
+        state.stop();
+        assert!(!dir.exists());
+
+        #[cfg(target_os = "linux")]
+        {
+            let (mut state, dir) = session(&root.join("packets"));
+            let running = state.session.as_mut().unwrap();
+            let full = std::fs::OpenOptions::new()
+                .write(true)
+                .open("/dev/full")
+                .unwrap();
+            running.out = BufWriter::new(full);
+            running.write("{}");
+            running.flush();
+            assert!(state.end_failed());
+            state.stop();
+            assert!(dir.is_dir() && !dir.join(super::super::COMPLETE).exists());
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

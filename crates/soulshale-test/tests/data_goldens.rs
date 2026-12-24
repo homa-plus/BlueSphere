@@ -582,3 +582,55 @@ fn plugin_sdk_names_are_current() {
         path.display()
     );
 }
+
+/// Every goal has a class Vanilla has, and every mob starts with Vanilla's goals and priorities.
+#[test]
+fn mob_goals() {
+    use soulshale_game::mob::{GOAL_CLASSES, Kind, MobData, Slot, class_of};
+
+    let golden = golden("mob_goals");
+    let names = |v: &Value| -> Vec<String> {
+        let list = v.as_array().expect("a list of names");
+        list.iter()
+            .map(|n| n.as_str().expect("a name").to_owned())
+            .collect()
+    };
+    let mut errors = Vec::new();
+    let classes: BTreeSet<String> = names(&golden["classes"]).into_iter().collect();
+    let mut keys = BTreeSet::new();
+    for c in GOAL_CLASSES {
+        if !classes.contains(c.name) {
+            errors.push(format!("{}: no goal class of Vanilla", c.name));
+        }
+        if !keys.insert(c.path) {
+            errors.push(format!("{}: used twice", c.path));
+        }
+    }
+    let mobs = golden["mobs"].as_object().expect("the mobs");
+    for (id, expected) in mobs {
+        let kind = Kind::ALL
+            .iter()
+            .copied()
+            .find(|k| id.strip_prefix("minecraft:") == Some(k.name()));
+        let Some(kind) = kind else {
+            errors.push(format!("{id}: no kind"));
+            continue;
+        };
+        let mob = MobData::new(kind, 0);
+        let ours = |slots: &[Slot]| {
+            let mut out: Vec<String> = slots
+                .iter()
+                .filter_map(|s| Some(format!("{} {}", s.priority, class_of(&mob, &s.goal)?.name)))
+                .collect();
+            out.sort_unstable();
+            out
+        };
+        for (field, slots) in [("goals", &mob.goals.slots), ("targets", &mob.targets.slots)] {
+            let (ours, vanilla) = (ours(slots), names(&expected[field]));
+            if ours != vanilla {
+                errors.push(format!("{id} {field}: {ours:?}, Vanilla {vanilla:?}"));
+            }
+        }
+    }
+    assert_none(&errors);
+}

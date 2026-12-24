@@ -1378,7 +1378,7 @@ fn a_read_answered_by_what_the_world_publishes_asks_no_owner() {
 
 /// Runs `callback` as a command of world [`OTHER`] (its own thread's) whose plugin code waits
 /// for its own thread to end, as a Java plugin's `awaitTermination` does: the thread reads a
-/// player of that world. `nested`: the command runs inside a host call (no safe point). Whether
+/// player of that world. `nested`: the command runs inside a host call. Whether
 /// the thread's read ended within `limit`.
 fn command_waiting_for_its_thread(nested: bool, limit: std::time::Duration) -> bool {
     let mut server = Server::default();
@@ -1404,7 +1404,7 @@ fn command_waiting_for_its_thread(nested: bool, limit: std::time::Duration) -> b
         let mut thread = None;
         let mut ended = false;
         {
-            let _inside = nested.then(|| crate::context::Calling::new(None));
+            let _inside = nested.then(soulshale_handover::back);
             let mut ctx = CallCtx::new(Some(&mut world), &plugin);
             crate::context::open_call(&mut ctx, |_| {
                 thread = Some(scope.spawn(reader));
@@ -1438,13 +1438,12 @@ fn a_command_waiting_for_its_plugin_thread_lends_its_world_to_it() {
     ));
 }
 
-/// A callback inside a host call (an event the call fires) is no safe point of its world:
-/// nobody takes the world while its plugin code runs; the owner serves the read after it.
+/// So does a callback inside a host call (a command another plugin's command runs).
 #[test]
-fn a_callback_inside_a_host_call_does_not_open_its_world() {
-    assert!(!command_waiting_for_its_thread(
+fn a_callback_inside_a_host_call_lends_its_world_too() {
+    assert!(command_waiting_for_its_thread(
         true,
-        std::time::Duration::from_millis(200)
+        std::time::Duration::from_secs(20)
     ));
 }
 

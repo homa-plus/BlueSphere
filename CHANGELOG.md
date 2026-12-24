@@ -10,6 +10,9 @@ version shows its section.
 - **Old areas of long-lived worlds load without extra steps.** Chunks that nobody has visited since
   before Minecraft 1.20 (back to 1.12) are upgraded when a player gets there. Before, they stayed a
   gap in the world until Vanilla had upgraded it with `--forceUpgrade`.
+- Worlds from Vanilla no longer keep a gap where Vanilla had saved only the points of interest of a
+  chunk (such as a bee nest) but no terrain, which happens at the edge of the explored area. The
+  chunk is generated, like in Vanilla, and so are the chunks next to it.
 - Players who watch a very large building change (a plugin or `/fill` that replaces millions of
   blocks around them) stay connected. A connection that is behind gets the changed chunks again as
   a whole, at the pace its client takes them. The same holds for thousands of signs or other block
@@ -619,7 +622,9 @@ version shows its section.
   `createEntity`), for example more health. Before, that failed (with the next Open Bukkit Layer).
 - **The server no longer hangs when a plugin's event handler waits for one of the plugin's own
   threads.** With LevelledMobs, many mobs spawning at once could stop the server until the watchdog
-  ended it after 60 seconds.
+  ended it after 60 seconds. The same goes for a handler that waits while a player joins, and for one
+  that runs because the plugin itself caused the event. If such a wait can never end, the call of
+  the plugin's thread fails after 10 seconds and the server goes on.
 
 ### Tunnel
 

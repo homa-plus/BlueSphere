@@ -20,10 +20,11 @@ use super::living::has_line_of_sight;
 use super::{MobData, Tick, kinds};
 use crate::rules::Difficulty;
 
+mod names;
 pub mod plugin;
-mod removal;
-pub use removal::vanilla_key;
+pub use names::{ALL as GOAL_CLASSES, GoalClass, class_of};
 mod alert;
+mod removal;
 pub(crate) use alert::alert_other;
 
 mod conditions;

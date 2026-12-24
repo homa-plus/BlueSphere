@@ -201,6 +201,7 @@ pub fn register_goals(m: &mut MobData) {
         }
         Kind::Silverfish => {
             g.add(1, goals::Goal::Float);
+            g.add(1, crate::mob::MoveGoal::climb_on_top_of_powder_snow());
             g.add(3, goal(Goal::SilverfishWakeUpFriends));
             g.add(4, goals::Goal::melee(MeleeKind::Plain, 1.0, false));
             g.add(
@@ -217,6 +218,7 @@ pub fn register_goals(m: &mut MobData) {
         }
         _ => {
             g.add(1, goals::Goal::Float);
+            g.add(1, crate::mob::MoveGoal::climb_on_top_of_powder_snow());
             g.add(2, goals::Goal::melee(MeleeKind::Plain, 1.0, false));
             g.add(3, goals::Goal::stroll(1.0));
             g.add(7, goals::Goal::look_at_player(8.0));

@@ -22,6 +22,10 @@ const BINARY: &str = env!("CARGO_BIN_EXE_soulshale");
 const DIMENSIONS: [&str; 3] = ["overworld", "the_nether", "the_end"];
 /// The chunks the old release generated and both servers load: -4 to 3 on both axes.
 const AREA: std::ops::Range<i32> = -4..4;
+/// The area with the two rings of chunks that become full around it. A chunk's `UpgradeData`
+/// (fences, panes, double chests) is worked out once its neighbours are full, and the entities of
+/// a ring are upgraded when it loads: a session that ends earlier leaves both to the next one.
+const FULL: std::ops::Range<i32> = -6..6;
 /// Blocks of features below Y 0 that may differ from Vanilla, of the 1048576 in the area. Features
 /// write into the neighbouring chunks, so where two overlap the order of the chunks decides, and
 /// Vanilla's follows the timing of its threads: its own runs differ in 2 to 123 blocks when the
@@ -85,7 +89,8 @@ fn release(version: &str) {
             dir.join("server.properties"),
             format!(
                 "online-mode=false\nserver-ip=127.0.0.1\nserver-port={}\nlevel-name=world\n\
-                 view-distance=2\nsimulation-distance=2\nmax-tick-time=-1\n",
+                 view-distance=2\nsimulation-distance=2\nmax-tick-time=-1\n\
+                 pause-when-empty-seconds=-1\n",
                 free_port()
             ),
         )
@@ -107,9 +112,15 @@ fn release(version: &str) {
             }
         }
         for (uuid, (at, entity)) in &first.entities {
-            let again = second.entities.get(uuid).map(|(_, e)| e);
-            if again.is_none_or(|e| e.text != entity.text || e.attributes != entity.attributes) {
-                found.push(format!("{at:?}: changed by the restart: {}", entity.text));
+            match second.entities.get(uuid) {
+                None => found.push(format!("{at:?}: lost by the restart: {}", entity.text)),
+                Some((_, e)) if e.text != entity.text || e.attributes != entity.attributes => {
+                    found.push(format!(
+                        "{at:?}: changed by the restart: {} {:?}, before {} {:?}",
+                        e.text, e.attributes, entity.text, entity.attributes
+                    ));
+                }
+                Some(_) => {}
             }
         }
         found.retain(|line| {
@@ -168,6 +179,11 @@ fn compare(before: &World, vanilla: &World, ours: &World, found: &mut Vec<String
         };
         if chunk.status != theirs.status {
             found.push(format!("{at:?}: {} not {}", chunk.status, theirs.status));
+        }
+        if chunk.unjoined {
+            found.push(format!(
+                "{at:?}: saved before its UpgradeData was worked out"
+            ));
         }
         if at.0 == "overworld" && old.without_depth {
             old_overworld += 1;
@@ -374,6 +390,8 @@ struct Chunk {
     status: String,
     /// An overworld chunk from before 1.18 that has no depth below Y 0 yet.
     without_depth: bool,
+    /// Its fences, panes and chests still wait to be joined.
+    unjoined: bool,
     /// The block states of every section that is not all air.
     blocks: BTreeMap<i32, Section>,
     block_entities: BTreeMap<[i64; 3], String>,
@@ -432,6 +450,7 @@ impl Chunk {
                 .unwrap_or("")
                 .to_owned(),
             without_depth: any(root, ["retrogen", "below_zero_retrogen"]).is_some(),
+            unjoined: root.get("UpgradeData").is_some(),
             blocks,
             block_entities,
         }
@@ -603,31 +622,52 @@ fn load_and_save(dir: &Path, run: u32, own_format: bool) -> World {
         server.send(&format!(
             "execute in minecraft:{dimension} run forceload add {from} {from} {to} {to}"
         ));
-        for x in AREA {
-            for z in AREA {
+        for x in FULL {
+            for z in FULL {
+                // Only entity ticking chunks are `loaded`, and a block of a chunk that is not full
+                // is an error.
+                let what = if in_area(ChunkPos::new(x, z)) {
+                    ("loaded", "")
+                } else {
+                    ("block", " minecraft:air")
+                };
                 left.push(format!(
-                    "execute in minecraft:{dimension} if loaded {} 64 {}",
+                    "execute in minecraft:{dimension} if {} {} 64 {}{}",
+                    what.0,
                     x * 16,
-                    z * 16
+                    z * 16,
+                    what.1
                 ));
             }
         }
     }
     // Each question is asked until its chunk is there.
-    for question in left {
-        let until = Instant::now() + Duration::from_secs(300);
-        loop {
-            server.send(&question);
-            if server.wait_for("Test ").contains("passed") {
-                break;
-            }
-            assert!(
-                Instant::now() < until,
-                "{}: not loaded: {question}",
-                dir.display()
-            );
-            std::thread::sleep(Duration::from_millis(100));
+    let until = Instant::now() + Duration::from_secs(300);
+    loop {
+        for question in &left {
+            server.send(question);
         }
+        left.retain(|question| {
+            let answer = server.wait_for_any(&["Test ", "That position is not loaded"]);
+            let failed = question.contains(" if loaded ") && answer.contains("failed");
+            failed || answer.contains("not loaded")
+        });
+        if left.is_empty() {
+            break;
+        }
+        assert!(
+            Instant::now() < until,
+            "{}: not loaded: {left:?}",
+            dir.display()
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // What waited for the last of them is worked out in the next ticks; an answer after a pause
+    // comes from a later tick.
+    for _ in 0..3 {
+        std::thread::sleep(Duration::from_millis(100));
+        server.send("execute in minecraft:overworld if loaded 0 64 0");
+        server.wait_for("Test ");
     }
     for dimension in DIMENSIONS {
         server.send(&format!(
@@ -688,6 +728,11 @@ impl Server {
 
     /// The next line of the console that holds `text`.
     fn wait_for(&mut self, text: &str) -> String {
+        self.wait_for_any(&[text])
+    }
+
+    /// The next line of the console that holds one of `texts`.
+    fn wait_for_any(&mut self, texts: &[&str]) -> String {
         let until = Instant::now() + Duration::from_secs(600);
         loop {
             match self
@@ -695,14 +740,14 @@ impl Server {
                 .recv_timeout(until.saturating_duration_since(Instant::now()))
             {
                 Ok(line) if line.contains("ERROR") => panic!("{}: {line}", self.log.display()),
-                Ok(line) if line.contains(text) => return line,
+                Ok(line) if texts.iter().any(|t| line.contains(t)) => return line,
                 Ok(_) => {}
                 Err(e) => {
                     let why = match e {
                         RecvTimeoutError::Timeout => "in time",
                         RecvTimeoutError::Disconnected => "before its end",
                     };
-                    panic!("{}: no {text:?} {why}", self.log.display());
+                    panic!("{}: no {texts:?} {why}", self.log.display());
                 }
             }
         }

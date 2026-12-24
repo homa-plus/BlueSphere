@@ -74,7 +74,7 @@ pub use bell::{
 };
 pub use lend::{
     Back, Owned, Slot, as_event, as_generator, as_job, as_part, as_server, away, back, end_leases,
-    generating, in_event_world, withdraw,
+    generating, in_event_world, nested, withdraw,
 };
 
 use sync::Duration;
@@ -103,6 +103,10 @@ pub enum Refused {
     /// wait for each other in a ring) and has no free view of the world that can make the
     /// call: waiting would close a cycle.
     Cycle,
+    /// The owner, or a thread it waits for, runs the same plugin code for [`HANG_AFTER`] and
+    /// has no view of the world open that can make the call: that code may wait for this
+    /// thread.
+    Kept,
     /// This thread uses the world already (a call inside a call on it) or owns it and is not
     /// at a point where it may lend it.
     Reentrant,
