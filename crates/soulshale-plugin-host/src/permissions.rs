@@ -296,6 +296,21 @@ impl crate::PluginHost {
         self.inner.grants.expire(tick)
     }
 
+    /// What the permission provider announced since the last call (`permissions_changed`);
+    /// one atomic load while there is nothing.
+    pub fn take_announced_permissions(&self) -> Option<PermissionAnnouncement> {
+        let announced = &self.inner.announced_permissions;
+        if !announced.any.load(Ordering::Acquire) {
+            return None;
+        }
+        let mut pending = announced
+            .pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        announced.any.store(false, Ordering::Release);
+        Some(std::mem::take(&mut *pending))
+    }
+
     /// Ends a disabled plugin's grants; what they granted.
     pub fn drop_plugin_grants(&self, plugin: &str) -> Vec<EndedGrant> {
         self.inner.grants.drop_plugin(plugin)
@@ -303,6 +318,40 @@ impl crate::PluginHost {
 }
 
 impl Inner {
+    /// Notes for the next tick that the answers of the permission provider `local` may have
+    /// changed for `player` (`None`: for everybody).
+    pub(crate) fn announce_permissions(
+        &self,
+        local: u32,
+        player: Option<u128>,
+        commands: bool,
+    ) -> Result<()> {
+        let provides = self
+            .permission
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|p| p.plugin == local);
+        if !provides {
+            return Err(Error::new(
+                status::DENIED,
+                "only the permission provider announces changed permissions",
+            ));
+        }
+        let announced = &self.announced_permissions;
+        let mut pending = announced
+            .pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let noted = match player {
+            Some(player) => pending.players.entry(player).or_default(),
+            None => pending.everybody.get_or_insert_default(),
+        };
+        *noted |= commands;
+        announced.any.store(true, Ordering::Release);
+        Ok(())
+    }
+
     /// Forgets the defaults plugin `local` registered.
     pub(crate) fn drop_permission_defaults(&self, local: u32) {
         self.permission_defaults
@@ -323,6 +372,42 @@ pub(crate) fn registered_default(inner: &Inner, node: &str, operator: bool) -> O
         abi::commands::permission_default::FALSE => Some(false),
         abi::commands::permission_default::NOT_OP => Some(!operator),
         _ => Some(operator),
+    }
+}
+
+/// Whose permissions the provider announced as changed, and whether they get their command
+/// trees again.
+#[derive(Debug, Default)]
+pub struct PermissionAnnouncement {
+    everybody: Option<bool>,
+    players: std::collections::HashMap<u128, bool>,
+}
+
+impl PermissionAnnouncement {
+    /// `None`: nothing changed for `player`; else whether it gets its command tree again.
+    pub fn concerns(&self, player: u128) -> Option<bool> {
+        let own = self.players.get(&player).copied();
+        // `Some(false)` counts as announced: the larger of both.
+        self.everybody.max(own)
+    }
+}
+
+/// The announcements since the last tick.
+#[derive(Debug)]
+pub(crate) struct Announced {
+    any: std::sync::atomic::AtomicBool,
+    pending: crate::lockcheck::CheckedMutex<PermissionAnnouncement>,
+}
+
+impl Default for Announced {
+    fn default() -> Self {
+        Announced {
+            any: std::sync::atomic::AtomicBool::new(false),
+            pending: crate::lockcheck::CheckedMutex::new(
+                "host.announced_permissions",
+                PermissionAnnouncement::default(),
+            ),
+        }
     }
 }
 

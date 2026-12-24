@@ -293,6 +293,7 @@ const item_frame_action::ROTATE: u32 = 2
 const permission_change::GRANTED: u32 = 0
 const permission_change::REVOKED: u32 = 1
 const permission_change::EXPIRED: u32 = 2
+const permission_change::ANNOUNCED: u32 = 3
 const bucket_action::EMPTY: u32 = 0
 const bucket_action::FILL: u32 = 1
 const login_reason::ALLOWED: u32 = 0

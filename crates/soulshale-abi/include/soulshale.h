@@ -3364,7 +3364,8 @@ struct SoulPermissionsEvent {
      */
     SoulUuid player;
     /**
-     * The node that changed.
+     * The node that changed. Since 1.69 empty when any node may have changed
+     * (`permission_change::ANNOUNCED`).
      */
     SoulStr node;
     /**
@@ -13972,7 +13973,7 @@ struct SoulEvents {
 /* Tier: core. */
 #define SOUL_COMMANDS_NAME "soulshale.commands"
 #define SOUL_COMMANDS_MAJOR 1
-#define SOUL_COMMANDS_MINOR 11
+#define SOUL_COMMANDS_MINOR 12
 struct SoulCommands {
     uint32_t size;
     uint16_t major;
@@ -14112,6 +14113,17 @@ struct SoulCommands {
      * free goes to the first plugin that waits for it.
      */
     SoulStatus (*taken_commands)(SoulPluginId plugin, const SoulListSink_TakenCommand *out);
+    /**
+     * Since 1.12. The permission provider says that its answers may have changed, for one
+     * player or (none) for everybody, e.g. after a group changed. Call it after the change,
+     * from any thread. The announcements up to the next tick count as one: each player
+     * concerned gets one `PERMISSIONS_CHANGED` with an empty node and, with `commands`
+     * non-zero in any of them, its command tree once (many players over several ticks).
+     * Without `commands` the plugin sends the trees itself (`Commands::update`).
+     * Nothing happens for a player who is offline. `status::DENIED` for a plugin that is
+     * not the registered permission provider.
+     */
+    SoulStatus (*permissions_changed)(SoulPluginId plugin, const SoulUuid *player, SoulBool commands);
 };
 
 /**
@@ -18524,6 +18536,7 @@ struct SoulInterop {
 #define SOUL_PERMISSION_CHANGE_GRANTED 0u
 #define SOUL_PERMISSION_CHANGE_REVOKED 1u
 #define SOUL_PERMISSION_CHANGE_EXPIRED 2u
+#define SOUL_PERMISSION_CHANGE_ANNOUNCED 3u
 
 /**
  * What a player does with a bucket (`BucketEvent::action`). Since 1.3.

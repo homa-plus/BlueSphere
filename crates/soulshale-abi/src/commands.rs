@@ -378,7 +378,7 @@ output_by_pointer!(CommandResult);
 
 interface! {
     /// Command trees, running commands and permissions.
-    pub interface Commands = "soulshale.commands" (1, 11), export soulshale_commands {
+    pub interface Commands = "soulshale.commands" (1, 12), export soulshale_commands {
         /// Adds a command tree, also after `load`: the server adds the trees registered during
         /// a tick at its next tick and sends every player its command tree again. A top-level
         /// name of a server command replaces it (the server's stays as `minecraft:<name>`),
@@ -478,6 +478,15 @@ interface! {
         /// again in `enable`. A command added a moment ago counts already. A name that becomes
         /// free goes to the first plugin that waits for it.
         fn taken_commands(plugin: PluginId) -> Each<TakenCommand> [host];
+        /// Since 1.12. The permission provider says that its answers may have changed, for one
+        /// player or (none) for everybody, e.g. after a group changed. Call it after the change,
+        /// from any thread. The announcements up to the next tick count as one: each player
+        /// concerned gets one `PERMISSIONS_CHANGED` with an empty node and, with `commands`
+        /// non-zero in any of them, its command tree once (many players over several ticks).
+        /// Without `commands` the plugin sends the trees itself ([`Commands::update`]).
+        /// Nothing happens for a player who is offline. [`status::DENIED`] for a plugin that is
+        /// not the registered permission provider.
+        fn permissions_changed(plugin: PluginId, player: Opt<Uuid>, commands: Bool) [host];
     }
 }
 

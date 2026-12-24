@@ -117,3 +117,31 @@ fn defaults_and_operators_are_not_set_but_grants_are() {
     assert_eq!(state(&host, "kits.true"), Ok(permission::DENY));
     assert_eq!(state(&host, "kits.false"), Ok(permission::ALLOW));
 }
+
+#[test]
+fn only_the_provider_announces_and_a_tick_joins_its_announcements() {
+    let host = host_with_provider();
+    let provider = host.inner.permission.read().expect("the slot");
+    let provider = provider.as_ref().expect("a provider").plugin;
+    let other = plugin_named(&host, "other", None).local;
+    let announce = |plugin, player, commands| {
+        let announced = host.inner.announce_permissions(plugin, player, commands);
+        announced.map_err(|e| e.code)
+    };
+    assert_eq!(announce(other, None, true), Err(status::DENIED));
+    assert!(host.take_announced_permissions().is_none());
+
+    for (player, commands) in [(1, true), (1, false), (2, false)] {
+        assert_eq!(announce(provider, Some(player), commands), Ok(()));
+    }
+    let announced = host.take_announced_permissions().expect("announcements");
+    let concerns = [1, 2, 3].map(|player| announced.concerns(player));
+    assert_eq!(concerns, [Some(true), Some(false), None]);
+    assert!(host.take_announced_permissions().is_none());
+
+    assert_eq!(announce(provider, Some(1), true), Ok(()));
+    assert_eq!(announce(provider, None, false), Ok(()));
+    let announced = host.take_announced_permissions().expect("announcements");
+    let concerns = [1, 2].map(|player| announced.concerns(player));
+    assert_eq!(concerns, [Some(true), Some(false)]);
+}
