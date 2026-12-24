@@ -407,6 +407,13 @@ version shows its section.
   takes nothing (`PrepareItemEnchantEvent`, `EnchantItemEvent`, `PlayerPurchaseEvent` and the others
   for Bukkit plugins, as on Paper). `EnchantPrepare` also fires for an item that cannot be enchanted
   again, already cancelled.
+- Lectern menus a plugin opens over its own container ask before the book is taken or the page is
+  turned (`LecternTake`, `LecternPage`); cancelled, the book stays.
+- Plugins can show the screen of any workstation or a beacon over their own container
+  (`open_menu` with a `container`): the slots only keep what is put in. Before, no menu opened. Bukkit
+  plugins get this with the next Open Bukkit Layer, for example with
+  `createInventory(null, InventoryType.ENCHANTING)`. Items a player puts in stay in the plugin's
+  inventory; Paper loses them in some of these menus.
 - An enchanting table that a plugin fills shows the offers of the player's own enchantment seed, and
   `EnchantmentView.setEnchantmentSeed` works. The bookshelves, sounds and grindstone experience of a
   plugin's workstation are those of the player's place instead of the block 0 0 0.

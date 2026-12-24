@@ -798,7 +798,7 @@ impl ContainerView<'_> {
         if original.is_empty() {
             return ItemStack::EMPTY;
         }
-        let kind = self.menu.kind;
+        let kind = self.menu.kind.shown();
         if kind == MenuKind::Loom {
             return self.loom_quick_move(data, index, ctx, drops);
         }
