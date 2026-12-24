@@ -15,6 +15,7 @@ use soulshale_base::{ChunkPos, Vec3};
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_data::registry::qualify;
 use soulshale_data::version::DATA_VERSION;
+use soulshale_game::entities::Entities;
 use soulshale_game::level::{Level, Listed};
 use soulshale_game::mob::nbt_vec3;
 use soulshale_nbt::read::MAX_DEPTH;
@@ -73,6 +74,7 @@ fn chunks_between(min: f64, max: f64) -> std::ops::Range<i32> {
 pub(super) fn read_box(w: &PluginWorld<'_>, area: Aabb, max: u32) -> Result<Vec<u8>> {
     let (min, end) = entities::checked_box(area)?;
     let level = w.level().map_err(Error::code)?;
+    let entities = ReadWorld::entities(w).map_err(Error::code)?;
     for x in chunks_between(min[0], end[0]) {
         for z in chunks_between(min[2], end[2]) {
             if !is_loaded(level, ChunkPos::new(x, z)) {
@@ -86,8 +88,8 @@ pub(super) fn read_box(w: &PluginWorld<'_>, area: Aabb, max: u32) -> Result<Vec<
     let max = usize::try_from(max).unwrap_or(MAX_ENTITIES);
     let mut writer = ListWriter::new()?;
     let mut count = 0;
-    for root in roots_in(level, min, end) {
-        if stacked_too_high(level, root) {
+    for root in roots_in(entities, min, end) {
+        if stacked_too_high(entities, root) {
             return Err(limit("entities are stacked too high for a list"));
         }
         let Some(nbt) = level.save_with_passengers(root) else {
@@ -103,8 +105,7 @@ pub(super) fn read_box(w: &PluginWorld<'_>, area: Aabb, max: u32) -> Result<Vec<
 }
 
 /// The entities that ride nothing and whose position lies in the box, in section order.
-fn roots_in(level: &Level, min: [f64; 3], max: [f64; 3]) -> Vec<EntityId> {
-    let entities = &level.entities;
+fn roots_in(entities: &Entities, min: [f64; 3], max: [f64; 3]) -> Vec<EntityId> {
     let store = &entities.store;
     // A bounding box without a size that lies on the border touches no box: search a bit wider.
     let area = soulshale_base::Aabb::new(
@@ -137,10 +138,10 @@ fn roots_in(level: &Level, min: [f64; 3], max: [f64; 3]) -> Vec<EntityId> {
 
 /// Whether more entities ride on top of each other than a list can be nested: every rider is a
 /// compound in a list.
-fn stacked_too_high(level: &Level, root: EntityId) -> bool {
+fn stacked_too_high(entities: &Entities, root: EntityId) -> bool {
     let mut storey = vec![root];
     for _ in 0..=ENTITY_DEPTH / 2 {
-        let riders = |&id: &EntityId| level.entities.passengers_of(id);
+        let riders = |&id: &EntityId| entities.passengers_of(id);
         storey = storey.iter().flat_map(riders).copied().collect();
         if storey.is_empty() {
             return false;
