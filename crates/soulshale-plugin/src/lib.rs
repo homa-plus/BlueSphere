@@ -101,8 +101,8 @@ mod world;
 pub use block_entity::{BannerPattern, ProfileProperty, SignSide, SkullProfile, SpawnerSettings};
 pub use color::Color;
 pub use command::{
-    ArgType, Command, Invocation, Sender, ServerCommand, SuggestRequest, TakenCommand, run_console,
-    server_commands, taken_commands, update,
+    ArgType, Command, Invocation, Sender, ServerCommand, SuggestRequest, TakenCommand,
+    permissions_changed, run_console, server_commands, taken_commands, update,
 };
 pub use container::Container;
 pub use context_goal::{ContextGoal, MobGoal};

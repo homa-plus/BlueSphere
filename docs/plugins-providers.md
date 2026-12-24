@@ -217,6 +217,8 @@ group) and `Undefined` for everything else, also when you cannot tell: other plu
 answers `ALLOW_BY_DEFAULT` or `DENY_BY_DEFAULT` (`raw::slots::permissions`, commands 1.10; an older
 server takes both as a denial).
 `slots::permission_provider_at` also gets where the player runs the checked command.
+After its own data changed, the provider calls `soulshale_plugin::permissions_changed`
+([Permissions](plugins-commands.md#permissions)), so that other plugins and the command trees follow.
 
 ## Player data store
 

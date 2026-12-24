@@ -1,4 +1,5 @@
-//! The first steps of a start: the configuration with the hardware budget, and the compute pool.
+//! Steps of a start: the configuration with the hardware budget, the compute pool and the command
+//! tree.
 
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
@@ -193,4 +194,20 @@ pub(super) fn player_data(
         .with_writer(writer.clone())
         .with_play_time_keys(crate::world_format::play_time_keys(config));
     Ok((writer, players))
+}
+
+/// The commands of the server and its plugins, without what `blocked` lists.
+pub(in crate::server) fn command_tree(
+    config: &soulshale_config::Config,
+    plugins: &[soulshale_plugin_host::CommandTree],
+    blocked: &[String],
+) -> crate::commands::CommandDispatcher {
+    let mut commands = crate::commands::build_dispatcher(command_limits(config), config);
+    crate::plugins::command_tree::register(
+        &mut commands,
+        plugins,
+        soulshale_command_exec::syntax::CommandId::Plugin,
+    );
+    crate::commands::block(&mut commands, blocked);
+    commands
 }

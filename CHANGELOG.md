@@ -211,6 +211,10 @@ version shows its section.
 - Plugins can tell whether a permission was allowed or denied to a player on purpose or is just not
   set (`Player::permission_state`, plugin ABI `soulshale.commands` 1.10). More in
   [Permissions](docs/plugins-commands.md#permissions).
+- A permission plugin can tell the server that permissions changed, for one player or for everybody
+  (`permissions_changed`, plugin ABI `soulshale.commands` 1.12). The players get their commands
+  again, and plugins that remember permissions hear of it (`event::PermissionsChanged` with an empty
+  node). More in [Permissions](docs/plugins-commands.md#permissions).
 - Plugins can place trees and structures, search for structures and biomes, and move players and
   entities at block -30,000,000 too. It belongs to the world, but these calls refused it.
 - Plugins can rotate and mirror single block states or whole palettes the way structures are placed

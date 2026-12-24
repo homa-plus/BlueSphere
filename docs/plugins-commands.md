@@ -148,6 +148,30 @@ grants answer before the permission provider, the latest grant of a node wins.
 `revoke(grant)` ends one early. Each change sends the player its command tree again and fires
 `event::PermissionsChanged` (granted, revoked, expired).
 
+A permission plugin (the server's permission provider) calls
+`soulshale_plugin::permissions_changed(Some(player))` after it changed what it answers for a
+player, or `permissions_changed(None)` when it may concern everybody, for example after a group
+changed (commands 1.12, from any thread). Only the registered provider may do so; other plugins get
+`DENIED`. All calls up to the next tick count as one:
+
+- Each online player concerned gets one `event::PermissionsChanged` with the change `ANNOUNCED` and
+  an **empty node**: any node may have changed.
+- Each gets its command tree again once. When many players are concerned, the trees go out over
+  several ticks.
+
+A plugin that remembers answers of `has_permission` forgets those of the player when the node is
+empty, and else only the one of the node:
+
+```rust
+load.on::<event::PermissionsChanged>().handle(|plugin, _, e| {
+    match e.node() {
+        "" => plugin.answers.forget_player(e.player()),
+        node => plugin.answers.forget(e.player(), node),
+    }
+    Ok(())
+})?;
+```
+
 A plugin another plugin hosts in a sandbox (a WebAssembly plugin) registers and grants only nodes
 that do not belong to somebody else: the server's (`minecraft.…`, `bukkit.…`, `soulshale.…`),
 those of another loaded plugin and wildcards answer `DENIED`. It has at most 4096 nodes with a
