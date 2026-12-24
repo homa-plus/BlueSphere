@@ -246,6 +246,10 @@ flowchart TD
   such use: a write that would keep a second one comes too late. Where a plugin writes the slot at
   once instead, `PlayerInventory` marks it as replaced, and the use takes nothing off the new
   stack: every use calls `start_use` where it reads its stack and takes from it by `used_mut`.
+- **The item a dispenser dispenses.** While its behaviour runs, the slot holds only what stays
+  (`dispenser/taken.rs`): a handler of the shot, drop or spawn that empties the slot does not get
+  the item that is on its way. An item that did not go out returns to its slot, or drops in front
+  when a write to the dispenser waits (`GameHooks::slots_wait`).
 - **One callback, two places.** Items a callback moves from a player's slot to a place the view
   cannot write (another world, a chest while only the player is at hand) take two writes. Where
   waiting writes are applied early for one player, a write whose items another write of the callback

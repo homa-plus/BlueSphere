@@ -239,6 +239,11 @@ impl WriteBehind {
         self.is_pending() && SlotsOf::of(subject).is_some_and(|of| self.lock().slots.contains(&of))
     }
 
+    /// Whether a write to slots of the block at (`x`, `y`, `z`) waits.
+    pub fn block_slots_wait(&self, x: i32, y: i32, z: i32) -> bool {
+        self.is_pending() && self.lock().slots.contains(&SlotsOf::Block(x, y, z))
+    }
+
     fn lock(&self) -> crate::lockcheck::CheckedMutexGuard<'_, PluginWrites> {
         self.queue
             .lock()
