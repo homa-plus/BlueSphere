@@ -123,19 +123,19 @@ impl<'a> EntityDamageEvent<'a> {
         self.raw.last_hurt
     }
 
-    ///  Since 1.69. Whether a block deals the damage (`source`): a cactus, a berry bush,
+    ///  Since 1.70. Whether a block deals the damage (`source`): a cactus, a berry bush,
     ///  magma, fire, lava, a campfire, pointed dripstone, a conduit, or a bed or respawn
     ///  anchor that exploded.
     pub fn has_source(&self) -> bool {
         self.raw.has_source != 0
     }
 
-    ///  Since 1.69. That block.
+    ///  Since 1.70. That block.
     pub fn source(&self) -> abi::BlockPos {
         self.raw.source
     }
 
-    ///  Since 1.69. Its state; what it was for a bed or respawn anchor, which is gone.
+    ///  Since 1.70. Its state; what it was for a bed or respawn anchor, which is gone.
     ///  `block_state::NONE` without a block or when unknown.
     pub fn source_state(&self) -> abi::BlockState {
         self.raw.source_state

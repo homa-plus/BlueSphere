@@ -471,19 +471,11 @@ impl Table {
 
 fn valid_flags(flags: u32) -> bool {
     use ev::subscribe_flag::{
-        BATCH, BATCH_ONCE, BATCH_STOPS, CONCURRENT, GENUINE, IGNORE_CANCELLED, NESTED, NOT_SOLE,
-        RESTED, SOLE,
+        BATCH, BATCH_ONCE, BATCH_OWN, BATCH_STOPS, CONCURRENT, GENUINE, IGNORE_CANCELLED, NESTED,
+        NOT_SOLE, RESTED, SOLE,
     };
-    let known = IGNORE_CANCELLED
-        | NESTED
-        | CONCURRENT
-        | BATCH
-        | BATCH_ONCE
-        | BATCH_STOPS
-        | SOLE
-        | NOT_SOLE
-        | GENUINE
-        | RESTED;
+    let batch = BATCH | BATCH_ONCE | BATCH_STOPS | BATCH_OWN;
+    let known = IGNORE_CANCELLED | NESTED | CONCURRENT | batch | SOLE | NOT_SOLE | GENUINE | RESTED;
     let sole_conflicts = IGNORE_CANCELLED | NOT_SOLE | BATCH;
     flags & !known == 0 && (flags & SOLE == 0 || flags & sole_conflicts == 0)
 }
@@ -593,7 +585,7 @@ impl Inner {
         event: &mut dyn Fire,
     ) {
         self.fire_list(
-            &taker.list[..taker.count],
+            taker.subscribers(),
             kind,
             Scope::Local(world),
             None,
@@ -730,10 +722,13 @@ enum Take {
 
 /// The subscribers of a kind that take its events as a batch.
 pub struct BatchTaker {
-    list: Arc<[Subscriber]>,
+    /// The subscriptions of `slot` are theirs.
+    table: arc_swap::Guard<Arc<Table>>,
+    slot: Slot,
     /// The first so many get the batch.
     count: usize,
     stops: bool,
+    own: bool,
 }
 
 impl std::fmt::Debug for BatchTaker {
@@ -741,23 +736,44 @@ impl std::fmt::Debug for BatchTaker {
         f.debug_struct("BatchTaker")
             .field("count", &self.count)
             .field("stops", &self.stops)
+            .field("own", &self.own)
             .finish_non_exhaustive()
     }
 }
 
 impl BatchTaker {
-    /// Those of `list`; `None` when they are not of one plugin or one takes no batches.
-    pub(super) fn of(list: Arc<[Subscriber]>) -> Option<BatchTaker> {
+    /// Those of `slot`; `None` when they are not of one plugin or one takes no batches.
+    pub(super) fn of(events: &Events, slot: Slot) -> Option<BatchTaker> {
+        let table = events.table.load();
+        let list = table.list(slot)?;
         let count = batch_takers(list.iter().map(|s| (s.plugin, s.flags)))?;
-        let stops = |s: &Subscriber| s.flags & ev::subscribe_flag::BATCH_STOPS != 0;
-        let stops = list[..count].iter().all(stops);
-        Some(BatchTaker { list, count, stops })
+        let all = |flag: u32| list[..count].iter().all(|s| s.flags & flag != 0);
+        let stops = all(ev::subscribe_flag::BATCH_STOPS);
+        let own = stops && all(ev::subscribe_flag::BATCH_OWN);
+        Some(BatchTaker {
+            table,
+            slot,
+            count,
+            stops,
+            own,
+        })
+    }
+
+    fn subscribers(&self) -> &[Subscriber] {
+        let list = self.table.list(self.slot);
+        list.and_then(|l| l.get(..self.count)).unwrap_or_default()
     }
 
     /// Whether they end a batch after a write to the world
     /// ([`ev::subscribe_flag::BATCH_STOPS`]): only then they may get it writable.
     pub fn stops(&self) -> bool {
         self.stops
+    }
+
+    /// Whether their batches may end with the event of the changed block itself
+    /// ([`ev::subscribe_flag::BATCH_OWN`]).
+    pub fn takes_own(&self) -> bool {
+        self.own
     }
 }
 

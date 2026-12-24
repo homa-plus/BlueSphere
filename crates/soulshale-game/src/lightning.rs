@@ -66,9 +66,6 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
     } else {
         crate::hooks::codes::lightning_cause::WEATHER
     };
-    if !may_strike(level, center, trap, cause) {
-        return None;
-    }
     if trap {
         // `SkeletonHorse` (`setTrap(true)`, `setAge(0)`) at the block corner, without
         // `finalizeSpawn`: its `SkeletonTrapGoal` springs when a player comes near.
@@ -85,51 +82,83 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
         let rot = soulshale_world::entity::Rotation::default();
         crate::mob::spawn(&mut level.entities, &network_ids, uuid, at, rot, horse);
     }
-    let at = Vec3::new(
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y),
-        f64::from(pos.z) + 0.5,
-    );
-    let id = spawn(level, at, trap);
+    let id = strike_at(level, center, Bolt::of(trap, cause)).ok()?;
     level
         .spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0)
         .then_some(id)
 }
 
-/// Whether plugins let lightning strike at `pos` (`LIGHTNING_STRIKE`, Bukkit's
-/// `LightningStrikeEvent`; `cause` from `lightning_cause`). `true` when no plugin listens.
-pub fn may_strike(level: &Level, pos: Vec3, visual_only: bool, cause: u32) -> bool {
-    may_strike_as(level, pos, visual_only, cause, 0)
+/// How a bolt of [`strike_at`] strikes.
+#[derive(Clone, Copy, Debug)]
+pub struct Bolt {
+    pub visual_only: bool,
+    /// From `lightning_cause`.
+    pub cause: u32,
+    /// The player who caused it.
+    pub by: Option<EntityId>,
+    /// Its UUID when that was given out before it strikes (a plugin's queued strike).
+    pub uuid: Option<u128>,
 }
 
-/// [`may_strike`] of a bolt whose UUID was given out before it strikes (a plugin's queued
-/// strike): the event names it, as Paper's names the bolt it then adds.
-pub fn may_strike_as(level: &Level, pos: Vec3, visual_only: bool, cause: u32, bolt: u128) -> bool {
-    crate::block::hook_events::passes(level, crate::hooks::EventKind::LightningStrike, |base| {
-        crate::hooks::Event {
-            to: crate::hooks::Place::at(pos),
-            flags: u32::from(visual_only),
+impl Bolt {
+    pub fn of(visual_only: bool, cause: u32) -> Self {
+        Bolt {
+            visual_only,
             cause,
-            entity: bolt,
-            ..base
+            by: None,
+            uuid: None,
         }
-    })
+    }
+}
+
+/// `ServerLevel.strikeLightning`: adds a bolt at `pos` unless plugins refuse it
+/// (`LIGHTNING_STRIKE`, Bukkit's `LightningStrikeEvent`); the refused bolt's UUID. As on Paper it
+/// is made before the event, so the handlers read and change it, but only added after it
+/// ([`Entities::unadded`]).
+pub fn strike_at(level: &mut Level, pos: Vec3, bolt: Bolt) -> Result<EntityId, u128> {
+    let id = make(level, pos, bolt.visual_only, bolt.uuid);
+    if let Some(data) = level.entities.bolt_mut(id) {
+        data.cause = bolt.by;
+    }
+    let Some(hooks) = level.hooks_for(crate::hooks::EventKind::LightningStrike) else {
+        crate::gameplay_actions::added_to_world(&level.entities, id);
+        return Ok(id);
+    };
+    let uuid = level.entities.store.get(id).map_or(0, |e| e.uuid());
+    let mut event = crate::hooks::Event {
+        to: crate::hooks::Place::at(pos),
+        flags: u32::from(bolt.visual_only),
+        cause: bolt.cause,
+        entity: uuid,
+        ..crate::hooks::Event::new(crate::hooks::EventKind::LightningStrike)
+    };
+    level.entities.unadded.push(id);
+    hooks.event_level(
+        &mut crate::hooks::LentLevel::with_entities(level),
+        &mut event,
+    );
+    level.entities.unadded.pop();
+    if event.cancelled {
+        level.entities.despawn_unspawned(id);
+    }
+    if event.cancelled || level.entities.store.get(id).is_none() {
+        return Err(uuid);
+    }
+    crate::gameplay_actions::added_to_world(&level.entities, id);
+    Ok(id)
 }
 
 /// Adds a lightning bolt at `pos` (`EntityTypes.LIGHTNING_BOLT.create`): it draws its seed and
 /// flashes from its own random.
 pub fn spawn(level: &mut Level, pos: Vec3, visual_only: bool) -> EntityId {
-    spawn_with(level, pos, visual_only, None)
+    let id = make(level, pos, visual_only, None);
+    crate::gameplay_actions::added_to_world(&level.entities, id);
+    id
 }
 
-/// [`spawn`] of a bolt whose UUID was given out before it was added (a plugin's queued strike).
-pub fn spawn_as(level: &mut Level, pos: Vec3, visual_only: bool, uuid: u128) -> EntityId {
-    spawn_with(level, pos, visual_only, Some(uuid))
-}
-
-fn spawn_with(level: &mut Level, pos: Vec3, visual_only: bool, uuid: Option<u128>) -> EntityId {
+fn make(level: &mut Level, pos: Vec3, visual_only: bool, uuid: Option<u128>) -> EntityId {
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    spawn_into(
+    make_in(
         &level.seeds,
         &mut level.entities,
         &network_ids,
@@ -146,10 +175,12 @@ pub fn spawn_in(
     pos: Vec3,
     visual_only: bool,
 ) -> EntityId {
-    spawn_into(seeds, ents, network_ids, (pos, visual_only), None)
+    let id = make_in(seeds, ents, network_ids, (pos, visual_only), None);
+    crate::gameplay_actions::added_to_world(ents, id);
+    id
 }
 
-fn spawn_into(
+fn make_in(
     seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     network_ids: &soulshale_world::entity::NetworkIds,

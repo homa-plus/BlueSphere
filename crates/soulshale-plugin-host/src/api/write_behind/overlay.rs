@@ -5,8 +5,7 @@
 //! aspects answer from it first ([`entity_prop`] and the others, called by the generated read
 //! functions). An aspect no write changed reads the world.
 
-use std::collections::HashMap;
-
+use rustc_hash::FxHashMap;
 use soulshale_abi::{
     self as abi, BlockPos, Location, Uuid, Vec3, WorldHandle, inventories::Holder,
 };
@@ -107,7 +106,7 @@ pub enum Seen {
 /// The overlay of one world's queued writes: what each aspect reads, and the order number of
 /// the write that changed it last.
 #[derive(Default)]
-pub(super) struct Overlay(HashMap<Aspect, (Seen, u64)>);
+pub(super) struct Overlay(FxHashMap<Aspect, (Seen, u64)>);
 
 impl Overlay {
     pub(super) fn set(&mut self, aspect: Aspect, seen: Seen, seq: u64) {

@@ -435,8 +435,11 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// [`crate::event::MAX_PHYSICS_BATCH`], in the order of their single events; `source` the state of the block that changed) in one
     /// call when the plugins take them as a batch, writing each outcome to its `cancelled`.
     /// How many of them were fired: fewer than all when a handler wrote the level, which is
-    /// lent writable unless `read_only` (the caller fires the rest anew). `None` when the
-    /// plugins take no batch: nothing was fired, the caller fires the single events.
+    /// lent writable unless `read_only` (the caller fires the rest anew). The last entry may be
+    /// the event of the changed block itself (its `source` is its `pos`): before a handler
+    /// writes the level there, the hooks call [`Level::end_batched_updates`](crate::level::Level::end_batched_updates).
+    /// `None` when the plugins take no batch, or none with that entry: nothing was fired, the
+    /// caller fires the others in a batch and the rest as single events.
     fn physics_batch(
         &self,
         _level: &mut C::Level,

@@ -3518,17 +3518,17 @@ struct SoulEntityDamageEvent {
      */
     float last_hurt;
     /**
-     * Since 1.69. Whether a block deals the damage (`source`): a cactus, a berry bush,
+     * Since 1.70. Whether a block deals the damage (`source`): a cactus, a berry bush,
      * magma, fire, lava, a campfire, pointed dripstone, a conduit, or a bed or respawn
      * anchor that exploded.
      */
     SoulBool has_source;
     /**
-     * Since 1.69. That block.
+     * Since 1.70. That block.
      */
     SoulBlockPos source;
     /**
-     * Since 1.69. Its state; what it was for a bed or respawn anchor, which is gone.
+     * Since 1.70. Its state; what it was for a bed or respawn anchor, which is gone.
      * `block_state::NONE` without a block or when unknown.
      */
     SoulBlockState source_state;
@@ -4824,7 +4824,7 @@ struct SoulBlockChangeEvent {
      */
     SoulBlockState new_state;
     /**
-     * Since 1.66. `BLOCK_BURN`: the block of the fire that burns it. Since 1.69 also
+     * Since 1.66. `BLOCK_BURN`: the block of the fire that burns it. Since 1.70 also
      * `BLOCK_SPREAD`: the block it spreads from (the catalyst for sculk). Else `pos`.
      */
     SoulBlockPos source;
@@ -4889,12 +4889,12 @@ struct SoulIgniteEvent {
      */
     SoulUuid player;
     /**
-     * Since 1.69. Whether a block lit it (`source`): lava, the fire that spreads or a
+     * Since 1.70. Whether a block lit it (`source`): lava, the fire that spreads or a
      * dispenser.
      */
     SoulBool has_source;
     /**
-     * Since 1.69. That block; `pos` without one.
+     * Since 1.70. That block; `pos` without one.
      */
     SoulBlockPos source;
 };
@@ -5282,7 +5282,8 @@ struct SoulPhysicsBatchEvent {
      */
     SoulWorldHandle world;
     /**
-     * The state of the block that changed (the `source_state` of every entry).
+     * The state of the block that changed (the `source_state` of every entry, but of the
+     * event about that block itself).
      */
     SoulBlockState source_state;
     /**
@@ -5304,6 +5305,12 @@ struct SoulPhysicsBatchEvent {
      * 0.
      */
     uint32_t reserved;
+    /**
+     * Since 1.69. Null unless the last entry is the event about the changed block itself
+     * (`subscribe_flag::BATCH_OWN`): the
+     * handler writes 1 there before it delivers that entry; valid only during the call.
+     */
+    uint32_t *own;
 };
 
 /**
@@ -5319,7 +5326,8 @@ struct SoulPhysicsEntry {
      */
     SoulBlockState state;
     /**
-     * The block that changed next to it; before 1.62 always `pos`.
+     * The block that changed next to it; before 1.62 always `pos`. Since 1.69 `pos` for the
+     * event about the changed block itself.
      */
     SoulBlockPos source;
     /**
@@ -7416,7 +7424,8 @@ struct SoulLightningEvent {
      */
     SoulWorldHandle world;
     /**
-     * The bolt (not in the world yet).
+     * The bolt, not in the world yet. Since 1.70 always given, and its properties can be
+     * read and changed (the player who caused it, its flashes).
      */
     SoulUuid bolt;
     /**
@@ -13780,7 +13789,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 69
+#define SOUL_EVENTS_MINOR 70
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -18335,6 +18344,7 @@ struct SoulInterop {
 #define SOUL_SUBSCRIBE_FLAG_BATCH_STOPS 128u
 #define SOUL_SUBSCRIBE_FLAG_GENUINE 256u
 #define SOUL_SUBSCRIBE_FLAG_RESTED 512u
+#define SOUL_SUBSCRIBE_FLAG_BATCH_OWN 1024u
 
 /**
  * What a player does with an item frame (`ItemFrameChangeEvent::action`). Since 1.30.

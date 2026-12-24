@@ -309,15 +309,16 @@ impl WriteBehind {
             return false;
         }
         let callback = calling_callback();
-        let mut carried: Vec<Carried> = self
-            .lock()
-            .writes
+        let queue = self.lock();
+        let waiting: &[_] = if queue.carries { &queue.writes } else { &[] };
+        let mut carried: Vec<Carried> = waiting
             .iter()
             .filter(|w| w.callback() == callback)
             .filter_map(|w| w.take.as_ref()?.carried.as_ref())
             .flatten()
             .cloned()
             .collect();
+        drop(queue);
         carried.extend(taking.and_then(|e| world.carried(e)).unwrap_or_default());
         if carried.is_empty() {
             return false;

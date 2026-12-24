@@ -943,6 +943,12 @@ decl! {
             ///
             /// [`Events::set_armed`]: crate::events::Events::set_armed
             RESTED = 512,
+            /// Since 1.69. With [`BATCH_STOPS`]: a [`PhysicsBatchEvent`] of the neighbours of a
+            /// changed block may end with the event about that block itself, whose `source` is its
+            /// `pos` and whose source state is its `state` (as in a [`PhysicsEvent`]). Before the
+            /// handler delivers that entry it writes 1 to `own`: a change made there then runs its
+            /// updates at once, as in the single event.
+            BATCH_OWN = 1024,
         }
     }
     structs {

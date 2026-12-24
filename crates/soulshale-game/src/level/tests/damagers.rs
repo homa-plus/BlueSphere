@@ -95,7 +95,15 @@ fn lightning_is_the_damager_of_everything_it_hits() {
     let (mut level, mut ids, player) = level_of(&kinds, &hooks);
     ids.push(player);
     let uuid = 0xb017;
-    let bolt = crate::lightning::spawn_as(&mut level, Vec3::new(0.5, -60.0, 0.5), true, uuid);
+    let bolt = crate::lightning::strike_at(
+        &mut level,
+        Vec3::new(0.5, -60.0, 0.5),
+        crate::lightning::Bolt {
+            uuid: Some(uuid),
+            ..crate::lightning::Bolt::of(true, 0)
+        },
+    )
+    .unwrap();
     with_mob_env(&mut level, |level, ents, env, cx| {
         for &id in &ids {
             crate::lightning::thunder_hit(level, ents, env, cx, id, bolt);

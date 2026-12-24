@@ -503,7 +503,13 @@ impl LevelWrite for LevelView<'_> {
         if let Some(changed) = self.changed {
             changed.store(1, std::sync::atomic::Ordering::Relaxed);
         }
+        let own = self
+            .own
+            .is_some_and(|own| own.load(std::sync::atomic::Ordering::Relaxed) != 0);
         let level = self.plugin_data_level()?;
+        if own {
+            level.end_batched_updates();
+        }
         level.note_plugin_write();
         Ok(level)
     }
@@ -633,6 +639,8 @@ pub struct LevelView<'a> {
     writes: LentWrites,
     /// Set to 1 with the first write through `level_mut` (a batch of events ends there).
     changed: Option<&'a std::sync::atomic::AtomicU32>,
+    /// Not 0 while a handler is at the last event of a batch, that of the changed block itself.
+    own: Option<&'a std::sync::atomic::AtomicU32>,
     spawn: Option<&'a SpawnReader>,
     /// The world's own spawn, for a view without the level.
     own_spawn: Option<&'a soulshale_game::level::OwnSpawn>,
@@ -665,6 +673,7 @@ impl<'a> LevelView<'a> {
             level_mut: None,
             writes: LentWrites::World,
             changed: None,
+            own: None,
             spawn: None,
             own_spawn: None,
             values: None,
@@ -1079,13 +1088,17 @@ impl GameHooks for Hooks<'_> {
             cancelled: 0,
         };
         let taker = self.host.physics_batch_taker()?;
+        let with_own = entries.last().is_some_and(|e| e.pos == e.source);
+        if with_own && !taker.takes_own() {
+            return None;
+        }
         // Most batches are the neighbours of one position: only a wire's need the long one.
         let (mut few, mut many);
-        let batch: &mut [_] = if entries.len() <= 6 {
-            few = [EMPTY; 6];
+        let batch: &mut [_] = if entries.len() <= 7 {
+            few = [EMPTY; 7];
             &mut few
         } else {
-            many = [EMPTY; soulshale_game::hooks::MAX_PHYSICS_BATCH];
+            many = [EMPTY; soulshale_game::hooks::MAX_PHYSICS_BATCH + 1];
             &mut many
         };
         let batch = batch.get_mut(..entries.len())?;
@@ -1103,10 +1116,12 @@ impl GameHooks for Hooks<'_> {
             };
         }
         let changed = std::sync::atomic::AtomicU32::new(0);
+        let own = std::sync::atomic::AtomicU32::new(0);
         let mut lent = LentLevel::of(level);
         let mut view = if taker.stops() && !read_only {
             let mut view = self.lent_view(&mut lent);
             view.changed = Some(&changed);
+            view.own = with_own.then_some(&own);
             view
         } else {
             self.view(HookWorld::of(lent.level))
@@ -1115,7 +1130,7 @@ impl GameHooks for Hooks<'_> {
             &taker,
             Some(&mut view),
             (self.world, u32::from(source.0)),
-            &changed,
+            (&changed, with_own.then_some(&own)),
             batch,
         );
         for (e, out) in entries.iter_mut().zip(batch.iter()) {

@@ -190,16 +190,17 @@ impl Chunks {
     /// changed or the chunk is not loaded. No neighbour or shape updates: those are gameplay.
     pub fn set_block(&mut self, pos: BlockPos, state: BlockStateId) -> Option<BlockStateId> {
         let chunk_pos = pos.chunk();
-        let (map, carry) = self.holders.map_mut_for_write();
+        let (x, z) = ((pos.x & 15).cast_unsigned(), (pos.z & 15).cast_unsigned());
+        let (map, epoch) = self.holders.map_mut_for_write();
         let holder = map.get_mut(&chunk_pos)?;
         let chunk = holder.chunk.as_mut()?;
+        // The same block again neither copies a chunk a snapshot shares nor ends the epoch.
+        if !chunk.chunk.block_changes(x, pos.y, z, state) {
+            return None;
+        }
+        let carry = epoch.begin();
         let chunk = &mut Arc::make_mut(chunk).chunk;
-        let old = chunk.set_block(
-            (pos.x & 15).cast_unsigned(),
-            pos.y,
-            (pos.z & 15).cast_unsigned(),
-            state,
-        );
+        let old = chunk.replace_block(x, pos.y, z, state);
         if !chunk.is_dense()
             && let Some(section) = usize::try_from((pos.y >> 4) - chunk.min_section())
                 .ok()

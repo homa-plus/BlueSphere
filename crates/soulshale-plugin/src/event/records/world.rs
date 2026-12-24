@@ -717,7 +717,8 @@ impl<'a> LightningEvent<'a> {
         self.raw.world
     }
 
-    ///  The bolt (not in the world yet).
+    ///  The bolt, not in the world yet. Since 1.70 always given, and its properties can be
+    ///  read and changed (the player who caused it, its flashes).
     pub fn bolt(&self) -> abi::Uuid {
         self.raw.bolt
     }

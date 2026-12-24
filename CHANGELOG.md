@@ -95,6 +95,8 @@ version shows its section.
 - A fire that takes the place of a burnt block asks the spread event as well, and so do the
   dripstone, bamboo, glow lichen and rooted dirt that spread. A mob that falls on pointed dripstone
   takes `stalagmite` damage, as in Vanilla.
+- Plugins read and change a lightning bolt while they decide whether it strikes: who caused it, its
+  flashes and whether it is only an effect (Java: `setCausingPlayer` in `LightningStrikeEvent`).
 - The work for the event of moved players (`PLAYERS_MOVED`) grows with the number of players, no
   longer with its square.
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
