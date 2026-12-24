@@ -12,13 +12,14 @@
 //! Vanilla's order with the context of the chunk.
 
 use soulshale_base::jcast;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use rustc_hash::FxHashMap;
 use soulshale_base::math::{clamp, clamped_map, floor, map};
 use soulshale_base::random::{PositionalRandomFactory, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_platform::thread::lock_briefly;
 
 use crate::density::{DensityCompiler, FnId, Program, SamplerContext};
 use crate::mth::floor_f;
@@ -363,11 +364,11 @@ fn adjust_surface_level(level: i32) -> i32 {
 /// of which 4 × 4 are its own).
 #[derive(Debug)]
 pub struct SurfaceLevelCache {
-    levels: Mutex<FxHashMap<i64, i32>>,
+    pub(crate) levels: Mutex<FxHashMap<i64, i32>>,
     /// Fluid statuses of aquifer cells by the packed position of their centre, where a status
     /// depends on the position alone (point-exact cell functions and position-only levels):
     /// the aquifers of neighbouring chunks share most of their cells.
-    statuses: Mutex<FxHashMap<i64, FluidStatus>>,
+    pub(crate) statuses: Mutex<FxHashMap<i64, FluidStatus>>,
     /// Most levels and most statuses kept; a full map starts over.
     max: usize,
 }
@@ -392,42 +393,38 @@ impl SurfaceLevelCache {
         }
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, FxHashMap<i64, i32>> {
-        self.levels.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     /// The level at `key`, if an aquifer has sampled it.
     fn get(&self, key: i64) -> Option<i32> {
-        self.lock().get(&key).copied()
+        lock_briefly(&self.levels)?.get(&key).copied()
     }
 
     /// The known levels at `keys`, in their order.
     fn get_all(&self, keys: &[i64], out: &mut Vec<Option<i32>>) {
-        let levels = self.lock();
-        out.extend(keys.iter().map(|key| levels.get(key).copied()));
+        let levels = lock_briefly(&self.levels);
+        out.extend((keys.iter()).map(|key| levels.as_ref()?.get(key).copied()));
     }
 
     /// Adds sampled levels.
     fn insert_all(&self, entries: &[(i64, i32)]) {
-        let mut levels = self.lock();
+        let Some(mut levels) = lock_briefly(&self.levels) else {
+            return;
+        };
         if levels.len() + entries.len() > self.max {
             levels.clear();
         }
         levels.extend(entries.iter().copied());
     }
 
-    fn lock_statuses(&self) -> std::sync::MutexGuard<'_, FxHashMap<i64, FluidStatus>> {
-        self.statuses.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     /// The status of the cell centred at `location`, if an aquifer has computed it.
     fn status(&self, location: i64) -> Option<FluidStatus> {
-        self.lock_statuses().get(&location).copied()
+        lock_briefly(&self.statuses)?.get(&location).copied()
     }
 
     /// Adds the computed status of the cell centred at `location`.
     fn insert_status(&self, location: i64, status: FluidStatus) {
-        let mut statuses = self.lock_statuses();
+        let Some(mut statuses) = lock_briefly(&self.statuses) else {
+            return;
+        };
         if statuses.len() >= self.max {
             statuses.clear();
         }

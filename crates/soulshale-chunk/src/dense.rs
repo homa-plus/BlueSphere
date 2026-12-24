@@ -11,11 +11,14 @@
 //! copies only the section it changes, and all sections of only air share one array until a
 //! block is written there. They come from a [`DensePool`] and go back to it, so a flight
 //! through new terrain reuses them instead of allocating, and the pool caps how many chunks
-//! are dense at once (above the cap a chunk stays paletted, as without dense storage).
+//! are dense at once (above the cap a chunk stays paletted, as without dense storage). World
+//! threads drop dense chunks too (a chunk whose light is done), so arrays go back without a
+//! lock: a generation worker at a lower priority may lose its core while it holds one.
 
 use soulshale_base::jcast;
+use soulshale_platform::thread::{Inbox, lock_briefly};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::container::{BlockBiomes, PalettedContainer};
 use crate::facts::{self, BlockStateId};
@@ -38,6 +41,10 @@ const IDLE: usize = 16 * 24;
 #[derive(Debug)]
 pub struct DensePool {
     idle: Mutex<Vec<Arc<SectionArray>>>,
+    /// Arrays given back since a thread last ran out of `idle`, one entry per chunk.
+    returned: Inbox<Vec<Arc<SectionArray>>>,
+    /// The arrays in `idle` and `returned`.
+    spare: AtomicUsize,
     /// The array every section of only air shares until it is written.
     air: Arc<SectionArray>,
     live: AtomicUsize,
@@ -49,6 +56,8 @@ impl DensePool {
     pub fn new(limit: usize) -> Arc<Self> {
         Arc::new(Self {
             idle: Mutex::new(Vec::new()),
+            returned: Inbox::default(),
+            spare: AtomicUsize::new(0),
             air: Arc::new([AIR; ENTRIES]),
             live: AtomicUsize::new(0),
             limit,
@@ -101,32 +110,44 @@ impl DensePool {
         Some(blocks)
     }
 
-    /// Frees the unused arrays.
+    /// Frees the unused arrays (those in `idle` only if no job holds its lock for long).
     pub fn release_memory(&self) {
-        self.lock().clear();
+        let mut unused =
+            lock_briefly(&self.idle).map_or_else(Vec::new, |mut i| std::mem::take(&mut *i));
+        self.returned.drain(|arrays| unused.extend(arrays));
+        self.spare.fetch_sub(unused.len(), Ordering::Relaxed);
     }
 
     /// A section array of its own (contents unspecified).
     fn array(&self) -> Arc<SectionArray> {
-        self.lock()
-            .pop()
-            .unwrap_or_else(|| Arc::new([AIR; ENTRIES]))
-    }
-
-    fn give(&self, sections: &mut Vec<Arc<SectionArray>>) {
-        let mut idle = self.lock();
-        for mut array in sections.drain(..) {
-            if idle.len() < IDLE
-                && !Arc::ptr_eq(&array, &self.air)
-                && Arc::get_mut(&mut array).is_some()
-            {
-                idle.push(array);
+        let unused = lock_briefly(&self.idle).and_then(|mut idle| {
+            if idle.is_empty() {
+                self.returned.drain(|arrays| idle.extend(arrays));
             }
+            idle.pop()
+        });
+        match unused {
+            Some(array) => {
+                self.spare.fetch_sub(1, Ordering::Relaxed);
+                array
+            }
+            None => Arc::new([AIR; ENTRIES]),
         }
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Arc<SectionArray>>> {
-        self.idle.lock().unwrap_or_else(PoisonError::into_inner)
+    /// Takes back the arrays nothing else shares, at most [`IDLE`] unused ones.
+    fn give(&self, mut sections: Vec<Arc<SectionArray>>) {
+        sections
+            .retain_mut(|array| !Arc::ptr_eq(array, &self.air) && Arc::get_mut(array).is_some());
+        let count = sections.len();
+        let kept = IDLE
+            .saturating_sub(self.spare.fetch_add(count, Ordering::Relaxed))
+            .min(count);
+        self.spare.fetch_sub(count - kept, Ordering::Relaxed);
+        sections.truncate(kept);
+        if !sections.is_empty() {
+            self.returned.push(sections);
+        }
     }
 }
 
@@ -161,7 +182,7 @@ impl Clone for DenseBlocks {
 impl Drop for DenseBlocks {
     fn drop(&mut self) {
         self.pool.live.fetch_sub(1, Ordering::Relaxed);
-        self.pool.give(&mut self.sections);
+        self.pool.give(std::mem::take(&mut self.sections));
     }
 }
 
@@ -464,5 +485,55 @@ impl SectionBlocks<'_> {
             Self::Paletted(section) => section.blocks().copy_to(out),
             Self::Dense(dense) => dense.blocks.copy_section(dense.section, out),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use super::*;
+    use crate::test_support::{self, STONE};
+
+    #[test]
+    fn arrays_are_reused_and_capped() {
+        test_support::install();
+        let pool = DensePool::new(100);
+        let states = vec![STONE; 256 * 384];
+        let build = || pool.from_columns(&states, 384, |_| false);
+        drop(build());
+        assert_eq!(pool.spare.load(Ordering::Relaxed), 24);
+        let chunks: Vec<_> = (0..20).map(|_| build()).collect();
+        assert_eq!(pool.spare.load(Ordering::Relaxed), 0);
+        drop(chunks);
+        assert_eq!(pool.spare.load(Ordering::Relaxed), IDLE);
+        pool.release_memory();
+        assert_eq!(pool.spare.load(Ordering::Relaxed), 0);
+        assert_eq!(pool.live(), 0);
+    }
+
+    /// A generation worker at the idle priority can lose its core while it holds the lock.
+    #[test]
+    fn a_world_thread_never_waits_for_the_pool() {
+        test_support::install();
+        let pool = DensePool::new(4);
+        let states = [STONE; 256 * 32];
+        let chunk = pool.from_columns(&states, 32, |_| false);
+        let held = pool.idle.lock().unwrap();
+        let (tx, rx) = mpsc::channel();
+        let done = std::thread::scope(|scope| {
+            let (pool, states) = (&pool, &states);
+            scope.spawn(move || {
+                drop(chunk);
+                let next = pool.from_columns(states, 32, |_| false);
+                pool.release_memory();
+                tx.send(next.is_some()).unwrap();
+            });
+            let done = rx.recv_timeout(Duration::from_secs(20));
+            drop(held);
+            done
+        });
+        assert_eq!(done, Ok(true), "a thread waited for the pool's lock");
     }
 }

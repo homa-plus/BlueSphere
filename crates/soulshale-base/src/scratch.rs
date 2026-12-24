@@ -1,8 +1,12 @@
 //! Reusable job buffers: a job takes one at its start and gives it back at its end, so the
 //! next job skips the allocation (and the page faults of a fresh large buffer). Unlike a
 //! thread-local, the owner can drop all of them when nothing runs ([`ScratchPool::release`]).
+//! No job waits long for the pool ([`lock_briefly`]): the workers that share it with the tick
+//! threads run at a lower priority.
 
 use std::sync::{Mutex, PoisonError};
+
+use soulshale_platform::thread::lock_briefly;
 
 /// A pool of reusable buffers of type `T`. It never holds more than `keep` of them, so a
 /// burst of parallel jobs does not grow it beyond the number of threads that run them.
@@ -28,30 +32,25 @@ impl<T> ScratchPool<T> {
         }
     }
 
-    /// A buffer from the pool, or `make()` when it is empty.
+    /// A buffer from the pool, or `make()` when it is empty (or stays locked).
     pub fn take_or(&self, make: impl FnOnce() -> T) -> Box<T> {
-        let free = self
-            .free
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .pop();
+        let free = lock_briefly(&self.free).and_then(|mut free| free.pop());
         free.unwrap_or_else(|| Box::new(make()))
     }
 
-    /// Returns a buffer to the pool (dropped when the pool is full).
+    /// Returns a buffer to the pool (dropped when the pool is full or stays locked).
     pub fn give(&self, buffer: Box<T>) {
-        let mut free = self.free.lock().unwrap_or_else(PoisonError::into_inner);
-        if free.len() < self.keep {
+        if let Some(mut free) = lock_briefly(&self.free)
+            && free.len() < self.keep
+        {
             free.push(buffer);
-            return;
         }
-        drop(free);
-        drop(buffer);
     }
 
-    /// Drops every buffer in the pool; buffers in use come back later as usual.
+    /// Drops every buffer in the pool, unless it stays locked (a job uses it); buffers in use
+    /// come back later as usual.
     pub fn release(&self) {
-        let free = std::mem::take(&mut *self.free.lock().unwrap_or_else(PoisonError::into_inner));
+        let free = lock_briefly(&self.free).map(|mut free| std::mem::take(&mut *free));
         drop(free);
     }
 

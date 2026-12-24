@@ -15,6 +15,7 @@ use crate::mth::signum_f;
 use crate::volume::DensityVolume;
 use soulshale_base::jcast;
 use soulshale_base::math::{floor_div, floor_mod};
+use soulshale_platform::thread::lock_briefly;
 
 impl Program {
     /// `sampleVolume` of instruction `op`.
@@ -1295,12 +1296,15 @@ impl Program {
         let (mut low, mut high) = ([i32::MAX; 3], [i32::MIN; 3]);
         let mut count = 0;
         {
-            let kept = cache.lock();
+            let kept = lock_briefly(&cache.columns);
             for z in 0..cells.size_z {
                 for x in 0..cells.size_x {
                     let (block_x, block_z) = (cells.block_x(x), cells.block_z(z));
                     let column = on_border(block_x, block_z)
-                        .then(|| kept.columns.get(&(slot, block_x, block_z, cells.step_y)))
+                        .then(|| {
+                            let key = (slot, block_x, block_z, cells.step_y);
+                            kept.as_ref()?.columns.get(&key)
+                        })
                         .flatten();
                     let start = cells.index(x, 0, z);
                     for (y, block_y) in (0..rows).zip(0_i32..) {
@@ -1355,8 +1359,7 @@ impl Program {
             }
             self.volume_masked(ctx, input, &mut fresh, &sub, Some(&mask));
         }
-        let mut kept = cache.lock();
-        let kept = &mut *kept;
+        let mut kept = lock_briefly(&cache.columns);
         for z in 0..sub.size_z {
             for x in 0..sub.size_x {
                 let (block_x, block_z) = (sub.block_x(x), sub.block_z(z));
@@ -1369,6 +1372,9 @@ impl Program {
                 if !on_border(block_x, block_z) || !(0..sub.size_y).any(|y| missing[at(x, y, z)]) {
                     continue;
                 }
+                let Some(kept) = kept.as_deref_mut() else {
+                    continue;
+                };
                 let key = (slot, block_x, block_z, sub.step_y);
                 let column = kept.columns.entry(key).or_insert_with(|| {
                     kept.order.push_back(key);
@@ -1399,12 +1405,15 @@ impl Program {
                 }
             }
         }
-        while kept.columns.len() > cache.capacity {
-            let Some(oldest) = kept.order.pop_front() else {
-                break;
-            };
-            kept.columns.remove(&oldest);
+        if let Some(kept) = kept.as_deref_mut() {
+            while kept.columns.len() > cache.capacity {
+                let Some(oldest) = kept.order.pop_front() else {
+                    break;
+                };
+                kept.columns.remove(&oldest);
+            }
         }
+        drop(kept);
         ctx.release(fresh);
     }
 }
