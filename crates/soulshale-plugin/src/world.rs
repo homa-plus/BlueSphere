@@ -600,12 +600,54 @@ impl World {
         generate: bool,
         f: impl FnOnce(&Ctx<'_>) -> Result<()> + Send + 'static,
     ) -> Result<()> {
-        let flags = if generate {
-            abi::chunks::chunk_request_flag::GENERATE
-        } else {
-            0
-        };
-        crate::scheduler::request_chunk(self.0, (x, z), flags, f)
+        crate::scheduler::request_chunk(self.0, (x, z), generate_flag(generate), f).map(drop)
+    }
+
+    /// [`World::request_chunk`] that keeps the chunk loaded after `f` until the returned
+    /// [`ChunkHold`] is dropped, for an edit that reads the chunk, computes on other threads and
+    /// writes it some ticks later. The hold alone lets nothing in the chunk tick. When the request
+    /// ends without the chunk, nothing is held. At most
+    /// [`abi::chunks::chunk_limits::MAX_HOLDS`] holds per plugin, else
+    /// [`ErrorCode::Limit`](crate::ErrorCode::Limit): release some first.
+    pub fn hold_chunk(
+        &self,
+        x: i32,
+        z: i32,
+        generate: bool,
+        f: impl FnOnce(&Ctx<'_>) -> Result<()> + Send + 'static,
+    ) -> Result<ChunkHold> {
+        let flags = generate_flag(generate) | abi::chunks::chunk_request_flag::HOLD;
+        crate::scheduler::request_chunk(self.0, (x, z), flags, f).map(ChunkHold)
+    }
+}
+
+fn generate_flag(generate: bool) -> u32 {
+    if generate {
+        abi::chunks::chunk_request_flag::GENERATE
+    } else {
+        0
+    }
+}
+
+/// Keeps a chunk loaded without letting it tick ([`World::hold_chunk`]) until it is dropped, on
+/// any thread. Dropped before the request ended, the request goes on without a hold.
+#[derive(Debug)]
+#[must_use = "dropped, it lets go of the chunk"]
+pub struct ChunkHold(u64);
+
+impl ChunkHold {
+    /// Lets go of the chunk and unloads it in the next ticks when nothing else keeps it loaded,
+    /// its changes saved, instead of after the world's unload delay.
+    pub fn unload(self) -> Result<()> {
+        let request = self.0;
+        std::mem::forget(self);
+        raw::chunks::release(request, true)
+    }
+}
+
+impl Drop for ChunkHold {
+    fn drop(&mut self) {
+        let _ = raw::chunks::release(self.0, false);
     }
 }
 

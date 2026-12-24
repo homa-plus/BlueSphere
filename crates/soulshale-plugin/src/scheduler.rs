@@ -94,13 +94,14 @@ pub fn run_on(
     schedule(owner, delay_ticks, 0, run_once, task)
 }
 
-/// Requests a chunk of `world` from any thread without waiting ([`crate::World::request_chunk`]).
+/// Requests a chunk of `world` from any thread without waiting ([`crate::World::request_chunk`]);
+/// the request's id.
 pub(crate) fn request_chunk(
     world: abi::WorldHandle,
     (x, z): (i32, i32),
     flags: u32,
     f: impl FnOnce(&Ctx<'_>) -> Result<()> + Send + 'static,
-) -> Result<()> {
+) -> Result<u64> {
     let task: Once = Mutex::new(Some(Box::new(f)));
     let user = Handover::new(task);
     let spec = abi::chunks::ChunkRequestSpec {
@@ -111,7 +112,6 @@ pub(crate) fn request_chunk(
     };
     // SAFETY: the functions match `user`, which stays valid until the host drops it.
     user.settle(unsafe { raw::chunks::request(world, x, z, flags, &spec) })
-        .map(drop)
 }
 
 /// Runs `f` on `owner` every `period_ticks` (at least 1), first after `delay_ticks`, until
