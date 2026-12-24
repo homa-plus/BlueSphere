@@ -1,7 +1,7 @@
 //! The activation range (`performance.activation-range.*`, off in the Vanilla profile): mobs
 //! farther than their group's range from every player are inactive. An inactive mob gets a
-//! full tick only every 20th tick (staggered by its network id); in between it only ages
-//! ([`age`]) and, with the goal selector throttle, chooses goals now and then ([`super::think`]).
+//! full tick only every 20th tick (staggered by its network id, [`is_turn`]); in between it
+//! only ages ([`age`]) and, with the goal selector throttle, chooses goals now and then ([`super::think`]).
 //!
 //! Immunities keep mobs active that are busy with something a player may care about: fresh
 //! mobs, leashed, burning or just hurt ones at once; mobs in water, falling, riding or ridden,
@@ -222,9 +222,7 @@ impl Activation {
             m.active_until = now;
             return self.dynamic(m, group, pos, flags, velocity, riding, phase);
         }
-        // In step with Vanilla's full goal selector ticks, like the thinking ticks of
-        // `dynamic`.
-        if beat(m, phase).is_multiple_of(INACTIVE_INTERVAL) {
+        if is_turn(m, now, phase, INACTIVE_INTERVAL) {
             let inactive_for = now - m.active_until;
             if let Some(ticks) = self.immunity(m, group, flags, velocity, riding, inactive_for) {
                 m.active_until = now + ticks - 1;
@@ -267,7 +265,7 @@ impl Activation {
         let distance = self.nearby.nearest_distance_sqr(pos, start * start);
         let interval = d.interval(distance);
         if interval <= 1
-            || beat(m, phase).is_multiple_of(interval.next_multiple_of(2))
+            || is_turn(m, self.now, phase, interval.next_multiple_of(2))
             || Self::doing_something(m, group, flags, velocity, riding)
             || (group == Group::Villagers
                 && m.brain
@@ -333,11 +331,15 @@ impl Activation {
     }
 }
 
-/// `tickCount + id` of the mob's coming tick: `Mob.serverAiStep` runs the goal selectors
-/// fully when it is even, so a mob that ticks fully only now and then must do so in such ticks,
-/// else a mob out of step with the world's ticks would never choose a goal.
-fn beat(m: &MobData, phase: u64) -> u64 {
-    u64::try_from(m.tick_count).unwrap_or(0) + 1 + phase
+/// Whether a mob that ticks fully once per `interval` (even) ticks does so in tick `now`. The
+/// world's tick and the id spread the mobs over the interval: `tickCount + id` alone is the same
+/// for all mobs that spawned one per tick, and they would all tick fully at once. Of the two
+/// ticks this leaves, the mob takes the one in which `Mob.serverAiStep` runs the goal selectors
+/// fully (`tickCount + id` is even), else a mob out of step with the world's ticks would never
+/// choose a goal.
+fn is_turn(m: &MobData, now: u64, phase: u64, interval: u64) -> bool {
+    let coming = u64::try_from(m.tick_count).unwrap_or(0) + 1 + phase;
+    coming.is_multiple_of(2) && ((now + phase) / 2).is_multiple_of(interval / 2)
 }
 
 /// What an inactive mob does every tick: `tickCount` and the age of animals go on, so babies
@@ -458,14 +460,46 @@ mod tests {
         let ids = [near, far, in_love, leashed, villager];
         let mut a = Activation::default();
         run(&mut a, &mut ents, &ids, 1000);
-        // The villager works again only after 100 inactive ticks: 14 + its full tick.
-        assert_eq!(run(&mut a, &mut ents, &ids, 1020), [20, 1, 20, 20, 15]);
-        // Two far animals inactive for longer than `every` with the same beat (full tick at
-        // 2417): one wake-up per tick, so the cow wakes for 2417..2420 and the pig only ticks.
+        // The villager works in 1016..1036 and again only after 100 inactive ticks: 16 + its
+        // full tick at 1036.
+        assert_eq!(run(&mut a, &mut ents, &ids, 1020), [20, 1, 20, 20, 17]);
+        // Two far animals inactive for longer than `every` with the same turn (full tick at
+        // 2419): one wake-up per tick, so the cow wakes for 2419..2422 and the pig only ticks.
         let pig = spawn(&mut ents, Kind::Pig, 22, 240.0);
-        assert_eq!(run(&mut a, &mut ents, &[far, pig], 2400), [3, 1]);
-        assert_eq!(ents.mob(far).unwrap().active_until, 2417 + 99);
+        assert_eq!(run(&mut a, &mut ents, &[far, pig], 2402), [3, 1]);
+        assert_eq!(ents.mob(far).unwrap().active_until, 2419 + 99);
         assert_eq!(ents.mob(pig).unwrap().active_until, 0);
+    }
+
+    /// Far mobs that spawned one per tick (a spawner, a command block) have the same
+    /// `tickCount + id`; their full ticks still spread over the interval.
+    #[test]
+    fn mobs_spawned_one_per_tick_do_not_tick_fully_at_once() {
+        let mut ents = Entities::default();
+        let ids: Vec<EntityId> = (0..200)
+            .map(|i| {
+                let id = spawn(&mut ents, Kind::Cow, i, 200.0);
+                ents.mob_mut(id).unwrap().tick_count = 1000 - i;
+                id
+            })
+            .collect();
+        let mut a = Activation::default();
+        let mut most = 0;
+        let mut full = vec![0; ids.len()];
+        for now in 1000..1020 {
+            a.begin_tick(settings(), now, &[]);
+            let mut active = 0;
+            for (&id, full) in ids.iter().zip(&mut full) {
+                if a.check(&mut ents, id) == Decision::Active {
+                    active += 1;
+                    *full += 1;
+                }
+                ents.mob_mut(id).unwrap().tick_count += 1;
+            }
+            most = most.max(active);
+        }
+        assert_eq!(full, vec![1; ids.len()]);
+        assert!(most <= 20, "{most} of 200 mobs ticked fully in one tick");
     }
 
     /// An inactive mob's idle time grows every tick like Vanilla's, so a far idle monster may
