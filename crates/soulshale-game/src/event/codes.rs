@@ -606,6 +606,18 @@ codes! {
         ENDER_CRYSTAL = 8,
     }
 
+    /// What makes something grow (`GrowthBlocksEvent::cause`). Since 1.70.
+    pub mod grow_cause {
+        /// It grows on its own.
+        RANDOM_TICK = 0,
+        /// A player's bone meal.
+        PLAYER = 1,
+        /// Bone meal in a dispenser.
+        DISPENSER = 2,
+        /// The plugin function `bone_meal`.
+        PLUGIN = 3,
+    }
+
     /// The keys a player holds (`InputEvent::keys`), as the client's `player_input`
     /// reports them. Since 1.3.
     pub mod input_key {

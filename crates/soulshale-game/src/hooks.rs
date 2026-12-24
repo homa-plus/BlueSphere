@@ -18,8 +18,8 @@ pub use stat_events::{StatEventsExt, listened};
 pub use crate::event::{
     Death, DeathSound, Dying, Event, EventKind, FishCatch, GoalAction, GoalMob, LevelFate,
     MAX_DROPS, MAX_EXPERIENCE, MAX_EXPLOSION_RADIUS, MAX_PHYSICS_BATCH, NewText, PhysicsEntry,
-    Place, drops_out, experience_value, ids_text, item_snbt, items_snbt, parse_ids, parse_item,
-    parse_items, parse_positions, positions_text,
+    Place, PlannedBlock, drops_out, experience_value, ids_text, item_snbt, items_snbt, parse_ids,
+    parse_item, parse_items, parse_positions, positions_text,
 };
 
 use crate::state::Entities;

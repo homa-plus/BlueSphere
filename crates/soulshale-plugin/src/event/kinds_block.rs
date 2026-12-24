@@ -207,9 +207,11 @@ impl EventKind for BlockIgnite {
     type Event<'a> = IgniteEvent<'a>;
 }
 
-///  A player, a dispenser or a plugin uses bone meal
-///  (`PlayerBlockEvent`); cancellable. Since 1.69 also in water,
-///  where it grows seagrass and corals. The blocks it changes: `GROWTH_BLOCKS`.
+///  Bone meal is about to be used on a block, or in the water next to it, by a player, a
+///  dispenser (at the block or water in front of it) or the plugin function `bone_meal`
+///  (the player is nil for both) (`PlayerBlockEvent`);
+///  cancellable: nothing grows; a player keeps the bone meal, a dispenser uses it up. The blocks
+///  it changes: `GROWTH_BLOCKS`.
 #[derive(Debug)]
 pub enum BlockFertilize {}
 
@@ -599,12 +601,14 @@ impl EventKind for BlockPhysicsBatch {
     type Event<'a> = PhysicsBatchEvent<'a>;
 }
 
-///  Since 1.69. A sapling, mushroom or fungus that grows, or bone meal, is about to
+///  Since 1.70. A sapling, mushroom or fungus that grows, or bone meal, is about to
 ///  change blocks: all of them, before the first one changes
 ///  (`GrowthBlocksEvent`). A handler can take
-///  single blocks out. Cancellable: nothing grows and no bone meal is taken. After
-///  `BLOCK_FERTILIZE`, `STRUCTURE_GROW` and, for a stem's fruit, `BLOCK_GROW`; not when nothing
-///  changes (a tree without room, a flower that only drops).
+///  single blocks out or change their states. Cancellable: nothing grows; a player
+///  keeps the bone meal, a dispenser uses it up, `bone_meal` answers false. After
+///  `BLOCK_FERTILIZE`, `STRUCTURE_GROW` and, for a stem's fruit, `BLOCK_GROW`; not
+///  when no block changes (a tree without room, a flower that only drops) and not
+///  for farmer villagers.
 #[derive(Debug)]
 pub enum GrowthBlocks {}
 

@@ -216,14 +216,21 @@ fn respawns_move(host: &PluginHost) {
 
 /// The `protect` example takes the blocks inside its region (up to x 16) out of a growing tree.
 fn trees_stop_at_a_border(host: &PluginHost) {
+    let at = |x| soulshale_abi::BlockPos { x, y: 70, z: 0 };
+    let mut planned = soulshale_plugin_host::PlannedBlocks {
+        blocks: vec![at(16), at(17), at(18)],
+        states: vec![10, 11, 12],
+        keep: vec![1; 3],
+    };
     let mut e = soulshale_plugin_host::GameEvent {
         kind: soulshale_abi::events::event::GROWTH_BLOCKS,
-        text: "16,70,0,10;17,70,0,11;18,70,0,12",
+        blocks: Some(&mut planned),
         ..Default::default()
     };
     host.game_event(None, &mut e);
     assert!(!e.cancelled);
-    assert_eq!(e.text_out, Some(NewText::Plain("17,70,0;18,70,0".into())));
+    assert_eq!(planned.states, [10, 11, 12]);
+    assert_eq!(planned.keep, [0, 1, 1]);
 }
 
 /// What the plugins of this test binary log.

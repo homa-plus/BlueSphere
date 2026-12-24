@@ -7,14 +7,15 @@
 //! every block the level changes (`WorldGenRegion` in live mode). The level random is the
 //! feature's random.
 
-use soulshale_base::BlockPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::{DecorationRandom, LegacyRandom, RandomSource};
+use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_block::StateExt;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::names;
 use soulshale_data::registry::{HolderSetRef, is_identifier, qualify};
 use soulshale_datapack::LoadedPacks;
+use soulshale_nbt::Tag;
 use soulshale_world::chunks::Chunks;
 use soulshale_worldgen::anchor::WorldGenerationContext;
 use soulshale_worldgen::biome::BiomeRegistry;
@@ -26,7 +27,7 @@ use soulshale_worldgen::proto::ProtoChunk;
 use soulshale_worldgen::random_state::RandomState;
 
 use super::block_tags;
-use super::growing::{self, Grow, Plan};
+use super::growing::{self, Grow, GrowthCause, Plan};
 use crate::state::Level;
 
 /// `ServerLevel.setBlock` flags of `removeSapling` (818) and `resetSaplings` (260).
@@ -220,7 +221,7 @@ impl TreeFeatures {
         let corner = min.chunk();
         for dz in 0..3 {
             for dx in 0..3 {
-                let pos = soulshale_base::ChunkPos::new(corner.x + dx, corner.z + dz);
+                let pos = ChunkPos::new(corner.x + dx, corner.z + dz);
                 chunks.push(ProtoChunk::new(pos, min.y, height, 0));
             }
         }
@@ -482,13 +483,12 @@ pub fn grow_tree(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
     if !growing::watched(level) {
         return grow_tree_by(level, pos, state, 0);
     }
-    let cause = growing::Cause {
+    let what = growing::What {
         pos,
         state,
-        player: 0,
-        bone_meal: false,
+        by: GrowthCause::RandomTick,
     };
-    growing::ask(level, &cause, |plan| grow_tree_by(plan, pos, state, 0)).unwrap_or(false)
+    growing::ask(level, &what, |plan| grow_tree_by(plan, pos, state, 0)).unwrap_or(false)
 }
 
 /// Whether plugins let the sapling, mushroom or fungus `state` at `pos` grow into its tree or
@@ -538,6 +538,7 @@ pub(super) fn grow_tree_by<L: Grow>(
                 (level.block(p), p)
             })
             .collect();
+        level.grows(name);
         for &(_, p) in &saplings {
             remove_sapling(level, p);
         }
@@ -564,6 +565,7 @@ pub(super) fn grow_tree_by<L: Grow>(
     if !structure_may_grow(level.base(), pos, state, player) {
         return false;
     }
+    level.grows(name);
     remove_sapling(level, pos);
     if place(level, &trees, id, pos) {
         true
@@ -669,7 +671,7 @@ fn place_drawing(
     shared: bool,
     f: impl FnOnce(&mut FeatureContext<'_, '_>) -> bool,
 ) -> (bool, LegacyRandom) {
-    let Some(mut copies) = copy_area(level, origin) else {
+    let Some(mut copies) = copy_area(level, origin.chunk()) else {
         return (false, random);
     };
     let mut random = DecorationRandom::legacy(random);
@@ -683,13 +685,12 @@ fn place_drawing(
     (placed, random.unwrap_or_else(|| LegacyRandom::new(0)))
 }
 
-/// Copies of the 3 × 3 live chunks around `origin`; `None` when one is not loaded.
-pub(super) fn copy_area(level: &Level, origin: BlockPos) -> Option<Vec<ProtoChunk>> {
-    let center = origin.chunk();
+/// Copies of the 3 × 3 live chunks around `center`; `None` when one is not loaded.
+pub(super) fn copy_area(level: &Level, center: ChunkPos) -> Option<Vec<ProtoChunk>> {
     let mut copies = Vec::with_capacity(9);
     for dz in -1..=1 {
         for dx in -1..=1 {
-            let pos = soulshale_base::ChunkPos::new(center.x + dx, center.z + dz);
+            let pos = ChunkPos::new(center.x + dx, center.z + dz);
             let chunk = level.chunks.chunk(pos)?;
             let sections = chunk.chunk.sections().to_vec();
             copies.push(ProtoChunk::from_sections(
@@ -800,6 +801,10 @@ impl LiveLevel for LiveWorld<'_> {
 
     fn block(&self, pos: BlockPos) -> BlockState {
         self.level.block(pos)
+    }
+
+    fn store_bees(&mut self, pos: BlockPos, bees: &[Tag]) {
+        super::beehive::store_bees(self.level, pos, bees);
     }
 
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>) {

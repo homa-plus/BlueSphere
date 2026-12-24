@@ -25,73 +25,93 @@ use soulshale_data::block::values::{BambooLeaves, DoubleBlockHalf};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
 use soulshale_data::names;
 
-use super::growing::{self, Grow};
+use super::growing::{self, Grow, GrowthCause};
 use super::{block_tags, growth};
 use crate::item::ItemStack;
 use crate::state::level::Level;
 use crate::update;
 
-/// `BoneMealItem.growCrop`: bone meal on the block at `pos`. Takes one bone meal and returns
-/// `true` if the block is a valid target (whether or not it grew), unless a plugin cancelled
-/// `GROWTH_BLOCKS`.
+/// `BoneMealItem.growCrop` without plugins (farmer villagers): bone meal on the block at `pos`.
+/// Takes one bone meal and returns `true` if the block is a valid target (whether or not it
+/// grew).
 pub fn grow_crop(level: &mut Level, pos: BlockPos, stack: &mut ItemStack) -> bool {
     let state = level.block(pos);
-    is_valid_target(level, pos, state) && grow(level, pos, state, stack, 0)
-}
-
-/// [`grow_crop`] by a player or (`player` 0) a dispenser, which plugins may cancel
-/// (`BLOCK_FERTILIZE`; Bukkit's `BlockFertilizeEvent`): a cancelled use takes no bone meal and
-/// returns `false`. Trees and huge plants it grows name the player (`STRUCTURE_GROW`).
-pub fn fertilize(level: &mut Level, pos: BlockPos, stack: &mut ItemStack, player: u128) -> bool {
-    let state = level.block(pos);
-    is_valid_target(level, pos, state)
-        && may_fertilize(level, pos, state, player)
-        && grow(level, pos, state, stack, player)
-}
-
-/// Whether plugins let `player` (0 for none) use bone meal on `state` at `pos`
-/// (`BLOCK_FERTILIZE`).
-fn may_fertilize(level: &Level, pos: BlockPos, state: BlockState, player: u128) -> bool {
-    super::hook_events::passes(level, crate::hooks::EventKind::BlockFertilize, |base| {
-        crate::hooks::Event {
-            player,
-            pos,
-            state: Some(state),
-            ..base
-        }
-    })
-}
-
-/// Uses one bone meal on the valid target `state`: it grows, if it succeeds, as far as plugins
-/// let it (`GROWTH_BLOCKS`). `false` when one cancelled that: no bone meal is taken.
-fn grow(
-    level: &mut Level,
-    pos: BlockPos,
-    state: BlockState,
-    stack: &mut ItemStack,
-    player: u128,
-) -> bool {
+    if !is_valid_target(level, pos, state) {
+        return false;
+    }
     if is_success(level, state) {
-        if growing::watched(level) {
-            let cause = by_bone_meal(pos, state, player);
-            if growing::ask(level, &cause, |plan| perform(plan, pos, state, player)).is_none() {
-                return false;
-            }
-        } else {
-            perform(level, pos, state, player);
-        }
+        perform(level, pos, state, 0);
     }
     stack.shrink(1);
     true
 }
 
-fn by_bone_meal(pos: BlockPos, state: BlockState, player: u128) -> growing::Cause {
-    growing::Cause {
-        pos,
-        state,
+/// What bone meal used by a player, a dispenser or a plugin did ([`fertilize`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fertilized {
+    /// There is nothing it works on.
+    No,
+    /// It was used on the block or in the water at this position, whether or not it grew. One
+    /// bone meal is gone.
+    At(BlockPos),
+    /// A plugin cancelled it: nothing grows. The stack still has the bone meal.
+    Cancelled,
+}
+
+/// Bone meal on the block at `pos` (`growCrop`), else in the water next to the clicked `face` of
+/// it if that is sturdy; without a face (a dispenser), in the water at `pos` (`growWaterPlant`).
+/// Plugins may cancel both before (`BLOCK_FERTILIZE`) and when the blocks are known, where they
+/// may also take single ones out (`GROWTH_BLOCKS`), both at `pos`. Trees and huge plants name
+/// the player (`STRUCTURE_GROW`).
+pub fn fertilize(
+    level: &mut Level,
+    pos: BlockPos,
+    face: Option<Direction>,
+    stack: &mut ItemStack,
+    by: GrowthCause,
+) -> Fertilized {
+    let state = level.block(pos);
+    let water = if is_valid_target(level, pos, state) {
+        None
+    } else {
+        let water = match face {
+            Some(face) if !super::is_face_sturdy(state, face) => return Fertilized::No,
+            Some(face) => pos.relative(face),
+            None => pos,
+        };
+        if !is_full_water(level, water) {
+            return Fertilized::No;
+        }
+        Some(water)
+    };
+    let player = by.player();
+    let kind = crate::hooks::EventKind::BlockFertilize;
+    if !super::hook_events::passes(level, kind, |base| crate::hooks::Event {
         player,
-        bone_meal: true,
+        pos,
+        state: Some(state),
+        ..base
+    }) {
+        return Fertilized::Cancelled;
     }
+    if water.is_some() || is_success(level, state) {
+        if growing::watched(level) {
+            let what = growing::What { pos, state, by };
+            let grown = growing::ask(level, &what, |plan| match water {
+                Some(water) => grow_water_plant(plan, water, face),
+                None => perform(plan, pos, state, player),
+            });
+            if grown.is_none() {
+                return Fertilized::Cancelled;
+            }
+        } else if let Some(water) = water {
+            grow_water_plant(level, water, face);
+        } else {
+            perform(level, pos, state, player);
+        }
+    }
+    stack.shrink(1);
+    Fertilized::At(water.unwrap_or(pos))
 }
 
 /// `BoneMealItem.applyBonemeal` for a plugin (Bukkit's `Block.applyBoneMeal`): bone meal on the
@@ -99,55 +119,18 @@ fn by_bone_meal(pos: BlockPos, state: BlockState, player: u128) -> growing::Caus
 /// (`BLOCK_FERTILIZE` names none). Whether it was used; then the growth particles show.
 pub fn apply(level: &mut Level, pos: BlockPos, face: Direction) -> bool {
     let mut stack = ItemStack::new(soulshale_data::item::ids::BONE_MEAL.0, 1);
-    let relative = pos.relative(face);
-    let at = if fertilize(level, pos, &mut stack, 0) {
-        pos
-    } else if super::is_face_sturdy(level.block(pos), face)
-        && grow_water_plant_from(level, relative, Some(face), &mut stack, 0)
-    {
-        relative
-    } else {
+    let used = fertilize(level, pos, Some(face), &mut stack, GrowthCause::Plugin);
+    let Fertilized::At(at) = used else {
         return false;
     };
     level.level_event(None, 1505, at, 15);
     true
 }
 
-/// `BoneMealItem.growWaterPlant` without a clicked face: bone meal in a water source grows
-/// seagrass (and corals in warm oceans) around it. Takes one bone meal and returns `true` if
-/// `pos` is a full water block and no plugin cancels it (`BLOCK_FERTILIZE`, `GROWTH_BLOCKS`).
-pub fn grow_water_plant(level: &mut Level, pos: BlockPos, stack: &mut ItemStack) -> bool {
-    grow_water_plant_from(level, pos, None, stack, 0)
-}
-
-/// `BoneMealItem.growWaterPlant` with the clicked face of a player's use: the first attempt
-/// against a horizontal face in a warm ocean grows a wall coral on it. `player` (0 for none)
-/// used the bone meal.
-pub fn grow_water_plant_from(
-    level: &mut Level,
-    pos: BlockPos,
-    clicked_face: Option<Direction>,
-    stack: &mut ItemStack,
-    player: u128,
-) -> bool {
-    let state = level.block(pos);
-    if !is_full_water(level, pos) || !may_fertilize(level, pos, state, player) {
-        return false;
-    }
-    if growing::watched(level) {
-        let cause = by_bone_meal(pos, state, player);
-        if growing::ask(level, &cause, |plan| perform_water(plan, pos, clicked_face)).is_none() {
-            return false;
-        }
-    } else {
-        perform_water(level, pos, clicked_face);
-    }
-    stack.shrink(1);
-    true
-}
-
-/// The attempts of `growWaterPlant` around the water at `pos`.
-fn perform_water<L: Grow>(level: &mut L, pos: BlockPos, clicked_face: Option<Direction>) {
+/// `BoneMealItem.growWaterPlant` in the full water block at `pos`: seagrass (and corals in warm
+/// oceans) grows around it. The first attempt against a clicked horizontal face in a warm ocean
+/// grows a wall coral on it.
+fn grow_water_plant<L: Grow>(level: &mut L, pos: BlockPos, clicked_face: Option<Direction>) {
     'attempts: for j in 0..128 {
         let mut test = pos;
         let mut grow = ids::SEAGRASS.default_state();
@@ -723,6 +706,7 @@ fn perform_more<L: Grow>(level: &mut L, pos: BlockPos, state: BlockState, player
                 names::worldgen::feature::WARPED_FUNGUS_PLANTED
             };
             if super::tree::structure_may_grow(level.base(), pos, state, player) {
+                level.grows(name);
                 super::tree::place_named(level, name, pos);
             }
         }
@@ -732,6 +716,7 @@ fn perform_more<L: Grow>(level: &mut L, pos: BlockPos, state: BlockState, player
                 && level.base().tree_features().is_some()
                 && super::tree::structure_may_grow(level.base(), pos, state, player)
             {
+                level.grows(name);
                 let fluid = level.fluid(pos).block_state();
                 level.set_block_and_update(pos, fluid);
                 if super::tree::place_named(level, name, pos) != Some(true) {

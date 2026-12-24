@@ -5878,11 +5878,12 @@ struct SoulCompostEvent {
 };
 
 /**
- * `GROWTH_BLOCKS`. Since 1.69.
+ * `GROWTH_BLOCKS`. Since 1.70.
  */
 struct SoulGrowthBlocksEvent {
     /**
-     * Header; cancellable: nothing grows and no bone meal is taken.
+     * Header; cancellable: nothing grows. A player keeps the bone meal, a dispenser uses
+     * it up.
      */
     SoulEventHeader header;
     /**
@@ -5890,7 +5891,8 @@ struct SoulGrowthBlocksEvent {
      */
     SoulWorldHandle world;
     /**
-     * The sapling, plant or block that grows; for bone meal in water, that water.
+     * The sapling, mushroom or fungus, or the block bone meal was used on; for a
+     * dispenser the block or water in front of it.
      */
     SoulBlockPos pos;
     /**
@@ -5902,22 +5904,29 @@ struct SoulGrowthBlocksEvent {
      */
     SoulUuid player;
     /**
-     * Whether bone meal did it, a player's or not.
+     * One of `grow_cause`.
      */
-    SoulBool bone_meal;
+    uint32_t cause;
     /**
-     * The blocks that change, each once: the plants, and the ground they change.
+     * The tree, huge mushroom or huge fungus that grows, e.g. `minecraft:fancy_oak`;
+     * empty for everything else (also for a sapling that only gets older).
+     */
+    SoulStr feature;
+    /**
+     * The blocks that change, each once, in the order they are first set: the plants,
+     * the saplings and the ground they change.
      */
     SoulItems_BlockPos blocks;
     /**
-     * The state each of `blocks` gets. Neighbour updates may still adapt it: the middle of
-     * a vine, the leaves of bamboo.
+     * The state each of `blocks` gets; changeable. A state that does not exist is
+     * ignored. Neighbour updates may still adapt it, as after any change of a block.
      */
-    SoulItems_BlockState states;
+    SoulItemsMut_BlockState states;
     /**
-     * Per block: 1 changes it; a handler sets 0 to leave it as it is. What cannot be
-     * without a block left out stays out too: the other half of a double plant, a vine
-     * without its support, the whole of a growing bamboo.
+     * Per block: 1 changes it; a handler sets 0 to leave it as it is. Every block
+     * stands alone: the other half of a double plant or the vine below is an entry of
+     * its own, and what cannot stand without a block left out breaks by the normal
+     * rules.
      */
     SoulItemsMut_Bool keep;
 };
@@ -13898,7 +13907,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 69
+#define SOUL_EVENTS_MINOR 70
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -18959,6 +18968,14 @@ struct SoulInterop {
 #define SOUL_IGNITE_CAUSE_EXPLOSION 6u
 #define SOUL_IGNITE_CAUSE_ARROW 7u
 #define SOUL_IGNITE_CAUSE_ENDER_CRYSTAL 8u
+
+/**
+ * Since 1.70. What makes something grow (`GrowthBlocksEvent::cause`).
+ */
+#define SOUL_GROW_CAUSE_RANDOM_TICK 0u
+#define SOUL_GROW_CAUSE_PLAYER 1u
+#define SOUL_GROW_CAUSE_DISPENSER 2u
+#define SOUL_GROW_CAUSE_PLUGIN 3u
 
 /**
  * What primed TNT (`TntPrimeEvent::cause`).

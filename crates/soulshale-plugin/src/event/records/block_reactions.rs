@@ -1210,7 +1210,7 @@ impl<'a> PhysicsBatchEvent<'a> {
     }
 }
 
-///  `GROWTH_BLOCKS`. Since 1.69.
+///  `GROWTH_BLOCKS`. Since 1.70.
 ///
 /// The record of [`GrowthBlocks`](super::super::GrowthBlocks).
 #[derive(Debug)]
@@ -1246,7 +1246,8 @@ impl<'a> GrowthBlocksEvent<'a> {
         self.raw.world
     }
 
-    ///  The sapling, plant or block that grows; for bone meal in water, that water.
+    ///  The sapling, mushroom or fungus, or the block bone meal was used on; for a
+    ///  dispenser the block or water in front of it.
     pub fn pos(&self) -> abi::BlockPos {
         self.raw.pos
     }
@@ -1261,25 +1262,33 @@ impl<'a> GrowthBlocksEvent<'a> {
         self.raw.player
     }
 
-    ///  Whether bone meal did it, a player's or not.
-    pub fn bone_meal(&self) -> bool {
-        self.raw.bone_meal != 0
+    ///  One of `grow_cause`.
+    pub fn cause(&self) -> u32 {
+        self.raw.cause
     }
 
-    ///  The blocks that change, each once: the plants, and the ground they change.
+    ///  The tree, huge mushroom or huge fungus that grows, e.g. `minecraft:fancy_oak`;
+    ///  empty for everything else (also for a sapling that only gets older).
+    pub fn feature(&self) -> &'a str {
+        self.lent.str(self.raw.feature)
+    }
+
+    ///  The blocks that change, each once, in the order they are first set: the plants,
+    ///  the saplings and the ground they change.
     pub fn blocks(&self) -> &'a [abi::BlockPos] {
         self.lent.items(self.raw.blocks)
     }
 
-    ///  The state each of `blocks` gets. Neighbour updates may still adapt it: the middle of
-    ///  a vine, the leaves of bamboo.
-    pub fn states(&self) -> &'a [abi::BlockState] {
-        self.lent.items(self.raw.states)
+    ///  The state each of `blocks` gets; changeable. A state that does not exist is
+    ///  ignored. Neighbour updates may still adapt it, as after any change of a block.
+    pub fn states(&mut self) -> &mut [abi::BlockState] {
+        self.lent.items_mut(self.raw.states)
     }
 
-    ///  Per block: 1 changes it; a handler sets 0 to leave it as it is. What cannot be
-    ///  without a block left out stays out too: the other half of a double plant, a vine
-    ///  without its support, the whole of a growing bamboo.
+    ///  Per block: 1 changes it; a handler sets 0 to leave it as it is. Every block
+    ///  stands alone: the other half of a double plant or the vine below is an entry of
+    ///  its own, and what cannot stand without a block left out breaks by the normal
+    ///  rules.
     pub fn keep(&mut self) -> &mut [abi::Bool] {
         self.lent.items_mut(self.raw.keep)
     }

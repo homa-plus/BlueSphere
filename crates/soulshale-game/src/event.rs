@@ -215,6 +215,34 @@ pub fn parse_positions(text: &str) -> impl Iterator<Item = BlockPos> + '_ {
     })
 }
 
+/// A block that is about to change ([`Event::blocks`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlannedBlock {
+    /// Where.
+    pub pos: BlockPos,
+    /// The state it gets; a handler may change it ([`Self::set_state`]).
+    pub state: BlockState,
+    /// Whether it changes; a handler sets `false` to leave it as it is.
+    pub keep: bool,
+}
+
+impl PlannedBlock {
+    /// The block at `pos` gets `state`.
+    pub fn new(pos: BlockPos, state: BlockState) -> Self {
+        Self {
+            pos,
+            state,
+            keep: true,
+        }
+    }
+
+    /// Takes the state id a handler gave; one that does not exist changes nothing.
+    pub fn set_state(&mut self, id: u32) {
+        let state = u16::try_from(id).map(BlockState);
+        self.state = state.ok().filter(|s| s.is_valid()).unwrap_or(self.state);
+    }
+}
+
 /// A plugin event of a kind without its own hook method ([`EventKind`]).
 /// The hook site fills what the kind documents; after [`crate::hooks::GameHooks::event`] the fields hold the
 /// handlers' changes (`cancelled`, `to`, `amount`, `value`, `extra`, `flags`, `item_out`,
@@ -272,6 +300,9 @@ pub struct Event {
     pub text_out: Option<NewText>,
     /// A list of entities (UUIDs), for the kinds about many.
     pub entities: Vec<u128>,
+    /// The blocks about to change, for the kinds whose handlers decide about single ones. A
+    /// handler changes the entries, never the list.
+    pub blocks: Vec<PlannedBlock>,
 }
 
 impl Event {
@@ -303,6 +334,7 @@ impl Event {
             item_out: None,
             text_out: None,
             entities: Vec::new(),
+            blocks: Vec::new(),
         }
     }
 }

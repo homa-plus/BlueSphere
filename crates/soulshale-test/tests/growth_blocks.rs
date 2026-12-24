@@ -1,5 +1,5 @@
 //! `GROWTH_BLOCKS` on Vanilla's trees, huge plants and bone meal: a listener that changes nothing
-//! changes nothing, and blocks taken out stay as they are without wrong states next to them.
+//! changes nothing, blocks taken out stay as they are and all others are placed.
 
 #![allow(
     clippy::unwrap_used,
@@ -12,15 +12,15 @@ use std::sync::{Arc, Mutex};
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Direction};
 use soulshale_block::{PosExt, StateExt};
-use soulshale_data::block::property::{AGE, DISTANCE, DOUBLE_BLOCK_HALF, STAGE, WATERLOGGED};
+use soulshale_data::block::property::{AGE, DOUBLE_BLOCK_HALF, STAGE, WATERLOGGED};
 use soulshale_data::block::values::{DoubleBlockHalf, WallSide};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_game::block::bonemeal_apply;
-use soulshale_game::hooks::{Event, EventKind, GameHooks, HookWorld, NewText};
+use soulshale_game::hooks::codes::grow_cause;
+use soulshale_game::hooks::{Event, EventKind, GameHooks, HookWorld, PlannedBlock};
 use soulshale_game::level::Level;
 use soulshale_test::game_world::GameWorld;
 use soulshale_test::scenario::Scenario;
-use soulshale_test::world::ScenarioWorld;
 
 /// The block that grows; the ground is one below.
 const POS: BlockPos = BlockPos::new(8, 100, 8);
@@ -31,15 +31,17 @@ enum Keep {
     All,
     /// Blocks outside a region: `false` leaves the block out.
     Where(fn(BlockPos) -> bool),
+    /// Another state for one block.
+    Becomes(BlockId, BlockState),
     Cancel,
 }
 
-type Blocks = Vec<(BlockPos, u16)>;
+type Blocks = Vec<PlannedBlock>;
 
 struct Listener {
     keep: Keep,
-    /// The blocks of each event with their states.
-    seen: Arc<Mutex<Vec<Blocks>>>,
+    /// The blocks and the feature of each event.
+    seen: Arc<Mutex<Vec<(Blocks, String)>>>,
 }
 
 impl GameHooks for Listener {
@@ -48,27 +50,18 @@ impl GameHooks for Listener {
     }
 
     fn event(&self, _: HookWorld<'_>, event: &mut Event) {
-        let blocks: Blocks = event
-            .text
-            .split(';')
-            .map(|b| {
-                let n: Vec<i32> = b.split(',').map(|n| n.parse().unwrap()).collect();
-                (
-                    BlockPos::new(n[0], n[1], n[2]),
-                    u16::try_from(n[3]).unwrap(),
-                )
-            })
-            .collect();
-        match self.keep {
-            Keep::All => {}
-            Keep::Cancel => event.cancelled = true,
-            Keep::Where(keep) => {
-                let kept: Vec<_> = blocks.iter().map(|b| b.0).filter(|&p| keep(p)).collect();
-                let text = soulshale_game::hooks::positions_text(kept.iter());
-                event.text_out = Some(NewText::Plain(text));
+        assert_eq!(event.cause, grow_cause::PLUGIN);
+        let seen = (event.blocks.clone(), event.key.clone());
+        self.seen.lock().unwrap().push(seen);
+        for block in &mut event.blocks {
+            match self.keep {
+                Keep::All => {}
+                Keep::Cancel => event.cancelled = true,
+                Keep::Where(keep) => block.keep = keep(block.pos),
+                Keep::Becomes(from, to) if block.state.is(from) => block.state = to,
+                Keep::Becomes(..) => {}
             }
         }
-        self.seen.lock().unwrap().push(blocks);
     }
 }
 
@@ -315,6 +308,25 @@ const FOLLOW: [BlockId; 3] = [
     ids::WEEPING_VINES_PLANT,
 ];
 
+/// What only trees, huge mushrooms and huge fungi are made of; bone meal on moss places azaleas
+/// at most.
+const HUGE: [BlockId; 14] = [
+    ids::OAK_LOG,
+    ids::SPRUCE_LOG,
+    ids::BIRCH_LOG,
+    ids::JUNGLE_LOG,
+    ids::ACACIA_LOG,
+    ids::CHERRY_LOG,
+    ids::DARK_OAK_LOG,
+    ids::PALE_OAK_LOG,
+    ids::MANGROVE_LOG,
+    ids::POPLAR_LOG,
+    ids::MUSHROOM_STEM,
+    ids::CRIMSON_STEM,
+    ids::WARPED_STEM,
+    ids::AZALEA_LEAVES,
+];
+
 struct Grown {
     world: GameWorld,
     before: Snapshot,
@@ -323,15 +335,21 @@ struct Grown {
     random: i32,
     used: usize,
     seen: Vec<Blocks>,
+    /// The feature of the first event.
+    feature: Option<String>,
 }
 
-fn grow(case: &Case, seed: i64, keep: Option<Keep>) -> Grown {
+fn flat_world() -> GameWorld {
     let json = serde_json::json!({
         "world": {"seed": 1, "layers": [["minecraft:bedrock", 1]]},
         "region": [[0, 100, 0], [15, 115, 15]], "ticks": 1
     });
     let scenario = Scenario::parse("growth_blocks", &json.to_string()).unwrap();
-    let mut world = GameWorld::new(&scenario.world).unwrap();
+    GameWorld::new(&scenario.world).unwrap()
+}
+
+fn grow(case: &Case, seed: i64, keep: Option<Keep>) -> Grown {
+    let mut world = flat_world();
     let level = world.level();
     (case.build)(level);
     let seen = Arc::default();
@@ -360,7 +378,9 @@ fn grow(case: &Case, seed: i64, keep: Option<Keep>) -> Grown {
     }
     let after = snapshot(level);
     let random = level.random().next_int();
-    let seen = std::mem::take(&mut *seen.lock().unwrap());
+    let seen: Vec<(Blocks, String)> = std::mem::take(&mut *seen.lock().unwrap());
+    let feature = seen.first().map(|s| s.1.clone());
+    let seen = seen.into_iter().map(|s| s.0).collect();
     Grown {
         world,
         before,
@@ -368,6 +388,7 @@ fn grow(case: &Case, seed: i64, keep: Option<Keep>) -> Grown {
         random,
         used,
         seen,
+        feature,
     }
 }
 
@@ -412,16 +433,19 @@ fn keep_all(cases: &[Case]) {
         let Some(seen) = heard.seen.first() else {
             return;
         };
+        let grows = heard.feature.unwrap();
+        let plants = seen.iter().any(|b| HUGE.iter().any(|&h| b.state.is(h)));
+        assert_eq!(!grows.is_empty(), plants, "{name}, seed {seed}: {grows}");
         let listed: BTreeMap<_, _> = seen
             .iter()
-            .map(|&(p, state)| ((p.x, p.y, p.z), state))
+            .map(|b| ((b.pos.x, b.pos.y, b.pos.z), b.state))
             .collect();
         assert_eq!(listed.len(), seen.len(), "{name}: a block twice");
         for ((pos, old), new) in all().zip(&heard.before).zip(&heard.after) {
             match listed.get(&(pos.x, pos.y, pos.z)) {
                 // The rest of a plant follows its new blocks by neighbour updates.
                 Some(&state) => assert!(
-                    state == new.0 || FOLLOW.contains(&new.block()),
+                    state == *new || FOLLOW.contains(&new.block()),
                     "{name}, seed {seed}: {pos:?}"
                 ),
                 None => assert!(
@@ -449,92 +473,118 @@ fn cancel(cases: &[Case]) {
     });
 }
 
+/// Every block stands alone: one left out stays, all others are placed. Neighbour updates may
+/// break what cannot stand then.
 fn leave_out(cases: &[Case]) {
-    let regions: [fn(BlockPos) -> bool; 5] = [
+    let regions: [fn(BlockPos) -> bool; 6] = [
         |p| p.x <= 8,
-        |p| p.x > 8,
         |p| p.y <= 102,
         |p| p.y != 101,
         |p| (p.x + p.y + p.z) % 3 != 0,
+        |p| p != POS,
+        |_| false,
     ];
-    each(cases, 0..5, |case, seed| {
+    each(cases, 0..6, |case, seed| {
         let keep = regions[usize::try_from(seed).unwrap()];
         let mut grown = grow(case, seed, Some(Keep::Where(keep)));
         let context = format!("{}, seed {seed}", case.name);
-        for ((pos, old), new) in all().zip(&grown.before).zip(&grown.after) {
-            assert!(
-                old == new || keep(pos) || !grown.seen.iter().flatten().any(|b| b.0 == pos),
-                "{context}: {pos:?} changed from {old:?} to {new:?}"
-            );
-        }
-        // Leaves learn their distance to a log by scheduled ticks.
-        let settle = |grown: &mut Grown| (0..12).for_each(|_| grown.world.step());
-        settle(&mut grown);
-        let mut whole = None;
         let level = grown.world.level();
-        for (pos, old) in all().zip(&grown.before) {
-            let state = level.block(pos);
-            if state == *old {
+        let listed: BTreeMap<_, _> = grown
+            .seen
+            .iter()
+            .flatten()
+            .map(|b| ((b.pos.x, b.pos.y, b.pos.z), b.state))
+            .collect();
+        for ((pos, old), new) in all().zip(&grown.before).zip(&grown.after) {
+            let Some(planned) = listed.get(&(pos.x, pos.y, pos.z)) else {
                 continue;
-            }
-            assert!(
-                level.can_survive(state, pos),
-                "{context}: {pos:?} {state:?}"
-            );
-            let half = match state.get(DOUBLE_BLOCK_HALF) {
-                Some(DoubleBlockHalf::Lower) if !state.is(ids::PITCHER_CROP) => Some(pos.above()),
-                Some(DoubleBlockHalf::Upper) => Some(pos.below()),
-                _ => None,
             };
-            if let Some(half) = half {
-                assert!(
-                    level.block(half).is(state.block()),
-                    "{context}: {pos:?} is half"
-                );
-            }
-            // A few leaves of whole trees are wrong until their neighbours change, as in Vanilla.
-            if !distance_fits(level, pos) {
-                let whole = whole.get_or_insert_with(|| {
-                    let mut whole = grow(case, seed, None);
-                    settle(&mut whole);
-                    whole
-                });
-                assert!(
-                    !distance_fits(whole.world.level(), pos),
-                    "{context}: {pos:?} {state:?}"
-                );
-            }
+            let expected = if keep(pos) { planned } else { old };
+            let broke = new.is_air() || new.is(ids::WATER);
+            let follows = FOLLOW.contains(&expected.block()) && !broke;
             assert!(
-                !state.is(ids::ATTACHED_PUMPKIN_STEM)
-                    || Direction::ALL
-                        .iter()
-                        .any(|&d| level.block(pos.relative(d)).is(ids::PUMPKIN)),
-                "{context}: a stem without its fruit"
+                expected.block() == new.block() || follows || broke && !level.can_survive(*expected, pos),
+                "{context}: {pos:?} is {new:?}, not {expected:?}"
             );
         }
     });
 }
 
-/// Whether the block at `pos` is no leaves or knows its distance to the nearest log.
-fn distance_fits(level: &Level, pos: BlockPos) -> bool {
-    let Some(distance) = level.block(pos).get(DISTANCE) else {
-        return true;
-    };
-    let nearest = Direction::ALL.map(|d| leaf_distance(level.block(pos.relative(d))));
-    distance == (nearest.into_iter().min().unwrap() + 1).min(7)
+/// A tree that grows on its own names no player and may be refused; the sapling tries again.
+#[test]
+fn a_tree_that_grows_on_its_own_is_asked_about() {
+    struct Grows(Mutex<Vec<(u32, u128, String)>>);
+    impl GameHooks for Grows {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::GrowthBlocks
+        }
+
+        fn event(&self, _: HookWorld<'_>, event: &mut Event) {
+            let mut seen = self.0.lock().unwrap();
+            event.cancelled = seen.is_empty();
+            seen.push((event.cause, event.player, event.key.clone()));
+        }
+    }
+    let mut world = flat_world();
+    let level = world.level();
+    sapling(level, ids::BIRCH_SAPLING, false);
+    let hooks = Arc::new(Grows(Mutex::default()));
+    level.set_hooks(hooks.clone());
+    for _ in 0..1000 {
+        level.block_random_tick_now(POS);
+        if !level.block(POS).is(ids::BIRCH_SAPLING) {
+            break;
+        }
+    }
+    assert!(level.block(POS).is(ids::BIRCH_LOG));
+    let birch = || (grow_cause::RANDOM_TICK, 0, "minecraft:birch".to_owned());
+    assert_eq!(*hooks.0.lock().unwrap(), [birch(), birch()]);
 }
 
-/// `LeavesBlock.getDistanceAt`.
-fn leaf_distance(state: BlockState) -> i32 {
-    if soulshale_block::tags()
-        .blocks
-        .prevents_nearby_leaf_decay
-        .contains(state)
-    {
-        0
-    } else {
-        state.get(DISTANCE).unwrap_or(7)
+/// How many bees the block at `pos` holds.
+fn stored(level: &Level, pos: BlockPos) -> usize {
+    let nbt = level.block_entity_nbt(pos);
+    match nbt.as_ref().and_then(|nbt| nbt.get("bees")) {
+        Some(soulshale_nbt::Tag::List(bees)) => bees.0.len(),
+        _ => 0,
     }
+}
+
+/// The bees in the nest of a tree, `None` without a nest, and how many are outside.
+fn bees(grown: &mut Grown) -> (Option<usize>, usize) {
+    let level = grown.world.level();
+    let nests = all().filter(|&p| level.block(p).is(ids::BEE_NEST));
+    let inside = nests.map(|p| stored(level, p)).max();
+    let store = &level.entities.store;
+    let kinds = store.ids().filter_map(|id| Some(store.get(id)?.kind()));
+    let outside = kinds.filter(|&k| k == soulshale_data::entity::ids::BEE);
+    (inside, outside.count())
+}
+
+/// The bees belong to the nest: they come with it and with nothing else.
+#[test]
+fn bees_need_a_placed_nest() {
+    let case = &PLANTS[0];
+    let nest = |g: &Grown| {
+        let mut blocks = g.seen.iter().flatten();
+        blocks.any(|b| b.state.is(ids::BEE_NEST))
+    };
+    let seed = (0..600).find(|&seed| nest(&grow(case, seed, Some(Keep::All))));
+    let seed = seed.expect("a tree with a nest");
+    let plain = bees(&mut grow(case, seed, None));
+    assert!(matches!(plain, (Some(2 | 3), 0)), "{plain:?}");
+    let mut kept = grow(case, seed, Some(Keep::All));
+    assert_eq!(bees(&mut kept), plain);
+    let refused = Keep::Becomes(ids::BEE_NEST, BlockState::AIR);
+    assert_eq!(bees(&mut grow(case, seed, Some(refused))), (None, 0));
+    let mut none = grow(case, seed, Some(Keep::Where(|_| false)));
+    assert_eq!(bees(&mut none), (None, 0));
+    // A nest made from another block of the plan has none.
+    let other = Keep::Becomes(ids::OAK_LOG, ids::BEE_NEST.default_state());
+    let mut more = grow(case, seed, Some(other));
+    let level = more.world.level();
+    let total: usize = all().map(|p| stored(level, p)).sum();
+    assert_eq!(Some(total), plain.0);
 }
 
 #[test]
@@ -554,11 +604,11 @@ fn a_cancelled_growth_changes_nothing_and_takes_no_bone_meal() {
 }
 
 #[test]
-fn blocks_left_out_of_trees_stay_and_leave_no_wrong_states() {
+fn blocks_left_out_of_trees_stay_and_all_others_grow() {
     leave_out(&TREES);
 }
 
 #[test]
-fn blocks_left_out_of_plants_stay_and_leave_no_wrong_states() {
+fn blocks_left_out_of_plants_stay_and_all_others_grow() {
     leave_out(&PLANTS);
 }

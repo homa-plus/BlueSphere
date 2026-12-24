@@ -27,6 +27,17 @@ decl! {
             /// Since 1.68. An end crystal, which keeps the fire below it burning.
             ENDER_CRYSTAL = 8,
         }
+        /// Since 1.70. What makes something grow ([`GrowthBlocksEvent::cause`]).
+        pub mod grow_cause: u32 {
+            /// It grows on its own.
+            RANDOM_TICK = 0,
+            /// A player's bone meal.
+            PLAYER = 1,
+            /// Bone meal in a dispenser.
+            DISPENSER = 2,
+            /// The plugin function `bone_meal`.
+            PLUGIN = 3,
+        }
         /// What primed TNT ([`TntPrimeEvent::cause`]).
         pub mod tnt_cause: u32 {
             /// Fire or lava next to it, or a burning projectile's fire.
@@ -652,28 +663,35 @@ decl! {
             /// Since 1.52. By how many levels it rises, 0 for none; changeable.
             pub levels: i32,
         }
-        /// `GROWTH_BLOCKS`. Since 1.69.
+        /// `GROWTH_BLOCKS`. Since 1.70.
         pub struct GrowthBlocksEvent {
-            /// Header; cancellable: nothing grows and no bone meal is taken.
+            /// Header; cancellable: nothing grows. A player keeps the bone meal, a dispenser uses
+            /// it up.
             pub header: EventHeader,
             /// The world.
             pub world: WorldHandle,
-            /// The sapling, plant or block that grows; for bone meal in water, that water.
+            /// The sapling, mushroom or fungus, or the block bone meal was used on; for a
+            /// dispenser the block or water in front of it.
             pub pos: BlockPos,
             /// Its state.
             pub state: BlockState,
             /// The player that used bone meal ([`Uuid::NIL`] for none).
             pub player: Uuid,
-            /// Whether bone meal did it, a player's or not.
-            pub bone_meal: Bool,
-            /// The blocks that change, each once: the plants, and the ground they change.
+            /// One of [`grow_cause`].
+            pub cause: u32,
+            /// The tree, huge mushroom or huge fungus that grows, e.g. `minecraft:fancy_oak`;
+            /// empty for everything else (also for a sapling that only gets older).
+            pub feature: Str,
+            /// The blocks that change, each once, in the order they are first set: the plants,
+            /// the saplings and the ground they change.
             pub blocks: Items<BlockPos>,
-            /// The state each of `blocks` gets. Neighbour updates may still adapt it: the middle of
-            /// a vine, the leaves of bamboo.
-            pub states: Items<BlockState>,
-            /// Per block: 1 changes it; a handler sets 0 to leave it as it is. What cannot be
-            /// without a block left out stays out too: the other half of a double plant, a vine
-            /// without its support, the whole of a growing bamboo.
+            /// The state each of `blocks` gets; changeable. A state that does not exist is
+            /// ignored. Neighbour updates may still adapt it, as after any change of a block.
+            pub states: ItemsMut<BlockState>,
+            /// Per block: 1 changes it; a handler sets 0 to leave it as it is. Every block
+            /// stands alone: the other half of a double plant or the vine below is an entry of
+            /// its own, and what cannot stand without a block left out breaks by the normal
+            /// rules.
             pub keep: ItemsMut<Bool>,
         }
         /// `BLOCK_RECEIVE_GAME_EVENT`. Since 1.3.
