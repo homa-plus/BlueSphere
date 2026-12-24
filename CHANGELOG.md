@@ -29,6 +29,9 @@ version shows its section.
   paused or asleep made none. So a server that was restarted more often than the interval, or that
   was mostly empty, could stay without any backup. Now the time counts across restarts, and after
   someone played, a paused or sleeping server makes the backup when it is due.
+- **After `/save-off`, a player who leaves is saved at once, as in Vanilla.** Before, the player's items
+  were only written after `/save-on` or `/save-all`, so a crash in between brought back what the
+  player had before. The chunks still wait, so backup tools can copy them.
 - A backup that is scheduled for a restore is no longer deleted by `backup.keep`.
 - Backups keep extra worlds apart whose folders have the same name, and they include extra worlds
   that were unloaded since the start.
@@ -559,6 +562,8 @@ version shows its section.
   (plugin ABI `soulshale.events` 1.72).
 - Plugins find an entity by the network id packets name it with (`by_network_id`, plugin ABI
   `soulshale.entities` 1.31).
+- Plugins can ask whether the last save of a player is on disk, so that it survives a crash
+  (`data_on_disk`, plugin ABI `soulshale.players` 1.29). Shops can confirm a payment after that.
 - Plugins can leave a data pack they put into the world folder at the start for the first reload
   (`defer_data_pack`, plugin ABI `soulshale.data` 1.10). A pack the world already uses still loads at
   the start.

@@ -14306,7 +14306,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 28
+#define SOUL_PLAYERS_MINOR 29
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -14379,8 +14379,10 @@ struct SoulPlayers {
      * The saved data of a player (`players/data/<uuid>.dat`, or `.dat_old` when that is
      * missing or damaged), upgraded to this version's format, after the server's queued
      * writes of it: uncompressed NBT with a named root compound. For an online player it
-     * is the last save, not the live state. `status::NOT_FOUND` when the player has
-     * none. Reads the file on the calling thread.
+     * is the last save, not the live state. That save may still be on its way to the file,
+     * so a server killed now can start with the one before: `data_on_disk` tells (since
+     * 1.29). `status::NOT_FOUND` when the player has none. Reads the file on the calling
+     * thread.
      */
     SoulStatus (*saved_data)(SoulPluginId plugin, SoulUuid player, const SoulByteSink *out);
     /**
@@ -14732,6 +14734,18 @@ struct SoulPlayers {
      * that is not online.
      */
     SoulStatus (*client_mods)(SoulPluginId plugin, SoulUuid player, const SoulListSink_ClientMod *out);
+    /**
+     * Since 1.29. Whether the player's last save (its quit, `save_live`, `save_data`, an
+     * autosave) is on disk, so it survives a kill of the server: 0 while it waits for its
+     * write, also while a full disk refuses it. Answers at once and never waits. To
+     * confirm a change, read `saved_data` first and see the change in it, then ask this
+     * until it is 1: that state, or a newer one, is on disk then. Changes an online player
+     * made since its last save are in neither, and the save of a player that quits is
+     * queued before `online` stops listing it. It is about the player's data alone: chunks
+     * are saved on their own after `/save-off`. With a `player-data` store of a plugin, 1
+     * means that the store took the write.
+     */
+    SoulStatus (*data_on_disk)(SoulPluginId plugin, SoulUuid player, SoulBool *out);
 };
 
 /**
