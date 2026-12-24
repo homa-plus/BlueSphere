@@ -5,8 +5,7 @@
 //! roll theirs the same way ([`unpack_entity`]).
 //!
 //! The roll uses `RandomSource.create(seed)` for a non-zero `LootTableSeed`, else the level
-//! random (Vanilla takes the table's random sequence there; there are no random sequences
-//! yet). The opening player's luck is 0 (no `luck` attribute yet).
+//! random or the table's random sequence, with the opening player's luck.
 
 #![allow(
     clippy::cast_possible_truncation,
@@ -235,7 +234,7 @@ pub fn has_loot(level: &Level, pos: BlockPos) -> bool {
 
 /// Whether [`unpack`] at `pos` for `player` finds the structures its maps lead to already
 /// searched ([`search`]). If not their searches start, and nothing else changes.
-pub(crate) fn ready(level: &mut Level, pos: BlockPos, player: Option<EntityId>) -> bool {
+pub(crate) fn ready(level: &mut Level, pos: BlockPos, looter: Option<Looter>) -> bool {
     if !has_loot(level, pos) || !search::in_background(level) {
         return true;
     }
@@ -246,7 +245,7 @@ pub(crate) fn ready(level: &mut Level, pos: BlockPos, player: Option<EntityId>) 
     else {
         return true;
     };
-    let luck = player_luck(level, player);
+    let (player, luck) = Looter::parts(looter);
     let missing = Cell::new(false);
     let maps = MapsOf::Ahead(Asker::Block(pos), &missing);
     let origin = super::furnace::center(pos);
@@ -305,9 +304,9 @@ pub(crate) fn unpack_waiting(level: &mut Level) {
 }
 
 /// `RandomizableContainer.unpackLootTable(player)`: fills the container at `pos` from its
-/// loot table (once; the table is cleared first). `player` is the opening or breaking player
+/// loot table (once; the table is cleared first). `looter` is the opening or breaking player
 /// (`this_entity`); `None` for every other access.
-pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
+pub fn unpack(level: &mut Level, pos: BlockPos, looter: Option<Looter>) {
     // Read first: a mutable access counts as a change of the block entity (sleeping hoppers).
     if !has_loot(level, pos) {
         return;
@@ -324,8 +323,8 @@ pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
     }) else {
         return;
     };
+    let (player, luck) = Looter::parts(looter);
     generated_loot(level, player, &table);
-    let luck = player_luck(level, player);
     let roll = Roll {
         table: &table,
         seed,
@@ -360,7 +359,7 @@ pub fn unpack(level: &mut Level, pos: BlockPos, player: Option<EntityId>) {
 
 /// `ContainerEntity.unpackChestVehicleLootTable(player)`: fills the chest minecart, hopper
 /// minecart or chest boat `id` from its loot table (once; the table is cleared first).
-pub fn unpack_entity(level: &mut Level, id: EntityId, player: Option<EntityId>) {
+pub fn unpack_entity(level: &mut Level, id: EntityId, looter: Option<Looter>) {
     let Some((table, seed)) = level.entities.take_container_loot(id) else {
         return;
     };
@@ -377,8 +376,8 @@ pub fn unpack_entity(level: &mut Level, id: EntityId, player: Option<EntityId>) 
     else {
         return;
     };
+    let (player, luck) = Looter::parts(looter);
     generated_loot(level, player, &table);
-    let luck = player_luck(level, player);
     let roll = Roll {
         table: &table,
         seed,
@@ -528,15 +527,18 @@ pub fn generated_loot(level: &mut Level, player: Option<EntityId>, table: &str) 
     }
 }
 
-/// `withLuck(player.getLuck())`: the player's `luck` attribute (Luck and Bad Luck effects).
-fn player_luck(level: &Level, player: Option<EntityId>) -> f32 {
-    player
-        .and_then(|p| level.entities.player(p))
-        .map_or(0.0, |p| {
-            p.survival
-                .effects
-                .attribute(crate::status::attribute::Attribute::LUCK, 0.0) as f32
-        })
+/// The player a container rolls its loot table for (`withLuck(player.getLuck())`). Its luck
+/// comes along: its data is out of the level while it opens or breaks the container.
+#[derive(Clone, Copy, Debug)]
+pub struct Looter {
+    pub player: EntityId,
+    pub luck: f32,
+}
+
+impl Looter {
+    fn parts(this: Option<Self>) -> (Option<EntityId>, f32) {
+        this.map_or((None, 0.0), |l| (Some(l.player), l.luck))
+    }
 }
 
 /// `LootTable.fill(container, params, seed)` of the table `table` for a container at `origin`.

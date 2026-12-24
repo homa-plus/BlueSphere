@@ -710,7 +710,7 @@ pub fn open_entity(
 pub fn prepare_entity(level: &mut Level, player: EntityId, owner: EntityId) -> Option<bool> {
     with_player(level, player, |inv, level, who, _, _, sink| {
         let storage = Storage::Entity(owner);
-        super::unpack_loot(inv, level, storage, Some(player), who.spectator, sink)
+        super::unpack_loot(inv, level, storage, Some(player), who, sink)
     })
 }
 

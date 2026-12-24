@@ -1303,6 +1303,7 @@ fn close_container(play: &mut PlayContext<'_>) {
             infinite,
             disconnected: false,
             enchantment_seed: 0,
+            luck: 0.0,
         };
         play.acting(|play| {
             if let Some(level) = play.level.level_mut() {

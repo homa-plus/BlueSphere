@@ -607,6 +607,7 @@ fn kill_drops(
             attacker: this,
             direct_attacker: this,
             attacking_player: this.filter(|&k| ents.player(k).is_some()),
+            ..Default::default()
         },
     };
     let sequence = data.loot.random_sequence(&table).map(str::to_owned);
