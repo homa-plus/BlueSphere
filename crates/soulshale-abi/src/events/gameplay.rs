@@ -186,7 +186,8 @@ decl! {
             /// Paper's `EntityAddToWorldEvent`: `entity` was added to the world.
             ADD_TO_WORLD = 20,
             /// Paper's `EntityRemoveFromWorldEvent` and `EntityRemoveEvent`: `entity` was
-            /// removed from the world for `cause` ([`remove_cause`]).
+            /// removed from the world for `cause` ([`remove_cause`]). Since 1.72 `flags` 1: it
+            /// moves to another world (`cause` is `UNLOAD`).
             REMOVE_FROM_WORLD = 21,
             /// `EnderDragonChangePhaseEvent`: the dragon `entity` is about to change from phase
             /// `extra` to `value` (changeable), both `dragon_phase` numbers. Cancellable.

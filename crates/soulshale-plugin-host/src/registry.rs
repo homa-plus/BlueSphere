@@ -205,4 +205,24 @@ impl Inner {
         self.registry_modifiers
             .add(plugin, spec, &self.settings.data_registries)
     }
+
+    pub(crate) fn defer_data_pack(
+        &self,
+        plugin: &Arc<Plugin>,
+        name: &str,
+    ) -> crate::api::Result<()> {
+        if !self.may_register(plugin) {
+            return Err(crate::api::Error::new(
+                status::WRONG_PHASE,
+                "data packs are deferred in load",
+            ));
+        }
+        self.only_at_start(plugin, "choice of the first data packs")?;
+        if let Ok(mut packs) = self.deferred_packs.lock()
+            && !packs.iter().any(|p| p == name)
+        {
+            packs.push(name.to_owned());
+        }
+        Ok(())
+    }
 }

@@ -256,7 +256,7 @@ output_by_pointer!(
 
 interface! {
     /// Configuration, rules, registries, tags, keys and data packs.
-    pub interface Data = "soulshale.data" (1, 8), export soulshale_data {
+    pub interface Data = "soulshale.data" (1, 9), export soulshale_data {
         /// Loads `config.toml` from the data folder; writes `defaults` there first when the
         /// file does not exist. Keys are read with the `config_*` functions.
         fn config_load(plugin: PluginId, defaults: Str) [host];
@@ -347,6 +347,10 @@ interface! {
         /// Since 1.8. What the server is: Minecraft and data version, protocol, its name and
         /// version; one element.
         fn game(plugin: PluginId) -> Each<GameInfo> [host];
+        /// Since 1.9. This start does not look for `name` in the world's `datapacks` folder, in
+        /// `load` only: a pack put there after a server like Paper would have read the folder.
+        /// The first reload finds it. A pack the world enabled before is loaded all the same.
+        fn defer_data_pack(plugin: PluginId, name: Str) [host];
     }
 }
 

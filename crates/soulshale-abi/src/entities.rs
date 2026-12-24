@@ -1140,7 +1140,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (1, 30), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (1, 31), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
@@ -1349,6 +1349,9 @@ interface! {
         /// the list stays. Flags: [`remove_list_flag`]. [`status::LIMIT`] above
         /// [`entity_limits::MAX_LIST_ENTITIES`], nothing is removed then.
         fn remove_list(ctx: Ctx, world: WorldHandle, entities: Items<Uuid>, flags: u32) -> u32 [write(world)];
+        /// Since 1.31. The entity of the world with this network id, the number packets name it
+        /// with; [`status::NOT_FOUND`] without one.
+        fn by_network_id(ctx: Ctx, world: WorldHandle, id: i32) -> Uuid [read(world)];
     }
 }
 
