@@ -8,6 +8,8 @@ fn asks_over_ticks(name: &str, toml: &str) {
     let services = server.services();
     let world = services.current_handle(0).expect("the overworld");
     let clock = server.global.ticking.clock;
+    // Plugins that are enabled at the start ask before the first tick.
+    assert_eq!(services.tick_time_left(world, false), Ok(0));
     let length = 50_000_000;
     for _ in 0..3 {
         let now = clock.now();

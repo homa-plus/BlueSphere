@@ -1476,6 +1476,8 @@ impl Server {
             &default_keys,
         );
         self.open_extra_worlds();
+        // Plugins may ask for the time left in the tick while they are enabled.
+        soulshale_server_state::tick_left::enter_server_thread();
         let global = Arc::clone(&self.global);
         global
             .plugin

@@ -15513,8 +15513,8 @@ struct SoulWorlds {
      * worlds as well where they tick one after another, and less all of them in a global
      * task, which runs before them. What is still to come counts as the mean of the last 20
      * ticks, but at least as the last one. Between ticks, and while the empty server is
-     * paused, it is the time until the next tick is due. 0 when the server is late or
-     * sprints.
+     * paused, it is the time until the next tick is due. 0 when the server is late, sprints
+     * or has not ticked yet, and for a world that waits while another one ticks.
      *
      * 0 does not mean to do nothing: do one small step per tick, or the work never ends.
      * The first plugin sees all the time, the next one what is left: take at most half, and

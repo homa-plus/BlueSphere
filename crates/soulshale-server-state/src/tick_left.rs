@@ -84,8 +84,13 @@ pub struct WorldClock {
 }
 
 thread_local! {
-    /// Whether this thread runs a server's ticks ([`TickClock::tick_began`]).
+    /// Whether this thread runs a server's ticks ([`enter_server_thread`]).
     static SERVER_THREAD: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The calling thread runs a server's ticks from now on, or starts the server that will.
+pub fn enter_server_thread() {
+    SERVER_THREAD.set(true);
 }
 
 /// Whether the calling thread runs a server's ticks.
@@ -108,7 +113,7 @@ impl TickClock {
 
     /// Tick number `tick` begins on this thread.
     pub fn tick_began(&self, tick: u64) {
-        SERVER_THREAD.set(true);
+        enter_server_thread();
         self.tick.store(tick, Relaxed);
         self.phase.store(BEFORE_WORLDS, Relaxed);
     }

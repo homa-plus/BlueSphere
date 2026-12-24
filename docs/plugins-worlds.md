@@ -114,8 +114,9 @@ fn edit(world: World, mut chunks: Vec<ChunkEdit>) -> Result<()> {
   all of them. What is still to come counts as the mean of the last 20 ticks, but at least as the
   last one. Between ticks and while the empty server is paused, it is the time until the next tick is
   due.
-- **0 does not mean to do nothing.** The server is late, catches up or sprints. Do one small step per
-  tick all the same, or the work never ends.
+- **0 does not mean to do nothing.** The server is late, catches up, sprints or has not ticked yet, or
+  another world ticks before this one. Do one small step per tick all the same, or the work never
+  ends.
 - **Take at most half.** The first plugin sees all the time, the next one only what is left.
 - **Keep an upper limit of about 25 ms.** The light, sending and saving of what you change follow in
   later ticks, and the mean sees them late.
