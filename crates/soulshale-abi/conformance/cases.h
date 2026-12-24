@@ -2769,6 +2769,16 @@ static SoulStatus conf_call_Players_client_mods(ConfCall *c, const void *table) 
     return conf_done(c, t->client_mods(c->plugin, a1, out));
 }
 
+static SoulStatus conf_call_Players_data_on_disk(ConfCall *c, const void *table) {
+    const SoulPlayers *t = (const SoulPlayers *)table;
+    SoulUuid a1;
+    a1 = conf_uuid(c);
+    struct { SoulBool v; uint8_t canary[CONF_CANARY]; } o;
+    SoulBool *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->data_on_disk(c->plugin, a1, out));
+}
+
 static SoulStatus conf_call_Scoreboard_objective_add(ConfCall *c, const void *table) {
     const SoulScoreboard *t = (const SoulScoreboard *)table;
     SoulStr a1;
@@ -9011,6 +9021,7 @@ static const ConfFunction conf_functions[] = {
     {4, "can_see", offsetof(SoulPlayers, can_see), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Players_can_see},
     {4, "hidden_from", offsetof(SoulPlayers, hidden_from), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Players_hidden_from},
     {4, "client_mods", offsetof(SoulPlayers, client_mods), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Players_client_mods},
+    {4, "data_on_disk", offsetof(SoulPlayers, data_on_disk), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Players_data_on_disk},
     {5, "objective_add", offsetof(SoulScoreboard, objective_add), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Scoreboard_objective_add},
     {5, "objective_remove", offsetof(SoulScoreboard, objective_remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Scoreboard_objective_remove},
     {5, "objective_display", offsetof(SoulScoreboard, objective_display), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Scoreboard_objective_display},

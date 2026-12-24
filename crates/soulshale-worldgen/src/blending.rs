@@ -16,6 +16,7 @@ use soulshale_base::jcast::{self, d2f, i2f, index, len};
 use soulshale_chunk::BiomeId;
 use soulshale_chunk::slots::{self, ChunkStatus, Neighbours, OldGeneration};
 use soulshale_data::block::{BlockState, ids};
+use soulshale_platform::thread::lock_briefly;
 
 use crate::blocks::BlockSet;
 use crate::density::BlendSampler;
@@ -441,12 +442,16 @@ impl OldChunkCache {
         if chunk.highest_generated() < ChunkStatus::Biomes {
             return None;
         }
-        if let Some(data) = self.lock().get(&pos) {
+        if let Some(chunks) = lock_briefly(&self.chunks)
+            && let Some(data) = chunks.get(&pos)
+        {
             return Some(Arc::clone(data));
         }
         let new_sides = DIRECTION8.map(|(dx, dz)| !area.is_old(pos.x + dx, pos.z + dz));
         let data = Arc::new(OldChunk::calculate(chunk, old, new_sides, blocks));
-        let mut chunks = self.lock();
+        let Some(mut chunks) = lock_briefly(&self.chunks) else {
+            return Some(data);
+        };
         if chunks.len() >= CACHE_CAPACITY {
             chunks.clear();
         }

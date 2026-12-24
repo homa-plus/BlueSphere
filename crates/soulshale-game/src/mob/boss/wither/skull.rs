@@ -6,35 +6,16 @@ use super::can_destroy;
 use crate::effect::{EffectInstance, MobEffect};
 use crate::level::explosion::BlockResistance;
 use crate::mob::physics::{self, Blocks};
-use crate::mob::{ExplosionRequest, MobData, WorldAction, atan2_deg, combat, living};
+use crate::mob::{ExplosionRequest, MobData, WorldAction, combat, living};
 use crate::rules::Difficulty;
 use crate::state::Entities;
 use crate::state::damage::DamageSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 use soulshale_nbt::{Compound, Tag};
-use soulshale_world::entity::{EntityId, Rotation};
+use soulshale_world::entity::EntityId;
 
 pub use crate::state::mob::boss::wither::skull::Skull;
-
-/// `ProjectileUtil.rotateTowardsMovement(this, 0.2F)`.
-fn rotate_towards_movement(rot: &mut Rotation, v: Vec3) {
-    let hd = (v.x * v.x + v.z * v.z).sqrt();
-    let x_target = (atan2_deg(v.y, hd) as f32) - 90.0;
-    let y_target = (atan2_deg(v.z, v.x) as f32) + 90.0;
-    let lerp = |old: f32, new: f32| {
-        let mut old = old;
-        while new - old < -180.0 {
-            old -= 360.0;
-        }
-        while new - old >= 180.0 {
-            old += 360.0;
-        }
-        old + (new - old) * 0.2
-    };
-    rot.x_rot = lerp(rot.x_rot, x_target);
-    rot.y_rot = lerp(rot.y_rot, y_target);
-}
 
 /// Whether the skull can hit `other` (`Projectile.canHitEntity`).
 fn can_hit(ents: &Entities, skull: &Skull, id: EntityId, other: EntityId) -> bool {
@@ -134,7 +115,7 @@ pub fn tick_skull(t: &mut SpecialTick<'_, '_>) {
         (None, Some((_, at))) => at,
         (None, None) => to,
     };
-    rotate_towards_movement(&mut rot, velocity);
+    crate::mob::projectile::rotate_towards_movement(&mut rot, velocity);
     pos = new_pos;
     if let Some(mut e) = t.ents.store.get_mut(id) {
         e.set_pos(pos);

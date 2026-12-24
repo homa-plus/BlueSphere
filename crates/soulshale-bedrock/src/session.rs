@@ -13,6 +13,7 @@ mod dialog;
 mod heads;
 mod hud;
 mod inventory;
+mod item_use;
 mod mining;
 mod piston;
 mod play;
@@ -439,6 +440,8 @@ pub(crate) struct Session {
     predictions: predict::Predictions,
     /// The Java blocks of the loaded chunks.
     blocks: mining::BlockView,
+    /// Uses of the held item on blocks.
+    block_uses: item_use::BlockUses,
     /// The own dig and the cracks of others.
     mining: mining::Mining,
     /// Player heads shown as entities with their skins.
@@ -588,6 +591,7 @@ impl Session {
             pistons: piston::Pistons::default(),
             predictions: predict::Predictions::default(),
             blocks: mining::BlockView::default(),
+            block_uses: item_use::BlockUses::default(),
             mining: mining::Mining::default(),
             records: FxHashMap::default(),
             probes: Vec::new(),

@@ -252,17 +252,49 @@ impl Group {
         Ok(())
     }
 
+    /// Whether `key` is a record of `dimension`, or of a player in it.
+    fn of_dimension(&self, key: &Key, dimension: &str) -> bool {
+        match key {
+            Key::Player(id) => self.owners.get(id).is_some_and(|o| o == dimension),
+            Key::Region(dir, ..) => self
+                .stores
+                .get(dir)
+                .is_some_and(|s| s.dimension == dimension),
+        }
+    }
+
+    /// Whether `include` picks a record of this group.
+    fn any(&self, include: impl Fn(&Group, &Key) -> bool) -> bool {
+        self.log
+            .as_ref()
+            .is_some_and(|log| log.entries.keys().any(|key| include(self, key)))
+    }
+
     /// Whether a record of `dimension`, or of a player in it, is in this group.
     fn holds(&self, dimension: &str) -> bool {
-        self.log.as_ref().is_some_and(|log| {
-            log.entries.keys().any(|key| match key {
-                Key::Player(id) => self.owners.get(id).is_some_and(|o| o == dimension),
-                Key::Region(dir, ..) => self
-                    .stores
-                    .get(dir)
-                    .is_some_and(|s| s.dimension == dimension),
+        self.any(|group, key| group.of_dimension(key, dimension))
+    }
+
+    /// Takes the records `keys` out, with the owners and stores no other record needs.
+    fn forget(&mut self, keys: &[Key]) {
+        let Some(log) = &mut self.log else {
+            return;
+        };
+        for key in keys {
+            log.entries.remove(key);
+            if let Key::Player(id) = key {
+                self.owners.remove(id);
+            }
+        }
+        let used: std::collections::HashSet<_> = log
+            .entries
+            .keys()
+            .filter_map(|key| match key {
+                Key::Region(dir, ..) => Some(dir),
+                Key::Player(_) => None,
             })
-        })
+            .collect();
+        self.stores.retain(|dir, _| used.contains(dir));
     }
 
     fn holds_player(&self, uuid: u128) -> bool {
@@ -544,6 +576,11 @@ impl Journal {
     pub(crate) fn read_player(&self, uuid: u128) -> io::Result<Option<Vec<u8>>> {
         let b = lock(&self.players).get(&uuid).cloned();
         b.map(|b| b.read()).transpose()
+    }
+
+    /// Whether the player's newest record is not in its file yet.
+    pub(crate) fn staged_player(&self, uuid: u128) -> bool {
+        lock(&self.players).contains_key(&uuid)
     }
 
     pub(crate) fn known(&self) -> Vec<u128> {

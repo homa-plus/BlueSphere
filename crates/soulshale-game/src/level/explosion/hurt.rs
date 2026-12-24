@@ -25,6 +25,25 @@ struct Blast {
     player_wind_charge: bool,
 }
 
+impl Blast {
+    /// `amount` damage to `target` (through the dragon part `part`), for the mob system.
+    fn hurt(&self, target: EntityId, amount: f32, part: Option<usize>) -> ExplosionHurt {
+        ExplosionHurt {
+            target,
+            amount,
+            source: self.source,
+            indirect: self.indirect,
+            center: self.center,
+            blocklike: self.destroys && !self.wind,
+            wind: self.wind,
+            bad_respawn_point: self.style.bad_respawn_point,
+            block: None,
+            damage: self.style.damage,
+            part,
+        }
+    }
+}
+
 /// An entity in range of an explosion: its kind, position, box and scaled distance.
 #[derive(Clone, Copy)]
 struct Target {
@@ -122,19 +141,9 @@ impl Level {
             }
             let pow = (1.0 - dist) * f64::from(self.exposure(&mut shapes, center, bb));
             let amount = ((pow * pow + pow) / 2.0 * 7.0 * f64::from(double_radius) + 1.0) as f32;
-            self.output.explosion_hurts.push(ExplosionHurt {
-                target: dragon,
-                amount,
-                source,
-                indirect,
-                center,
-                blocklike: destroys && !wind,
-                wind,
-                bad_respawn_point: style.bad_respawn_point,
-                block: None,
-                damage: style.damage,
-                part: Some(i),
-            });
+            self.output
+                .explosion_hurts
+                .push(blast.hurt(dragon, amount, Some(i)));
         }
         self.explosion_scratch.states = shapes.states;
         hit_players
@@ -150,13 +159,10 @@ impl Level {
         hit_players: &mut Vec<(EntityId, EntityId, Vec3)>,
     ) {
         let Blast {
-            source,
             indirect,
             center,
             double_radius,
             style,
-            destroys,
-            wind,
             ..
         } = *blast;
         let Some(entity) = self.entities.store.get(id) else {
@@ -200,13 +206,23 @@ impl Level {
             && !indirect
                 .and_then(|i| self.entities.player(i))
                 .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative);
-        if kind == entity_ids::ITEM
-            && style.damages_entities
-            && !mob_spared
-            && !invulnerable
-            && self.hurt_item(blast, shapes, &target, &mut seen)
-        {
-            return;
+        if kind == entity_ids::ITEM && style.damages_entities && !mob_spared && !invulnerable {
+            // Plugins see the damage where the mob system applies it, in the order of the
+            // entities.
+            if self
+                .hooks_for(crate::hooks::EventKind::EntityDamage)
+                .is_some()
+            {
+                let exposure = *seen.get_or_insert_with(|| self.exposure(shapes, center, aabb));
+                let pow = (1.0 - dist) * f64::from(exposure);
+                let amount =
+                    ((pow * pow + pow) / 2.0 * 7.0 * f64::from(double_radius) + 1.0) as f32;
+                self.output
+                    .explosion_hurts
+                    .push(blast.hurt(id, amount, None));
+            } else if self.hurt_item(blast, shapes, &target, &mut seen) {
+                return;
+            }
         }
         if kind == entity_ids::EXPERIENCE_ORB
             && style.damages_entities
@@ -243,19 +259,9 @@ impl Level {
             let double_radius = f64::from(double_radius);
             let pow = (1.0 - dist) * exposure;
             let amount = ((pow * pow + pow) / 2.0 * 7.0 * double_radius + 1.0) as f32;
-            self.output.explosion_hurts.push(ExplosionHurt {
-                target: id,
-                amount,
-                source,
-                indirect,
-                center,
-                blocklike: destroys && !wind,
-                wind,
-                bad_respawn_point: style.bad_respawn_point,
-                block: None,
-                damage: style.damage,
-                part: None,
-            });
+            self.output
+                .explosion_hurts
+                .push(blast.hurt(id, amount, None));
         }
         if decor || Game::is_decor_kind(kind) {
             // Block-attached entities break when pushed; displays and markers do not move.

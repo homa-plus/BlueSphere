@@ -8,7 +8,7 @@ use soulshale_abi::{BlockPos, Items, ItemsMut, Uuid, Vec3, item_stack};
 use super::convert::{Conv, ItemsSlot, from_location};
 use super::text::{json_numbers, json_strings, positions, positions_text};
 use crate::events::bus::{Handlers, record};
-use crate::events::{GameEvent, NewText, TextSlot};
+use crate::events::{GameEvent, NewText, PlannedBlocks, TextSlot};
 
 fn u(id: u128) -> Uuid {
     Uuid::from_u128(id)
@@ -373,6 +373,7 @@ fn entity(
             );
         }
         k::ENTITY_EXPLODE => explode(e, text, c, conv, h),
+        k::EXPLOSION_BLOCKS => explosion_blocks(e, c, conv, h),
         k::ENTITY_PICKUP_ITEM => {
             let item = conv.item(e.item);
             let r = record!(
@@ -593,6 +594,41 @@ fn explode(
             .filter(|&(_, &d)| d != 0)
             .map(|(b, _)| *b);
         text.set(NewText::Plain(positions_text(kept)));
+    }
+}
+
+/// `EXPLOSION_BLOCKS`: the blocks with a flag each, which come back in the list itself.
+fn explosion_blocks(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) {
+    let (world, source_state) = (conv.world(e.world), conv.state_or(e.block_state, e.state));
+    let source_kind = Conv::key(e.entity_type);
+    let mut none = PlannedBlocks::default();
+    let planned = e.blocks.as_deref_mut().unwrap_or(&mut none);
+    #[allow(clippy::cast_possible_truncation, reason = "a chance")]
+    let drop_chance = e.amount as f32;
+    let r = record!(
+        h,
+        c,
+        event::EXPLOSION_BLOCKS,
+        ev::ExplosionBlocksEvent {
+            world,
+            source: u(e.entity),
+            source_kind,
+            source_pos: pos(e.pos),
+            source_state,
+            center: v3(e.to.pos),
+            effect: e.cause,
+            drop_chance,
+            blocks: Items::new(&planned.blocks),
+            destroy: ItemsMut {
+                ptr: planned.keep.as_mut_ptr(),
+                len: planned.keep.len()
+            },
+        }
+    );
+    e.amount = f64::from(r.drop_chance);
+    // The list is outside the record: a change in it counts as the record's change.
+    if planned.keep.contains(&0) {
+        crate::events::bus::note_out_write();
     }
 }
 

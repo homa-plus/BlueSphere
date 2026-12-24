@@ -6,9 +6,11 @@ use std::time::Duration;
 
 use crate::Current;
 
+mod brief;
 mod event;
 mod inbox;
 pub mod mailbox;
+pub use brief::lock_briefly;
 pub use event::{Event, Listener};
 pub use inbox::Inbox;
 
@@ -78,7 +80,12 @@ pub fn named(name: String) -> std::thread::Builder {
 /// When the system does not allow it (a sandbox or seccomp filter, or a lower nice value
 /// without the right to).
 pub fn set_class(class: ThreadClass) -> io::Result<()> {
-    <Current as Threads>::set_class(class)
+    <Current as Threads>::set_class(class)?;
+    brief::note_lowered(match class {
+        ThreadClass::Nice(nice) => nice > 0,
+        ThreadClass::Idle => true,
+    });
+    Ok(())
 }
 
 /// Gives `thread` the normal scheduling class again after [`ThreadClass::Idle`], where the

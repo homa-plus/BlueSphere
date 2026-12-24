@@ -11,6 +11,7 @@ use soulshale_abi::worlds::{BorderInfo, RayHit, explode_flag, ray_hit};
 use soulshale_abi::{self as abi, status};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::GameMode;
+use soulshale_data::entity::ids as entity_ids;
 use soulshale_game::entities::Entities;
 use soulshale_game::level::{
     BlockInteraction, ExplosionStyle, Level, MAX_CENTER_COORDINATE, MAX_SIZE,
@@ -162,9 +163,10 @@ fn indirect_source(
     (entities.player(id).is_some() || entities.mob(id).is_some()).then_some(id)
 }
 
-/// `ServerLevel.explode` as `PrimedTnt.explode` makes it (`ExplosionInteraction.TNT`: drops
-/// decay with `tnt_explosion_drop_decay`), without breaking blocks unless asked, with fire
-/// when asked; the damage applies at once.
+/// `ServerLevel.explode` without breaking blocks unless asked, with fire when asked; the damage
+/// applies at once. As with Paper's `createExplosion` all drops of an explosion without a source
+/// stay, primed TNT and TNT minecarts take `tnt_explosion_drop_decay`, every other source
+/// `mob_explosion_drop_decay`.
 pub(super) fn explode(
     w: &mut PluginWorld<'_>,
     [x, y, z]: [f64; 3],
@@ -182,9 +184,17 @@ pub(super) fn explode(
         None => (None, None),
     };
     let level = w.0.level_mut();
+    let kind = source
+        .and_then(|s| level.entities.store.get(s))
+        .map(|e| e.kind());
+    let decays = match kind {
+        None => false,
+        Some(entity_ids::TNT | entity_ids::TNT_MINECART) => level.settings.tnt_explosion_drop_decay,
+        Some(_) => level.settings.mob_explosion_drop_decay,
+    };
     let interaction = if flags & explode_flag::BREAK_BLOCKS == 0 {
         BlockInteraction::Keep
-    } else if level.settings.tnt_explosion_drop_decay {
+    } else if decays {
         BlockInteraction::DestroyWithDecay
     } else {
         BlockInteraction::Destroy

@@ -751,6 +751,79 @@ fn a_failed_file_does_not_hold_back_other_records() {
     }
 }
 
+/// The players are written without the worlds: the region records wait for the next group, and
+/// a player whose file cannot be written counts as not saved until it is.
+#[test]
+fn players_are_published_without_the_worlds() {
+    use crate::{
+        player_data::{PlayerDataStore, PlayerFiles, uuid_string},
+        writer::FileWriter,
+    };
+    use soulshale_platform::fs;
+    for format in [WorldFormat::Anvil, WorldFormat::Soulshale] {
+        let base = temp_dir(&format!("players-alone-{}", format.name()));
+        let level = base.join("world");
+        let dir = level.join("dimensions/minecraft/overworld");
+        let pool = IoPool::new(1).unwrap();
+        let mut writer = FileWriter::start().unwrap();
+        writer.enable_journal(&base, &level);
+        let mut store =
+            RegionStore::new(dir.clone(), format, StoreSettings::default(), pool.clone());
+        store.staging =
+            crate::journal::Staging::new(store.clone(), &writer, &dir, "minecraft:overworld")
+                .unwrap();
+        let journal = writer.journal().unwrap().clone();
+        let files = PlayerFiles::journaled(&level, journal.clone());
+        let players = PlayerDataStore::new(Arc::new(files)).with_writer(writer.clone());
+        let saved = |id| {
+            let disk = PlayerDataStore::files(&level).load(id).unwrap();
+            disk.map(|data| data.game_mode)
+        };
+        let pos = ChunkPos::new(0, 0);
+        let region = dir.join(format!("region/r.0.0.{}", format.extension()));
+        for result in blocking::put(&store, vec![(key(pos), record(pos, 1))]) {
+            result.unwrap();
+        }
+        players.update(1, |data| data.game_mode = 1);
+        writer.flush();
+        assert!(!players.on_disk(1));
+        assert_eq!(saved(1), None);
+
+        writer.publish_players();
+        writer.flush();
+        assert!(players.on_disk(1));
+        assert_eq!(saved(1), Some(1));
+        assert!(!region.exists(), "{format:?}");
+        assert!(journal.pending(), "the chunk still waits");
+
+        // The file of player 2 cannot be written.
+        let blocked = level
+            .join("players/data")
+            .join(format!("{}.dat", uuid_string(2)));
+        for id in [1, 2] {
+            players.update(id, |data| data.game_mode = 2);
+        }
+        writer.flush();
+        fs::create_dir_all(&blocked).unwrap();
+        writer.publish_players();
+        writer.flush();
+        assert_eq!((saved(1), players.on_disk(1)), (Some(2), true));
+        assert!(!players.on_disk(2));
+        fs::remove_dir(&blocked).unwrap();
+        writer.publish_players();
+        writer.flush();
+        assert_eq!((saved(2), players.on_disk(2)), (Some(2), true));
+        assert_eq!(writer.health().unwritten(), 0);
+        assert!(!region.exists(), "{format:?}");
+
+        assert!(writer.publish_now());
+        assert!(region.exists(), "{format:?}");
+        drop(store);
+        pool.shutdown();
+        fs::remove_dir_all(&base).unwrap();
+    }
+}
+
 /// A small file that cannot be written keeps no group back.
 #[test]
 fn a_failed_small_file_does_not_hold_back_a_group() {

@@ -110,7 +110,12 @@ the embedder's defaults through `Config::adapt_default`, values it fixes by assi
   waker lock that a sleeping receiver would hold. `compute/pool_tests.rs` checks that every tick-side pool call returns
   while the workers' locks are held. Encode jobs stage their records without a lock: the
   staging index takes new versions through an inbox, and the writer thread alone decides which
-  records join a pending cut (`journal/stage.rs` tests this).
+  records join a pending cut (`journal/stage.rs` tests this). The pools and caches of world
+  generation and light, which world threads use too (dropping a finished chunk's dense blocks,
+  running chunk jobs while they wait), are locked with `soulshale_platform::thread::lock_briefly`:
+  a tick thread that does not get the lock within some microseconds allocates or computes the
+  value itself. The structure starts and pieces of a generator have no such way out: a world
+  thread that runs generation jobs in a synchronous load can still wait for a worker there.
 - **Server thread** runs a port of Vanilla's `runServer`: 50 ms deadline per tick from the tick
   rate manager (rate, freeze, step, sprint), catch-up and "Can't keep up!" after 1 s + 20 ticks,
   pause when empty (`pause-when-empty-seconds`), and between ticks it handles messages until

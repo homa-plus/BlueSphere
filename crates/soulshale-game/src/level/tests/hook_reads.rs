@@ -87,6 +87,60 @@ fn explosion_names_its_blocks_and_a_plugin_can_keep_them() {
     assert!(level.block(BlockPos::new(0, -61, 0)).is(ids::GRASS_BLOCK));
 }
 
+/// Records the blocks of [`EventKind::ExplosionBlocks`] and keeps `kept`; listens to damage.
+///
+/// [`EventKind::ExplosionBlocks`]: crate::hooks::EventKind::ExplosionBlocks
+struct Blast {
+    kept: BlockPos,
+    seen: Mutex<Vec<usize>>,
+}
+
+impl GameHooks for Blast {
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+        use crate::hooks::EventKind;
+        matches!(kind, EventKind::ExplosionBlocks | EventKind::EntityDamage)
+    }
+
+    fn event_level(&self, _: &mut crate::hooks::LentLevel<'_>, event: &mut Event) {
+        self.seen.lock().unwrap().push(event.blocks.len());
+        for block in &mut event.blocks {
+            block.keep = block.pos != self.kept;
+        }
+        event.amount = 0.0;
+    }
+}
+
+/// The event of an explosion's blocks waits for the damage (Paper's order), and does not come
+/// for an explosion that leaves the blocks alone. A lying item takes its damage where plugins
+/// see it.
+#[test]
+fn explosion_blocks_come_after_the_damage() {
+    let mut level = flat_level();
+    let (kept, gone) = (BlockPos::new(0, -61, 0), BlockPos::new(1, -61, 0));
+    let hooks = std::sync::Arc::new(Blast {
+        kept,
+        seen: Mutex::default(),
+    });
+    level.set_hooks(hooks.clone());
+    let center = Vec3::new(0.5, -59.5, 0.5);
+    let stack = crate::item::ItemStack::new(ids::STONE.0, 1);
+    let item = crate::block::drops::spawn_item_moving(&mut level, center, stack, None, 0, None);
+    level.explode(None, None, center, 3.0, BlockInteraction::Keep);
+    assert_eq!(level.output.explosion_hurts.len(), 1);
+    assert_eq!(level.output.explosion_hurts[0].target, item.unwrap());
+    level.explode(None, None, center, 3.0, BlockInteraction::Destroy);
+    assert!(hooks.seen.lock().unwrap().is_empty());
+    level.finish_explosion();
+    assert!(matches!(hooks.seen.lock().unwrap()[..], [n] if n > 1));
+    assert!(level.block(kept).is(ids::GRASS_BLOCK));
+    assert!(level.block(gone).is_air());
+    assert_eq!(
+        level.entities.store.len(),
+        1,
+        "nothing drops with a chance of 0"
+    );
+}
+
 /// A command block a neighbour powers fires Bukkit's `BlockRedstoneEvent` (0 to 15).
 #[test]
 fn powered_command_block_fires_block_redstone() {
