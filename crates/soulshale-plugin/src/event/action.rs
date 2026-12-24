@@ -352,7 +352,8 @@ impl EventKind for AddToWorld {
 }
 
 /// Paper's `EntityRemoveFromWorldEvent` and `EntityRemoveEvent`: `entity` was
-/// removed from the world for `cause` (`remove_cause`).
+/// removed from the world for `cause` (`remove_cause`). Since 1.72 `flags` 1: it
+/// moves to another world (`cause` is `UNLOAD`).
 ///
 /// Kind: `ENTITY_WORLD_CHANGE`.
 #[derive(Debug)]

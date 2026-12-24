@@ -181,7 +181,11 @@ fn a_network_id_finds_its_entity() {
         index: 0,
         generation: 0,
     };
-    let found = |id| view.by_network_id(world, id).map(|u| u.to_u128()).ok();
+    let found = |id| {
+        view.by_network_id(world, id)
+            .map(soulshale_abi::Uuid::to_u128)
+            .ok()
+    };
     assert_eq!(found(player), Some(1));
     assert_eq!(found(9000), Some(2));
     assert_eq!(found(9001), None);
