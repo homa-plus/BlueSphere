@@ -865,6 +865,7 @@ impl<'a> Hooks<'a> {
         let mut view = self.view(HookWorld::default());
         view.play = Some(play);
         view.packet_frame = self.packet_frame;
+        soulshale_plugin_host::api::Owned::apply_waiting(&mut view);
         view
     }
 
@@ -1125,6 +1126,7 @@ impl GameHooks for Hooks<'_> {
         }
         let mut view = self.view(world).with_lent(player, lent);
         view.packet_frame = self.packet_frame;
+        soulshale_plugin_host::api::Owned::apply_waiting(&mut view);
         self.event_in(Some(&mut view), event);
     }
 
@@ -1135,6 +1137,7 @@ impl GameHooks for Hooks<'_> {
         let mut view = self.lent_view(lent);
         view.taking = (event.kind == soulshale_game::hooks::EventKind::InventoryPickupItem)
             .then_some(event.other);
+        soulshale_plugin_host::api::Owned::apply_waiting(&mut view);
         self.event_in(Some(&mut view), event);
     }
 
