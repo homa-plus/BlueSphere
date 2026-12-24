@@ -6,6 +6,16 @@ use crate::codec::{Decode, DecodeLimited, Encode, Reader, Result};
 use crate::types::{Identifier, VarIntList};
 use crate::varint_enum;
 
+/// The longest payload of a client on `channel` in bytes: Vanilla's 32767, and any packet
+/// size for the mod list, which Vanilla reads as a payload of its own.
+pub fn payload_limit(channel: &Identifier) -> usize {
+    if channel.as_str() == "minecraft:mod_list" {
+        1 << 23
+    } else {
+        32767
+    }
+}
+
 varint_enum! {
     /// Chat visibility setting of the client.
     pub enum ChatVisibility { Full, System, Hidden }
@@ -238,12 +248,13 @@ macro_rules! common_serverbound {
             pub payload: Option<$crate::types::RawBytes>,
         }
 
-        /// `custom_payload` (plugin message); Vanilla's limit is 32767 bytes.
+        /// `custom_payload` (plugin message) of at most
+        /// [`payload_limit`]($crate::packets::common::payload_limit) bytes.
         #[derive(Debug, Clone, PartialEq, Eq, $crate::Packet)]
         #[packet(state = $state, dir = Serverbound, name = "custom_payload", bucket = "payload")]
         pub struct CustomPayload {
             pub channel: $crate::types::Identifier,
-            #[field(rest, max_len = 32767)]
+            #[field(rest, max_len = $crate::packets::common::payload_limit(&channel))]
             pub data: $crate::types::RawBytes,
         }
 

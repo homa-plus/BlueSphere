@@ -406,6 +406,7 @@ impl Conn {
             injector,
             Arc::clone(&self.holds),
             Arc::clone(&self.login_profile),
+            Arc::clone(&self.details),
         );
         let cleanup = crate::connections::Cleanup {
             connections,
@@ -1243,6 +1244,8 @@ impl Conn {
                             soulshale_protocol::codec::Reader::new(&p.data.0).string(128)
                     {
                         self.details.set_brand(brand);
+                    } else if p.channel.as_str() == crate::mods::CHANNEL {
+                        self.details.append_mods(&p.data.0)?;
                     }
                 }
                 // `handleCookieResponse`: the server never asks for cookies.

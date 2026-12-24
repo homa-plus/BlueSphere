@@ -417,6 +417,7 @@ static void conf_push_AttributeModifier(void *state, const SoulAttributeModifier
 static void conf_push_BedrockPlayer(void *state, const SoulBedrockPlayer *item) { conf_pushed(state, item); }
 static void conf_push_BossBarInfo(void *state, const SoulBossBarInfo *item) { conf_pushed(state, item); }
 static void conf_push_ClientInfo(void *state, const SoulClientInfo *item) { conf_pushed(state, item); }
+static void conf_push_ClientMod(void *state, const SoulClientMod *item) { conf_pushed(state, item); }
 static void conf_push_CriterionProgress(void *state, const SoulCriterionProgress *item) { conf_pushed(state, item); }
 static void conf_push_DataValue(void *state, const SoulDataValue *item) { conf_pushed(state, item); }
 static void conf_push_EntityBarInfo(void *state, const SoulEntityBarInfo *item) { conf_pushed(state, item); }
@@ -2727,6 +2728,15 @@ static SoulStatus conf_call_Players_hidden_from(ConfCall *c, const void *table) 
     SoulListSink_Uuid sink = {(uint32_t)sizeof sink, c, conf_push_Uuid};
     const SoulListSink_Uuid *out = &sink;
     return conf_done(c, t->hidden_from(c->plugin, a1, out));
+}
+
+static SoulStatus conf_call_Players_client_mods(ConfCall *c, const void *table) {
+    const SoulPlayers *t = (const SoulPlayers *)table;
+    SoulUuid a1;
+    a1 = conf_uuid(c);
+    SoulListSink_ClientMod sink = {(uint32_t)sizeof sink, c, conf_push_ClientMod};
+    const SoulListSink_ClientMod *out = &sink;
+    return conf_done(c, t->client_mods(c->plugin, a1, out));
 }
 
 static SoulStatus conf_call_Scoreboard_objective_add(ConfCall *c, const void *table) {
@@ -7013,6 +7023,15 @@ static SoulStatus conf_call_Network_http_close(ConfCall *c, const void *table) {
     return conf_done(c, t->http_close(c->plugin, a1));
 }
 
+static SoulStatus conf_call_Network_connection_mods(ConfCall *c, const void *table) {
+    const SoulNetwork *t = (const SoulNetwork *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    SoulListSink_ClientMod sink = {(uint32_t)sizeof sink, c, conf_push_ClientMod};
+    const SoulListSink_ClientMod *out = &sink;
+    return conf_done(c, t->connection_mods(c->plugin, a1, out));
+}
+
 static SoulStatus conf_call_Slots_generator(ConfCall *c, const void *table) {
     const SoulSlots *t = (const SoulSlots *)table;
     const SoulGeneratorSpec *a1;
@@ -8731,7 +8750,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.interop", SOUL_INTEROP_MAJOR, SOUL_INTEROP_MINOR, sizeof(SoulInterop), CONF_TIER_COMMON},
 };
 
-#define CONF_FUNCTIONS 675
+#define CONF_FUNCTIONS 677
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -8857,6 +8876,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {4, "records", offsetof(SoulPlayers, records), CONF_TIER_CORE, CONF_OWNER_READ, CONF_F_CTX | CONF_F_STR_OUT, conf_call_Players_records},
     {4, "can_see", offsetof(SoulPlayers, can_see), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Players_can_see},
     {4, "hidden_from", offsetof(SoulPlayers, hidden_from), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Players_hidden_from},
+    {4, "client_mods", offsetof(SoulPlayers, client_mods), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Players_client_mods},
     {5, "objective_add", offsetof(SoulScoreboard, objective_add), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Scoreboard_objective_add},
     {5, "objective_remove", offsetof(SoulScoreboard, objective_remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Scoreboard_objective_remove},
     {5, "objective_display", offsetof(SoulScoreboard, objective_display), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Scoreboard_objective_display},
@@ -9249,6 +9269,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {20, "unsubscribe_http", offsetof(SoulNetwork, unsubscribe_http), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_unsubscribe_http},
     {20, "http_write", offsetof(SoulNetwork, http_write), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_http_write},
     {20, "http_close", offsetof(SoulNetwork, http_close), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_http_close},
+    {20, "connection_mods", offsetof(SoulNetwork, connection_mods), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Network_connection_mods},
     {21, "generator", offsetof(SoulSlots, generator), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_generator},
     {21, "populator", offsetof(SoulSlots, populator), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_populator},
     {21, "permissions", offsetof(SoulSlots, permissions), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_permissions},
