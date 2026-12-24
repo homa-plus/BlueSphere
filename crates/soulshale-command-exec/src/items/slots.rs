@@ -295,6 +295,10 @@ pub fn player_slot_set(
     stack: ItemStack,
     armour_only: bool,
 ) -> bool {
+    let replaced = match slot {
+        EntitySlot::Inventory(i) if *inventory.get(i) != stack => Some(i),
+        _ => None,
+    };
     let target = match slot {
         EntitySlot::Inventory(i @ 36..=38) => {
             let wanted = match i {
@@ -317,10 +321,14 @@ pub fn player_slot_set(
         | EntitySlot::MobInventory(_)
         | EntitySlot::MountChest(_) => None,
     };
-    target.is_some_and(|t| {
-        *t = stack;
-        true
-    })
+    let Some(target) = target else {
+        return false;
+    };
+    *target = stack;
+    if let Some(i) = replaced {
+        inventory.note_replaced(i);
+    }
+    true
 }
 
 /// The slot range of a slot source argument: its name and indices (a slot source from the

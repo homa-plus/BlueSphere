@@ -693,6 +693,43 @@ fn with_host(
     });
 }
 
+/// `stack.consume(1, user)`, then `UseRemainder.convertIntoRemainder`: the remainder takes
+/// the place of a used up stack, else it goes to the inventory.
+fn use_up_consumed(
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    player: EntityId,
+    hand: Hand,
+    stack: &ItemStack,
+) {
+    let remainder = soulshale_item::consumable::use_remainder(stack);
+    let i = hand_index(ents, player, hand);
+    let mut extra = None;
+    if let Some(p) = ents.player_mut(player) {
+        if let Some(s) = p.inventory.used_mut(i) {
+            s.shrink(1);
+        }
+        if let Some(rest) = remainder
+            && let Some(s) = p.inventory.get_mut(i)
+        {
+            if s.is_empty() {
+                *s = rest;
+            } else {
+                extra = Some(rest);
+            }
+        }
+        // `handleExtraItemsCreatedOnUse`: `inventory.add`, else `drop(extra, false)`.
+        if let Some(rest) = &mut extra
+            && p.inventory.add(None, rest, false)
+        {
+            extra = None;
+        }
+    }
+    if let Some(rest) = extra.filter(|r| !r.is_empty()) {
+        super::items::drop_from_player(ents, env, player, rest, false);
+    }
+}
+
 /// `Consumable.onConsume` of the `stack` a player holds in `hand`, then
 /// `applyAfterUseComponentSideEffects` (`use_remainder`, `use_cooldown`): sounds, the use
 /// statistic, the listeners (`food` feeds, potion contents, stew effects, ominous bottle),
@@ -835,33 +872,8 @@ fn consume(
     let events = crate::game_events::events();
     let event = if c.drink { events.drink } else { events.eat };
     player_game_event(ents, env, player, event);
-    // `stack.consume(1, user)`, then `UseRemainder.convertIntoRemainder`: the remainder takes
-    // the place of a used up stack, else it goes to the inventory.
     if !creative {
-        let remainder = soulshale_item::consumable::use_remainder(stack);
-        let i = hand_index(ents, player, hand);
-        let mut extra = None;
-        if let Some(p) = ents.player_mut(player) {
-            if let Some(s) = p.inventory.get_mut(i) {
-                s.shrink(1);
-                if let Some(rest) = remainder {
-                    if s.is_empty() {
-                        *s = rest;
-                    } else {
-                        extra = Some(rest);
-                    }
-                }
-            }
-            // `handleExtraItemsCreatedOnUse`: `inventory.add`, else `drop(extra, false)`.
-            if let Some(rest) = &mut extra
-                && p.inventory.add(None, rest, false)
-            {
-                extra = None;
-            }
-        }
-        if let Some(rest) = extra.filter(|r| !r.is_empty()) {
-            super::items::drop_from_player(ents, env, player, rest, false);
-        }
+        use_up_consumed(ents, env, player, hand, stack);
     }
     // The `use_cooldown` of the used stack.
     crate::gameplay_actions::apply_use_cooldown(ents, player, stack);
@@ -871,8 +883,17 @@ fn consume(
 /// `completeUsingItem`: a consumable is consumed (`Item.finishUsingItem`), the client is told
 /// (`entity_event` 9).
 fn finish(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, u: UsingItem) {
+    super::item_use::with_use(ents, env, player, |ents, env| {
+        finish_use(ents, env, player, u);
+    });
+}
+
+fn finish_use(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, u: UsingItem) {
     // `stopUsingItem` comes after `finishUsingItem`: its game event is posted at the end.
     let was_using = stop_quietly(ents, player);
+    if let Some(p) = ents.player_mut(player) {
+        p.inventory.start_use();
+    }
     let stack = held(ents, player, u.hand);
     let Some(c) = item_consumable(env.data, &stack) else {
         // The stack stays; the spyglass stops zooming.
@@ -1242,13 +1263,15 @@ pub fn release(
         return;
     }
     let stack = held(ents, player, u.hand);
-    // Paper's `PlayerStopUsingItemEvent`.
-    crate::gameplay_actions::fire(
+    // Paper's `PlayerStopUsingItemEvent`. The release uses what its handlers left in the slots.
+    crate::gameplay_actions::allowed_lent(
+        env.hook_world.level,
         ents,
         crate::gameplay_actions::action::STOP_USING_ITEM,
         player,
-        |a| a.item(&stack).value(i64::from(u.ticks)),
+        |a, _| a.item(&stack).value(i64::from(u.ticks)),
     );
+    let stack = held(ents, player, u.hand);
     if stack.item == u.item && item::item_id(&stack).name() == names::item::SPYGLASS {
         let pos = ents.store.get(player).map_or(Vec3::ZERO, |e| e.pos());
         // `releaseUsing` (the sound), then `stopUsingItem`.

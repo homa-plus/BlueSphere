@@ -478,6 +478,7 @@ pub fn player_throw(
     };
     if crate::mob::missile::spawn_from_rotation(
         env.seeds,
+        env.hook_world.level,
         ents,
         network_ids,
         player,

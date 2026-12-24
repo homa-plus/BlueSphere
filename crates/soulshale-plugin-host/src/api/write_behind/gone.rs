@@ -322,7 +322,14 @@ impl WriteBehind {
             Subject::Entity(entity),
             Box::new(|_: &mut dyn World| Ok(())),
         );
-        self.push_guarded("", subject, Some(taken), Vec::new(), Vec::new(), apply);
+        self.push_guarded(
+            "",
+            subject,
+            Some(taken),
+            (Vec::new(), Vec::new()),
+            Vec::new(),
+            apply,
+        );
     }
 
     /// Whether the calling callback removed `take` already, and that removal waits.

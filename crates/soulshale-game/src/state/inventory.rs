@@ -79,6 +79,9 @@ pub struct PlayerInventory {
     /// Armour and offhand changes from `Slot.setByPlayer` awaiting `onEquipItem` at the level.
     /// Each entry holds the slot, the old stack and the new stack.
     pub equips: Vec<(EquipmentSlot, ItemStack, ItemStack)>,
+    /// The slots (a bit each) that got another stack from a plugin since the item use that runs
+    /// read them ([`Self::start_use`]).
+    pub(crate) replaced: u64,
 }
 
 /// A menu kind: its slots and their rules (`Slot` subclasses and the menu's overrides).

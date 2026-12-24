@@ -11,7 +11,9 @@ use rustc_hash::FxHashSet;
 
 use super::super::World;
 use super::gone::Barred;
-use super::{Aspect, Carried, Seen, Take, TooLate, Write, WriteBehind, call_name, plugin_name};
+use super::{
+    Aspect, Carried, Seen, SlotsOf, Take, TooLate, Write, WriteBehind, call_name, plugin_name,
+};
 use soulshale_abi::inventories::SlotContent;
 use soulshale_abi::item_stack;
 
@@ -131,6 +133,24 @@ impl Write {
         let moved = self.take.as_ref().and_then(|t| t.moved.as_ref());
         moved.is_none_or(|m| m.seen)
     }
+}
+
+/// The first of `writes` to the slots of `player` that moves items to or from a place `world` cannot
+/// write now, by its order number ([`WriteBehind::apply_to_player`]).
+pub(super) fn first_split(world: &dyn World, writes: &[Write], player: SlotsOf) -> Option<u64> {
+    let away = |w: &&Write| w.slots_of() != Some(player) && !world.writes_now(&w.subject);
+    let away: Vec<&Write> = writes.iter().filter(away).collect();
+    let split = |w: &&Write| {
+        let Some((puts, takes)) = w.moves() else {
+            return false;
+        };
+        away.iter()
+            .filter(|other| other.callback() == w.callback())
+            .filter_map(|other| other.moves())
+            .any(|(other_puts, other_takes)| share(puts, other_takes) || share(takes, other_puts))
+    };
+    let own = writes.iter().filter(|w| w.slots_of() == Some(player));
+    own.filter(|_| !away.is_empty()).find(split).map(|w| w.seq)
 }
 
 impl TooLate {

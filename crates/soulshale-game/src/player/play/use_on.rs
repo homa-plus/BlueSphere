@@ -218,10 +218,8 @@ impl Digging {
         {
             return done;
         }
-        let stack = match hand {
-            Hand::MainHand => ctx.inventory.selected_item().clone(),
-            Hand::OffHand => ctx.inventory.offhand.clone(),
-        };
+        ctx.inventory.start_use();
+        let stack = item_use::held(ctx, hand);
         let stack = match self.use_vault(ctx, hand, pos, state, suppress_use, stack) {
             ControlFlow::Break(done) => return done,
             ControlFlow::Continue(stack) => stack,
@@ -582,13 +580,7 @@ impl Digging {
             };
             if taken && !ctx.actor.creative() {
                 let count = crate::block::vault::key_count(level, pos);
-                let slot = match hand {
-                    Hand::MainHand => ctx.inventory.selected_item_mut(),
-                    Hand::OffHand => Some(&mut ctx.inventory.offhand),
-                };
-                if let Some(slot) = slot {
-                    slot.shrink(count);
-                }
+                item_use::use_up(ctx, hand, count);
             }
             ctx.trigger_at(TriggerKind::ITEM_USED_ON_BLOCK, pos, |state| {
                 Event::ItemUsedOnBlock(pos, state, stack)
@@ -723,13 +715,7 @@ impl Digging {
                 return ControlFlow::Break(false);
             }
             if !ctx.actor.creative() {
-                let slot = match hand {
-                    Hand::MainHand => ctx.inventory.selected_item_mut(),
-                    Hand::OffHand => Some(&mut ctx.inventory.offhand),
-                };
-                if let Some(slot) = slot {
-                    slot.shrink(1);
-                }
+                item_use::use_up(ctx, hand, 1);
             }
             ctx.award_stat(Stat::of(StatType::Used, stack.item), 1);
             self.item_used = true;
@@ -865,13 +851,7 @@ impl Digging {
             })
         })?;
         if result == Placed::Success {
-            let slot = match hand {
-                Hand::MainHand => ctx.inventory.selected_item_mut(),
-                Hand::OffHand => Some(&mut ctx.inventory.offhand),
-            };
-            if let Some(slot) = slot {
-                *slot = held;
-            }
+            item_use::use_up(ctx, hand, stack.count.saturating_sub(held.count));
             ctx.award_stat(Stat::of(StatType::Used, stack.item), 1);
             self.item_used = true;
             ctx.trigger_at(TriggerKind::ITEM_USED_ON_BLOCK, pos, |state| {

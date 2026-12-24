@@ -331,6 +331,19 @@ impl Owned for LevelView<'_> {
         }
     }
 
+    fn writes_now(&self, subject: &Subject) -> bool {
+        use soulshale_game::hooks::{DamageWorld, LentWrites};
+        let blocks = matches!(self.writes, LentWrites::World | LentWrites::WorldAndPlayer);
+        let level = self.level_mut.is_some() && blocks
+            || self.peers.is_some()
+            || matches!(self.damage, Some(DamageWorld::Level(_)))
+            || self.play().is_some_and(|p| p.world().level.is_some());
+        level
+            || matches!(subject, Subject::Entity(_))
+                && (self.lent_entities.is_some()
+                    || matches!(self.damage, Some(DamageWorld::Split(..))))
+    }
+
     fn stamp(&self, take: &Take) -> Option<u64> {
         stamp(self, self.stacks, take)
     }

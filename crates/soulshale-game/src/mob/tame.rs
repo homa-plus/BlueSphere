@@ -749,7 +749,7 @@ pub fn leash_interact(
                     Hand::OffHand => crate::inventory::OFFHAND,
                 };
                 if let Some(p) = ents.player_mut(player)
-                    && let Some(s) = p.inventory.get_mut(i)
+                    && let Some(s) = p.inventory.used_mut(i)
                 {
                     s.shrink(1);
                 }

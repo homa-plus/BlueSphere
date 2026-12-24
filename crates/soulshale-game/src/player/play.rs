@@ -1106,13 +1106,7 @@ fn use_ender_eye(ctx: &mut PlayContext<'_>, hand: Hand, pos: BlockPos, denied: &
     }
     ctx.level.set_block(pos, filled, update::CLIENTS);
     if !ctx.actor.creative() {
-        let slot = match hand {
-            Hand::MainHand => ctx.inventory.selected_item_mut(),
-            Hand::OffHand => Some(&mut ctx.inventory.offhand),
-        };
-        if let Some(slot) = slot {
-            slot.shrink(1);
-        }
+        item_use::use_up(ctx, hand, 1);
     }
     // The comparators, the eye's particles and sound (1503), then the portal.
     ctx.level.end_portal_frame_filled(pos);

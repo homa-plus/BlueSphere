@@ -28,8 +28,8 @@ use crate::state::block::container::access::ContainerRef;
 
 pub use crate::state::hooks::{
     BlockPlaced, Click, DamageReductions, DamageWorld, DamagedBy, GameHooks, HeldEntity, HookWorld,
-    InteractBlock, LentAttributes, LentConnection, LentLevel, LentMenu, LentPlay, LentStats,
-    LentWrites, PluginGoal,
+    InteractBlock, ItemUse, LentAttributes, LentConnection, LentLevel, LentMenu, LentPlay,
+    LentStats, LentWrites, PluginGoal,
 };
 
 impl LentStats for std::cell::RefCell<&mut crate::stats::StatsCounter> {

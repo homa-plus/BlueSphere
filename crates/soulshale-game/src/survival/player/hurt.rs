@@ -280,7 +280,14 @@ impl PlayerHurt {
                     hand,
                     revive,
                 } => {
-                    if totem::save(entity, player, env, hand, revive) {
+                    let saved = totem::save(entity, player, env, hand, revive);
+                    if env.hooks.wants(crate::hooks::EventKind::EntityResurrect) {
+                        let uuid = self.uuid;
+                        event_world(env, entity, player, |hooks, world| {
+                            hooks.item_use(uuid, crate::hooks::ItemUse::Ends(world));
+                        });
+                    }
+                    if saved {
                         return Some(hurt_tail(entity, player, env, source, tail));
                     }
                     let death = Box::new(die_start(entity, player, env, took_full));
@@ -336,6 +343,7 @@ impl PlayerHurt {
                 }
             }
             HurtStage::Totem { hand, revive, .. } => {
+                hooks.item_use(uuid, crate::hooks::ItemUse::Starts);
                 let saved = hooks.entity_resurrect(
                     world.read(),
                     uuid,

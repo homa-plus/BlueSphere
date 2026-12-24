@@ -235,6 +235,21 @@ flowchart TD
   Everything else the game does to the slot in the same step (the item dropped, thrown or moved)
   still drops the write, and a write of the same content to that slot is queued. So a handler that
   moves the item to another slot leaves one item, not two.
+- **The item a player uses in the step.** On Paper a handler that clears or refills the slot of an
+  item that is eaten, thrown, placed or shot leaves the game with a stack that lies in no slot: what
+  the use takes off it is taken from nothing, and what the plugin put there stays. Here the write
+  waits while the game uses up the stack in the slot. The game tells when a use starts and ends
+  (`GameHooks::item_use`, `player::with_use`); meanwhile less of the same item in the slot, or
+  nothing, counts as unchanged for the writes that wait (`WriteBehind::begin_use`, `end_use`), so
+  the slot is cleared and the copy exists once. Another item in the slot still drops the write. An
+  item that leaves its slot whole and goes on existing (a thrown trident, `ItemUse::Moves`) is no
+  such use: a write that would keep a second one comes too late. Where a plugin writes the slot at
+  once instead, `PlayerInventory` marks it as replaced, and the use takes nothing off the new
+  stack: every use calls `start_use` where it reads its stack and takes from it by `used_mut`.
+- **One callback, two places.** Items a callback moves from a player's slot to a place the view
+  cannot write (another world, a chest while only the player is at hand) take two writes. Where
+  waiting writes are applied early for one player, a write whose items another write of the callback
+  puts elsewhere waits for that one (`refused::first_split`), so neither is made without the other.
 - **Removed by the plugin and by the game.** A plugin removes the entity of its event, and the
   game takes the same entity out later in the step, as it does without plugins (an arrow that hit,
   TNT that exploded, sand that landed). On Paper the removal and everything the plugin did after it

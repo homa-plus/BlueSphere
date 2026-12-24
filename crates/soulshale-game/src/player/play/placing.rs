@@ -272,9 +272,7 @@ impl Digging {
         level.block_entity_changed(pos);
         level.game_event_at(player, crate::game_events::events().block_change, pos);
         if !ctx.actor.creative() {
-            let mut held = item_use::held(ctx, hand);
-            held.shrink(1);
-            item_use::set_held(ctx, hand, held);
+            item_use::use_up(ctx, hand, 1);
         }
         ctx.award_stat(Stat::of(StatType::Used, stack.item), 1);
         self.item_used = true;
@@ -313,6 +311,7 @@ impl Digging {
             self.plugin_denied = true;
             return true;
         }
+        ctx.inventory.start_use();
         match item_use::use_item(ctx, hand, y_rot, x_rot) {
             None => false,
             Some(item_use::UseAir::Done(result)) => {
