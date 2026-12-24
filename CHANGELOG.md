@@ -566,6 +566,8 @@ version shows its section.
   `event::InventoryMoveItem`), once per stack, and can cancel or change it as on Paper: cancelled,
   it drops. If a plugin takes the ingredients out in that event, nothing is crafted. The event also
   says whether the source pushes the item or a hopper pulls it (plugin ABI `soulshale.events` 1.72).
+- A crafter over a composter puts in one item of what it crafted and drops the rest, as in Vanilla.
+  Before, the rest of the stack (eight of the nine wheat of a hay bale) was lost.
 - When a plugin puts the items a hopper or hopper minecart is about to pick up into it itself, none is
   lost if several lie there.
 - A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone

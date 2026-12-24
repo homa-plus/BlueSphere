@@ -322,6 +322,29 @@ fn a_crafter_asks_before_its_result_goes_into_a_container() {
     assert_eq!(gone, (4, 0, 4));
 }
 
+#[test]
+fn a_composter_takes_one_item_of_what_a_crafter_ejects() {
+    use soulshale_block::{PosExt, StateExt};
+    use soulshale_data::block::property::{LEVEL, ORIENTATION};
+    use soulshale_data::block::values::FrontAndTop;
+    let mut level = level(blocks::CRAFTER, On(EventKind::InventoryMoveItem, |_, _| {}));
+    let state = blocks::CRAFTER.default_state();
+    let state = state.set(ORIENTATION, FrontAndTop::DownEast);
+    let mut data = (*crate::menu::tests::install_data()).clone();
+    let wheat = items::WHEAT.info().compostable.to_owned();
+    let one = crate::block::composter::IntProvider::Constant(1);
+    data.compostables.insert(wheat, one);
+    level.set_game_data(Some(Arc::new(data)));
+    level.set_block(POS, state, update::ALL);
+    level.set_block(POS.below(), blocks::COMPOSTER.default_state(), update::ALL);
+    put(&mut level, 0, ItemStack::new(items::HAY_BLOCK.0, 2));
+    crate::block::crafter::tick(&mut level, state, POS);
+    assert_eq!(level.block(POS.below()).get(LEVEL), Some(1));
+    let ground: Vec<_> = level.entities.store.ids().collect();
+    let ground = ground.into_iter().filter_map(|id| level.entities.item(id));
+    assert_eq!(ground.map(|i| i.stack.count).sum::<i32>(), 8);
+}
+
 /// A plugin that reads the crafter as its result spawns.
 struct AsItSpawns;
 

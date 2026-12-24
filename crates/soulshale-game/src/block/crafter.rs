@@ -416,8 +416,8 @@ fn offer(level: &mut Level, pos: BlockPos, direction: Direction, stack: ItemStac
         ContainerRef::Block(p) => level.block_entity(p),
         _ => None,
     };
-    let container_max = match block {
-        Some(BlockEntity::ChiseledBookshelf(_)) => 1,
+    let container_max = match (into, block) {
+        (ContainerRef::Composter(..), _) | (_, Some(BlockEntity::ChiseledBookshelf(_))) => 1,
         _ => crate::state::menu::CONTAINER_MAX,
     };
     let singly = matches!(block, Some(BlockEntity::Crafter(_)))
@@ -452,6 +452,10 @@ fn eject(
                     break;
                 }
                 remaining.shrink(1);
+                // `ComposterBlock.InputContainer.changed`: it takes one item, the others drop.
+                if matches!(into, ContainerRef::Composter(..)) {
+                    break;
+                }
             } else {
                 let before = remaining.count;
                 remaining = super::hopper::add_item(level, from, into, remaining, face);
