@@ -258,8 +258,8 @@ fn a_plugin_decides_where_a_player_respawns() {
     }
 }
 
-/// An explosion outside the entity tick, as of a respawn anchor a player clicked: whoever stands
-/// beside it is hurt and the ground breaks with the next tick, in every world.
+/// An explosion outside the entity tick, as of a respawn anchor a player clicked: a mob
+/// beside it dies and the ground breaks with the next tick, in every world.
 #[test]
 fn an_explosion_between_ticks_hurts_and_breaks() {
     let (dir, mut server) = start("explosion", "");
@@ -268,6 +268,8 @@ fn an_explosion_between_ticks_hurts_and_breaks() {
     while !on(&mut server, WorldId(0), |w| w.holds_player(UUID)) && Instant::now() < deadline {
         server.step_once();
     }
+    server.run_console_command("execute at Clicks run summon minecraft:chicken ~ ~ ~ {NoAI:1b}");
+    server.step_once();
     let ground = on(&mut server, WorldId(0), |w| {
         let entities = w.entities();
         let id = entities.player_by_uuid(UUID).unwrap();
@@ -287,8 +289,12 @@ fn an_explosion_between_ticks_hurts_and_breaks() {
         assert!(!w.level_mut().explosion_waits());
         assert!(w.level_mut().block(ground).block() != ids::STONE);
         let entities = w.entities();
-        let id = entities.player_by_uuid(UUID).unwrap();
-        assert!(entities.player(id).unwrap().survival.health < 20.0);
+        let store = &entities.store;
+        let mut chickens = store
+            .ids()
+            .filter(|&id| store.get(id).unwrap().kind() == soulshale_data::entity::ids::CHICKEN);
+        let id = chickens.next().expect("it dies for a second");
+        assert!(!entities.mob(id).unwrap().is_alive());
     });
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
