@@ -606,7 +606,7 @@ codes! {
         ENDER_CRYSTAL = 8,
     }
 
-    /// What an explosion does to its blocks (`ExplosionBlocksEvent::effect`). Since 1.72.
+    /// What an explosion does to its blocks (`ExplosionBlocksEvent::effect`). Since 1.73.
     pub mod explosion_effect {
         /// It destroys them; all drop.
         DESTROY = 0,

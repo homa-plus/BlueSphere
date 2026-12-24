@@ -131,7 +131,7 @@ event_kinds! {
     /// Since 1.52. An entity is about to load its fully drawn crossbow; cancellable: it stays
     /// empty.
     EntityLoadCrossbow = 0x22D,
-    /// Since 1.72. An explosion hurt what it hit and is about to reach `blocks`; cancellable:
+    /// Since 1.73. An explosion hurt what it hit and is about to reach `blocks`; cancellable:
     /// they stay. A handler may take single ones out and change the drop chance (`amount`).
     ExplosionBlocks = 0x22E,
     /// A mob is about to change its target; cancellable.

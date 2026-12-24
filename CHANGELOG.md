@@ -308,7 +308,7 @@ version shows its section.
   prepared. Before, `Player.getFoodLevel()` and `getHealth()` failed there.
 - Items a plugin drops in the event of an explosion are in the world at once instead of after the event.
 - **Plugins get a second event of an explosion, after it hurt what it hit** (`EXPLOSION_BLOCKS`, plugin
-  ABI `soulshale.events` 1.72). It comes only when blocks are destroyed or triggered, names them and
+  ABI `soulshale.events` 1.73). It comes only when blocks are destroyed or triggered, names them and
   how likely they drop, and can keep single ones. `ENTITY_EXPLODE` stays the event before the damage.
   With the next Open Bukkit Layer `EntityExplodeEvent` and `BlockExplodeEvent` come at that point, as
   on Paper.

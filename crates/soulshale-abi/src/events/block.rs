@@ -506,7 +506,7 @@ decl! {
             pub pos: BlockPos,
             /// The charge it spreads; changeable.
             pub charge: i32,
-            /// Since 1.72. Where the charge starts: the block the mob died in.
+            /// Since 1.73. Where the charge starts: the block the mob died in.
             pub start: BlockPos,
         }
         /// `VAULT_DISPLAY_ITEM`.

@@ -591,7 +591,7 @@ interface! {
         fn border(ctx: Ctx, world: WorldHandle) -> BorderInfo [read(world)];
         /// Changes the world border as `/worldborder` (clients are told).
         fn set_border(ctx: Ctx, world: WorldHandle, border: In<BorderInfo>) [write(world)];
-        /// An explosion. Since 1.72 of the events its blocks drop as those of its source: all
+        /// An explosion. Since 1.73 of the events its blocks drop as those of its source: all
         /// without one, by `tnt_explosion_drop_decay` for TNT and its minecart, by
         /// `mob_explosion_drop_decay` for any other entity.
         fn explode(ctx: Ctx, world: WorldHandle, spec: In<ExplosionSpec>) [write(world)];

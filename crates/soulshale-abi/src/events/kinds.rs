@@ -195,7 +195,7 @@ decl! {
             /// subscribed.
             VOICE_SPEAK = 0x137,
             /// An entity is about to take damage ([`EntityDamageEvent`](crate::events::EntityDamageEvent)); cancellable.
-            /// Since 1.72 also a lying item that fire, lava, a cactus or an explosion hurts.
+            /// Since 1.73 also a lying item that fire, lava, a cactus or an explosion hurts.
             ENTITY_DAMAGE = 0x201,
             /// A mob died ([`EntityDeathEvent`](crate::events::EntityDeathEvent)).
             ENTITY_DEATH = 0x202,
@@ -379,7 +379,7 @@ decl! {
             /// ([`LoadCrossbowEvent`](crate::events::LoadCrossbowEvent)); cancellable: it stays
             /// empty and nothing is used up. Asked again every tick while it stays drawn.
             ENTITY_LOAD_CROSSBOW = 0x22D,
-            /// Since 1.72. An explosion is about to destroy or trigger blocks, after it hurt and
+            /// Since 1.73. An explosion is about to destroy or trigger blocks, after it hurt and
             /// pushed what it hit ([`ExplosionBlocksEvent`](crate::events::ExplosionBlocksEvent)).
             /// Not for an explosion that leaves the blocks alone. A handler can take single blocks
             /// out or change how likely they drop. Cancellable: every block stays and no fire
