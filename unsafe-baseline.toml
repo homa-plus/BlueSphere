@@ -42,6 +42,7 @@
 "crates/soulshale-command-exec" = 3
 # 9: lending a world's `&mut` to another thread (way H, `lend.rs`, with the soundness argument
 # in its module docs): the cast back of a frame's address and the reads of live frames.
+# 8: - the read of a serving hold's own frame, which goes through the wrapper for registered frames.
 "crates/soulshale-handover" = 8
 # 15: + `pread`/`pwrite` of the WASI backend (positional file IO; std's WASI `FileExt` is
 # unstable).
