@@ -36,8 +36,7 @@ impl GameHooks for Reported {
         _damage_type: &str,
         amount: f32,
         reductions: &DamageReductions,
-        _attacker: Option<u128>,
-        _direct: Option<u128>,
+        _by: &crate::hooks::DamagedBy,
     ) -> Option<f32> {
         self.0.lock().unwrap().push((entity, amount, *reductions));
         Some(amount)

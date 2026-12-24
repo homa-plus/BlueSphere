@@ -1053,6 +1053,21 @@ pub fn update(player: Uuid) -> Result<()> {
     raw::commands::update(player)
 }
 
+/// Says that this plugin's answers as the permission provider
+/// ([`permission_provider`](crate::slots::permission_provider)) may have changed, for one player
+/// or (`None`) for everybody, e.g. after a group changed. Call it after the change, from any
+/// thread and as often as needed: per tick each player concerned gets one
+/// [`PermissionsChanged`](crate::event::PermissionsChanged) with an empty node and its command
+/// tree once. Nothing happens for a player who is offline.
+///
+/// # Errors
+/// [`ErrorCode::Denied`](crate::ErrorCode::Denied) when another plugin or none is the permission
+/// provider, [`ErrorCode::Unsupported`](crate::ErrorCode::Unsupported) on a server before
+/// commands 1.12.
+pub fn permissions_changed(player: Option<Uuid>) -> Result<()> {
+    raw::commands::permissions_changed(player.as_ref(), true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

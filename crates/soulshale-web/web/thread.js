@@ -41,7 +41,9 @@ function run({ module, memory, kernel, tid, arg, argv, env, ids }) {
     }
     Atomics.store(ctl, 0, 1);
     kernel.postMessage(0);
-    while (Atomics.wait(ctl, 0, 1) === 'ok' && Atomics.load(ctl, 0) === 1) {}
+    while (Atomics.wait(ctl, 0, 1) === 'ok' && Atomics.load(ctl, 0) === 1) {
+      // Woken without an answer: wait on.
+    }
     const result = ctl[1];
     Atomics.store(ctl, 0, 0);
     return result;

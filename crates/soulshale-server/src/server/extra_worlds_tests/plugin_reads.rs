@@ -81,6 +81,9 @@ extern "C" fn texts() -> *const soulshale_plugin::abi::PluginInfo {
 #[test]
 fn the_console_shows_the_texts_of_plugins() {
     use soulshale_protocol::text::Component;
+    if !own_process::is_own(module_path!(), "the_console_shows_the_texts_of_plugins") {
+        return;
+    }
     let (_dir, server) = start("plugin-console-texts", "");
     let host = &server.global.plugin.plugins;
     let manifest = "id = \"texts\"\nname = \"texts\"\nversion = \"1.0.0\"\napi = \"1.0\"\nlibrary = \"texts\"\n";

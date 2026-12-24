@@ -238,8 +238,7 @@ impl GameHooks for WorldHooks {
         damage_type: &str,
         amount: f32,
         reductions: &soulshale_game::hooks::DamageReductions,
-        attacker: Option<u128>,
-        direct: Option<u128>,
+        by: &soulshale_game::hooks::DamagedBy,
     ) -> Option<f32> {
         self.hooks().entity_damage(
             world,
@@ -248,8 +247,7 @@ impl GameHooks for WorldHooks {
             damage_type,
             amount,
             reductions,
-            attacker,
-            direct,
+            by,
         )
     }
 
@@ -333,9 +331,10 @@ impl GameHooks for WorldHooks {
         hand: u32,
         item: &soulshale_game::item::ItemStack,
         block: Option<soulshale_game::hooks::InteractBlock>,
-    ) -> bool {
+        click: soulshale_game::hooks::Click,
+    ) -> soulshale_game::hooks::Click {
         self.hooks()
-            .player_interact(world, player, action, hand, item, block)
+            .player_interact(world, player, action, hand, item, block, click)
     }
 
     fn player_interact_level(
@@ -346,9 +345,10 @@ impl GameHooks for WorldHooks {
         hand: u32,
         item: &soulshale_game::item::ItemStack,
         block: Option<soulshale_game::hooks::InteractBlock>,
-    ) -> bool {
+        click: soulshale_game::hooks::Click,
+    ) -> soulshale_game::hooks::Click {
         self.hooks()
-            .player_interact_level(lent, player, action, hand, item, block)
+            .player_interact_level(lent, player, action, hand, item, block, click)
     }
 
     fn structures_locate(

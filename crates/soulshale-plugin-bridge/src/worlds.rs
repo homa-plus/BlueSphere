@@ -1178,19 +1178,16 @@ pub(super) fn strike_lightning(
     }
     let at = soulshale_base::Vec3::new(pos.x, pos.y, pos.z);
     let visual = flags & lightning_flag::VISUAL_ONLY != 0;
-    if !soulshale_game::lightning::may_strike_as(
-        level,
-        at,
-        visual,
-        soulshale_abi::events::lightning_cause::CUSTOM,
-        uuid.unwrap_or(0),
-    ) {
-        let uuid = uuid.unwrap_or_else(|| soulshale_game::seeds::new_uuid(&level.seeds));
-        return Ok(Uuid::from_u128(uuid));
-    }
-    let bolt = match uuid {
-        Some(uuid) => soulshale_game::lightning::spawn_as(level, at, visual, uuid),
-        None => soulshale_game::lightning::spawn(level, at, visual),
+    let strike = soulshale_game::lightning::Bolt {
+        uuid,
+        ..soulshale_game::lightning::Bolt::of(
+            visual,
+            soulshale_abi::events::lightning_cause::CUSTOM,
+        )
+    };
+    let bolt = match soulshale_game::lightning::strike_at(level, at, strike) {
+        Ok(bolt) => bolt,
+        Err(refused) => return Ok(Uuid::from_u128(refused)),
     };
     level
         .entities

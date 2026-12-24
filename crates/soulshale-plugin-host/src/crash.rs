@@ -169,8 +169,14 @@ pub(crate) fn enter(tag: &'static Tag, nested: bool) -> Result<Entered, Refused>
         place.store(tag, Ordering::Relaxed);
     }
     // Sequentially consistent with the plugin's `enabled` flag: either the call that follows
-    // sees that the plugin was stopped, or `threads_in` sees the call.
-    let previous = slot.plugin.swap(tag, Ordering::SeqCst);
+    // sees that the plugin was stopped, or `threads_in` sees the call. In a call that nests
+    // directly into one of the same plugin the outer one is seen already (only this thread
+    // writes its slot).
+    let previous = if slot.plugin.load(Ordering::Relaxed) == tag {
+        tag
+    } else {
+        slot.plugin.swap(tag, Ordering::SeqCst)
+    };
     Ok(Entered {
         slot,
         previous,

@@ -665,7 +665,7 @@ fn block(
         | k::LEAVES_DECAY
         | k::BLOCK_BURN => {
             let kind = e.kind;
-            let burnt = (kind == k::BLOCK_BURN).then(|| block_of(e.from.pos));
+            let source = change_source(e);
             let (old_state, new_state) = (
                 conv.state_or(e.key_state, e.key),
                 conv.state_or(e.block_state, e.state),
@@ -679,7 +679,7 @@ fn block(
                     pos: at,
                     old_state,
                     new_state,
-                    source: burnt.unwrap_or(at)
+                    source
                 }
             );
         }
@@ -711,7 +711,9 @@ fn block(
                     pos: at,
                     cause: e.cause,
                     entity: u(e.entity),
-                    player: u(e.player)
+                    player: u(e.player),
+                    has_source: u32::from(e.flags & 1 != 0),
+                    source: block_of(e.from.pos)
                 }
             );
         }
@@ -751,6 +753,17 @@ fn block(
         _ => return block_more(e, text, c, conv, h),
     }
     true
+}
+
+/// `BlockChangeEvent.source`: the fire that burns the block or the block that spreads there,
+/// else the block itself.
+fn change_source(e: &GameEvent<'_>) -> soulshale_abi::BlockPos {
+    use soulshale_abi::events::event as k;
+    if matches!(e.kind, k::BLOCK_BURN | k::BLOCK_SPREAD) {
+        block_of(e.from.pos)
+    } else {
+        pos(e.pos)
+    }
 }
 
 fn block_more(

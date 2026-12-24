@@ -41,6 +41,17 @@ pub struct NeighborUpdater {
     pub(crate) faces: FaceReads,
     /// The batch of physics events in the making, kept for its memory.
     pub(crate) batch: Vec<crate::event::PhysicsEntry>,
+    /// The level's hooks at hand for those batches: taken out while one runs, so that none
+    /// counts a reference to them.
+    pub(crate) batch_hooks: crate::state::entities::EntityHooks,
+    /// The physics event of a changed block itself, which comes right after those of its
+    /// neighbours: the batch of the last ones takes it along.
+    pub(crate) own: Option<crate::event::PhysicsEntry>,
+    /// Whether that event passed, once a batch fired it.
+    pub(crate) own_passed: Option<bool>,
+    /// The running batch ends with that event: the stack holds only updates that end with the
+    /// batch's other events ([`crate::state::Level::end_batched_updates`]).
+    pub(crate) own_last: bool,
 }
 
 /// The blocks a multi-neighbour update read around its source (`center`) while reads were

@@ -257,3 +257,45 @@ fn a_plugin_decides_where_a_player_respawns() {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+/// An explosion outside the entity tick, as of a respawn anchor a player clicked: a mob
+/// beside it dies and the ground breaks with the next tick, in every world.
+#[test]
+fn an_explosion_between_ticks_hurts_and_breaks() {
+    let (dir, mut server) = start("explosion", "");
+    let _inbound = server.join_unread("Clicks", UUID, None, 2);
+    let deadline = Instant::now() + WAIT;
+    while !on(&mut server, WorldId(0), |w| w.holds_player(UUID)) && Instant::now() < deadline {
+        server.step_once();
+    }
+    server.run_console_command("execute at Clicks run summon minecraft:chicken ~ ~ ~ {NoAI:1b}");
+    server.step_once();
+    let ground = on(&mut server, WorldId(0), |w| {
+        let entities = w.entities();
+        let id = entities.player_by_uuid(UUID).unwrap();
+        let pos = entities.store.get(id).unwrap().pos();
+        let anchor = BlockPos::containing(pos.x + 1.0, pos.y, pos.z);
+        let ground = anchor.offset(0, -1, 0);
+        let level = w.level_mut();
+        level.set_block(ground, ids::STONE.default_state(), update::ALL);
+        let center = soulshale_base::Vec3::new(pos.x + 1.0, pos.y + 0.5, pos.z);
+        let breaks = soulshale_gamedata::explosion::BlockInteraction::Destroy;
+        level.explode(None, None, center, 5.0, breaks);
+        assert!(level.explosion_waits());
+        ground
+    });
+    server.step_once();
+    on(&mut server, WorldId(0), |w| {
+        assert!(!w.level_mut().explosion_waits());
+        assert!(w.level_mut().block(ground).block() != ids::STONE);
+        let entities = w.entities();
+        let store = &entities.store;
+        let mut chickens = store
+            .ids()
+            .filter(|&id| store.get(id).unwrap().kind() == soulshale_data::entity::ids::CHICKEN);
+        let id = chickens.next().expect("it dies for a second");
+        assert!(!entities.mob(id).unwrap().is_alive());
+    });
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -205,7 +205,7 @@ fn camel_passenger_point(
 }
 
 /// Sends `set_passengers` of `vehicle` to the players that see it.
-fn send_passengers(ents: &Entities, env: &mut Env<'_>, vehicle: EntityId) {
+pub fn send_passengers(ents: &Entities, env: &mut Env<'_>, vehicle: EntityId) {
     let Some(packet) = set_passengers(ents, vehicle) else {
         return;
     };

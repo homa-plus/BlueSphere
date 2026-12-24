@@ -146,7 +146,8 @@ export async function startServer({ bytes, module, limits, maximum, spawn, chann
         const { id, result, error } = message.answer;
         const call = pending.get(id);
         pending.delete(id);
-        if (call) error === undefined ? call.resolve(result) : call.reject(Object.assign(new Error(error.message), error));
+        if (call && error === undefined) call.resolve(result);
+        else if (call) call.reject(Object.assign(new Error(error.message), error));
       }
     });
     if (kernel.addEventListener) kernel.addEventListener('error', failed);

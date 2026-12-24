@@ -338,6 +338,22 @@ fn mob_entity_data(
     mob_data(out, mob, arrows, all, (as_player, riptide));
 }
 
+/// Whether the player with this id uses an item, for its own client.
+pub(crate) fn using_item(
+    network_id: i32,
+    using: Option<crate::player::using::UsingItem>,
+) -> SetEntityData {
+    let mut items = Vec::new();
+    item(&mut items, data_id::LIVING_FLAGS, serializer::BYTE, |o| {
+        o.push(crate::player::using::living_flags(using));
+    });
+    items.push(0xFF);
+    SetEntityData {
+        entity_id: network_id,
+        items: RawBytes(items),
+    }
+}
+
 /// The player items of [`entity_data`].
 #[inline]
 fn player_entity_data(

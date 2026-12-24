@@ -141,7 +141,7 @@ pub(super) fn prepare_with(
     // Without a session [`open_with`] follows at once and turns a spectator away.
     if unlocked && (session != 0 || !who.spectator) {
         let menu = std::mem::replace(&mut inv.container, open);
-        unlocked = unpack_loot(inv, level, storage, request.player, who.spectator, sink);
+        unlocked = unpack_loot(inv, level, storage, request.player, who, sink);
         open = std::mem::replace(&mut inv.container, menu);
     }
     if unlocked {

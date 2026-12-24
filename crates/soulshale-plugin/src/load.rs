@@ -72,7 +72,7 @@ impl<P: Send + 'static, M: Mode<P>> Load<P, M> {
     }
 
     /// Subscribes to a plugin event by name (`myplugin:thing`), fired by any plugin with
-    /// [`Ctx::fire`].
+    /// [`Ctx::fire`]. For events published with [`Ctx::publish`] take [`Load::on_plugin_event`].
     pub fn on_custom(&mut self, name: &str) -> Result<On<'_, P, M, Custom>> {
         let kind = self.event_kind(name)?;
         Ok(On {
@@ -222,6 +222,19 @@ impl<P: Send + 'static, M: Mode<P>, E: EventKind> On<'_, P, M, E> {
     /// such a call is refused, so nested handlers of serialized plugins should not need it.
     pub fn nested(mut self) -> Self {
         self.flags |= abi::events::subscribe_flag::NESTED;
+        self
+    }
+
+    /// Starts the handler at rest: the server builds no event for it until
+    /// [`Subscription::set_armed`] arms it. A server before events 1.67 refuses such a handler.
+    pub fn rested(mut self) -> Self {
+        self.flags |= abi::events::subscribe_flag::RESTED;
+        self
+    }
+
+    /// Adds flags of the ABI ([`abi::events::subscribe_flag`]).
+    pub(crate) fn with_flags(mut self, flags: u32) -> Self {
+        self.flags |= flags;
         self
     }
 

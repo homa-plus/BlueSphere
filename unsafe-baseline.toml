@@ -102,7 +102,10 @@
 # 363: + the call of `chunks.capture_read` in `ChunkCapture::read`.
 # 368: + area protection (`services/area.rs`): the provider's registration and C callback with its data
 # and the host's masks, and the box taken back when the host refuses it, like the other contracts.
-"crates/soulshale-plugin" = 368
+# 385: + functions plugins offer each other (`calls/`): the three C callbacks with the reads of their
+# records, the calls that pass borrowed bytes, and the reads of the listed functions, whose records
+# may be longer than this SDK's.
+"crates/soulshale-plugin" = 385
 # 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
 # 29: + the test level that answers a plugin's chunk calls (`chunk_batch/sdk_tests.rs`): the
 # host's `read_batch` and `write_batch`, as `chunks.rs` calls them for a world.

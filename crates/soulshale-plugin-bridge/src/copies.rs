@@ -6,7 +6,7 @@
 use std::hash::BuildHasher;
 
 use soulshale_abi::blocks::BlockUpdate;
-use soulshale_abi::entities::SpawnSpec;
+use soulshale_abi::entities::{SpawnSpec, SpawnedEntity};
 use soulshale_abi::inventories::{Holder, SlotContent};
 use soulshale_abi::{
     BlockBox, BlockPos, BlockState, ItemStack, Str, Uuid, WorldHandle, item_stack,
@@ -306,6 +306,21 @@ impl api::EntitiesWrite for Probe<'_> {
 
     fn spawn_prepared(&mut self, world: WorldHandle, draft: u64, spec: &SpawnSpec) -> Result<Uuid> {
         self.spawned(world, Some(draft), spec);
+        self.refused()
+    }
+
+    fn spawn_list(
+        &mut self,
+        _world: WorldHandle,
+        entities: &[u8],
+        _offset: BlockPos,
+        _flags: u32,
+        _out: &mut dyn FnMut(&SpawnedEntity),
+    ) -> Result<()> {
+        for mut entity in crate::entity_lists::parse(entities).unwrap_or_default() {
+            // The type is the `id` of the data.
+            self.strip(&mut entity.nbt);
+        }
         self.refused()
     }
 

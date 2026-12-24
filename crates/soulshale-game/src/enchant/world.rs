@@ -243,20 +243,12 @@ fn apply_summon(level: &mut Level, a: &EnchantAction, summon: &Summon) -> Option
     let yaw =
         soulshale_base::math::wrap_degrees_f(RandomSource::next_float(level.random()) * 360.0);
     if kind == names::entity_type::LIGHTNING_BOLT {
-        if !Game::may_strike(
-            level,
-            a.pos,
-            false,
-            crate::hooks::codes::lightning_cause::TRIDENT,
-        ) {
-            return None;
-        }
-        let bolt = Game::lightning_spawn(level, a.pos, false);
-        let cause = a.owner.filter(|&o| level.entities.player(o).is_some());
-        if let Some(b) = level.entities.bolt_mut(bolt) {
-            b.cause = cause;
-        }
-        return Some(bolt);
+        let trident = crate::hooks::codes::lightning_cause::TRIDENT;
+        let bolt = crate::lightning::Bolt {
+            by: a.owner.filter(|&o| level.entities.player(o).is_some()),
+            ..crate::lightning::Bolt::of(false, trident)
+        };
+        return Game::strike_at(level, a.pos, bolt);
     }
     let mut nbt = soulshale_nbt::Compound::new();
     nbt.insert("id", kind.as_str());

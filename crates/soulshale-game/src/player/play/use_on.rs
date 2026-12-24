@@ -3,7 +3,7 @@
 use super::super::sink::PacketSink;
 use super::{
     Digging, LevelReader, PlayContext, Swing, after_item_use, any_block_use, block_effects,
-    block_update, build_limit_message, can_light, dig_events, direction_wrapped, events_ids,
+    block_update, build_limit_message, can_light, click, dig_events, direction_wrapped, events_ids,
     hand_index, has_use_action, is_game_master_block, item_use, menu_loot_ready, open_menu,
     relative, use_ender_eye, was_block_placement_attempt, wear,
 };
@@ -91,28 +91,7 @@ impl Digging {
             } else if awaiting_teleport || !ctx.level.within_border(pos) {
                 // `mayInteract` refuses: Vanilla answers with the build limit message.
                 build_limit_message(sink, true, max_y);
-            } else if !ctx.interact_in_packet(
-                crate::hooks::codes::interact::USE_ON_BLOCK,
-                p.hand,
-                Some((
-                    pos,
-                    Direction::ALL
-                        .iter()
-                        .position(|&d| d == face)
-                        .and_then(|i| u32::try_from(i).ok())
-                        .unwrap_or(0),
-                    ctx.level.block(pos),
-                    Some(soulshale_base::Vec3::new(
-                        f64::from(p.cursor_x),
-                        f64::from(p.cursor_y),
-                        f64::from(p.cursor_z),
-                    )),
-                )),
-                motion,
-            ) {
-                // A plugin cancelled the use: the block updates below correct the client.
-                self.plugin_denied = true;
-            } else {
+            } else if let Some(items) = self.ask_click(ctx, p, face, motion, sink) {
                 let before = match p.hand {
                     Hand::MainHand => ctx.inventory.selected_item().clone(),
                     Hand::OffHand => ctx.inventory.offhand.clone(),
@@ -120,7 +99,8 @@ impl Digging {
                 self.use_before = before.item;
                 self.item_used = false;
                 self.swing_server = false;
-                let swings = self.use_item_on_block(ctx, p.hand, pos, face, hit, p.inside, sink);
+                let swings =
+                    self.use_item_on_block(ctx, p.hand, pos, face, hit, (p.inside, items), sink);
                 if self.item_used {
                     after_item_use(ctx, p.hand, &before, sink);
                 }
@@ -157,12 +137,55 @@ impl Digging {
                 block_update(sink, ctx.level, relative(pos, face));
             }
             if std::mem::take(&mut self.plugin_denied) {
-                ctx.inventory.send_all(sink);
+                click::resync(ctx, sink);
             }
         }
     }
 
-    /// `ServerPlayerGameMode.useItemOn`; returns whether the hand swings for others.
+    /// `PLAYER_INTERACT` of the click on a block: `None` when plugins refuse the block (the
+    /// block updates after it correct the client), else whether the item may be used on it.
+    fn ask_click(
+        &mut self,
+        ctx: &mut PlayContext<'_>,
+        p: &soulshale_protocol::packets::play::serverbound::UseItemOn,
+        face: Direction,
+        motion: Option<super::PacketMotion<'_>>,
+        sink: &dyn PacketSink,
+    ) -> Option<bool> {
+        self.refused_item = None;
+        if !ctx.hooks.wants(crate::hooks::EventKind::PlayerInteract) {
+            return Some(true);
+        }
+        let state = ctx.level.block(p.pos);
+        let before = click::refused_before(ctx, p.pos, state, &item_use::held(ctx, p.hand));
+        let face = Direction::ALL.iter().position(|&d| d == face);
+        let click = ctx.interact_in_packet(
+            crate::hooks::codes::interact::USE_ON_BLOCK,
+            p.hand,
+            Some((
+                p.pos,
+                face.and_then(|i| u32::try_from(i).ok()).unwrap_or(0),
+                state,
+                Some(Vec3::new(
+                    f64::from(p.cursor_x),
+                    f64::from(p.cursor_y),
+                    f64::from(p.cursor_z),
+                )),
+            )),
+            motion,
+            before,
+        );
+        self.note_refused_item(ctx, p.pos, p.hand, (before, click));
+        if click.refuses_block() && (click.cancelled || !before.refuses_block()) {
+            self.refuse_block(ctx, (p.hand, p.pos, state), click, sink);
+            return None;
+        }
+        // The use itself refuses an item on cooldown.
+        Some(!click.refuses_item() || before.refuses_item())
+    }
+
+    /// `ServerPlayerGameMode.useItemOn`; returns whether the hand swings for others. Without
+    /// `items` a plugin refused the item in the hand: only the block reacts.
     #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn use_item_on_block(
         &mut self,
@@ -171,7 +194,7 @@ impl Digging {
         pos: BlockPos,
         face: Direction,
         hit: Vec3,
-        inside: bool,
+        (inside, items): (bool, bool),
         sink: &dyn PacketSink,
     ) -> bool {
         let state = ctx.level.block(pos);
@@ -204,6 +227,10 @@ impl Digging {
             ControlFlow::Continue(stack) => stack,
         };
         if stack.is_empty() {
+            return false;
+        }
+        if !items {
+            self.plugin_denied = true;
             return false;
         }
         // `useItemOn`: an item on cooldown is not used on the block.

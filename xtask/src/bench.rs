@@ -1200,6 +1200,31 @@ fn headline(scenario: &Scenario, r: &Value) -> Value {
     }
 }
 
+/// The value the scatter of repeated runs and the gate's band are judged by: the headline, for
+/// `weak` the highest MSPT p99 of its steps. Its headline is one tick of 2 400, which scatters by
+/// 30 % and more while the server is as fast as before.
+fn judged(scenario: &Scenario, r: &Value) -> Value {
+    if scenario.name == "weak" {
+        highest_p99(r)
+    } else {
+        r["headline"].clone()
+    }
+}
+
+/// The highest MSPT p99 of a result's steps; the median over its quiet runs when it was repeated.
+fn highest_p99(r: &Value) -> Value {
+    if let Some(runs) = r["repeats"]["p99"].as_array() {
+        return median(runs.iter().filter_map(Value::as_f64).collect()).into();
+    }
+    r["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s["mspt"]["p99"].as_f64())
+        .reduce(f64::max)
+        .into()
+}
+
 fn java_heap(profile: &str) -> &'static str {
     if profile == "1c1g" {
         "-Xms256M -Xmx640M"

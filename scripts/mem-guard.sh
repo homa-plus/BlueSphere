@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Source this file (`. scripts/mem-guard.sh`) before a check on a shared build machine. It makes
 # the cargo commands that follow robust against memory pressure from other work on the machine,
 # without checking less:

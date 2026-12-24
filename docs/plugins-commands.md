@@ -78,13 +78,14 @@ The first word of a command belongs to one plugin, or to the server. `load.comma
 |---|---|
 | This plugin (also from `load.command`) | `ctx.command` replaces the old command. In `load` the first one stays. |
 | The server | The plugin's command gets the name, and the server's stays as `minecraft:<name>`: with a plugin's `/tp`, Vanilla's is `/minecraft:tp`. The server gets its name back when the plugin is removed. |
-| The server, for a command that runs it: `/stop`, `/reload`, `/save-all`, `/save-on`, `/save-off`, `/op`, `/deop`, `/kick`, `/ban`, `/ban-ip`, `/banlist`, `/pardon`, `/pardon-ip`, `/whitelist` | With `commands.bukkit-commands`, which most profiles turn on, the server keeps it, and the plugin's command has no name. Without it, the plugin gets the name as above. |
 | The server, and the plugin is a WebAssembly plugin | The plugin's command becomes `<plugin id>:<name>`. |
 | Another plugin | The other plugin keeps it, and this command has no name. It gets the name once the other one is removed. |
 
 After a plugin took the name of a server command:
 
 - Players, the console and command blocks run the plugin's command, as on Paper.
+- This is so for every name, also `/stop`, `/op` and `/ban`. Hosting panels often send `stop` to the
+  console, so take such a name only on purpose ([what panels send then](commands.md#names-plugins-take)).
 - Functions of data packs still run the server's command, as on Paper. Nobody has to change a data
   pack because of a plugin.
 - `commands.blocked` blocks both commands.
@@ -146,6 +147,30 @@ for a while (0 ticks: until it is revoked, the player leaves or the plugin is di
 grants answer before the permission provider, the latest grant of a node wins.
 `revoke(grant)` ends one early. Each change sends the player its command tree again and fires
 `event::PermissionsChanged` (granted, revoked, expired).
+
+A permission plugin (the server's permission provider) calls
+`soulshale_plugin::permissions_changed(Some(player))` after it changed what it answers for a
+player, or `permissions_changed(None)` when it may concern everybody, for example after a group
+changed (commands 1.12, from any thread). Only the registered provider may do so; other plugins get
+`DENIED`. All calls up to the next tick count as one:
+
+- Each online player concerned gets one `event::PermissionsChanged` with the change `ANNOUNCED` and
+  an **empty node**: any node may have changed.
+- Each gets its command tree again once. When many players are concerned, the trees go out over
+  several ticks.
+
+A plugin that remembers answers of `has_permission` forgets those of the player when the node is
+empty, and else only the one of the node:
+
+```rust
+load.on::<event::PermissionsChanged>().handle(|plugin, _, e| {
+    match e.node() {
+        "" => plugin.answers.forget_player(e.player()),
+        node => plugin.answers.forget(e.player(), node),
+    }
+    Ok(())
+})?;
+```
 
 A plugin another plugin hosts in a sandbox (a WebAssembly plugin) registers and grants only nodes
 that do not belong to somebody else: the server's (`minecraft.…`, `bukkit.…`, `soulshale.…`),

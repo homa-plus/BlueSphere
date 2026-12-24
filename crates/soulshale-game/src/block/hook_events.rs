@@ -30,12 +30,43 @@ pub fn state_text(state: BlockState) -> String {
 }
 
 /// Whether plugins let the block at `pos` become `new` (`kind` one of `BLOCK_GROW`,
-/// `BLOCK_FORM`, `BLOCK_SPREAD`, `BLOCK_FADE`: `pos`, `key` the old state, `state` the new
-/// one). `true` when no plugin listens.
+/// `BLOCK_FORM`, `BLOCK_FADE`: `pos`, `key` the old state, `state` the new one; for
+/// `BLOCK_SPREAD` see [`may_spread`]). `true` when no plugin listens.
 #[inline]
 pub fn allows(
     level: &mut Level,
     kind: crate::hooks::EventKind,
+    pos: BlockPos,
+    new: BlockState,
+) -> bool {
+    change_event(level, kind, pos, pos, new)
+}
+
+/// Whether plugins let the block at `source` spread to `pos`, which becomes `new`
+/// (`BLOCK_SPREAD`, Bukkit's `BlockSpreadEvent`). `true` when no plugin listens.
+#[inline]
+pub fn may_spread(level: &mut Level, source: BlockPos, pos: BlockPos, new: BlockState) -> bool {
+    change_event(level, EventKind::BlockSpread, source, pos, new)
+}
+
+/// `level.setBlock(pos, new, flags)` of a block that spreads from `source` unless a plugin
+/// cancels it ([`may_spread`]); `false` when cancelled or nothing changed.
+#[inline]
+pub fn spread(
+    level: &mut Level,
+    source: BlockPos,
+    pos: BlockPos,
+    new: BlockState,
+    flags: u32,
+) -> bool {
+    may_spread(level, source, pos, new) && level.set_block(pos, new, flags)
+}
+
+#[inline]
+fn change_event(
+    level: &mut Level,
+    kind: EventKind,
+    source: BlockPos,
     pos: BlockPos,
     new: BlockState,
 ) -> bool {
@@ -44,6 +75,7 @@ pub fn allows(
         Some(hooks) => {
             let mut ev = Event {
                 pos,
+                from: crate::hooks::Place::at(crate::game_events::center(source)),
                 key: state_text(level.block(pos)),
                 state: Some(new),
                 ..Event::new(kind)
@@ -84,7 +116,15 @@ pub fn set_block_and_update(
 #[inline]
 pub fn may_ignite(level: &Level, pos: BlockPos, cause: u32, entity: u128, player: u128) -> bool {
     let world = crate::hooks::HookWorld::of(level);
-    ignite_event(level, world, pos, cause, entity, player)
+    ignite_event(level, world, pos, cause, entity, player, None)
+}
+
+/// [`may_ignite`] of a fire that the block at `source` lights (lava, spreading fire, a
+/// dispenser).
+#[inline]
+pub fn block_may_ignite(level: &Level, pos: BlockPos, cause: u32, source: BlockPos) -> bool {
+    let world = crate::hooks::HookWorld::of(level);
+    ignite_event(level, world, pos, cause, 0, 0, Some(source))
 }
 
 /// [`may_ignite`] in the tick of the entity `entity`, with `entities` taken out of `level`.
@@ -97,7 +137,7 @@ pub fn entity_may_ignite(
     entity: u128,
 ) -> bool {
     let world = crate::hooks::HookWorld::split(level, entities);
-    ignite_event(level, world, pos, cause, entity, 0)
+    ignite_event(level, world, pos, cause, entity, 0, None)
 }
 
 #[inline]
@@ -108,12 +148,16 @@ fn ignite_event(
     cause: u32,
     entity: u128,
     player: u128,
+    source: Option<BlockPos>,
 ) -> bool {
     match level.hooks_for(EventKind::BlockIgnite) {
         None => true,
         Some(hooks) => {
+            let from = crate::game_events::center(source.unwrap_or(pos));
             let mut ev = Event {
                 pos,
+                flags: u32::from(source.is_some()),
+                from: crate::hooks::Place::at(from),
                 cause,
                 entity,
                 player,

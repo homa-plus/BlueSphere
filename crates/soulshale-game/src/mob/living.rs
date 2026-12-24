@@ -993,28 +993,30 @@ pub(super) fn check_fall_damage(
                 pos,
                 Some(on_state),
             );
+            let fell = DamageSource::of(t.env.types.fall);
             match t.env.facts.landing(on_state) {
                 Landing::Fall(m) => {
-                    cause_fall_damage(t, distance, m);
+                    cause_fall_damage(t, distance, m, fell);
                 }
                 // `SlimeBlock.fallOn`: mobs never suppress the bounce.
                 Landing::Slime => {
-                    cause_fall_damage(t, distance, 0.0);
+                    cause_fall_damage(t, distance, 0.0, fell);
                 }
                 Landing::Honey => {
                     // `HoneyBlock.fallOn`.
                     kinds::play_sound(t, names::sound_event::BLOCK_HONEY_BLOCK_SLIDE, 1.0, 1.0);
                     let id = t.id;
                     entity_event(t, id, 54);
-                    if cause_fall_damage(t, distance, 0.2) && t.exists() {
+                    if cause_fall_damage(t, distance, 0.2, fell) && t.exists() {
                         kinds::play_sound(t, names::sound_event::BLOCK_HONEY_BLOCK_FALL, 0.5, 0.75);
                     }
                 }
                 Landing::Stalagmite => {
-                    cause_fall_damage(t, distance + 2.5, 2.0);
+                    let source = DamageSource::of_block(t.env.types.stalagmite, on_pos);
+                    cause_fall_damage(t, distance + 2.5, 2.0, source);
                 }
                 Landing::Bed => {
-                    cause_fall_damage(t, distance * f64::from(1.0_f32 - 0.5), 1.0);
+                    cause_fall_damage(t, distance * f64::from(1.0_f32 - 0.5), 1.0, fell);
                 }
                 Landing::Farmland => {
                     // `FarmlandBlock.fallOn`: the level random decides, mob griefing allows.
@@ -1031,7 +1033,7 @@ pub(super) fn check_fall_damage(
                                 .push(super::WorldAction::TrampleFarmland(on_pos, id, None));
                         }
                     }
-                    cause_fall_damage(t, distance, 1.0);
+                    cause_fall_damage(t, distance, 1.0, fell);
                 }
                 Landing::PowderSnow => {
                     // `PowderSnowBlock.fallOn`: no damage, only the fall sound.
@@ -1083,7 +1085,12 @@ fn fall_particles(t: &mut Tick<'_, '_>, distance: f64, on_state: BlockState, on_
 }
 
 /// `LivingEntity.causeFallDamage`; returns whether the mob took damage.
-fn cause_fall_damage(t: &mut Tick<'_, '_>, distance: f64, multiplier: f32) -> bool {
+fn cause_fall_damage(
+    t: &mut Tick<'_, '_>,
+    distance: f64,
+    multiplier: f32,
+    source: DamageSource,
+) -> bool {
     if t.mob_ref().kind.fall_damage_immune(t.level.game_data()) {
         return false;
     }
@@ -1093,7 +1100,7 @@ fn cause_fall_damage(t: &mut Tick<'_, '_>, distance: f64, multiplier: f32) -> bo
     let horse = crate::mob::fam::companion::is_horse(kind)
         || matches!(kind, super::Kind::Camel | super::Kind::CamelHusk);
     if !horse {
-        propagate_fall(t, distance, multiplier);
+        propagate_fall(t, distance, multiplier, source);
     }
     let attrs = t.mob_ref().attrs;
     let power = distance + 1.0e-6 - attrs.safe_fall_distance;
@@ -1106,10 +1113,9 @@ fn cause_fall_damage(t: &mut Tick<'_, '_>, distance: f64, multiplier: f32) -> bo
         };
         kinds::play_sound(t, sound, 1.0, 1.0);
         play_block_fall_sound(t);
-        let source = DamageSource::of(t.env.types.fall);
         let hurt = hurt_self(t, source, damage as f32);
         if horse && t.exists() {
-            propagate_fall(t, distance, multiplier);
+            propagate_fall(t, distance, multiplier, source);
         }
         kinds::on_fall_damage(t, distance);
         return hurt;
@@ -1119,7 +1125,7 @@ fn cause_fall_damage(t: &mut Tick<'_, '_>, distance: f64, multiplier: f32) -> bo
 }
 
 /// `Entity.propagateFallToPassengers`: every passenger takes the fall too.
-fn propagate_fall(t: &mut Tick<'_, '_>, distance: f64, multiplier: f32) {
+fn propagate_fall(t: &mut Tick<'_, '_>, distance: f64, multiplier: f32, source: DamageSource) {
     let passengers = t.ents.passengers_of(t.id).to_vec();
     for p in passengers {
         if t.ents.mob(p).is_some() {
@@ -1130,10 +1136,9 @@ fn propagate_fall(t: &mut Tick<'_, '_>, distance: f64, multiplier: f32) {
                 cx: &mut *t.cx,
                 id: p,
             };
-            cause_fall_damage(&mut pt, distance, multiplier);
+            cause_fall_damage(&mut pt, distance, multiplier, source);
         } else if t.ents.player(p).is_some() {
-            let kind = t.env.types.fall;
-            crate::survival::player::passenger_fall(t.ents, t.env, p, distance, multiplier, kind);
+            crate::survival::player::passenger_fall(t.ents, t.env, p, distance, multiplier, source);
         }
     }
 }

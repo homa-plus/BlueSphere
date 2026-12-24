@@ -52,6 +52,8 @@ pub trait LiveLevel {
     fn schedule_fluid_tick(&mut self, pos: BlockPos, fluid: FluidTickKind, delay: i32);
     /// The block at `pos`, for reads beyond the region's copies.
     fn block(&self, pos: BlockPos) -> BlockState;
+    /// `updateNeighborsAt(pos, block)`.
+    fn update_neighbours(&mut self, _pos: BlockPos, _block: BlockId) {}
     /// The blocks the world changed since the last call, with their states now.
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>);
 }
@@ -76,6 +78,10 @@ pub struct Write {
     pub old: BlockState,
     /// The update flags.
     pub flags: i32,
+    /// The last step of a template's block, `updateFromNeighbourShapes` and then
+    /// `updateNeighborsAt`: these updates change blocks the copy knows nothing about, so a live
+    /// world finds the shape itself. `state` is the shape in the copy.
+    pub settles: bool,
 }
 
 /// The chunks beyond the region a features step may still read: Vanilla's step requires the
@@ -268,6 +274,7 @@ impl<'a> WorldGenRegion<'a> {
                 state,
                 old,
                 flags: flags::SECTION,
+                settles: false,
             });
         }
     }
@@ -286,6 +293,39 @@ impl<'a> WorldGenRegion<'a> {
     /// their shapes and those of their neighbours.
     pub(crate) fn end_template_blocks(&mut self) {
         self.template_writes = self.journal.as_ref().map_or(0, Vec::len);
+    }
+
+    /// Whether the writes are recorded for a live world ([`Self::record_writes`]).
+    pub(crate) fn records_writes(&self) -> bool {
+        self.journal.is_some()
+    }
+
+    /// The last step of a template's block at `pos` ([`Write::settles`]), whose shape among its
+    /// neighbours is `state`; `updateNeighborsAt` does nothing during generation.
+    pub(crate) fn settle_template_block(
+        &mut self,
+        pos: BlockPos,
+        old: BlockState,
+        state: BlockState,
+        update_flags: i32,
+    ) {
+        let journal = self.journal.take();
+        if old != state {
+            self.set_block(pos, state, update_flags);
+        }
+        self.journal = journal;
+        if let Some(journal) = &mut self.journal {
+            journal.push(Write {
+                pos,
+                state,
+                old,
+                flags: update_flags,
+                settles: true,
+            });
+        } else if let Some(live) = self.live.as_deref_mut() {
+            live.update_neighbours(pos, state.block());
+            self.mirror_live();
+        }
     }
 
     /// How many of the recorded writes placed the template's own blocks, the first ones.
@@ -704,6 +744,7 @@ impl<'a> WorldGenRegion<'a> {
                 state,
                 old,
                 flags: update_flags,
+                settles: false,
             });
         }
         true

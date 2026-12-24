@@ -163,7 +163,8 @@ jobs:
       - name: Tools present
         run: bash scripts/ci-tools.sh cargo-fmt
       # The workflows (actionlint, with shellcheck over every `run:`), rustup installs that
-      # silently skip components and keys Cargo ignores in a Cargo.toml; about 1 s.
+      # silently skip components, keys Cargo ignores in a Cargo.toml, and the Python (ruff),
+      # JavaScript (oxlint) and shell scripts (shellcheck); a few seconds.
       - run: python3 scripts/ci-lint.py
       - run: cargo fmt --all --check
       - run: cargo fmt --check --manifest-path fuzz/Cargo.toml

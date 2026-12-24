@@ -175,6 +175,7 @@ fn the_menu_of_a_chest_minecart_leaves_the_players_readable() {
         infinite: false,
         disconnected: false,
         enchantment_seed: 0,
+        luck: 0.0,
     };
     let mut drops = Vec::new();
     taken.data.acting(&mut level, me, |p, level| {
@@ -214,10 +215,11 @@ impl GameHooks for Move {
         _: u32,
         _: &ItemStack,
         _: Option<crate::hooks::InteractBlock>,
-    ) -> bool {
+        click: crate::hooks::Click,
+    ) -> crate::hooks::Click {
         let moved = lent.teleport(crate::hooks::Place::looking(TO, 0.0, 0.0));
         self.answers.lock().unwrap().push((action, moved));
-        true
+        click
     }
 }
 

@@ -108,8 +108,7 @@ impl JavaMath {
             .filter_map(soulshale_platform::env::var_os)
             .map(|home| PathBuf::from(home).join("bin"));
         let path: Vec<PathBuf> = soulshale_platform::env::var_os("PATH")
-            .map(|p| soulshale_platform::env::split_paths(&p).collect())
-            .unwrap_or_default();
+            .map_or_default(|p| soulshale_platform::env::split_paths(&p).collect());
         homes
             .chain(path)
             .map(|dir| dir.join(&exe))

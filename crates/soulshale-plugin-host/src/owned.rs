@@ -55,6 +55,7 @@ impl Inner {
             player_data: _,
             data_packs: _,
             // No plugin's own.
+            announced_permissions: _,
             index: _,
             dir: _,
             settings: _,
