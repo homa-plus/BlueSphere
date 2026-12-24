@@ -57,7 +57,13 @@ fn fire_custom(
         .and_then(|c| crate::context::reborrow(&mut c.world));
     inner
         .fire_custom(index, source, data, world, false)
-        .map_err(crate::api::Error::from)
+        .map_err(|code| match code {
+            soulshale_abi::interop::interop_status::BUSY => crate::api::Error::new(
+                code,
+                "a plugin that hears the event is at work and this call must not wait, so nobody heard it",
+            ),
+            code => code.into(),
+        })
 }
 
 impl EventsHost for crate::api::HostCall<'_> {
