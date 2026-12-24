@@ -11,10 +11,14 @@ use soulshale_world::entity::EntityId;
 use super::ItemData;
 use crate::state::damage::{DamageKind, DamageTypes};
 
+/// The place and the motion of the item.
+type Moving = (Vec3, Vec3);
+/// The damage that is left; `None` when cancelled.
+type Left = Option<f32>;
+
 /// The damage plugins leave of an amount of a kind that a block (`None` for burning) deals to
 /// the item at a place with a motion ([`super::FireWorld::harm`]); `None` when cancelled.
-pub type DamageVeto<'a> =
-    dyn Fn((Vec3, Vec3), DamageKind, f32, Option<BlockPos>) -> Option<f32> + 'a;
+pub type DamageVeto<'a> = dyn Fn(Moving, DamageKind, f32, Option<BlockPos>) -> Left + 'a;
 
 /// The plugins' `ENTITY_DAMAGE` of the item entity `id` of `entities` during its tick, which
 /// keeps the item's data apart and its place and motion in locals until it ends: the handlers
@@ -24,7 +28,7 @@ pub fn damage_veto<'a>(
     entities: &'a crate::state::Entities,
     types: &'a DamageTypes,
     id: EntityId,
-) -> Option<impl Fn((Vec3, Vec3), DamageKind, f32, Option<BlockPos>) -> Option<f32> + 'a> {
+) -> Option<impl Fn(Moving, DamageKind, f32, Option<BlockPos>) -> Left + 'a> {
     let hooks = entities.hooks_for(crate::hooks::EventKind::EntityDamage)?;
     let uuid = entities.store.get(id)?.uuid();
     Some(move |(pos, velocity), kind, amount, block| {
