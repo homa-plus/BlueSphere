@@ -48,6 +48,10 @@ impl PlayLevel for TestLevel {
     fn level_mut(&mut self) -> Option<&mut Level> {
         self.world.as_deref_mut()
     }
+    fn hook_world(&self) -> crate::hooks::HookWorld<'_> {
+        self.level()
+            .map_or(crate::hooks::HookWorld::NONE, crate::hooks::HookWorld::of)
+    }
     fn seeds(&self) -> &crate::seeds::Seeds {
         &self.seeds
     }
@@ -172,7 +176,7 @@ fn with_ctx(
 }
 
 /// [`with_ctx`] with plugin hooks.
-fn with_hooks(
+pub(super) fn with_hooks(
     game_data: Option<&soulshale_gamedata::GameData>,
     level: &mut TestLevel,
     game_mode: GameMode,
