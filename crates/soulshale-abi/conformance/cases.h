@@ -737,6 +737,7 @@ static void conf_fill_CallRequest(ConfCall *c, SoulCallRequest *r) {
     r->identity = (uint32_t)conf_uint(c, sizeof(uint32_t));
     r->function = (uint64_t)conf_uint(c, sizeof(uint64_t));
     r->data = conf_bytes(c);
+    r->flags = (uint32_t)conf_uint(c, sizeof(uint32_t));
 }
 static void conf_fill_ChatSpec(ConfCall *c, SoulChatSpec *r) {
     memset(r, 0, sizeof *r);
