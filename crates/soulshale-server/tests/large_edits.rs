@@ -16,6 +16,7 @@ use std::io;
 use std::time::{Duration, Instant};
 
 use memory_stream::Mem;
+use soulshale_base::ChunkPos;
 use soulshale_chunk::Section;
 use soulshale_data::block::{BlockState, ids as block};
 use soulshale_game::level::BlockEntity;
@@ -34,11 +35,16 @@ use soulshale_protocol::text::Component;
 use soulshale_protocol::types::{GameProfile, Uuid};
 use soulshale_server::{ServerBuilder, ServerHandle, VirtualOpener, WorldId};
 
+/// Creative: the edits bury the player, which would suffocate on a slow machine and then get no
+/// more chunks.
 const PROPERTIES: &str = "view-distance=4\nsimulation-distance=4\nspawn-protection=0\n\
+    gamemode=creative\n\
     level-seed=1194\nlevel-type=minecraft:flat\ngenerate-structures=false\n\
     generator-settings={\"layers\":[{\"block\":\"minecraft:bedrock\",\"height\":1}],\
     \"biome\":\"minecraft:the_void\"}\n";
 
+/// The view distance of the server and the clients.
+const VIEW: i32 = 4;
 /// The edited chunks: -EDGE..=EDGE in x and z.
 const EDGE: i32 = 1;
 /// Sections of a chunk.
@@ -58,6 +64,7 @@ struct Seen {
 }
 
 struct Client {
+    name: String,
     conn: TestClient<Mem>,
     chunks: HashMap<(i32, i32), Seen>,
     /// The number of the last block change of a chunk.
@@ -69,24 +76,27 @@ struct Client {
 }
 
 impl Client {
-    fn join(opener: &VirtualOpener, name: &str) -> Client {
+    fn join(server: &Running, name: &str) -> Client {
         let profile = GameProfile {
             id: Uuid::offline(name),
             name: name.to_owned(),
             properties: Vec::new(),
         };
-        let conn = opener.open_remote(profile, ([127, 0, 0, 1], 0).into());
+        let conn = server
+            .opener
+            .open_remote(profile, ([127, 0, 0, 1], 0).into());
         let mut conn = TestClient::new(Mem::new(conn));
         conn.handshake("localhost", 25565, Intent::Login).unwrap();
         conn.login(name, None).unwrap();
         conn.configure().unwrap();
         conn.send(&ClientInformation(ClientInfo {
-            view_distance: 4,
+            view_distance: i8::try_from(VIEW).unwrap(),
             ..ClientInfo::default()
         }))
         .unwrap();
         conn.stream_mut().wait = Duration::from_millis(5);
         let mut client = Client {
+            name: name.to_owned(),
             conn,
             chunks: HashMap::new(),
             changed: HashMap::new(),
@@ -94,13 +104,25 @@ impl Client {
             bytes: 0,
             again: 0,
         };
-        client.read_until_quiet();
+        client.read_until_settled(server);
         client
     }
 
+    /// Reads until the server has sent everything it still had for the client: on a busy machine
+    /// the light of a large edit can take longer than any silence worth waiting for.
+    fn read_until_settled(&mut self, server: &Running) {
+        let limit = Instant::now() + Duration::from_secs(90);
+        loop {
+            let owes = server.owes(&self.name);
+            self.read_until_quiet(limit);
+            if !owes {
+                return;
+            }
+        }
+    }
+
     /// Reads until no block, chunk or light packet came for a second.
-    fn read_until_quiet(&mut self) {
-        let limit = Instant::now() + Duration::from_secs(60);
+    fn read_until_quiet(&mut self, limit: Instant) {
         let mut last = Instant::now();
         while last.elapsed() < Duration::from_secs(1) {
             assert!(Instant::now() < limit, "the packets do not end");
@@ -279,6 +301,38 @@ impl Running {
         }
     }
 
+    /// Whether blocks, chunks or light are still to come for the player `name`.
+    fn owes(&self, name: &str) -> bool {
+        let name = name.to_owned();
+        let (done, wait) = std::sync::mpsc::channel();
+        self.handle.run_in_world(WorldId(0), move |w| {
+            let level = w.level_mut();
+            let out = level.output();
+            let unsent = !out.changed.is_empty() || !out.block_entity_updates.is_empty();
+            let mut players = level.entities.all_players();
+            let player = players.find(|(_, p)| p.profile.name == name);
+            let owes = player.is_none_or(|(_, player)| {
+                let connection = &player.connection;
+                let chunks = &connection.chunks;
+                // The view reaches two chunks further at most.
+                let around = -VIEW - 2..=VIEW + 2;
+                chunks.view().is_none()
+                    || chunks.has_waiting_changes()
+                    || connection.sink.backlog().0 > 0
+                    || around.clone().any(|x| {
+                        around.clone().any(|z| {
+                            let pos = ChunkPos::new(x, z);
+                            chunks.is_pending(pos)
+                                || level.chunks.relight_reaches(pos)
+                                || level.chunks.light_stamp(pos) != 0
+                        })
+                    })
+            });
+            done.send(unsent || owes).unwrap();
+        });
+        wait.recv().unwrap()
+    }
+
     fn stop(self) {
         self.handle.stop();
         self.thread.join().unwrap();
@@ -289,7 +343,7 @@ impl Running {
 #[test]
 fn a_slow_client_stays_connected_and_ends_with_the_right_chunks() {
     let server = Running::start("edits");
-    let mut editor = Client::join(&server.opener, "Editor");
+    let mut editor = Client::join(&server, "Editor");
     let (packets, bytes) = (editor.packets, editor.bytes);
     // The client reads nothing meanwhile. The last round lets the light in again.
     let (one, other) = (
@@ -308,7 +362,7 @@ fn a_slow_client_stays_connected_and_ends_with_the_right_chunks() {
             let (done, wait) = std::sync::mpsc::channel();
             server.handle.run_in_world(WorldId(0), move |w| {
                 for (z, y) in (-EDGE..=EDGE).flat_map(|z| (from..20).map(move |y| (z, y))) {
-                    let chunk = soulshale_base::ChunkPos::new(x, z);
+                    let chunk = ChunkPos::new(x, z);
                     let set = w
                         .level_mut()
                         .set_section_blocks(chunk, y, |_| Some(state.0));
@@ -320,7 +374,7 @@ fn a_slow_client_stays_connected_and_ends_with_the_right_chunks() {
         }
     }
     eprintln!("edits: {:?}", start.elapsed());
-    editor.read_until_quiet();
+    editor.read_until_settled(&server);
     eprintln!(
         "{} packets, {} KiB, {} chunks again",
         editor.packets - packets,
@@ -329,7 +383,7 @@ fn a_slow_client_stays_connected_and_ends_with_the_right_chunks() {
     );
     assert!(editor.again > 0, "the edit was too small to matter");
 
-    let fresh = Client::join(&server.opener, "Fresh");
+    let fresh = Client::join(&server, "Fresh");
     server.stop();
     let mut lit = 0;
     for (&(x, z), now) in &fresh.chunks {
@@ -383,16 +437,16 @@ fn a_slow_client_stays_connected_and_ends_with_the_right_signs() {
         std::thread::sleep(Duration::from_millis(60));
     };
     let chunks = || (-EDGE..=EDGE).flat_map(|x| (-EDGE..=EDGE).map(move |z| (x, z)));
-    let mut editor = Client::join(&server.opener, "Editor");
+    let mut editor = Client::join(&server, "Editor");
     edit(Box::new(move |level| {
         let sign = block::OAK_SIGN.default_state().0;
         for (x, z) in chunks() {
-            let chunk = soulshale_base::ChunkPos::new(x, z);
+            let chunk = ChunkPos::new(x, z);
             let set = level.set_section_blocks(chunk, 0, |i| (i < SIGNS).then_some(sign));
             assert!(set.is_some(), "the chunk is loaded");
         }
     }));
-    editor.read_until_quiet();
+    editor.read_until_settled(&server);
     // The client reads nothing meanwhile.
     for round in 0..8 {
         edit(Box::new(move |level| {
@@ -414,10 +468,10 @@ fn a_slow_client_stays_connected_and_ends_with_the_right_signs() {
             }
         }));
     }
-    editor.read_until_quiet();
+    editor.read_until_settled(&server);
     assert!(editor.again > 0, "the edit was too small to matter");
 
-    let fresh = Client::join(&server.opener, "Fresh");
+    let fresh = Client::join(&server, "Fresh");
     server.stop();
     for (x, z) in chunks() {
         let (seen, now) = (&editor.chunks[&(x, z)].data, &fresh.chunks[&(x, z)].data);

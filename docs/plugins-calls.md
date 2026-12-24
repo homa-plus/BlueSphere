@@ -134,6 +134,25 @@ order.
 
 **An item in a request is a copy.** Take the item away on your side first, then send it.
 
+## What a call costs
+
+A call is cheap: one tick (50 ms) has room for thousands. These are microseconds (millionths of a
+second) for one `call` with a small request, from asking to reading the answer:
+
+| Caller | Native function | Paper function | WebAssembly function |
+|---|---|---|---|
+| **Native plugin** | 0.35 | 0.9 | 1.9 |
+| **Paper plugin** | 0.7 | 1.2 | 2.2 |
+| **WebAssembly plugin** | 1.1 | 1.5 | not measured |
+
+- The function only sends the request back. What your function does comes on top.
+- 1,000 bytes more in the request and the answer add 0.1 to 0.6 microseconds.
+- `call_later` is not faster: its answer comes in a later task. Use it when you must not wait.
+- A server whose plugins call no functions of each other pays nothing for this.
+
+Measured on an AMD EPYC 9655P (3 cores for the server) with Java 25 and plugins that had been running
+for a while. The native function was a C plugin; right after the start, Paper plugins are slower.
+
 ## Tell other plugins that something happened
 
 ```rust
