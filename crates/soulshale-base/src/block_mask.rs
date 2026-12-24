@@ -68,17 +68,20 @@ impl BlockMask {
         std::array::from_fn(|i| self.0[y * 4 + i])
     }
 
+    /// Takes the block at `index` (below 4096) out.
+    #[inline]
+    pub fn remove(&mut self, index: usize) {
+        self.0[index >> 6] &= !(1 << (index & 63));
+    }
+
     /// The indices in the set, ascending.
     #[inline]
     pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
-        self.0.iter().enumerate().flat_map(|(word, &bits)| {
-            let mut bits = bits;
-            std::iter::from_fn(move || {
-                let index = (bits != 0).then(|| word << 6 | bits.trailing_zeros() as usize);
-                bits &= bits.wrapping_sub(1);
-                index
-            })
-        })
+        Indices {
+            words: &self.0,
+            word: 0,
+            bits: self.0[0],
+        }
     }
 
     /// The position of the block at `index` (below 4096) of `section`.
@@ -96,6 +99,29 @@ impl BlockMask {
     #[inline]
     pub fn positions(&self, section: SectionPos) -> impl Iterator<Item = BlockPos> + '_ {
         self.iter().map(move |index| Self::position(section, index))
+    }
+}
+
+/// The indices in a [`BlockMask`].
+struct Indices<'a> {
+    words: &'a [u64; 64],
+    /// The word `bits` is the rest of.
+    word: usize,
+    bits: u64,
+}
+
+impl Iterator for Indices<'_> {
+    type Item = usize;
+
+    #[inline]
+    fn next(&mut self) -> Option<usize> {
+        while self.bits == 0 {
+            self.word += 1;
+            self.bits = *self.words.get(self.word)?;
+        }
+        let index = self.word << 6 | self.bits.trailing_zeros() as usize;
+        self.bits &= self.bits - 1;
+        Some(index)
     }
 }
 
@@ -125,6 +151,10 @@ mod tests {
         assert_eq!(more.insert_all(&mask), indices.len() - 1);
         assert_eq!(more.insert_all(&mask), 0);
         assert_eq!(more.count(), indices.len() + 2);
+        for index in indices {
+            more.remove(index);
+        }
+        assert_eq!(more.iter().collect::<Vec<_>>(), [2, 4000]);
 
         let section = SectionPos::new(-2, -4, 3);
         let positions: Vec<BlockPos> = mask.positions(section).collect();

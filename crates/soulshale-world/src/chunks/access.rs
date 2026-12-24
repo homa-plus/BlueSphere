@@ -250,19 +250,22 @@ impl Chunks {
                 self.block_changes.push(block);
             }
         }
-        let light = &self.slots.light;
         // Edits mostly change runs of blocks alike.
         let mut last = None;
-        let relight = write.changes().filter(|&(_, old, new)| {
+        let mut relight = write.changed().clone();
+        let mut left = count;
+        for (index, old, new) in write.changes() {
             let changes_light = match last {
                 Some((states, known)) if states == (old, new) => known,
-                _ => light.changes_light(old, new),
+                _ => self.slots.light.changes_light(old, new),
             };
             last = Some(((old, new), changes_light));
-            changes_light
-        });
-        self.relight
-            .add_section(section, count, relight.map(|(index, ..)| index));
+            if !changes_light {
+                relight.remove(index);
+                left -= 1;
+            }
+        }
+        self.relight.add_section(section, &relight, left);
         Some(count)
     }
 

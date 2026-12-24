@@ -620,9 +620,16 @@ fn changes_of_a_discarded_light_update_join_the_new_ones() {
     pool.run(usize::MAX);
     chunks.tick();
     let section = SectionPos::new(0, 0, 0);
-    chunks.relight.add_section(section, 100, 0..100);
+    let changed = |from: usize| {
+        let mut blocks = BlockMask::EMPTY;
+        (from..from + 100).for_each(|index| {
+            blocks.insert(index);
+        });
+        blocks
+    };
+    chunks.relight.add_section(section, &changed(0), 100);
     chunks.end_tick();
-    chunks.relight.add_section(section, 100, 50..150);
+    chunks.relight.add_section(section, &changed(50), 100);
     chunks.relight.push(pos, BlockMask::position(section, 4095));
     let holder = chunks.holders.map_mut().get_mut(&pos).unwrap();
     let chunk = Arc::make_mut(holder.chunk.as_mut().unwrap());

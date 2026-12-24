@@ -3,7 +3,7 @@
 use std::mem;
 
 use soulshale_base::hash::FxHashMap;
-use soulshale_base::{BlockMask, BlockPos, ChunkPos, SectionPos};
+use soulshale_base::{BlockMask, BlockPos, ChunkPos, SectionPos, jcast};
 
 /// From this many changes on a section keeps them as a [`BlockMask`]: 512 bytes instead of 12
 /// per change.
@@ -69,42 +69,50 @@ impl RelightBlocks {
         }
     }
 
+    /// Adds a block of a section that has a mask, and whether it was missing there; `None`
+    /// for another section.
+    #[inline]
+    fn insert(&mut self, block: BlockPos) -> Option<bool> {
+        match self {
+            Self::List(_) => None,
+            Self::Sections(sections) => sections.insert(block),
+        }
+    }
+
     /// Moves the sections with many changes of a full list into masks.
     #[cold]
     fn split(&mut self) {
-        *self = match mem::take(self) {
-            Self::List(list) => {
-                let mut sections = Sections {
-                    list,
-                    ..Sections::default()
-                };
-                sections.split();
-                if sections.masks.is_empty() {
-                    Self::List(sections.list)
-                } else {
-                    Self::Sections(Box::new(sections))
-                }
-            }
-            sections @ Self::Sections(_) => sections,
+        let Self::List(list) = self else {
+            return;
         };
+        let counts = count_sections(list);
+        if counts.iter().all(|&count| usize::from(count) < MASK) {
+            return;
+        }
+        let mut sections = Sections {
+            list: mem::take(list),
+            ..Sections::default()
+        };
+        sections.split(&counts);
+        *self = Self::Sections(Box::new(sections));
     }
 
-    /// Adds the changed blocks of a section.
-    fn push_section(&mut self, section: SectionPos, blocks: &BlockMask) {
-        if let Self::List(list) = self {
-            if blocks.count() < MASK {
-                for block in blocks.positions(section) {
-                    self.push(block);
-                }
-                return;
+    /// Adds the changed `blocks` of a section, `count` of them.
+    fn push_section(&mut self, section: SectionPos, blocks: &BlockMask, count: usize) {
+        if count < MASK {
+            for block in blocks.positions(section) {
+                self.push(block);
             }
+            return;
+        }
+        if let Self::List(list) = self {
             *self = Self::Sections(Box::new(Sections {
                 list: mem::take(list),
                 ..Sections::default()
             }));
         }
         if let Self::Sections(sections) = self {
-            sections.push_section(section, blocks);
+            sections.push_mask(section, Box::new(blocks.clone()), count);
         }
     }
 
@@ -114,16 +122,20 @@ impl RelightBlocks {
             *self = other;
             return;
         }
-        if matches!((&*self, &other), (Self::List(_), Self::Sections(_))) {
+        if matches!(self, Self::List(_)) {
             mem::swap(self, &mut other);
         }
+        // Two lists, or `self` has masks.
         let list = match other {
             Self::List(list) => list,
-            Self::Sections(sections) => {
-                for (section, mask) in &sections.masks {
-                    self.push_section(*section, mask);
+            Self::Sections(other) => {
+                if let Self::Sections(sections) = self {
+                    for (section, mask) in other.masks {
+                        let count = mask.count();
+                        sections.push_mask(section, mask, count);
+                    }
                 }
-                sections.list
+                other.list
             }
         };
         for block in list {
@@ -133,67 +145,71 @@ impl RelightBlocks {
 }
 
 impl Sections {
-    fn find(&self, section: SectionPos) -> Result<usize, usize> {
-        self.masks.binary_search_by_key(&section.y, |(at, _)| at.y)
+    fn find(&self, y: i32) -> Result<usize, usize> {
+        self.masks.binary_search_by_key(&y, |(at, _)| at.y)
+    }
+
+    /// Adds a block to the mask of its section; whether it was missing, `None` without a mask.
+    #[inline]
+    fn insert(&mut self, block: BlockPos) -> Option<bool> {
+        let index = self.find(block.y >> 4).ok()?;
+        let new = self.masks[index].1.insert(BlockMask::index(block));
+        self.masked += usize::from(new);
+        Some(new)
     }
 
     fn push(&mut self, block: BlockPos) {
-        if let Ok(index) = self.find(block.section()) {
-            self.masked += usize::from(self.masks[index].1.insert(BlockMask::index(block)));
+        if self.insert(block).is_some() {
             return;
         }
         self.list.push(block);
         if is_full(&self.list) {
-            self.split();
+            self.split(&count_sections(&self.list));
         }
     }
 
-    fn push_section(&mut self, section: SectionPos, blocks: &BlockMask) {
-        match self.find(section) {
-            Ok(index) => self.masked += self.masks[index].1.insert_all(blocks),
+    fn push_mask(&mut self, section: SectionPos, blocks: Box<BlockMask>, count: usize) {
+        match self.find(section.y) {
+            Ok(index) => self.masked += self.masks[index].1.insert_all(&blocks),
             Err(index) => {
-                let count = blocks.count();
-                if count < MASK {
-                    for block in blocks.positions(section) {
-                        self.push(block);
-                    }
-                    return;
-                }
-                self.masks
-                    .insert(index, (section, Box::new(blocks.clone())));
                 self.masked += count;
+                self.masks.insert(index, (section, blocks));
             }
         }
     }
 
-    /// Moves the changes of sections with a mask or enough changes for one out of the list,
-    /// drops the repeats of the others, and leaves the list room to double.
-    fn split(&mut self) {
+    /// Moves the changes of sections with a mask, or enough changes for one by the `counts` of
+    /// the list, out of the list and gives back the room they took.
+    fn split(&mut self, counts: &[u8; 256]) {
         let mut list = mem::take(&mut self.list);
-        // By section, as all are of one chunk.
-        list.sort_unstable_by_key(|pos| pos.y << 8 | (pos.z & 15) << 4 | (pos.x & 15));
-        list.dedup();
-        let mut left = 0;
-        let mut from = 0;
-        while let Some(section) = list.get(from).map(|block| block.section()) {
-            let count = list[from..].partition_point(|block| block.section() == section);
-            let blocks = from..from + count;
-            from += count;
-            if count >= MASK || self.find(section).is_ok() {
-                let mut mask = BlockMask::EMPTY;
-                for block in &list[blocks] {
-                    mask.insert(BlockMask::index(*block));
-                }
-                self.push_section(section, &mask);
-            } else {
-                list.copy_within(blocks, left);
-                left += count;
+        list.retain(|&block| {
+            if usize::from(counts[slot(block)]) >= MASK
+                && let Err(index) = self.find(block.y >> 4)
+            {
+                self.masks.insert(index, (block.section(), Box::default()));
             }
-        }
-        list.truncate(left);
-        list.reserve(left.max(MASK / 2));
+            self.insert(block).is_none()
+        });
+        list.shrink_to_fit();
         self.list = list;
     }
+}
+
+/// The section of a block among those of its chunk: they lie between -128 and 127.
+#[inline]
+fn slot(block: BlockPos) -> usize {
+    jcast::index(block.y >> 4 & 255)
+}
+
+/// How many changes of `list` each section ([`slot`]) has, 255 for more. A block that changed
+/// often counts as often: its section then gets a mask, smaller than its repeats.
+fn count_sections(list: &[BlockPos]) -> [u8; 256] {
+    let mut counts = [0u8; 256];
+    for &block in list {
+        let count = &mut counts[slot(block)];
+        *count = count.saturating_add(1);
+    }
+    counts
 }
 
 /// Whether a list with many changes is about to grow: the time to look at its sections, again
@@ -238,7 +254,14 @@ impl RelightQueue {
     /// Adds a changed block of `chunk`.
     #[inline]
     pub(super) fn push(&mut self, chunk: ChunkPos, block: BlockPos) {
-        self.change(chunk, |waiting| waiting.push(block));
+        let waiting = self.chunks.entry(chunk).or_default();
+        if let Some(new) = waiting.insert(block) {
+            self.blocks += usize::from(new);
+            return;
+        }
+        let before = waiting.len();
+        waiting.push(block);
+        self.blocks = self.blocks - before + waiting.len();
     }
 
     /// Adds changed blocks of `chunk`.
@@ -247,8 +270,12 @@ impl RelightQueue {
             return;
         }
         self.change(chunk, |waiting| {
-            if waiting.len() == 0 && blocks.len() < MASK {
+            if waiting.len() == 0 {
+                let many = blocks.len() >= MASK;
                 *waiting = RelightBlocks::List(blocks);
+                if many {
+                    waiting.split();
+                }
             } else {
                 for block in blocks {
                     waiting.push(block);
@@ -257,27 +284,11 @@ impl RelightQueue {
         });
     }
 
-    /// Adds the blocks of a section with the indices `changed` ([`BlockMask::index`]), at most
-    /// `count`.
-    pub(super) fn add_section(
-        &mut self,
-        section: SectionPos,
-        count: usize,
-        changed: impl Iterator<Item = usize>,
-    ) {
-        if count < MASK {
-            let mut blocks = Vec::new();
-            changed.for_each(|index| blocks.push(BlockMask::position(section, index)));
-            self.add(section.chunk(), blocks);
-            return;
-        }
-        let mut blocks = BlockMask::EMPTY;
-        changed.for_each(|index| {
-            blocks.insert(index);
-        });
-        if !blocks.is_empty() {
+    /// Adds the changed `blocks` of a section, `count` of them.
+    pub(super) fn add_section(&mut self, section: SectionPos, blocks: &BlockMask, count: usize) {
+        if count > 0 {
             self.change(section.chunk(), |waiting| {
-                waiting.push_section(section, &blocks);
+                waiting.push_section(section, blocks, count);
             });
         }
     }
@@ -361,7 +372,7 @@ mod tests {
             for &block in &expected {
                 single.push(CHUNK, block);
             }
-            whole.add_section(section(-4), count, 0..count);
+            whole.add_section(section(-4), &mask(0..count), count);
             for queue in [&single, &whole] {
                 check(queue, &expected);
                 assert_eq!(masks(queue), usize::from(count >= MASK), "{count} changes");
@@ -372,33 +383,34 @@ mod tests {
     }
 
     #[test]
-    fn repeats_and_scattered_changes_stay_a_short_list() {
+    fn repeats_and_scattered_changes_stay_small() {
         let mut queue = RelightQueue::default();
         let block = section(0).origin();
         for _ in 0..10_000 {
             queue.push(CHUNK, block);
         }
-        assert!(queue.blocks() <= MASK);
+        assert_eq!(queue.blocks(), 1);
         check(&queue, &BTreeSet::from([block]));
 
         let mut expected = BTreeSet::from([block]);
         for index in 0..MASK - 1 {
-            for y in 0..24 {
+            // The lowest and highest section a world can have, and those between.
+            for y in [-127, 126].into_iter().chain(0..24) {
                 let block = BlockMask::position(section(y), index * 65);
                 expected.insert(block);
                 queue.push(CHUNK, block);
             }
         }
         check(&queue, &expected);
-        assert_eq!(masks(&queue), 0);
+        // Only the section with the repeats.
+        assert_eq!(masks(&queue), 1);
     }
 
     #[test]
     fn no_change_leaves_no_entry() {
         let mut queue = RelightQueue::default();
         queue.add(CHUNK, Vec::new());
-        queue.add_section(section(0), 4096, 0..0);
-        queue.add_section(section(0), 1, 0..0);
+        queue.add_section(section(0), &BlockMask::EMPTY, 0);
         queue.give_back(CHUNK, RelightBlocks::default());
         assert!(queue.is_empty());
         check(&queue, &BTreeSet::new());
@@ -420,7 +432,7 @@ mod tests {
                     }
                     if kind != 0 {
                         let many = mask(from..from + 200);
-                        queue.add_section(section(2), 200, many.iter());
+                        queue.add_section(section(2), &many, 200);
                         expected.extend(many.positions(section(2)));
                     }
                 };
@@ -454,7 +466,7 @@ mod tests {
                 let blocks = mask((0..count).map(|_| random(4096)));
                 expected.extend(blocks.positions(at));
                 match random(3) {
-                    0 => queue.add_section(at, blocks.count(), blocks.iter()),
+                    0 => queue.add_section(at, &blocks, blocks.count()),
                     1 => queue.add(CHUNK, blocks.positions(at).collect()),
                     _ => blocks.positions(at).for_each(|b| queue.push(CHUNK, b)),
                 }
