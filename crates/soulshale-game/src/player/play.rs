@@ -1049,6 +1049,7 @@ fn open_menu(
         spectator: ctx.actor.game_mode == GameMode::Spectator,
         infinite: ctx.actor.creative(),
         disconnected: false,
+        dead: false,
         enchantment_seed: ctx.survival.as_deref().map_or(0, |s| s.xp.seed),
         luck: ctx.actor.luck,
     };

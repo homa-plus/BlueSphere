@@ -226,20 +226,19 @@ pub(super) fn set_profile(
     if let Some(m) = entities.mob_mut(id) {
         soulshale_game::decoration::stand_state_mut(m).profile = tag;
     }
-    respawn_for_viewers(w, id);
-    Ok(())
+    respawn_for_viewers(w, id)
 }
 
 /// Sends an entity again to the players that see it (remove, then its spawn with the pairing
 /// data), as a changed skin needs.
-fn respawn_for_viewers(w: &mut PluginWorld<'_>, id: EntityId) {
-    let viewers = w.0.seen_by(id).to_vec();
+fn respawn_for_viewers(w: &mut PluginWorld<'_>, id: EntityId) -> Result<()> {
+    let viewers = w.0.ports()?.seen_by(id).to_vec();
     if viewers.is_empty() {
-        return;
+        return Ok(());
     }
     let entities = w.0.entities();
     let Some(e) = entities.store.get(id) else {
-        return;
+        return Ok(());
     };
     let rot = e.rot();
     let spawn = EntityUpdate::Spawn {
@@ -267,6 +266,7 @@ fn respawn_for_viewers(w: &mut PluginWorld<'_>, id: EntityId) {
             }
         }
     }
+    Ok(())
 }
 
 /// A mob of a UUID: `INVALID_ARGUMENT` for another entity.

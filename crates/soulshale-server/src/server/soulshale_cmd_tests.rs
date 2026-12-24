@@ -368,12 +368,12 @@ fn schedule_commands_change_the_file_and_answer() {
 /// Runs a line with a silent source like a function line, with or without its prepared steps:
 /// (successes, result sum).
 fn run_silent(world: &mut ServerWorld, global: &Global, line: &str, prepare: bool) -> (i32, i32) {
-    use soulshale_command_exec::WorldPorts;
+    use soulshale_command_exec::LevelPorts;
     use soulshale_command_exec::engine::{Accumulator, Callback, Line};
     use soulshale_command_exec::prepared::Prepared;
     use std::sync::atomic::AtomicI32;
     let parts = global.parts();
-    let (level, frame) = WorldPorts::level_and_frame(world);
+    let (level, frame) = LevelPorts::level_and_frame(world);
     let source = soulshale_command_exec::functions::game_loop_sender(&parts, frame).unwrap();
     let parsed = parts
         .systems

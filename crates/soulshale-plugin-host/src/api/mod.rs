@@ -328,10 +328,21 @@ pub trait Owned {
     fn write_behind(&self) -> Option<&write_behind::WriteBehind> {
         None
     }
+    /// Whether [`Self::lend_whole`] reaches the whole world (a plugin's command).
+    fn lends_whole(&self) -> bool {
+        false
+    }
+    /// Runs `f`, a call on `subject`, on the whole of this world, as a task of the world has it,
+    /// when this view can lend it now; false when it did not run.
+    fn lend_whole(&mut self, _subject: &Subject, _f: &mut dyn FnMut(&mut dyn World)) -> bool {
+        false
+    }
     /// Applies the writes that wait in the world's queue, when this is the whole world: a plugin
-    /// that gets it, or goes on after a call whose events wrote, finds them made, as on Paper. A
-    /// view of a step leaves them to its next apply point, but those to the slots of an acting
-    /// player whose inventory it lends ([`write_behind::WriteBehind::apply_to_player`]).
+    /// that gets it, or goes on after a call whose events wrote, finds them made, as on Paper. So
+    /// does the view of a plugin's command ([`Self::lends_whole`]), but for the writes that need
+    /// what its level does not have. Every other view of a step leaves them to its next apply
+    /// point, but those to the slots of an acting player whose inventory it lends
+    /// ([`write_behind::WriteBehind::apply_to_player`]).
     fn apply_waiting(&mut self) {}
     /// The stamp of what a taking write takes, as it is now (an entity's identity and
     /// generation, a slot's contents, a block's state); `None` when this world cannot tell.
@@ -661,7 +672,13 @@ pub(crate) fn with_context(
 ) -> Result<()> {
     // SAFETY: checked against the contexts of this thread's running callbacks.
     if let Some(mut ctx) = unsafe { ctx(raw) } {
-        return f(&mut ctx);
+        let result = f(&mut ctx);
+        if let Err(e) = &result
+            && e.code == status::WRONG_OWNER
+        {
+            crate::commands::report_refused(&ctx, e.message());
+        }
+        return result;
     }
     let plugin = crate::context::thread_plugin(raw).ok_or_else(Error::wrong_phase)?;
     crate::context::calling_from_thread(&plugin, f)

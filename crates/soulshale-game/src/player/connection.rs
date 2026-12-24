@@ -1302,6 +1302,7 @@ fn close_container(play: &mut PlayContext<'_>) {
             spectator: play.actor.game_mode == soulshale_config::GameMode::Spectator,
             infinite,
             disconnected: false,
+            dead: false,
             enchantment_seed: 0,
             luck: 0.0,
         };

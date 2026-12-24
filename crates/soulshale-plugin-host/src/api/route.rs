@@ -59,7 +59,7 @@ pub(crate) fn on_owner<R>(
     if let Some(world) = ctx.world.as_deref_mut()
         && world.owns(subject)
     {
-        return f(world);
+        return on_whole(world, subject, &mut f).unwrap_or_else(|| f(world));
     }
     let answer = Cell::new(None);
     reach(
@@ -69,6 +69,22 @@ pub(crate) fn on_owner<R>(
         None,
     )?;
     answer.take().ok_or_else(Error::wrong_owner)
+}
+
+/// Runs `f` on the whole of `world` where its view lends it ([`super::Owned::lend_whole`]);
+/// `None` when it does not, or when the call needs what the server keeps beside the level: it
+/// changed nothing then, and the view answers.
+fn on_whole<R>(
+    world: &mut dyn World,
+    subject: &Subject,
+    f: &mut impl FnMut(&mut dyn World) -> Result<R>,
+) -> Option<Result<R>> {
+    if !world.lends_whole() {
+        return None;
+    }
+    let mut result = None;
+    world.lend_whole(subject, &mut |whole| result = Some(f(whole)));
+    result.filter(|r| !matches!(r, Err(e) if e.code == status::WRONG_OWNER))
 }
 
 /// A call on the way to another world's owner. Every call shares that way: it keeps its answer
@@ -145,7 +161,9 @@ fn try_on(
 /// context's own world tries it at once (L); when its view cannot make it now (`WRONG_OWNER`:
 /// the step lends the world read-only), the write waits for the world's next apply point (W):
 /// `queue` copies its arguments and answers from the view and the queued writes as the write
-/// will. Writes to an entity a queued spawn adds wait for it without trying. A write to another
+/// will. Writes to an entity a queued spawn adds wait for it without trying, and so does a write
+/// that an older one has to come before. The view of a plugin's command makes the others on the
+/// whole of its world ([`on_whole`]). A write to another
 /// world waits the same way in the queue of that world's step view it is handed (H).
 pub(crate) fn on_owner_or_queue<R>(
     ctx: &mut CallCtx<'_, '_>,
@@ -170,14 +188,18 @@ pub(crate) fn on_owner_or_queue<R>(
             .is_some_and(|b| b.is_draft(subject) || w.owns(subject))
     }) {
         Some(world) => {
-            let held_back = !is_draft(world, subject)
-                && world
-                    .write_behind()
-                    .is_some_and(|b| b.holds_back(world, subject, &mut |w| f(w).map(drop)));
-            if held_back {
+            let waits = !is_draft(world, subject)
+                && world.write_behind().is_some_and(|b| {
+                    b.holds_back(world, subject, &mut |w| f(w).map(drop))
+                        || (world.lends_whole() && b.comes_first(subject, call))
+                });
+            if waits {
                 queue_write(world, subject, plugin, &mut queue)?;
             } else {
-                let f = &mut |w: &mut dyn World| f(w).map(|r| answer.set(Some(r)));
+                let f = &mut |w: &mut dyn World| {
+                    let done = on_whole(w, subject, &mut f).unwrap_or_else(|| f(w));
+                    done.map(|r| answer.set(Some(r)))
+                };
                 try_or_queue(world, subject, plugin, f, &mut queue)?;
             }
         }
@@ -336,6 +358,9 @@ fn read_on(
         // What the view cannot make, its world's owner can (a callback of another thread
         // than the owner's, such as a plugin message's on the network thread).
         match f(world) {
+            Err(e) if world.lends_whole() && e.code == status::WRONG_OWNER => {
+                return on_whole(world, subject, &mut f).unwrap_or(Err(e));
+            }
             Err(e) if e.code == status::UNSUPPORTED => {}
             result => return result,
         }

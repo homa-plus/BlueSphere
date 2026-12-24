@@ -279,6 +279,8 @@ pub(crate) struct Plugin {
     /// It runs code on threads of its own ([`context::thread_ctx`]), which may wait for a world
     /// while a handler of it waits for them.
     pub(crate) threads: AtomicBool,
+    /// The calls its commands were refused.
+    pub(crate) refusals: commands::Refusals,
     /// It holds an empty server awake (`lifecycle.keep_awake`), counted while it is enabled.
     pub(crate) keeps_awake: AtomicBool,
     /// The keys a child plugin made ([`quota::key`]).
@@ -325,6 +327,7 @@ impl Plugin {
             threads: AtomicBool::new(false),
             writes: AtomicU64::new(0),
             gate: api::route::Counts::default(),
+            refusals: commands::Refusals::default(),
             keeps_awake: AtomicBool::new(false),
             new_keys: AtomicU32::new(0),
             manifest,

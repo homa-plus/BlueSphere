@@ -191,6 +191,7 @@ fn set_player_weather(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Resu
         1 => Some(false),
         _ => Some(true),
     };
+    let joined = w.0.ports()?.join_weather();
     let uuid =
         w.0.entities()
             .store
@@ -209,8 +210,8 @@ fn set_player_weather(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Resu
     {
         let packets = match weather {
             Some(downfall) => w.1.own_weather(downfall),
-            None if w.0.join_weather().is_empty() => w.1.own_weather(false),
-            None => w.0.join_weather(),
+            None if joined.is_empty() => w.1.own_weather(false),
+            None => joined,
         };
         for packet in &packets {
             sink.send(packet);

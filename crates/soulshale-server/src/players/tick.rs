@@ -1405,8 +1405,8 @@ fn tick_inventory(
             let who = menu::Opener {
                 spectator: player.game_mode == GameMode::Spectator,
                 infinite: player.game_mode == GameMode::Creative,
-                // What a dead player's menu holds drops, as when it respawns.
-                disconnected: dead,
+                disconnected: false,
+                dead,
                 enchantment_seed: 0,
                 luck: 0.0,
             };

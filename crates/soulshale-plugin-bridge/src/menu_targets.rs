@@ -242,6 +242,7 @@ impl soulshale_plugin_host::api::MenuStorageWrite for PluginWorld<'_> {
             return Err(Error::invalid("empty deposit"));
         }
         self.0
+            .ports_mut()?
             .restore_saved(player.to_u128(), stack, receipt.to_u128())
             .map_err(|e| {
                 if e.kind() == std::io::ErrorKind::WouldBlock {

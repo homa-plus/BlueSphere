@@ -8,6 +8,7 @@
 //! development reload keeps the trees of the same names and replaces their callbacks.
 
 mod names;
+mod refusals;
 
 use crate::lockcheck::{CheckedMutex, CheckedRwLock};
 use std::collections::HashMap;
@@ -19,6 +20,8 @@ use soulshale_abi::{self as abi, status};
 
 use crate::api::Error;
 use crate::context::CallCtx;
+pub(crate) use refusals::{Refusals, report_refused};
+
 use crate::{Inner, Plugin, PluginHost, SendPtr, Shared};
 
 /// Prefix of the suggestion provider names of plugin arguments.
@@ -606,6 +609,7 @@ impl PluginHost {
             args: abi::Items::new(&raw_args),
         };
         let execute = callbacks.execute;
+        let running = refusals::Running::start(&ctx, line);
         let s = plugin.call_command(&mut ctx, |ctx| {
             crate::context::open_call(ctx, |raw| {
                 // SAFETY: the plugin's callback and user data live as long as its library; the
@@ -613,6 +617,7 @@ impl PluginHost {
                 unsafe { execute(user.0, raw, &raw const invocation, &raw mut result) }
             })
         });
+        drop(running);
         (s == status::OK).then_some(result)
     }
 

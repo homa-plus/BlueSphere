@@ -39,6 +39,7 @@ const WHO: Opener = Opener {
     spectator: false,
     infinite: false,
     disconnected: false,
+    dead: false,
     enchantment_seed: 0,
     luck: 0.0,
 };

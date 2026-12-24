@@ -320,7 +320,7 @@ impl ChunksWrite for PluginWorld<'_> {
         valid_chunk(x, z)?;
         let plugin =
             soulshale_plugin_host::api::calling_plugin_id().ok_or_else(Error::wrong_phase)?;
-        chunk_state::chunk_ticket(self, &plugin, x, z, held);
+        chunk_state::chunk_ticket(self, &plugin, x, z, held)?;
         Ok(())
     }
 

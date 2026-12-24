@@ -174,6 +174,7 @@ fn the_menu_of_a_chest_minecart_leaves_the_players_readable() {
         spectator: false,
         infinite: false,
         disconnected: false,
+        dead: false,
         enchantment_seed: 0,
         luck: 0.0,
     };
