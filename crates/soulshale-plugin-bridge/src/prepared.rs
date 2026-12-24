@@ -4,14 +4,17 @@ use std::collections::HashMap;
 use std::sync::PoisonError;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use soulshale_abi::entities::{AttributeValue, prop};
-use soulshale_abi::{ItemStack, Key, Uuid, WorldHandle, status};
+use soulshale_abi::entities::{AttributeModifier, AttributeValue, prop};
+use soulshale_abi::{ItemStack, Key, Str, Uuid, WorldHandle, status};
 use soulshale_data::registry::qualify;
-use soulshale_game::effect::{self, attribute::Attribute, attribute_map};
+use soulshale_game::effect::attribute::{Attribute, Modifier};
+use soulshale_game::effect::{self, attribute_map};
 use soulshale_game::item::EquipmentSlot;
 use soulshale_game::mob::{self, PreparedMob};
 use soulshale_nbt::{Compound, List, Tag};
-use soulshale_plugin_host::api::{Caller, EntitiesGlobal, Error, Result, calling_plugin_id, keys};
+use soulshale_plugin_host::api::{
+    Caller, EntitiesGlobal, Error, Result, calling_plugin_id, keys, persistent,
+};
 use soulshale_plugin_host::lockcheck::CheckedMutex;
 
 use super::blocks::HeldStacks;
@@ -25,6 +28,8 @@ struct Draft {
     mob: PreparedMob,
     saved: bool,
     touched: Vec<Attribute>,
+    /// The modifiers added to be saved; the mob itself holds these and the transient ones.
+    permanent: Vec<Modifier>,
 }
 
 impl Draft {
@@ -45,6 +50,21 @@ impl Draft {
 
     fn max_health(&self) -> Result<f64> {
         Ok(self.attribute(Attribute::MAX_HEALTH)?.value)
+    }
+
+    /// The attribute has an instance from now on, and the health fits its value.
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "mob health is stored as a float"
+    )]
+    fn changed(&mut self, a: Attribute) -> Result<()> {
+        if !self.touched.contains(&a) {
+            self.touched.push(a);
+        }
+        if a == Attribute::MAX_HEALTH {
+            self.mob.data.health = self.mob.data.health.min(self.max_health()? as f32);
+        }
+        Ok(())
     }
 
     fn fields(&self, out: &mut Compound) -> Result<()> {
@@ -68,6 +88,11 @@ impl Draft {
                 let mut entry = Compound::new();
                 entry.insert("id", a.name());
                 entry.insert("base", self.attribute(a)?.base);
+                let own = self.permanent.iter().filter(|m| m.attribute == a);
+                let own: Vec<_> = own.map(mob::nbt_modifier).collect();
+                if !own.is_empty() {
+                    entry.insert("modifiers", List(own));
+                }
                 list.push(Tag::Compound(entry));
             }
             out.insert("attributes", List(list));
@@ -161,6 +186,7 @@ pub(super) fn prepare(
             mob,
             saved: true,
             touched: Vec::new(),
+            permanent: Vec::new(),
         }),
     );
     Ok(handle)
@@ -271,10 +297,6 @@ impl EntitiesGlobal for Services {
             .with(caller.id(), draft, |d| d.attribute(a))
     }
 
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "mob health is stored as a float"
-    )]
     fn set_prepared_base(
         &self,
         caller: &Caller<'_>,
@@ -290,13 +312,77 @@ impl EntitiesGlobal for Services {
             if !effect::set_mob_attribute_base(m, a, base) {
                 m.effects.modifiers.set_base(a, base);
             }
-            if !d.touched.contains(&a) {
-                d.touched.push(a);
+            d.changed(a)
+        })
+    }
+
+    fn prepared_modifiers(
+        &self,
+        caller: &Caller<'_>,
+        draft: u64,
+        key: Key,
+        out: &mut dyn FnMut(&AttributeModifier),
+    ) -> Result<()> {
+        let a = attribute(key)?;
+        // The plugin gets them without the lock: it may call for another prepared mob.
+        let all: Vec<Modifier> = self.stacks.drafts.with(caller.id(), draft, |d| {
+            d.attribute(a)?;
+            Ok(d.mob.data.effects.modifiers.of(a).cloned().collect())
+        })?;
+        for m in &all {
+            out(&AttributeModifier {
+                id: Str::new(&m.id),
+                amount: m.amount,
+                operation: super::entity_props::operation_code(m.operation),
+            });
+        }
+        Ok(())
+    }
+
+    fn add_prepared_modifier(
+        &self,
+        caller: &Caller<'_>,
+        draft: u64,
+        key: Key,
+        modifier: &AttributeModifier,
+        saved: bool,
+    ) -> Result<()> {
+        let a = attribute(key)?;
+        let (id, (amount, operation)) =
+            super::entities::modifier_change(modifier, |id| persistent::key_of(caller.id(), id))?;
+        self.stacks.drafts.with(caller.id(), draft, |d| {
+            d.attribute(a)?;
+            let list = &mut d.mob.data.effects.modifiers;
+            attribute_map::add_to(list, a, &id, amount, operation)
+                .map_err(|_| Error::invalid("the attribute does not take the modifier"))?;
+            if saved {
+                d.permanent.push(Modifier {
+                    attribute: a,
+                    id: id.into(),
+                    amount,
+                    operation,
+                });
             }
-            if a == Attribute::MAX_HEALTH {
-                d.mob.data.health = d.mob.data.health.min(d.max_health()? as f32);
+            d.changed(a)
+        })
+    }
+
+    fn remove_prepared_modifier(
+        &self,
+        caller: &Caller<'_>,
+        draft: u64,
+        key: Key,
+        id: &str,
+    ) -> Result<()> {
+        let a = attribute(key)?;
+        let id = persistent::key_of(caller.id(), id)?;
+        self.stacks.drafts.with(caller.id(), draft, |d| {
+            d.attribute(a)?;
+            if !d.mob.data.effects.modifiers.remove(a, &id) {
+                return Err(Error::not_found("no such modifier"));
             }
-            Ok(())
+            d.permanent.retain(|m| m.attribute != a || *m.id != *id);
+            d.changed(a)
         })
     }
 

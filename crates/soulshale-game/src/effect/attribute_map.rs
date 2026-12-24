@@ -431,6 +431,20 @@ fn check_add(list: &Modifiers, attribute: Attribute, modifier: &str) -> Result<(
     Ok(())
 }
 
+/// `AttributeInstance.addModifier` on the modifiers of an entity that is in no level: fails when
+/// the id is there already.
+pub fn add_to(
+    list: &mut Modifiers,
+    attribute: Attribute,
+    modifier: &str,
+    amount: f64,
+    operation: Operation,
+) -> Result<()> {
+    check_add(list, attribute, modifier)?;
+    list.set(attribute, modifier, amount, operation);
+    Ok(())
+}
+
 fn save_modifier(
     saved: &mut NbtAttributes,
     attribute: Attribute,
@@ -450,13 +464,15 @@ fn save_modifier(
     }
 }
 
-/// Change a permanent modifier while the packet handler owns the player's survival data.
+/// Change a modifier while the packet handler owns the player's survival data. One added as
+/// `transient` is not saved.
 pub fn lent_modifier(
     survival: &mut crate::survival::Survival,
     kind: EntityTypeId,
     attribute: Attribute,
     modifier: &str,
     change: Option<(f64, Operation)>,
+    transient: bool,
 ) -> Result<()> {
     let present = has_state_modifier(survival, attribute, modifier);
     let list = &mut survival.effects.modifiers;
@@ -467,12 +483,51 @@ pub fn lent_modifier(
         if present {
             return Err(AttributeError::ModifierPresent);
         }
-        check_add(list, attribute, modifier)?;
-        list.set(attribute, modifier, amount, operation);
+        add_to(list, attribute, modifier, amount, operation)?;
     } else if !list.remove(attribute, modifier) {
         return Err(AttributeError::NoModifier);
     }
-    save_modifier(&mut survival.attributes, attribute, base, modifier, change);
+    let saved = change.filter(|_| !transient);
+    save_modifier(&mut survival.attributes, attribute, base, modifier, saved);
+    Ok(())
+}
+
+/// Whether the entity's attribute takes a modifier with this id, which creates its instance;
+/// returns the base value.
+fn prepare_add(
+    ents: &mut Entities,
+    id: EntityId,
+    attribute: Attribute,
+    modifier: &str,
+) -> Result<f64> {
+    let kind = living_with(ents, id, attribute)?;
+    let base = base_of(ents, id, kind, attribute);
+    with_instances(ents, id, attribute, base, |_| ());
+    let list = modifiers(ents, id).ok_or(AttributeError::NotLiving)?;
+    check_add(list, attribute, modifier)?;
+    if ents
+        .player(id)
+        .is_some_and(|p| has_state_modifier(&p.survival, attribute, modifier))
+    {
+        return Err(AttributeError::ModifierPresent);
+    }
+    Ok(base)
+}
+
+/// `getInstance(attribute).addTransientModifier`: counts like a permanent one, but no saved data
+/// has it.
+pub fn add_transient_modifier(
+    ents: &mut Entities,
+    id: EntityId,
+    attribute: Attribute,
+    modifier: &str,
+    amount: f64,
+    operation: Operation,
+) -> Result<()> {
+    prepare_add(ents, id, attribute, modifier)?;
+    if let Some(list) = modifiers_mut(ents, id) {
+        list.set(attribute, modifier, amount, operation);
+    }
     Ok(())
 }
 
@@ -487,19 +542,7 @@ pub fn add_modifier(
     operation: Operation,
     event: bool,
 ) -> Result<()> {
-    let kind = living_with(ents, id, attribute)?;
-    let base = base_of(ents, id, kind, attribute);
-    with_instances(ents, id, attribute, base, |_| ());
-    let Some(list) = modifiers(ents, id) else {
-        return Err(AttributeError::NotLiving);
-    };
-    check_add(list, attribute, modifier)?;
-    if ents
-        .player(id)
-        .is_some_and(|p| has_state_modifier(&p.survival, attribute, modifier))
-    {
-        return Err(AttributeError::ModifierPresent);
-    }
+    let base = prepare_add(ents, id, attribute, modifier)?;
     if event
         && !allowed(
             ents,
@@ -584,6 +627,49 @@ mod tests {
         assert_eq!(touch(ents, id, attribute), Ok(()));
         let saved = &ents.player(id).unwrap().survival.attributes;
         assert!(saved.0.iter().all(|a| a.attribute != attribute));
+    }
+
+    /// A transient modifier counts like a permanent one with an id of its own, but only the
+    /// permanent one is saved. Both go with a death, as in Vanilla, or stay as on Paper.
+    #[test]
+    fn transient_modifiers_count_but_are_not_saved() {
+        let mut level = crate::level::tests::flat_level();
+        let at = soulshale_base::Vec3::new(0.5, 1.0, 0.5);
+        let player = crate::block::spawner_tests::add_player(&mut level, at, GameMode::Survival);
+        let cow = r#"{id:"minecraft:cow",UUID:[I;0,0,0,7],Pos:[2.5d,1.0d,0.5d]}"#;
+        assert!(level.load_entity(soulshale_nbt::snbt::parse_compound(cow).unwrap()));
+        let cow = level.entities.store.by_uuid(7).unwrap();
+        let (a, op) = (Attribute::MAX_HEALTH, Operation::AddValue);
+        for id in [player, cow] {
+            let ents = &mut level.entities;
+            let before = value(ents, id, a).unwrap();
+            add_transient_modifier(ents, id, a, "p:transient", 2.0, op).unwrap();
+            add_modifier(ents, id, a, "p:saved", 4.0, op, false).unwrap();
+            for there in ["p:transient", "p:saved"] {
+                let again = add_modifier(ents, id, a, there, 1.0, op, false);
+                assert_eq!(again, Err(AttributeError::ModifierPresent));
+                let again = add_transient_modifier(ents, id, a, there, 1.0, op);
+                assert_eq!(again, Err(AttributeError::ModifierPresent));
+            }
+            assert_eq!(value(ents, id, a), Ok(before + 6.0));
+            // Its id is free again once it is removed, also for a saved one.
+            remove_modifier(ents, id, a, "p:transient", false).unwrap();
+            add_transient_modifier(ents, id, a, "p:transient", 2.0, op).unwrap();
+        }
+        let ids = |m: &Modifiers| m.of(a).map(|m| m.id.to_string()).collect::<Vec<_>>();
+        let survival = &level.entities.player(player).unwrap().survival;
+        let mut saved = soulshale_nbt::Compound::new();
+        survival.save(&mut saved);
+        let loaded = crate::survival::Survival::load(&saved);
+        assert_eq!(ids(&loaded.effects.modifiers), ["p:saved"]);
+        let vanilla = survival.respawned(false, false);
+        assert_eq!(ids(&vanilla.effects.modifiers), [""; 0]);
+        let paper = survival.respawned(false, true);
+        assert_eq!(ids(&paper.effects.modifiers), ["p:saved", "p:transient"]);
+        assert!(paper.effects.modifiers.is_dirty(), "the client gets them");
+        let saved = level.save_entity(cow).unwrap();
+        let saved = soulshale_nbt::snbt::to_string(&soulshale_nbt::Tag::Compound(saved));
+        assert!(saved.contains("p:saved") && !saved.contains("p:transient"));
     }
 
     /// Creative mode's reach and sprinting show as modifiers and count in the value, as

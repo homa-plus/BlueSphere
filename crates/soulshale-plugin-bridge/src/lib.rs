@@ -35,6 +35,7 @@ pub use frame::{
 
 mod advancements;
 mod ai;
+mod attribute_writes;
 mod bedrock;
 mod bedrock_forms;
 mod biomes_light;

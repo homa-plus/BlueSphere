@@ -322,6 +322,13 @@ up to date. Without a handler the world does not track them.
 `remove`, properties, names, passengers, attributes and modifiers, effects, persistent data,
 equipment slots, and SNBT for import and export.
 
+An attribute modifier of `add_modifier` is saved with the entity. For one that your plugin gives anew
+each time, for example at every join, use `add_transient_modifier` (plugin ABI `soulshale.entities`
+1.32): it counts the same and is never saved. It ends when a player leaves, when a mob's chunk unloads
+or a mob moves to another world, and with the server. A death takes both kinds from a player, as in
+Vanilla; with the Open Bukkit Layer installed the player keeps both, as on Paper. A second modifier
+with the same id on the same attribute is refused.
+
 Every property of `entities::prop` has a named, typed method (`health()`, `set_glowing(true)`,
 `set_fire_ticks(100)`): `bool` for flags, `i64` for counts and ticks, `f64` for other numbers,
 `Option<Uuid>` and `Option<Vec3>` for entities and positions. The `PLAYER_*` properties are on

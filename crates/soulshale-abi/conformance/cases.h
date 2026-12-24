@@ -4065,6 +4065,56 @@ static SoulStatus conf_call_Entities_by_network_id(ConfCall *c, const void *tabl
     return conf_done(c, t->by_network_id(conf_ctx(c), a1, a2, out));
 }
 
+static SoulStatus conf_call_Entities_add_transient_modifier(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    SoulUuid a1;
+    a1 = conf_uuid(c);
+    SoulKey a2;
+    a2 = conf_key(c);
+    const SoulAttributeModifier *a3;
+    { SoulAttributeModifier *p5 = (SoulAttributeModifier *)conf_alloc(c, sizeof *p5);
+    conf_fill_AttributeModifier(c, &(*p5));
+    a3 = p5; }
+    return conf_done(c, t->add_transient_modifier(conf_ctx(c), a1, a2, a3));
+}
+
+static SoulStatus conf_call_Entities_prepared_modifiers(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    SoulKey a2;
+    a2 = conf_key(c);
+    SoulListSink_AttributeModifier sink = {(uint32_t)sizeof sink, c, conf_push_AttributeModifier};
+    const SoulListSink_AttributeModifier *out = &sink;
+    return conf_done(c, t->prepared_modifiers(c->plugin, a1, a2, out));
+}
+
+static SoulStatus conf_call_Entities_add_prepared_modifier(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    SoulKey a2;
+    a2 = conf_key(c);
+    const SoulAttributeModifier *a3;
+    { SoulAttributeModifier *p5 = (SoulAttributeModifier *)conf_alloc(c, sizeof *p5);
+    conf_fill_AttributeModifier(c, &(*p5));
+    a3 = p5; }
+    SoulBool a4;
+    a4 = conf_bool(c);
+    return conf_done(c, t->add_prepared_modifier(c->plugin, a1, a2, a3, a4));
+}
+
+static SoulStatus conf_call_Entities_remove_prepared_modifier(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    SoulKey a2;
+    a2 = conf_key(c);
+    SoulStr a3;
+    a3 = conf_str(c);
+    return conf_done(c, t->remove_prepared_modifier(c->plugin, a1, a2, a3));
+}
+
 static SoulStatus conf_call_Ai_target(ConfCall *c, const void *table) {
     const SoulAi *t = (const SoulAi *)table;
     SoulUuid a1;
@@ -9092,6 +9142,10 @@ static const ConfFunction conf_functions[] = {
     {8, "spawn_list", offsetof(SoulEntities, spawn_list), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Entities_spawn_list},
     {8, "remove_list", offsetof(SoulEntities, remove_list), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Entities_remove_list},
     {8, "by_network_id", offsetof(SoulEntities, by_network_id), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Entities_by_network_id},
+    {8, "add_transient_modifier", offsetof(SoulEntities, add_transient_modifier), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Entities_add_transient_modifier},
+    {8, "prepared_modifiers", offsetof(SoulEntities, prepared_modifiers), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Entities_prepared_modifiers},
+    {8, "add_prepared_modifier", offsetof(SoulEntities, add_prepared_modifier), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Entities_add_prepared_modifier},
+    {8, "remove_prepared_modifier", offsetof(SoulEntities, remove_prepared_modifier), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Entities_remove_prepared_modifier},
     {9, "target", offsetof(SoulAi, target), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX, conf_call_Ai_target},
     {9, "set_target", offsetof(SoulAi, set_target), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Ai_set_target},
     {9, "navigate", offsetof(SoulAi, navigate), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Ai_navigate},

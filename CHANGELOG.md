@@ -562,6 +562,18 @@ version shows its section.
 - Plugins can leave a data pack they put into the world folder at the start for the first reload
   (`defer_data_pack`, plugin ABI `soulshale.data` 1.10). A pack the world already uses still loads at
   the start.
+- **Attribute modifiers a Java plugin adds with `addTransientModifier` are no longer saved,** as on
+  Paper. Before, they came back at the next login, and a plugin that gives them at every login under a
+  new name made players stronger each time. Native plugins get the same with `add_transient_modifier`
+  (plugin ABI `soulshale.entities` 1.32, for Java plugins with the next Open Bukkit Layer).
+  **Modifiers an earlier version already saved stay,** as nothing tells them apart from those a plugin
+  wants to keep. `/data get entity <player> attributes` lists them and
+  `/attribute <player> <attribute> modifier remove <id>` removes one. A plugin that uses the same name
+  each time can remove its own with `removeModifier` before it adds it.
+- With the Open Bukkit Layer, players keep the attribute modifiers of plugins and commands when they
+  die, as on Paper. Without it they lose them, as in Vanilla.
+- Java plugins can add attribute modifiers to a mob before it spawns (`World.spawn` with a function,
+  `createEntity`), for example more health. Before, that failed (with the next Open Bukkit Layer).
 
 ### Tunnel
 

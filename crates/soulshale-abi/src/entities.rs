@@ -1140,7 +1140,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (1, 31), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (1, 32), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
@@ -1184,7 +1184,8 @@ interface! {
         fn set_attribute_base(ctx: Ctx, entity: Uuid, attribute: Key, base: f64) [write(entity)];
         /// The modifiers of an attribute, its own then those of a player's equipment.
         fn modifiers(ctx: Ctx, entity: Uuid, attribute: Key) -> Each<AttributeModifier> [read(entity)];
-        /// Adds an attribute modifier as `/attribute ... modifier add`.
+        /// Adds an attribute modifier as `/attribute ... modifier add`. It is saved with the
+        /// entity: give one that a plugin sets again each time with `add_transient_modifier`.
         fn add_modifier(ctx: Ctx, entity: Uuid, attribute: Key, modifier: In<AttributeModifier>) [write(entity)];
         /// Removes an attribute modifier by its id.
         fn remove_modifier(ctx: Ctx, entity: Uuid, attribute: Key, id: Str) [write(entity)];
@@ -1352,6 +1353,19 @@ interface! {
         /// Since 1.31. The entity of the world with this network id, the number packets name it
         /// with; [`status::NOT_FOUND`] without one.
         fn by_network_id(ctx: Ctx, world: WorldHandle, id: i32) -> Uuid [read(world)];
+        /// Since 1.32. `add_modifier` for one that is never saved (`addTransientModifier`): it is
+        /// in no saved data and gone once the entity is loaded again (a player who joins again, a
+        /// restart, an unloaded chunk) or a mob moved to another world. `modifiers` lists it and
+        /// `remove_modifier` removes it like any other. [`status::INVALID_ARGUMENT`] when the
+        /// attribute has a modifier with its id, saved or not.
+        fn add_transient_modifier(ctx: Ctx, entity: Uuid, attribute: Key, modifier: In<AttributeModifier>) [write(entity)];
+        /// Since 1.32. `modifiers` of a prepared mob.
+        fn prepared_modifiers(plugin: PluginId, draft: u64, attribute: Key) -> Each<AttributeModifier> [global];
+        /// Since 1.32. `add_modifier` of a prepared mob, or without `saved`
+        /// `add_transient_modifier`.
+        fn add_prepared_modifier(plugin: PluginId, draft: u64, attribute: Key, modifier: In<AttributeModifier>, saved: Bool) [global];
+        /// Since 1.32. `remove_modifier` of a prepared mob.
+        fn remove_prepared_modifier(plugin: PluginId, draft: u64, attribute: Key, id: Str) [global];
     }
 }
 
