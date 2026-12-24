@@ -280,6 +280,9 @@ impl ContainerView<'_> {
     }
 
     fn take_sound(&mut self, sound: &str) {
+        if self.menu.placeless {
+            return;
+        }
         let time = self.level.game_time();
         if self.menu.last_sound != time {
             let pos = self.menu.pos;

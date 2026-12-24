@@ -182,6 +182,9 @@ Since `soulshale.inventories` 1.2:
 - With a `container` these menus and `beacon` are only a screen: the slots keep what players put in,
   also after the menu closes, and nothing is crafted, enchanted or paid (Bukkit's
   `Server.createInventory` with a workstation's type).
+- Since 1.12 a `grindstone` or `loom` can be `placeless` (`MenuSpec::placeless`): it works out its
+  results without a place, so they give no experience and make no sound, and the loom's patterns
+  cannot be picked. A pattern item with a single pattern still makes its result.
 - **What a player pays in such a menu, plugins can refuse as at the block.** The same events fire:
   `EnchantPrepare` for the offers and `EnchantItem` before levels and lapis lazuli are taken,
   `AnvilPrepare` and `PrepareResult` for results, `MenuSelect` for a stonecutter recipe or loom

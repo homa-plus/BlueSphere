@@ -266,6 +266,23 @@ pub fn open_plugin(
     open_plugin_menu(level, player, kind, title, PluginSlots::Own(items))
 }
 
+/// [`open_plugin`] of a grindstone or loom that belongs to no place
+/// ([`ContainerMenu::placeless`]).
+pub fn open_placeless(
+    level: &mut Level,
+    player: EntityId,
+    kind: MenuKind,
+    title: Component,
+    items: Vec<ItemStack>,
+) -> Option<i32> {
+    let id = open_plugin(level, player, kind, title, items)?;
+    with_player(level, player, |inv, _, _, _, _, _| {
+        inv.container.as_mut()?.placeless = true;
+        Some(id)
+    })
+    .flatten()
+}
+
 /// Opens a plugin menu over a plugin container (as [`open_plugin`]); `None` also when the
 /// container has fewer slots than the menu, which shows the first of them. A workstation's menu
 /// is only its screen ([`MenuKind::Screen`]).

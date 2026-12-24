@@ -30,6 +30,7 @@ pub struct Menu {
     container: u64,
     bound: Option<BlockPos>,
     offers: Option<Vec<Offer>>,
+    placeless: bool,
 }
 
 impl Menu {
@@ -42,6 +43,7 @@ impl Menu {
             container: 0,
             bound: None,
             offers: None,
+            placeless: false,
         }
     }
 
@@ -83,6 +85,14 @@ impl Menu {
         self
     }
 
+    /// Makes a `grindstone` or `loom` work without a place: its results give no experience and
+    /// make no sound, and the loom's patterns cannot be picked (a pattern item still works).
+    #[must_use]
+    pub fn placeless(mut self) -> Menu {
+        self.placeless = true;
+        self
+    }
+
     /// Adds a trade of a [`merchant`](Self::merchant).
     #[must_use]
     pub fn offer(mut self, offer: Offer) -> Menu {
@@ -112,6 +122,7 @@ impl Menu {
             } else {
                 abi::Str::EMPTY
             },
+            placeless: abi::Bool::from(self.placeless),
         };
         // SAFETY: every pointer in the record is borrowed for the call.
         let id = unsafe { raw::inventories::open_menu(ctx, player, &spec) }?;

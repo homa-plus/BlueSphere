@@ -10949,6 +10949,15 @@ struct SoulMenuSpec {
      * no levels or experience as a villager has (`menu_offers` reads them back).
      */
     SoulStr offers;
+    /**
+     * Since 1.12. With `menu_type` `minecraft:grindstone` or `minecraft:loom` and
+     * neither `container` nor `bound`: the menu works out results without a place
+     * (Bukkit's `Server.createInventory`): a result taken gives no experience and
+     * makes no sound, and the loom's patterns cannot be picked, so only a pattern item
+     * with a single pattern makes a result. Its inputs go back to the player when it
+     * closes. Records before 1.12 end before it.
+     */
+    SoulBool placeless;
 };
 
 /**
@@ -16620,7 +16629,7 @@ struct SoulItems {
 /* Tier: common. */
 #define SOUL_INVENTORIES_NAME "soulshale.inventories"
 #define SOUL_INVENTORIES_MAJOR 1
-#define SOUL_INVENTORIES_MINOR 11
+#define SOUL_INVENTORIES_MINOR 12
 struct SoulInventories {
     uint32_t size;
     uint16_t major;
