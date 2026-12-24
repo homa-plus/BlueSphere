@@ -207,6 +207,9 @@ decl! {
             /// A mob is about to change its target ([`EntityTargetEvent`](crate::events::EntityTargetEvent)); cancellable.
             ENTITY_TARGET = 0x205,
             /// An explosion is about to happen ([`ExplodeEvent`](crate::events::ExplodeEvent)); cancellable.
+            /// Since 1.67 also for the blocks an ender dragon is about to fly through (`mobGriefing`), with the
+            /// dragon as the source and a radius of 0: up to three times per tick while it touches
+            /// blocks, once per part of its body. Cancelled, the blocks stay and its flight goes on.
             ENTITY_EXPLODE = 0x206,
             /// An entity picks up an item, arrow or trident ([`PickupEvent`](crate::events::PickupEvent)); cancellable.
             /// Since 1.64 also for a mob that does not want the item: then it arrives cancelled, and
@@ -459,7 +462,8 @@ decl! {
             /// A sapling or mushroom grows into a tree or huge mushroom
             /// ([`StructureGrowEvent`](crate::events::StructureGrowEvent)); cancellable.
             STRUCTURE_GROW = 0x50D,
-            /// A piston extends or retracts ([`PistonEvent`](crate::events::PistonEvent)); cancellable.
+            /// A piston extends or retracts ([`PistonEvent`](crate::events::PistonEvent)); cancellable:
+            /// it stays as it is.
             BLOCK_PISTON = 0x50E,
             /// A player changes a sign's text ([`SignChangeEvent`](crate::events::SignChangeEvent)); cancellable.
             SIGN_CHANGE = 0x50F,
@@ -515,7 +519,8 @@ decl! {
             /// Since 1.7. A redstone component's power changes ([`RedstoneEvent`](crate::events::RedstoneEvent)): wire,
             /// torches, lamps, buttons, levers, pressure plates, tripwire hooks, detector rails.
             BLOCK_REDSTONE = 0x521,
-            /// Since 1.7. An entity forms a block: snow golems' snow, frost walker's ice
+            /// Since 1.7. An entity forms a block: snow golems' snow, frost walker's ice, the rose
+            /// of a wither's victim (cancelled, the rose drops as an item)
             /// ([`EntityBlockFormEvent`](crate::events::EntityBlockFormEvent)); cancellable.
             ENTITY_BLOCK_FORM = 0x522,
             /// Since 1.7. A sculk catalyst is about to bloom ([`SculkBloomEvent`](crate::events::SculkBloomEvent));
@@ -541,7 +546,8 @@ decl! {
             /// ([`BreakProgressEvent`](crate::events::BreakProgressEvent)).
             BLOCK_BREAK_PROGRESS = 0x52A,
             /// Since 1.7. A dispenser or dropper found nothing to dispense
-            /// ([`PlayerBlockEvent`](crate::events::PlayerBlockEvent), no player).
+            /// ([`PlayerBlockEvent`](crate::events::PlayerBlockEvent), no player). Since 1.67
+            /// cancellable: its click does not play.
             BLOCK_FAILED_DISPENSE = 0x52B,
             /// Since 1.7. A dispenser or dropper chose the slot it dispenses from
             /// ([`PreDispenseEvent`](crate::events::PreDispenseEvent)); cancellable.
@@ -593,7 +599,8 @@ decl! {
             FURNACE_EXTRACT = 0x60A,
             /// A hopper or hopper minecart moves an item ([`ItemMoveEvent`](crate::events::ItemMoveEvent)); cancellable.
             INVENTORY_MOVE_ITEM = 0x60B,
-            /// A player enchants an item at an enchanting table ([`EnchantEvent`](crate::events::EnchantEvent)); cancellable.
+            /// A player enchants an item at an enchanting table ([`EnchantEvent`](crate::events::EnchantEvent)); cancellable:
+            /// no level or lapis lazuli is taken. Also in a menu a plugin opened.
             ENCHANT_ITEM = 0x60C,
             /// A brewing stand finishes brewing ([`BrewEvent`](crate::events::BrewEvent)); cancellable.
             BREW = 0x60D,
@@ -602,7 +609,8 @@ decl! {
             PREPARE_RESULT = 0x60E,
             /// Since 1.5. An enchanting table computed its offers for an item
             /// ([`EnchantPrepareEvent`](crate::events::EnchantPrepareEvent)); cancellable: no
-            /// offers.
+            /// offers. Also in a menu a plugin opened, and already cancelled for an item that
+            /// cannot be enchanted (again).
             ENCHANT_PREPARE = 0x60F,
             /// Since 1.5. A furnace, smoker or blast furnace starts cooking an item
             /// ([`CookStartEvent`](crate::events::CookStartEvent)).
@@ -634,8 +642,8 @@ decl! {
             /// Since 1.5. A player selects a trade in a merchant menu
             /// ([`TradeSelectEvent`](crate::events::TradeSelectEvent)); cancellable.
             TRADE_SELECT = 0x619,
-            /// Since 1.5. A player is about to trade with a villager or wandering trader
-            /// ([`PlayerTradeEvent`](crate::events::PlayerTradeEvent)); cancellable.
+            /// Since 1.5. A player is about to trade with a villager, a wandering trader or a
+            /// plugin's merchant ([`PlayerTradeEvent`](crate::events::PlayerTradeEvent)); cancellable.
             PLAYER_TRADE = 0x61A,
             /// Since 1.5. A merchant is about to get a new trade
             /// ([`TradeEvent`](crate::events::TradeEvent)); cancellable.
@@ -666,13 +674,15 @@ decl! {
             /// ([`AnvilDamageEvent`](crate::events::AnvilDamageEvent)); cancellable.
             ANVIL_DAMAGE = 0x624,
             /// Since 1.5. A player is about to take the book from a lectern
-            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
+            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable. Also in a menu a
+            /// plugin opened.
             LECTERN_TAKE = 0x625,
             /// Since 1.5. A player is about to put a book on a lectern
             /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
             LECTERN_INSERT = 0x626,
             /// Since 1.5. A player turns a lectern's page
-            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
+            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable. Also in a menu a
+            /// plugin opened.
             LECTERN_PAGE = 0x627,
             /// Since 1.39. A merchant menu computed its result
             /// ([`ResultPrepareEvent`](crate::events::ResultPrepareEvent), `menu_type`

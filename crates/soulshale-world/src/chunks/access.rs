@@ -6,7 +6,8 @@
 
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
-use soulshale_base::jcast;
+use soulshale_base::{BlockMask, SectionPos};
+use soulshale_chunk::SectionWrite;
 
 impl Chunks {
     /// A full chunk.
@@ -210,78 +211,80 @@ impl Chunks {
         holder.touch(chunk_pos, &mut self.changed);
         self.block_changes.push(pos);
         if self.slots.light.changes_light(old, state) {
-            self.relight.entry(chunk_pos).or_default().push(pos);
+            self.relight.push(chunk_pos, pos);
         }
         Some(old)
     }
 
     /// [`Self::set_block`] for many blocks of one section of a full chunk, with one chunk
     /// lookup (batch edits): `new(index)` gives the state for section index
-    /// `(y * 16 + z) * 16 + x` or `None` to keep the block; `changed(pos, old, new)` follows
-    /// every block that changed. `false` if the chunk is not loaded full.
+    /// `(y * 16 + z) * 16 + x` or `None` to keep the block. `write` holds what changed. The
+    /// number of blocks that changed; `None` if the chunk is not loaded full.
     pub fn set_section_blocks(
         &mut self,
-        pos: ChunkPos,
-        section_y: i32,
-        mut new: impl FnMut(usize) -> Option<BlockStateId>,
-        mut changed: impl FnMut(BlockPos, BlockStateId, BlockStateId),
-    ) -> bool {
-        let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
-            return false;
-        };
-        let Some(chunk) = holder.chunk.as_mut() else {
-            return false;
-        };
-        let chunk = &mut Arc::make_mut(chunk).chunk;
-        let mut any = false;
-        let mut relight = Vec::new();
-        for index in 0..4096usize {
-            let Some(state) = new(index) else {
-                continue;
-            };
-            let (x, y, z) = (
-                (index & 15) as u32,
-                (section_y << 4) | jcast::len(index >> 8),
-                ((index >> 4) & 15) as u32,
-            );
-            let Some(old) = chunk.set_block(x, y, z, state) else {
-                continue;
-            };
-            let block = BlockPos::new(
-                (pos.x << 4) | x.cast_signed(),
-                y,
-                (pos.z << 4) | z.cast_signed(),
-            );
-            self.block_changes.push(block);
-            if self.slots.light.changes_light(old, state) {
-                relight.push(block);
+        section: SectionPos,
+        new: impl FnMut(usize) -> Option<BlockStateId>,
+        write: &mut SectionWrite,
+    ) -> Option<usize> {
+        let pos = section.chunk();
+        let chunk = &self.holders.get(&pos)?.chunk.as_ref()?.chunk;
+        let index = usize::try_from(section.y - chunk.min_section())
+            .ok()
+            .filter(|&index| index < chunk.section_count());
+        // A write that changes nothing leaves the chunk and the epoch as they are.
+        let count = index.map_or(0, |index| chunk.compare_section(index, new, write));
+        if count == 0 {
+            return Some(0);
+        }
+        let holder = self.holders.map_mut().get_mut(&pos)?;
+        Arc::make_mut(holder.chunk.as_mut()?)
+            .chunk
+            .apply_section(write);
+        holder.touch(pos, &mut self.changed);
+        if write.is_bulk() {
+            self.block_changes
+                .push_section(section, write.changed().clone());
+        } else {
+            for block in write.changed().positions(section) {
+                self.block_changes.push(block);
             }
-            changed(block, old, state);
-            any = true;
         }
-        if any {
-            holder.touch(pos, &mut self.changed);
+        let mut relight = Vec::new();
+        // Edits mostly change runs of blocks alike.
+        let mut last = None;
+        for (index, old, new) in write.changes() {
+            let changes_light = match last {
+                Some((states, known)) if states == (old, new) => known,
+                _ => self.slots.light.changes_light(old, new),
+            };
+            last = Some(((old, new), changes_light));
+            if changes_light {
+                relight.push(BlockMask::position(section, index));
+            }
         }
-        if !relight.is_empty() {
-            self.relight.entry(pos).or_default().append(&mut relight);
-        }
-        true
+        self.relight.add(pos, relight);
+        Some(count)
     }
 
-    /// How many block changes are recorded since the last [`Self::take_block_changes`].
-    pub fn block_change_count(&self) -> usize {
-        self.block_changes.len()
+    /// The end of the block changes recorded since the last [`Self::take_block_changes`].
+    pub fn block_change_mark(&self) -> BlockChangeMark {
+        self.block_changes.mark()
     }
 
-    /// The block changes recorded after the first `start` (see [`Self::block_change_count`]),
-    /// without taking them.
-    pub fn block_changes_from(&self, start: usize) -> &[BlockPos] {
-        &self.block_changes[start.min(self.block_changes.len())..]
+    /// The block changes recorded after `mark` (see [`Self::block_change_mark`]), without
+    /// taking them.
+    pub fn block_changes_since(
+        &self,
+        mark: BlockChangeMark,
+    ) -> impl Iterator<Item = BlockPos> + '_ {
+        self.block_changes.since(mark)
     }
 
-    /// Blocks changed since the last call, in change order (for block update packets).
-    pub fn take_block_changes(&mut self, out: &mut Vec<BlockPos>) {
-        out.append(&mut self.block_changes);
+    /// Blocks changed since the last call, in change order (for block update packets), in
+    /// place of what `out` holds.
+    pub fn take_block_changes(&mut self, out: &mut BlockChanges) {
+        out.clear();
+        std::mem::swap(out, &mut self.block_changes);
     }
 
     /// Live chunks whose post-processing marks can be handled now, with the marks; the marks

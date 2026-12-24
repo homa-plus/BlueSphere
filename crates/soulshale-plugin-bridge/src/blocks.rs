@@ -403,7 +403,16 @@ fn drops(
         });
     let mut random = soulshale_base::random::LegacyRandom::new(seed);
     let mut loot = Vec::new();
-    soulshale_game::block::block_loot(level, at, state, &tool, by, &data, &mut random, &mut loot);
+    soulshale_game::block::block_loot(
+        (level, w.entities()?),
+        at,
+        state,
+        &tool,
+        by,
+        &data,
+        &mut random,
+        &mut loot,
+    );
     for stack in loot.into_iter().filter(|s| !s.is_empty()) {
         out(&stacks.insert(stack)?);
     }
@@ -485,15 +494,15 @@ fn destroy_progress(w: &impl ReadWorld, pos: BlockPos, player: Uuid) -> Result<f
     let level = w.level()?;
     let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
     let state = level.loaded_block(at).ok_or_else(not_loaded)?;
-    let id = level
-        .entities
+    let entities = w.entities()?;
+    let id = entities
         .player_by_uuid(player.to_u128())
         .ok_or_else(|| Error::not_found("no such player in this world"))?;
     let gone = || Error::not_found("no such player in this world");
-    let entity = level.entities.store.get(id).ok_or_else(gone)?;
+    let entity = entities.store.get(id).ok_or_else(gone)?;
     let data =
         crate::game_data_of(w).ok_or_else(|| Error::new(status::WRONG_PHASE, "no game data"))?;
-    let (game_mode, survival, inventory, on_ground) = if let Some(p) = level.entities.player(id) {
+    let (game_mode, survival, inventory, on_ground) = if let Some(p) = entities.player(id) {
         (p.game_mode, &p.survival, &p.inventory, None)
     } else {
         let lent = w.lent_attributes(player.to_u128()).ok_or_else(gone)?;

@@ -763,6 +763,9 @@ impl EntitiesWrite for PluginWorld<'_> {
         if let Some(r) = super::mob_state_props::set(self, entity.to_u128(), p, value) {
             return r.map_err(err);
         }
+        if let Some(r) = super::object_state_props::set_in_level(self, entity.to_u128(), p, value) {
+            return r.map_err(err);
+        }
         // Paper's setLastDamage keeps any value, Infinity and NaN included.
         let v = if p == prop::LAST_DAMAGE {
             any_number(value)?
@@ -1296,6 +1299,7 @@ impl EntitiesWrite for LevelView<'_> {
                 yaw: to.yaw,
                 pitch: to.pitch,
             })
+            .ok_or_else(Error::wrong_owner)?
             .then_some(())
             .ok_or_else(|| err(soulshale_abi::status::ERROR))
     }

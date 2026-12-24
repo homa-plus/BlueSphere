@@ -198,4 +198,10 @@ newer world, and compares them too.
 The ignored test `old_worlds` of the `soulshale` crate does the same on a running server: it loads
 the old chunks of 1.12.2, 1.16.5 and 1.17.1, saves, restarts, and compares with what the pinned
 Vanilla server made of the same chunks. In the old overworld every block and block entity from Y 0
-up and every entity must be as in Vanilla, and the new depth below Y 0 must be there.
+up and every entity must be as in Vanilla, and so must the terrain of the new depth below Y 0.
+There only blocks of features may differ, up to a limit: ores, stone patches and sculk of
+neighbouring chunks overlap, so the order in which the chunks are decorated decides which one
+wins. In Vanilla that order depends on how the chunks load and on the timing of its threads, and
+its own runs differ as well. In the order recorded from a run of Vanilla, all 1048576 blocks
+below Y 0 were the same for each of the three releases. The test decorates in Vanilla's order
+(`performance.chunks.vanilla-feature-order`); the default does not wait for it.

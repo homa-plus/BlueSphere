@@ -9,7 +9,8 @@ decl! {
         pub mod ignite_cause: u32 {
             /// Anything else.
             UNKNOWN = 0,
-            /// Flint and steel or a fire charge used by a player.
+            /// Flint and steel or a fire charge used by a player; since 1.68 also flint and steel
+            /// in a dispenser, without a player.
             FLINT_AND_STEEL = 1,
             /// Lava.
             LAVA = 2,
@@ -23,6 +24,8 @@ decl! {
             EXPLOSION = 6,
             /// A burning projectile.
             ARROW = 7,
+            /// Since 1.68. An end crystal, which keeps the fire below it burning.
+            ENDER_CRYSTAL = 8,
         }
         /// What primed TNT ([`TntPrimeEvent::cause`]).
         pub mod tnt_cause: u32 {
@@ -171,9 +174,10 @@ decl! {
             pub extending: Bool,
             /// Its facing, one of [`face`].
             pub facing: u32,
-            /// The blocks it moves.
+            /// The blocks it moves: those it pushes, or those a retracting sticky piston pulls
+            /// (since 1.67; empty when it leaves the block in front of it).
             pub moved: Items<BlockPos>,
-            /// The blocks it breaks.
+            /// The blocks it breaks, on their way.
             pub broken: Items<BlockPos>,
         }
         /// `SIGN_CHANGE`.
@@ -203,8 +207,12 @@ decl! {
             pub pos: BlockPos,
             /// Its state.
             pub state: BlockState,
-            /// The stack it dispenses; changeable.
+            /// The stack it dispenses; changeable. Another item goes out in its own way.
             pub item: ItemStack,
+            /// Since 1.67. The movement of an item that drops, the direction of a projectile, the
+            /// place where TNT, a boat or a minecart appears, else the block it acts on;
+            /// changeable.
+            pub velocity: Vec3,
         }
         /// `BLOCK_REDSTONE`.
         pub struct RedstoneEvent {
@@ -406,7 +414,8 @@ decl! {
             pub pos: BlockPos,
             /// Its state.
             pub state: BlockState,
-            /// The armor or the shears.
+            /// The armor or the shears. Since 1.67 the armor is changeable: the entity wears the
+            /// other item instead and the dispenser keeps its own.
             pub item: ItemStack,
             /// The entity.
             pub entity: Uuid,

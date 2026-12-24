@@ -225,10 +225,11 @@ impl Inner {
         plugin.loading.store(false, Ordering::Release);
         plugin.enabled.store(false, Ordering::SeqCst);
         self.forget(plugin.local);
-        self.drop_permission_defaults(plugin.local);
         plugin.removed.store(true, Ordering::SeqCst);
-        // Again after the flag: a report set meanwhile got in before `set` saw it.
+        // Again after the flag: a report set meanwhile got in before `set` saw it, and so did
+        // a chunk captured meanwhile.
         crate::hang_report::remove_plugin(plugin.abi_id);
+        crate::api::chunks::drop_captures(plugin.abi_id);
     }
 }
 

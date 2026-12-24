@@ -234,6 +234,32 @@ pub(crate) mod kind {
             /// `inventoryColumns`.
             columns: u8,
         },
+        /// The screen of a workstation over a plugin container: slots that keep what is put in,
+        /// without the workstation's results, prices and buttons.
+        Screen(Screen),
+    }
+
+    /// The workstations of [`MenuKind::Screen`].
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Screen {
+        /// `crafting`.
+        Crafting,
+        /// `anvil`.
+        Anvil,
+        /// `smithing`.
+        Smithing,
+        /// `stonecutter`.
+        Stonecutter,
+        /// `enchantment`.
+        Enchantment,
+        /// `loom`.
+        Loom,
+        /// `cartography_table`.
+        CartographyTable,
+        /// `grindstone`.
+        Grindstone,
+        /// `beacon`.
+        Beacon,
     }
 }
 
@@ -267,6 +293,10 @@ pub(crate) mod plugin {
     /// A plugin container: slots that live outside any world, shown by the plugin menus of all its
     /// viewers. A click locks it while it runs, so two viewers (also in two worlds) never take the
     /// same stack; every viewer's menu takes the change over with its next tick.
-    #[derive(Debug, Default)]
-    pub struct SharedContainer(pub(crate) Mutex<SharedItems>);
+    #[derive(Debug)]
+    pub struct SharedContainer {
+        pub(crate) items: Mutex<SharedItems>,
+        /// The most items of one slot, beside the lock: a click reads it while it holds the lock.
+        pub(crate) max_stack: std::sync::atomic::AtomicU32,
+    }
 }

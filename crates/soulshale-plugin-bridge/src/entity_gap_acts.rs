@@ -285,10 +285,10 @@ fn release_shoulder(
 /// the block as a dig would (`destroyBlock`).
 fn break_block(w: &mut PluginWorld<'_>, entity: u128, pos: BlockPos) -> Result<Value> {
     let level = w.0.level();
-    let id = level
-        .entities
-        .player_by_uuid(entity)
-        .ok_or(status::INVALID_ARGUMENT)?;
+    let id =
+        w.0.entities()
+            .player_by_uuid(entity)
+            .ok_or(status::INVALID_ARGUMENT)?;
     if !level.is_loaded(pos) || level.block(pos).is_air() {
         return Ok(flag(false));
     }
@@ -345,8 +345,7 @@ fn allay_duplicate(w: &mut PluginWorld<'_>, entity: u128) -> Result<Value> {
 fn hanging_refresh(w: &mut PluginWorld<'_>, entity: u128, check: bool) -> Result<Value> {
     use soulshale_protocol::packets::play::clientbound::{AddEntity, SetEntityData};
     use soulshale_protocol::types::{self, LpVec3, RawBytes};
-    let level = w.0.level();
-    let ents = &level.entities;
+    let (level, ents) = (w.0.level(), w.0.entities());
     let id = any_entity(ents, entity)?;
     let (data, pos) =
         soulshale_game::decoration::add_entity_packet(ents, id).ok_or(status::INVALID_ARGUMENT)?;

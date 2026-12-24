@@ -242,6 +242,33 @@ impl PlayersGlobal for Services {
         Ok(())
     }
 
+    fn can_see(&self, _caller: &Caller<'_>, viewer: AbiUuid, entity: AbiUuid) -> Result<bool> {
+        self.running()
+            .and_then(|global| {
+                let players = &global.parts().roster.players;
+                players.can_see(Uuid(viewer.to_u128()), Uuid(entity.to_u128()))
+            })
+            .ok_or_else(|| {
+                Error::not_found("the viewer or the entity is no online player; read the entity's VISIBLE_BY_DEFAULT")
+            })
+    }
+
+    fn hidden_from(
+        &self,
+        _caller: &Caller<'_>,
+        viewer: AbiUuid,
+        out: &mut dyn FnMut(&AbiUuid),
+    ) -> Result<()> {
+        let hidden = self
+            .running()
+            .and_then(|g| g.parts().roster.players.hidden_from(Uuid(viewer.to_u128())))
+            .ok_or_else(|| Error::not_found("the player is not online"))?;
+        for uuid in hidden {
+            out(&AbiUuid::from_u128(uuid.0));
+        }
+        Ok(())
+    }
+
     fn online(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&AbiUuid)) -> Result<()> {
         let Some(global) = self.running() else {
             return Ok(());

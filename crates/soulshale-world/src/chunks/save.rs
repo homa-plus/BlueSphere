@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use soulshale_base::ChunkPos;
-use soulshale_chunk::{ChunkStatus, ProtoChunk};
+use soulshale_chunk::ProtoChunk;
 
 use super::{Chunks, Snapshot, system};
 
@@ -59,6 +59,24 @@ impl Chunks {
         pos: ChunkPos,
         system: &mut system::ChunkSystem,
     ) -> Option<Snapshot> {
+        self.light_left &= !self.relight.is_empty() || !system.relighting.is_empty();
+        let mut snapshot = self.capture_as_it_is(pos, system)?;
+        if self.light_left && snapshot.blocks && system.relight_reaches(pos, &self.relight) {
+            // Its sections are shared: the copy is small.
+            let mut unlit = ProtoChunk::clone(&snapshot.chunk);
+            unlit.light_on = false;
+            snapshot.chunk = Arc::new(unlit);
+            // Saved again with its light, if the world goes on.
+            system.note_unsaved(pos, self);
+        }
+        Some(snapshot)
+    }
+
+    fn capture_as_it_is(
+        &mut self,
+        pos: ChunkPos,
+        system: &mut system::ChunkSystem,
+    ) -> Option<Snapshot> {
         let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
             let mut requeue = false;
             let snapshot = system.capture(pos, &mut requeue);
@@ -101,12 +119,18 @@ impl Chunks {
     }
 }
 
-/// A loaded chunk lit again is saved with its stored status ([`Holder::relit_from`]) until it
-/// reaches it again, like Vanilla, which keeps the status and only lights it again.
-pub(super) fn keep_stored_status(chunk: &mut Arc<ProtoChunk>, relit_from: Option<ChunkStatus>) {
-    if let Some(stored) = relit_from
+/// A loaded chunk lit again is saved with its stored status
+/// ([`system::ProtoHolder::relit_from`]) until it reaches it again, like Vanilla, which keeps the
+/// status and only lights it again. Until its light step ran, that is with its stored light
+/// ([`system::ProtoHolder::stored_light`]).
+pub(super) fn keep_stored(chunk: &mut Arc<ProtoChunk>, holder: &system::ProtoHolder) {
+    if let Some(stored) = holder.relit_from
         && stored > chunk.status
     {
-        Arc::make_mut(chunk).status = stored;
+        let chunk = Arc::make_mut(chunk);
+        chunk.status = stored;
+        if let Some(light) = &holder.stored_light {
+            chunk.chunk.light_mut().clone_from(light);
+        }
     }
 }

@@ -837,6 +837,14 @@ fn pop_orb(level: &mut Level, pos: Vec3, value: i32, cause: crate::output::OrbCa
     });
 }
 
+/// The orb of a trade with a plugin's merchant (`MinecraftMerchant.processTrade`), at the
+/// `player` who trades.
+pub(crate) fn pop_own_orb(level: &mut Level, pos: Vec3, value: i32, player: u128) {
+    let reason = crate::hooks::codes::xp_orb_reason::VILLAGER_TRADE;
+    let cause = crate::output::orb_cause(reason, 0, player);
+    pop_orb(level, pos, value, cause);
+}
+
 /// The cause of a trade's orbs: the merchant and its trading player.
 fn trade_orb_cause(ents: &Entities, id: EntityId) -> crate::output::OrbCause {
     let uuid = |e: EntityId| ents.store.get(e).map_or(0, |e| e.uuid());

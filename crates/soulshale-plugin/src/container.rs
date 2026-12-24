@@ -56,6 +56,12 @@ impl Container {
         raw::inventories::container_version(self.handle)
     }
 
+    /// Sets the most items one slot takes (99 without it): clicks of players leave the rest where
+    /// it was. Stacks already there and [`set`](Self::set) are not cut.
+    pub fn set_max_stack(&self, max: u32) -> Result<()> {
+        raw::inventories::set_container_max_stack(self.handle, max)
+    }
+
     /// Copies of all its stacks in one call (empty stacks for empty slots).
     pub fn contents(&self, ctx: &Ctx<'_>) -> Result<Vec<ItemStack>> {
         read_slots(ctx, &self.holder(), self.size)

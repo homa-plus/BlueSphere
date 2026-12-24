@@ -224,6 +224,14 @@ impl LightEngine for TimedLight {
         self.0.relight(changes, area)
     }
 
+    fn relight_part(
+        &self,
+        changes: &[BlockPos],
+        area: &Neighbours<'_>,
+    ) -> Vec<(ChunkPos, ChunkLight)> {
+        self.0.relight_part(changes, area)
+    }
+
     fn changes_light(&self, old: u16, new: u16) -> bool {
         self.0.changes_light(old, new)
     }
@@ -803,7 +811,7 @@ fn hash(chunks: &Chunks, codec: &dyn ChunkCodec, radius: i32) {
             let chunk = chunks
                 .checkpoint(ChunkPos::new(x, z))
                 .expect("full chunk in hash area")
-                .into_chunk();
+                .to_chunk();
             let (_, bytes) = codec.encode(&chunk).expect("encode");
             hasher.write(&bytes);
             count += 1;

@@ -43,11 +43,12 @@ pub fn projectile_item_config(stack: &ItemStack) -> Option<(f32, f32, Option<i32
 
 /// `ProjectileItem.asProjectile(level, at, stack, direction)` and
 /// `Projectile.spawnProjectileUsingShoot(projectile, level, stack, step, power, uncertainty)`:
-/// the projectile of `stack` at `at`, shot along `direction`. Returns the new entity.
+/// the projectile of `stack` at `at`, shot along `step` (`direction`'s unless a plugin set another).
+/// Returns the new entity.
 pub fn spawn_projectile_item(
     level: &mut Level,
     at: Vec3,
-    direction: Direction,
+    (direction, step): (Direction, Vec3),
     stack: &ItemStack,
     power: f32,
     uncertainty: f32,
@@ -57,7 +58,7 @@ pub fn spawn_projectile_item(
     use soulshale_base::random::{LegacyRandom, RandomSource};
     let [sx, sy, sz] = direction.normal();
     let (sx, sy, sz) = (f64::from(sx), f64::from(sy), f64::from(sz));
-    let dir = Vec3::new(sx, sy, sz);
+    let dir = step;
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let id = item::item_id(stack);
     if [items::ARROW, items::TIPPED_ARROW, items::SPECTRAL_ARROW].contains(&id) {
@@ -244,5 +245,7 @@ pub(super) fn shoot_projectile(level: &mut Level, source: Source, stack: &ItemSt
         f64::from(source.pos.y) + 0.5 + scale * sy + up,
         f64::from(source.pos.z) + 0.5 + scale * sz,
     );
-    let _ = spawn_projectile_item(level, at, source.facing, stack, power, uncertainty);
+    let step = source.velocity.unwrap_or(Vec3::new(sx, sy, sz));
+    let aim = (source.facing, step);
+    let _ = spawn_projectile_item(level, at, aim, stack, power, uncertainty);
 }

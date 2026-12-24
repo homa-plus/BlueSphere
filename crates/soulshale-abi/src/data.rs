@@ -375,8 +375,9 @@ interface! {
         /// item stack from before 1.20.5 without `Count`. [`status::LIMIT`]: more than
         /// [`upgrade_limits::MAX_NBT`] bytes, more than 32 MiB in memory (estimated as Vanilla
         /// does), or nested deeper than 512 levels; also for the result's depth, and when the
-        /// copies some fixes leave behind take more than 32 MiB. Keep the original on every
-        /// error.
+        /// copies some fixes leave behind take more than 8 MiB. [`status::ERROR`]: the system
+        /// starts no thread for a deeply nested record now; try again later. Keep the original
+        /// on every error.
         ///
         /// The caller waits until it is done: tens of microseconds for a common record, one to
         /// two seconds and 200 MiB of memory for the worst one within the limits, several

@@ -228,7 +228,7 @@ impl ServerHost for Server {
         false
     }
 
-    fn plugin_disabled(&self, _plugin: &str) {}
+    fn plugin_disabled(&self, _plugin: &str, _number: u32) {}
 
     fn is_operator(&self, _player: u128) -> bool {
         false
@@ -1415,7 +1415,7 @@ fn command_waiting_for_its_thread(nested: bool, limit: std::time::Duration) -> b
         let mut thread = None;
         let mut ended = false;
         {
-            let _inside = nested.then(|| crate::context::Calling::new(plugin.abi_id, 0));
+            let _inside = nested.then(|| crate::context::Calling::new(None));
             let mut ctx = CallCtx::new(Some(&mut world), &plugin);
             crate::context::open_call(&mut ctx, |_| {
                 thread = Some(scope.spawn(reader));

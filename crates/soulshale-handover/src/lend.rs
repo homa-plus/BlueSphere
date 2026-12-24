@@ -20,7 +20,9 @@
 //!    only while the lease is `IN_CALL`, which it enters by a CAS IDLE → `IN_CALL` (Acquire, after
 //!    its Acquire load of LENT) and leaves by a Release store of IDLE or DONE. The lender ends a
 //!    lend only by a CAS IDLE → REVOKED or by seeing DONE (both Acquire), so the two never
-//!    overlap and every write of one happens before the other's next access.
+//!    overlap and every write of one happens before the other's next access. A wait nested in
+//!    the lend's own one may end the lend in the same way ([`end_lends`]) and use the frame, which
+//!    is free again before the lend's wait goes on and sees that.
 //!
 //! 3. **No borrow escapes.** The caller's call gets `&'x mut L::World<'x>` for a lifetime
 //!    `'x` the call is generic over (`for<'x>`), so it can neither keep the reference nor
@@ -38,6 +40,8 @@
 //! itself lending and the lender's doorbell has the higher rank; the caller then posts its
 //! request again. In every cycle of such lends the thread with the highest rank withdraws
 //! and the one that lends to it keeps its offer, so that thread takes it and the cycle ends.
+//! If a call uses the caller's world already, that call may need the offered one, and the caller
+//! cannot withdraw anything: then the offer is withdrawn whatever the ranks are.
 //! A thread that starts lending rings the lender of the world it waits for, so that lender
 //! sees it at once. An offer is never withdrawn on time alone: a caller is woken by the offer
 //! and may take its time to run.
@@ -102,8 +106,8 @@ use std::rc::Rc;
 
 use crate::bell::{self, Check, Doorbell, Target};
 use crate::sync::{
-    Arc, AtomicBool, AtomicPtr, AtomicU8, AtomicU64, Duration, Mutex, MutexGuard, Ordering, lock,
-    now,
+    Arc, AtomicBool, AtomicPtr, AtomicU8, AtomicU32, AtomicU64, Duration, Mutex, MutexGuard,
+    Ordering, lock, now,
 };
 use crate::{IDLE_LEASE, Lend, Refused, Wait};
 
@@ -211,14 +215,13 @@ impl Core {
 
     /// Takes `request` off the queue; whether it was still there.
     fn take_back(&self, request: &Arc<Request>) -> bool {
-        self.next(|r| std::ptr::eq(r, Arc::as_ptr(request)))
-            .is_some()
+        self.next(|r| Arc::ptr_eq(r, request)).is_some()
     }
 
     /// The first queued request `take` accepts.
-    fn next(&self, take: impl Fn(&Request) -> bool) -> Option<Arc<Request>> {
+    fn next(&self, take: impl Fn(&Arc<Request>) -> bool) -> Option<Arc<Request>> {
         let mut state = lock(&self.state);
-        let at = state.queue.iter().position(|r| take(r))?;
+        let at = state.queue.iter().position(take)?;
         let request = state.queue.remove(at);
         if state.queue.is_empty() {
             self.pending.store(false, Ordering::Relaxed);
@@ -267,7 +270,7 @@ fn lease_word(epoch: u64, state: u64) -> u64 {
 /// A caller's request, and its lease once lent.
 #[derive(Debug)]
 pub(crate) struct Request {
-    core: Arc<Core>,
+    pub(crate) core: Arc<Core>,
     phase: AtomicU8,
     /// The lease: epoch (counts calls) and state.
     lease: AtomicU64,
@@ -283,9 +286,11 @@ pub(crate) struct Request {
     /// The chunk jobs the caller runs one of ([`as_job`]), 0 for none.
     job: u64,
     /// Whether the call needs the whole world, not a view of a step ([`Slot::call`]).
-    whole: bool,
+    pub(crate) whole: bool,
     /// The caller runs a call handed to it inside this wait ([`Covered`]).
     covered: AtomicBool,
+    /// How often its cycle was left to a request for a whole world ([`LEFT`]).
+    left: AtomicU32,
 }
 
 impl Request {
@@ -305,6 +310,21 @@ impl Request {
             IDLE => word >> 2 != 0,
             _ => true,
         }
+    }
+
+    /// Whether it is an offer its caller did not take yet.
+    pub(crate) fn is_offer(&self) -> bool {
+        self.lease.load(Ordering::Acquire) == lease_word(0, IDLE)
+    }
+
+    /// Whether its caller is inside a call on the world.
+    pub(crate) fn in_call(&self) -> bool {
+        lease_state(self.lease.load(Ordering::Acquire)) == IN_CALL
+    }
+
+    /// Whether its caller sleeps in the wait for it, not in a call or a lend nested in that wait.
+    fn is_waited_for(request: &Arc<Request>) -> bool {
+        !request.covered.load(Ordering::Acquire) && request.caller.waits_on(request)
     }
 
     /// Enters `IN_CALL` again under a lease; `Err` with the state found otherwise.
@@ -514,17 +534,38 @@ fn held(core: &Arc<Core>) -> Option<*const Frame> {
     .flatten()
 }
 
+/// How often a request for a view leaves its cycle to one for a whole world in it, before it is
+/// declined itself: a write waits in the view's queue, while a read of a whole world has
+/// other answers.
+const LEFT: u32 = 8;
+
+/// What [`serve_holds`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Served {
+    /// It answered no request.
+    Nothing,
+    /// It answered none, and one it cannot serve may close a cycle: a thread on the way is
+    /// about to look again, so this one does too.
+    Unsure,
+    /// It answered some.
+    Answered,
+}
+
 /// Lends the worlds this thread holds to the threads that wait for them, and declines the
 /// requests a wait cannot serve without waiting for them forever: those for a world this
 /// thread owns but cannot lend them now (no free frame, or only the view of a step for a call
 /// that needs the whole world), from the thread it waits for (`waiting_for`, the holder of a
 /// lock), from a thread it waits for through a chain of waits ([`bell::waited_for`]) or, in a
 /// synchronous chunk load, from the generator threads that run one of its chunk jobs (`jobs`,
-/// 0: any), also for a world it holds for them alone ([`Slot::hold_for_generators`]). A lock wait that hands its call to the lock's holder (`helps`) and a cycle a help
-/// ends decline nothing: they wait for the help (module docs, help). Returns whether it
-/// answered any request.
-pub(crate) fn serve_holds(wait: Wait, waiting_for: Option<u64>, jobs: u64, helps: bool) -> bool {
+/// 0: any), also for a world it holds for them alone ([`Slot::hold_for_generators`]). A lock wait
+/// that hands its call to the lock's holder (`helps`) and a cycle a help ends decline nothing:
+/// they wait for the help (module docs, help). A cycle declines only while every thread of it
+/// sleeps in its wait and nothing rang one of them ([`bell::waited_for`]): a call that is about
+/// to end, or a world about to be lent, costs nobody a request.
+pub(crate) fn serve_holds(wait: Wait, waiting_for: Option<u64>, jobs: u64, helps: bool) -> Served {
     let mut served = reclaim();
+    let lends = end_lends();
+    served |= lends == Served::Answered;
     let count = local(|l| l.holds.borrow().len()).unwrap_or(0);
     for i in (0..count).rev() {
         let Some(frame) = local(|l| l.holds.borrow().get(i).copied()).flatten() else {
@@ -558,10 +599,12 @@ pub(crate) fn serve_holds(wait: Wait, waiting_for: Option<u64>, jobs: u64, helps
     })
     .unwrap_or_default();
     let chunks = wait == Wait::ChunkLoad;
-    // Walked once, outside the slots' locks, and only when a request waits that this thread
-    // cannot serve now.
+    let me = bell::bell();
+    // Walked outside the slots' locks, only when a request waits that this thread cannot serve
+    // now, and anew once a request was declined: that ended its cycle.
     let mut chain: Option<bell::Chain> = None;
-    let helped = Cell::new(false);
+    let [helped, unsure, left] = [const { Cell::new(false) }; 3];
+    unsure.set(lends == Served::Unsure);
     for core in owned {
         // The free frame of this thread that lends the world, if any.
         let lends = held(&core)
@@ -570,41 +613,63 @@ pub(crate) fn serve_holds(wait: Wait, waiting_for: Option<u64>, jobs: u64, helps
         if lends.is_some_and(|frame| frame.whole && !frame.generators) {
             continue;
         }
-        let chain = chain.get_or_insert_with(|| bell::waited_for(&bell::bell()));
-        let declines = |r: &Request| {
-            if lends.is_some_and(|frame| frame.serves(r)) {
-                return None;
-            }
-            if chunks && r.generator && (jobs == 0 || r.job == jobs) {
-                Some(DECLINED_LOAD)
-            } else if Some(r.caller.rank) == waiting_for && !helps {
-                Some(DECLINED)
-            } else {
-                match chain.find(r.caller.rank) {
-                    Some(false) => Some(DECLINED_CYCLE),
+        loop {
+            let walked = chain.get_or_insert_with(|| bell::waited_for(&me));
+            let declined = Cell::new(DECLINED_CYCLE);
+            let request = core.next(|r| {
+                if lends.is_some_and(|frame| frame.serves(r)) {
+                    return false;
+                }
+                if chunks && r.generator && (jobs == 0 || r.job == jobs) {
+                    declined.set(DECLINED_LOAD);
+                    return true;
+                }
+                let holder = Some(r.caller.rank) == waiting_for && !helps;
+                match walked.find(r.caller.rank) {
+                    _ if holder => {}
+                    Some(false) => {}
                     Some(true) => {
                         helped.set(true);
-                        None
+                        return false;
                     }
-                    None => None,
+                    None => {
+                        unsure.set(unsure.get() || walked.unsure);
+                        return false;
+                    }
                 }
-            }
-        };
-        while let Some(request) = core.next(|r| declines(r).is_some()) {
-            answer(&request, declines(&request).unwrap_or(DECLINED_CYCLE));
+                declined.set(if holder { DECLINED } else { DECLINED_CYCLE });
+                // What rang this thread may end its wait, and so may what its caller runs or
+                // lends inside the wait for the request.
+                let sure = !me.is_rung() && Request::is_waited_for(r);
+                let leaves = sure
+                    && !(holder || r.whole || walked.wholes.is_empty())
+                    && r.left.fetch_add(1, Ordering::Relaxed) < LEFT;
+                left.set(left.get() || leaves);
+                unsure.set(unsure.get() || !sure || leaves);
+                sure && !leaves
+            });
+            let Some(request) = request else {
+                break;
+            };
+            answer(&request, declined.get());
             served = true;
+            if declined.get() != DECLINED_LOAD {
+                chain = None;
+            }
         }
     }
     // A help ends the cycle: the lock waits on the way look again whether their holder waits
-    // for them.
-    if helped.get()
-        && let Some(chain) = &chain
-    {
-        for waiter in &chain.helped {
-            waiter.ring();
-        }
+    // for them. So do the owners asked for a whole world.
+    if let Some(chain) = &chain {
+        let helped = chain.helped.iter().filter(|_| helped.get());
+        let left = chain.wholes.iter().filter(|_| left.get());
+        helped.chain(left).for_each(|bell| bell.ring());
     }
-    served
+    match (served, unsure.get()) {
+        (true, _) => Served::Answered,
+        (false, true) => Served::Unsure,
+        (false, false) => Served::Nothing,
+    }
 }
 
 /// Answers a waiting request without a world.
@@ -659,10 +724,10 @@ fn lend_to(frame: &Frame, request: &Arc<Request>) {
                 }
             }
             let revoke = if word >> 2 == 0 {
-                // An offer not taken yet (module docs, liveness).
-                request.covered.load(Ordering::Acquire)
-                    || request.caller.lending.load(Ordering::SeqCst) > 0
-                        && me.rank > request.caller.rank
+                match withdraws(&me, request) {
+                    Some(withdraws) => withdraws,
+                    None => return Check::Sleep(bell::LOOK_AGAIN),
+                }
             } else {
                 let at = now();
                 let since = match idle_since {
@@ -690,6 +755,61 @@ fn lend_to(frame: &Frame, request: &Arc<Request>) {
             }
         },
     );
+}
+
+/// Whether the lender `me` withdraws an offer its caller did not take yet (module docs,
+/// liveness); `None`: not now, but nothing rings when that changes (the caller's own offer is
+/// taken).
+fn withdraws(me: &Doorbell, request: &Request) -> Option<bool> {
+    let lending = request.caller.lending.load(Ordering::SeqCst) > 0;
+    let withdraws = request.covered.load(Ordering::Acquire)
+        || lending && (me.rank > request.caller.rank || request.caller.lent_is_used());
+    (withdraws || !lending).then_some(withdraws)
+}
+
+/// Ends the lends of this thread that are over or that their own waits would end now
+/// ([`lend_to`]): a call handed to this thread runs inside such a wait, which looks again only
+/// after that call, while the call may wait for a thread that waits for the lent world. The
+/// frames are free then. [`Served::Answered`] when it ended any.
+pub(crate) fn end_lends() -> Served {
+    let me = bell::bell();
+    let mut ended = Served::Nothing;
+    let holds = local(|l| l.holds.borrow().clone()).unwrap_or_default();
+    for frame in holds.into_iter().map(registered) {
+        let Some(request) = frame.lent.borrow().clone() else {
+            continue;
+        };
+        let word = request.lease.load(Ordering::Acquire);
+        let revoke = match lease_state(word) {
+            IN_CALL => continue,
+            IDLE if word >> 2 == 0 => {
+                let withdraws = withdraws(&me, &request);
+                if withdraws.is_none() && ended == Served::Nothing {
+                    ended = Served::Unsure;
+                }
+                withdraws == Some(true)
+            }
+            IDLE => frame.core.pending.load(Ordering::Relaxed),
+            _ => false,
+        };
+        let over = lease_state(word) != IDLE
+            || revoke
+                && request
+                    .lease
+                    .compare_exchange(
+                        word,
+                        lease_word(word >> 2, REVOKED),
+                        Ordering::Acquire,
+                        Ordering::Relaxed,
+                    )
+                    .is_ok();
+        if over {
+            frame.lent.borrow_mut().take();
+            frame.busy.set(false);
+            ended = Served::Answered;
+        }
+    }
+    ended
 }
 
 /// Counts a lend of this thread while it waits for its world to come back, and rings the
@@ -961,7 +1081,7 @@ impl<L: Lend> Slot<L> {
             // holder of a lock it waits for waits for it (module docs, help).
             let watch = bell::Watch::new(
                 Wait::Handover,
-                Some(Target::World(Arc::clone(&self.core))),
+                Some(Target::World(Arc::clone(&request))),
                 None,
                 None,
             );
@@ -1022,6 +1142,7 @@ impl<L: Lend> Slot<L> {
             job: local(|l| l.job.get()).unwrap_or(0),
             whole,
             covered: AtomicBool::new(false),
+            left: AtomicU32::new(0),
         })
     }
 

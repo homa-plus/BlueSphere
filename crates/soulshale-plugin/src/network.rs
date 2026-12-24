@@ -254,7 +254,8 @@ impl Listen {
             user: user.user(),
             filter: abi::Bytes::new(&self.filter),
         };
-        user.settle(raw::network::subscribe(&spec))
+        // SAFETY: the functions match `user`, which stays valid until the host drops it.
+        user.settle(unsafe { raw::network::subscribe(&spec) })
     }
 }
 
@@ -303,7 +304,8 @@ pub fn on_transaction(
         drop: Some(drop_box::<Box<TransactionHandler>>),
         user: user.user(),
     };
-    user.settle(raw::network::subscribe_transactions(&spec))
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    user.settle(unsafe { raw::network::subscribe_transactions(&spec) })
 }
 
 /// A connection to the game port a handler took ([`on_http`]), usable from any thread.
@@ -407,7 +409,8 @@ pub fn on_http(f: impl Fn(&HttpEvent<'_>) -> Result<bool> + Send + Sync + 'stati
         drop: Some(drop_box::<Box<HttpHandler>>),
         user: user.user(),
     };
-    user.settle(raw::network::subscribe_http(&spec))
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    user.settle(unsafe { raw::network::subscribe_http(&spec) })
 }
 
 /// Sends a player a transaction now; its id.

@@ -878,4 +878,26 @@ crate::props::prop_methods! {
     get loot_next_refill: i64 = prop::LOOT_NEXT_REFILL;
     /// Sets [`loot_next_refill`](Self::loot_next_refill).
     set set_loot_next_refill: i64 = prop::LOOT_NEXT_REFILL;
+    /// Since 1.29. A vex lives only for a while (`hasLimitedLife`). Turned off, the
+    /// ticks left stay as they are.
+    get vex_limited_life: bool = prop::VEX_LIMITED_LIFE;
+    /// Sets [`vex_limited_life`](Self::vex_limited_life).
+    set set_vex_limited_life: bool = prop::VEX_LIMITED_LIFE;
+    /// Since 1.29. The ticks a vex has left (`limitedLifeTicks`), also while its limited
+    /// life is off; setting them does not turn it on. Saved only while it is on.
+    get vex_life_ticks: i64 = prop::VEX_LIFE_TICKS;
+    /// Sets [`vex_life_ticks`](Self::vex_life_ticks).
+    set set_vex_life_ticks: i64 = prop::VEX_LIFE_TICKS;
+    /// Since 1.29. The ticks until a zombie villager is cured, an INT, -1 while it is not
+    /// being cured. Setting them starts the cure as `startConverting` (weakness goes,
+    /// strength comes, `ENTITY_POTION_EFFECT` for both), below 0 stops it.
+    get villager_cure_ticks: i64 = prop::VILLAGER_CURE_TICKS;
+    /// Sets [`villager_cure_ticks`](Self::villager_cure_ticks).
+    set set_villager_cure_ticks: i64 = prop::VILLAGER_CURE_TICKS;
+    /// Since 1.29. What a shulker bullet flies to (`finalTarget`), a
+    /// `value_tag::UUID` (nil: none). Setting it, nil too, makes the bullet choose its
+    /// direction again as a new one does.
+    get bullet_target: Option<Uuid> = prop::BULLET_TARGET;
+    /// Sets [`bullet_target`](Self::bullet_target).
+    set set_bullet_target: Option<Uuid> = prop::BULLET_TARGET;
 }

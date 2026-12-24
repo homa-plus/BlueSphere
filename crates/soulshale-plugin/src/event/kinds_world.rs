@@ -226,7 +226,8 @@ impl EventKind for StructureGrow {
     type Event<'a> = StructureGrowEvent<'a>;
 }
 
-///  A piston extends or retracts (`PistonEvent`); cancellable.
+///  A piston extends or retracts (`PistonEvent`); cancellable:
+///  it stays as it is.
 #[derive(Debug)]
 pub enum BlockPiston {}
 
@@ -422,7 +423,8 @@ impl EventKind for BlockRedstone {
     type Event<'a> = RedstoneEvent<'a>;
 }
 
-///  Since 1.7. An entity forms a block: snow golems' snow, frost walker's ice
+///  Since 1.7. An entity forms a block: snow golems' snow, frost walker's ice, the rose
+///  of a wither's victim (cancelled, the rose drops as an item)
 ///  (`EntityBlockFormEvent`); cancellable.
 #[derive(Debug)]
 pub enum EntityBlockForm {}
@@ -511,7 +513,8 @@ impl EventKind for BlockBreakProgress {
 }
 
 ///  Since 1.7. A dispenser or dropper found nothing to dispense
-///  (`PlayerBlockEvent`, no player).
+///  (`PlayerBlockEvent`, no player). Since 1.67
+///  cancellable: its click does not play.
 #[derive(Debug)]
 pub enum BlockFailedDispense {}
 
@@ -696,7 +699,8 @@ impl EventKind for InventoryMoveItem {
     type Event<'a> = ItemMoveEvent<'a>;
 }
 
-///  A player enchants an item at an enchanting table (`EnchantEvent`); cancellable.
+///  A player enchants an item at an enchanting table (`EnchantEvent`); cancellable:
+///  no level or lapis lazuli is taken. Also in a menu a plugin opened.
 #[derive(Debug)]
 pub enum EnchantItem {}
 
@@ -726,7 +730,8 @@ impl EventKind for PrepareResult {
 
 ///  Since 1.5. An enchanting table computed its offers for an item
 ///  (`EnchantPrepareEvent`); cancellable: no
-///  offers.
+///  offers. Also in a menu a plugin opened, and already cancelled for an item that
+///  cannot be enchanted (again).
 #[derive(Debug)]
 pub enum EnchantPrepare {}
 
@@ -835,8 +840,8 @@ impl EventKind for TradeSelect {
     type Event<'a> = TradeSelectEvent<'a>;
 }
 
-///  Since 1.5. A player is about to trade with a villager or wandering trader
-///  (`PlayerTradeEvent`); cancellable.
+///  Since 1.5. A player is about to trade with a villager, a wandering trader or a
+///  plugin's merchant (`PlayerTradeEvent`); cancellable.
 #[derive(Debug)]
 pub enum PlayerTrade {}
 
@@ -937,7 +942,8 @@ impl EventKind for AnvilDamage {
 }
 
 ///  Since 1.5. A player is about to take the book from a lectern
-///  (`LecternEvent`); cancellable.
+///  (`LecternEvent`); cancellable. Also in a menu a
+///  plugin opened.
 #[derive(Debug)]
 pub enum LecternTake {}
 
@@ -957,7 +963,8 @@ impl EventKind for LecternInsert {
 }
 
 ///  Since 1.5. A player turns a lectern's page
-///  (`LecternEvent`); cancellable.
+///  (`LecternEvent`); cancellable. Also in a menu a
+///  plugin opened.
 #[derive(Debug)]
 pub enum LecternPage {}
 

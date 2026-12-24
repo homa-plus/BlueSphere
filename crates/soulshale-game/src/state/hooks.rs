@@ -198,8 +198,10 @@ pub trait LentPlay<C: WorldTypes = World> {
     /// Runs `f` with the entities visible to the event handlers of the acting player's changes
     /// and its survival data; `false` without them.
     fn with_survival(&mut self, f: &mut dyn FnMut(&C::Entities, &mut C::Survival)) -> bool;
-    /// Move the packet's player and start the confirmation handshake immediately.
-    fn teleport(&mut self, to: crate::event::Place) -> bool;
+    /// Move the packet's player and start the confirmation handshake immediately; `Some(false)`
+    /// when a plugin refused it. `None`, with nothing done and no event fired, where the move
+    /// has to wait for the player's world.
+    fn teleport(&mut self, to: crate::event::Place) -> Option<bool>;
     /// Whether [`Self::set_game_mode`] changes the mode here.
     fn sets_game_mode(&self) -> bool {
         false

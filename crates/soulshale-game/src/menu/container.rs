@@ -28,6 +28,7 @@ use crate::item::{self, ItemStack};
 use crate::level::{BlockEntity, Level};
 use crate::recipe::{CookingKind, CraftingInput};
 use crate::sink::PacketSink;
+use crate::state::Entities;
 
 pub mod data;
 mod detached;
@@ -153,15 +154,16 @@ pub struct ContainerView<'a> {
     pub acting: bool,
 }
 
-/// `getSlot(slot).getItem()` of an open container menu.
+/// `getSlot(slot).getItem()` of an open container menu. An event may lend the entities apart from
+/// their level.
 fn slot_item<'a>(
     menu: &'a ContainerMenu,
     inv: &'a PlayerInventory,
-    level: &'a Level,
+    (level, ents): (&'a Level, &'a Entities),
     slot: usize,
 ) -> &'a ItemStack {
     match menu.source(slot) {
-        Some(Source::Container(i)) => container_item(menu, inv, level, i),
+        Some(Source::Container(i)) => container_item(menu, inv, (level, ents), i),
         Some(Source::Inv(i)) => inv.get(i),
         // The `local` slots of a plugin's crafter menu are the grid.
         Some(Source::CrafterResult) if menu.plugin => &menu.preview,
@@ -293,7 +295,7 @@ impl ContainerView<'_> {
 fn container_item<'a>(
     menu: &'a ContainerMenu,
     inv: &'a PlayerInventory,
-    level: &'a Level,
+    (level, ents): (&'a Level, &'a Entities),
     i: usize,
 ) -> &'a ItemStack {
     let empty = &ItemStack::EMPTY;
@@ -326,11 +328,10 @@ fn container_item<'a>(
                 .and_then(|items| items.get(i))
                 .unwrap_or(empty)
         }
-        Storage::Player(id, ender) if level.entities.menu_slots.0 == Some((id, ender)) => {
-            level.entities.menu_slots.1.get(i).unwrap_or(empty)
+        Storage::Player(id, ender) if ents.menu_slots.0 == Some((id, ender)) => {
+            ents.menu_slots.1.get(i).unwrap_or(empty)
         }
-        Storage::Player(id, ender) => level
-            .entities
+        Storage::Player(id, ender) => ents
             .player(id)
             .and_then(|owner| {
                 if ender {
@@ -342,9 +343,8 @@ fn container_item<'a>(
             .unwrap_or(empty),
         Storage::Ender(_) => inv.ender_chest.get(i).unwrap_or(empty),
         Storage::Local | Storage::Merchant(_) => menu.local.get(i).unwrap_or(empty),
-        Storage::Mount(id) => super::mount::mount_item_in(level, id, i),
-        Storage::Entity(id) => level
-            .entities
+        Storage::Mount(id) => super::mount::mount_item_in(ents, id, i),
+        Storage::Entity(id) => ents
             .container_items(id)
             .and_then(|items| items.get(i))
             .unwrap_or(empty),
@@ -605,6 +605,8 @@ pub struct Opener {
     pub infinite: bool,
     /// The player left: what the menu holds drops instead of going back into the inventory.
     pub disconnected: bool,
+    /// The player's `enchantmentSeed`, which an enchanting table's menu starts with.
+    pub enchantment_seed: i32,
 }
 
 /// `ServerPlayer.openMenu`: closes the open menu, opens the requested one and sends it.
@@ -746,12 +748,12 @@ enum PluginSlots<'a> {
     Shared(&'a std::sync::Arc<SharedContainer>),
 }
 
-/// The new menu of `request` with the window id `id`; `plugin_slots` makes it a plugin menu
-/// with these container slots.
+/// The new menu of `request` with the window id `id` for a player with this
+/// `enchantment_seed`; `plugin_slots` makes it a plugin menu with these container slots.
 fn built_menu(
     level: &Level,
     request: &MenuRequest,
-    id: i32,
+    (id, enchantment_seed): (i32, i32),
     plugin_slots: Option<PluginSlots<'_>>,
 ) -> ContainerMenu {
     let kind = request.menu;
@@ -766,10 +768,10 @@ fn built_menu(
         Some(PluginSlots::Shared(shared)) => (Vec::new(), Some(std::sync::Arc::clone(shared))),
         None => (initial_slots(kind), None),
     };
-    let data = match kind {
+    let data = match kind.shown() {
         // `DataSlot.standalone()` starts at 0; a changed input sets -1.
         MenuKind::Stonecutter | MenuKind::Loom | MenuKind::Anvil | MenuKind::Smithing => vec![0],
-        MenuKind::Enchantment => vec![0, 0, 0, 0, -1, -1, -1, -1, -1, -1],
+        MenuKind::Enchantment => vec![0, 0, 0, enchantment_seed, -1, -1, -1, -1, -1, -1],
         _ if plugin => vec![0; kind.data_count()],
         _ => Vec::new(),
     };
@@ -828,7 +830,7 @@ fn open_with(
     inv.container_counter = inv.container_counter % 100 + 1;
     let id = inv.container_counter;
     let prepared = inv.prepared.take().filter(|p| p.storage == request.storage);
-    let mut menu = built_menu(level, &request, id, plugin_slots);
+    let mut menu = built_menu(level, &request, (id, who.enchantment_seed), plugin_slots);
     // The handlers of its first events have the container's stacks before them.
     plugin::pull(&mut menu);
     menu.state.hashes = std::sync::Arc::clone(&inv.menu.hashes);
@@ -929,23 +931,22 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
     if requests.is_empty() {
         return;
     }
-    let mut players = level.entities.lend_players();
     let mut drops: Vec<(EntityId, Drop)> = Vec::new();
     let mut opened = Vec::new();
     for request in requests {
         let Some(player) = request.player else {
             continue;
         };
-        let Some(row) = level.entities.player_row(player) else {
+        // The others stay: the handlers of the events read them.
+        let Some(mut taken) = level.entities.take_player(player) else {
             continue;
         };
-        let Some(p) = players.get_mut(row) else {
-            continue;
-        };
+        let p = &mut taken.data;
         let who = Opener {
             spectator: p.game_mode == soulshale_config::GameMode::Spectator,
             infinite: p.game_mode == soulshale_config::GameMode::Creative,
             disconnected: false,
+            enchantment_seed: p.survival.xp.seed,
         };
         let sink = std::sync::Arc::clone(&p.connection.sink);
         let mut out = Vec::new();
@@ -959,10 +960,10 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
                 sink.as_ref(),
             );
         });
+        level.entities.return_player(taken);
         drops.extend(out.into_iter().map(|d| (player, d)));
         opened.push(player);
     }
-    level.entities.restore_players(players);
     // The menu's slots reach the inventory's listener as it opens.
     if level
         .entities
@@ -995,6 +996,7 @@ fn with_player<R>(
         spectator: p.game_mode == soulshale_config::GameMode::Spectator,
         infinite: p.game_mode == soulshale_config::GameMode::Creative,
         disconnected: false,
+        enchantment_seed: p.survival.xp.seed,
     };
     let sink = std::sync::Arc::clone(&p.connection.sink);
     let result = p.acting(level, player, |p, level| {
@@ -1199,11 +1201,13 @@ pub fn close_as(
         && !who.spectator
     {
         let at = level.entities.store.get(id).map(|e| e.pos());
-        level.game_event(
-            crate::game_events::events().container_close,
-            at.unwrap_or_else(|| crate::game_events::center(menu.pos)),
-            crate::level::game_event::GameEventContext::of(menu.opener),
-        );
+        crate::hooks::acting::with_inventory(inv, level, true, |level| {
+            level.game_event(
+                crate::game_events::events().container_close,
+                at.unwrap_or_else(|| crate::game_events::center(menu.pos)),
+                crate::level::game_event::GameEventContext::of(menu.opener),
+            );
+        });
     }
     // `CraftingMenu.removed`: the grid goes back; workstations give their inputs back.
     if menu.kind == MenuKind::Crafting {

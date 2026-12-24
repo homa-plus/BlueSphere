@@ -78,7 +78,7 @@ fn login_properties(json: &str) -> Result<Vec<soulshale_protocol::types::Propert
 
 impl Services {
     /// The open connections, once the network runs.
-    fn connections(&self) -> Result<soulshale_net::Connections> {
+    pub(super) fn connections(&self) -> Result<soulshale_net::Connections> {
         self.frame
             .upgrade()
             .and_then(|g| g.connections().cloned())

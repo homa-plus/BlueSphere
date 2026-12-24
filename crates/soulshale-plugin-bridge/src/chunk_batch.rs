@@ -11,12 +11,12 @@ use std::sync::{Arc, PoisonError, Weak};
 
 use soulshale_abi::{block_state, status};
 use soulshale_base::{BlockPos, ChunkPos};
-use soulshale_chunk::SectionBlocks;
+use soulshale_chunk::{Chunk, SectionBlocks};
 use soulshale_data::block::BlockState;
 use soulshale_game::level::{Level, update};
 use soulshale_nbt::Tag;
 use soulshale_plugin_host::WorldTask;
-use soulshale_plugin_host::api::chunks::{ChunkRead, ChunkWrite};
+use soulshale_plugin_host::api::chunks::{ChunkRead, ChunkWrite, SectionRead};
 
 use super::bounds::valid_chunk;
 use super::{PluginWorld, ReadWorld};
@@ -175,13 +175,31 @@ pub(super) fn read_loaded(w: &impl ReadWorld, read: &mut ChunkRead<'_>) -> Resul
 }
 
 /// Fills a batch read from the loaded chunk at `pos`.
-fn read_sections(level: &Level, pos: ChunkPos, read: &mut ChunkRead<'_>) -> Result<()> {
+pub(super) fn read_sections(level: &Level, pos: ChunkPos, read: &mut ChunkRead<'_>) -> Result<()> {
     let proto = level.chunks.chunk(pos).ok_or(status::NOT_LOADED)?;
-    let chunk = &proto.chunk;
+    read_blocks(&proto.chunk, &mut read.sections)?;
+    if let Some(out) = &mut read.block_entities {
+        let mut positions: Vec<BlockPos> =
+            level.block_entities.in_chunk(pos).map(|(p, _)| p).collect();
+        positions.extend(proto.block_entities.iter().map(|d| d.pos));
+        positions.sort_unstable_by_key(|p| (p.y, p.z, p.x));
+        positions.dedup();
+        out.extend(
+            positions
+                .into_iter()
+                .filter_map(|p| level.block_entity_nbt(p)),
+        );
+    }
+    Ok(())
+}
+
+/// Fills the sections of a batch read with the blocks and biomes of `chunk`;
+/// [`status::INVALID_ARGUMENT`] for one outside its height.
+pub(super) fn read_blocks(chunk: &Chunk, sections: &mut [SectionRead<'_>]) -> Result<()> {
     let min = chunk.min_section();
     let count = chunk.section_count();
     let mut states = [0u16; 4096];
-    for section in &mut read.sections {
+    for section in sections {
         let index = usize::try_from(section.y - min)
             .ok()
             .filter(|&i| i < count)
@@ -228,18 +246,6 @@ fn read_sections(level: &Level, pos: ChunkPos, read: &mut ChunkRead<'_>) -> Resu
                 *biome = u32::from(cells.biome(x, y, z));
             }
         }
-    }
-    if let Some(out) = &mut read.block_entities {
-        let mut positions: Vec<BlockPos> =
-            level.block_entities.in_chunk(pos).map(|(p, _)| p).collect();
-        positions.extend(proto.block_entities.iter().map(|d| d.pos));
-        positions.sort_unstable_by_key(|p| (p.y, p.z, p.x));
-        positions.dedup();
-        out.extend(
-            positions
-                .into_iter()
-                .filter_map(|p| level.block_entity_nbt(p)),
-        );
     }
     Ok(())
 }
@@ -377,5 +383,7 @@ fn position(nbt: &soulshale_nbt::Compound) -> Option<BlockPos> {
     Some(BlockPos::new(int("x")?, int("y")?, int("z")?))
 }
 
+#[cfg(test)]
+mod sdk_tests;
 #[cfg(test)]
 pub(super) mod tests;

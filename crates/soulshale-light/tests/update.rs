@@ -284,6 +284,107 @@ fn update_equals_recomputation() {
     );
 }
 
+/// Large edits whose light follows in parts, each part while the light of the others still waits:
+/// the light is that of the blocks once all parts are done, whatever their order and size.
+#[test]
+fn large_edits_lit_in_parts_equal_recomputation() {
+    common::install();
+    let info = WorldInfo {
+        min_y: 0,
+        height: HEIGHT as u32,
+        ..common::world_info(Path::new(""))
+    };
+    let palette = palette();
+    let rounds: u64 = std::env::var("SOULSHALE_LIGHT_ROUNDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(16);
+    for seed in 1..=rounds {
+        let mut random = Random(seed.wrapping_mul(0xD6E8_FEB8_6659_FD93) | 1);
+        // With sky light the ground stays closed: whether a column is open below the world
+        // depends on what changed in it before (`Update::sky_columns`).
+        let (sky, floor) = [(true, 1), (true, 1), (false, 0)][(seed % 3) as usize];
+        let engine = BfsLightEngine::new(&WorldInfo {
+            has_sky_light: sky,
+            ..info.clone()
+        });
+        let mut ours = world(&mut random, &info, &palette);
+        for chunk in &mut ours {
+            for cell in 0..256 {
+                let chunk = &mut Arc::make_mut(chunk).chunk;
+                chunk.set_block(cell & 15, 0, cell >> 4, palette[2]);
+            }
+        }
+        reference(&engine, &mut ours);
+        for _ in 0..3 {
+            let mut waiting: Vec<(ChunkPos, Vec<BlockPos>)> = Vec::new();
+            for _ in 0..=random.below(4) {
+                // A box of one block, or of mixed ones; now and then up to the borders.
+                let mut corner = |low: i32, high: i32| {
+                    let (a, b) = (random.below(high - low), random.below(high - low));
+                    (low + a.min(b), low + a.max(b))
+                };
+                let (x, z) = (corner(-20, 36), corner(-20, 36));
+                let y = corner(-10, HEIGHT + 10);
+                let one = palette[random.below(jcast::len(palette.len())) as usize];
+                let mixed = random.below(3) == 0;
+                for chunk in &mut ours {
+                    let pos = chunk.pos;
+                    if pos.x.abs() > 1 || pos.z.abs() > 1 {
+                        continue;
+                    }
+                    let mut changes = Vec::new();
+                    for y in y.0.max(floor)..=y.1.min(HEIGHT - 1) {
+                        for z in z.0.max(pos.z * 16)..=z.1.min(pos.z * 16 + 15) {
+                            for x in x.0.max(pos.x * 16)..=x.1.min(pos.x * 16 + 15) {
+                                let block = if mixed {
+                                    palette[random.below(jcast::len(palette.len())) as usize]
+                                } else {
+                                    one
+                                };
+                                let (cx, cz) = ((x & 15) as u32, (z & 15) as u32);
+                                Arc::make_mut(chunk).chunk.set_block(cx, y, cz, block);
+                                changes.push(BlockPos::new(x, y, z));
+                            }
+                        }
+                    }
+                    if !changes.is_empty() {
+                        waiting.push((pos, changes));
+                    }
+                }
+            }
+            let mut theirs = ours.clone();
+            reference(&engine, &mut theirs);
+            while !waiting.is_empty() {
+                let mut part = Vec::new();
+                for _ in 0..=random.below(3) {
+                    if !waiting.is_empty() {
+                        let next = random.below(jcast::len(waiting.len())) as usize;
+                        part.extend(waiting.swap_remove(next).1);
+                    }
+                }
+                // As the server does: the chunks up to two next to the changed ones.
+                let mut read: Vec<Arc<ProtoChunk>> = ours
+                    .iter()
+                    .filter(|c| {
+                        part.iter()
+                            .any(|p: &BlockPos| p.chunk().chessboard_distance(c.pos) <= 2)
+                    })
+                    .cloned()
+                    .collect();
+                for (pos, light) in engine.relight_part(&part, &Neighbours::new(&mut read)) {
+                    let chunk = ours
+                        .iter_mut()
+                        .find(|chunk| chunk.pos == pos)
+                        .expect("chunk");
+                    *Arc::make_mut(chunk).chunk.light_mut() = light;
+                }
+            }
+            compare(seed, &ours, &theirs);
+        }
+    }
+}
+
 /// A block that fills an empty section adds the sky layers below it. Vanilla creates them before
 /// the light propagates, from the data above as it was (`updateSectionStatus`,
 /// `SkyLightSectionStorage.createDataLayer`): a column under a roof lit from the side keeps its

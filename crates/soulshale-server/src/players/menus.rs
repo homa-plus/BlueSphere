@@ -6,7 +6,7 @@ use super::*;
 /// Closes the open menu of a player about to leave, as [`drop_menus_on_leave`] would after the
 /// quit event: Paper's close event comes first, and what its handlers change is saved.
 pub(crate) fn close_menu_of_leaving(level: &mut Level, id: EntityId) {
-    if soulshale_game::menu::open_container(level, id).is_some() {
+    if soulshale_game::menu::open_container(&level.entities, id).is_some() {
         let drops = soulshale_game::menu::close_leaving(level, id);
         throw(level, id, drops);
     }
@@ -18,7 +18,7 @@ pub(crate) fn close_menu_of_dead(level: &mut Level, id: EntityId) {
     if level
         .hooks_for(soulshale_game::hooks::EventKind::InventoryClose)
         .is_some()
-        && soulshale_game::menu::open_container(level, id).is_some()
+        && soulshale_game::menu::open_container(&level.entities, id).is_some()
     {
         let drops = soulshale_game::menu::close_dead(level, id);
         throw(level, id, drops);

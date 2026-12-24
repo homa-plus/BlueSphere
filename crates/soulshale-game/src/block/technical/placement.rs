@@ -16,6 +16,7 @@ use soulshale_base::BlockPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::LegacyRandom;
 use soulshale_data::block::{BlockState, flags::HAS_BLOCK_ENTITY};
+use soulshale_world::chunks::BlockChangeMark;
 use soulshale_worldgen::feature::region::Write;
 use soulshale_worldgen::template::StructureProcessor;
 use soulshale_worldgen::template::settings::StructurePlaceSettings;
@@ -45,9 +46,10 @@ impl Level {
     ) -> PlacementDraft {
         let bounds =
             template.bounding_box_with(pos, settings.rotation, BlockPos::ZERO, settings.mirror);
-        // One block around the box: the placed blocks update their neighbours.
-        let min = BlockPos::new(bounds.min_x() - 1, bounds.min_y(), bounds.min_z() - 1).chunk();
-        let max = BlockPos::new(bounds.max_x() + 1, bounds.max_y(), bounds.max_z() + 1).chunk();
+        // Two blocks around the box: the placed blocks update their neighbours, whose shape may
+        // depend on the block behind them (stairs, redstone wire).
+        let min = BlockPos::new(bounds.min_x() - 2, bounds.min_y(), bounds.min_z() - 2).chunk();
+        let max = BlockPos::new(bounds.max_x() + 2, bounds.max_y(), bounds.max_z() + 2).chunk();
         PlacementDraft {
             area: PlaceArea::copy_plain(self, min, max),
             pos,
@@ -172,7 +174,7 @@ impl Placement {
 
     fn run(&mut self, level: &mut Level, max: usize) {
         let mut left = max;
-        let mut seen = level.chunks.block_change_count();
+        let mut seen = level.chunks.block_change_mark();
         while left > 0 && self.next < self.writes.len() {
             if self.next < self.template_writes {
                 left = left.saturating_sub(self.template_block(level));
@@ -252,15 +254,15 @@ impl Placement {
 
     /// Takes over what this part itself changed on the level since `seen`, also by the side
     /// effects of its writes.
-    fn follow_changes(&mut self, level: &Level, seen: &mut usize) {
+    fn follow_changes(&mut self, level: &Level, seen: &mut BlockChangeMark) {
         let Some(expected) = self.expected.as_mut().filter(|e| !e.is_empty()) else {
             return;
         };
-        for pos in level.chunks.block_changes_from(*seen) {
-            if let Some(state) = expected.get_mut(pos) {
-                *state = level.block(*pos);
+        for pos in level.chunks.block_changes_since(*seen) {
+            if let Some(state) = expected.get_mut(&pos) {
+                *state = level.block(pos);
             }
         }
-        *seen = level.chunks.block_change_count();
+        *seen = level.chunks.block_change_mark();
     }
 }

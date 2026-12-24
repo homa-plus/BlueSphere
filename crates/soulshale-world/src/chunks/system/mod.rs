@@ -30,6 +30,7 @@ use soulshale_chunk::{BlockStateId, ChunkStatus, ProtoChunk};
 
 use super::levels::required_status;
 use super::order::{SOON, WANTED, urgency};
+use super::relight_queue::RelightQueue;
 use super::waste::{ChunkWaste, RecentUnloads};
 use super::{
     ChunkSettings, ChunkSlots, Dead, DoneSender, LightChange, LoadedChunk, MAX_LEVEL, Relights,
@@ -78,6 +79,8 @@ pub(super) trait LivePort {
     fn set_light(&mut self, pos: ChunkPos, light: ChunkLight, change: Option<&LightChange>);
     /// Sections of a full chunk whose light changed because a neighbour's light did.
     fn note_light(&mut self, pos: ChunkPos, change: &LightChange);
+    /// A full chunk changed since it was last saved; nothing if the world has none there.
+    fn touch(&mut self, pos: ChunkPos);
     /// The chunk changed since it was last saved ([`super::Chunks::changed`]).
     fn note_changed(&mut self, pos: ChunkPos);
     /// A chunk passed the spawn step as a generated chunk.
@@ -89,7 +92,7 @@ pub(super) trait LivePort {
     /// Changed blocks whose light is still to update, per chunk: the world records the blocks
     /// it changes, the system the blocks generation changed, and takes them for its light
     /// updates.
-    fn relight_queue(&mut self) -> &mut FxHashMap<ChunkPos, Vec<BlockPos>>;
+    fn relight_queue(&mut self) -> &mut RelightQueue;
     /// Drops the noise biomes a full chunk kept for its neighbours' retrogen.
     fn drop_retrogen_noise(&mut self, pos: ChunkPos);
     /// Gives back the sky light sources a full chunk keeps for the light steps around it
@@ -151,6 +154,10 @@ pub(super) struct ProtoHolder {
     /// 0): it runs the light steps again, but keeps and saves its stored status like Vanilla,
     /// which only lights it again, and its spawn step does not spawn the original mobs again.
     pub(super) relit_from: Option<ChunkStatus>,
+    /// The stored light of such a chunk until its own light step ran: the steps start again from
+    /// dark, and a chunk at the border of the loaded area stays like that. It is saved with this
+    /// light, not with the little its neighbours brought into it.
+    pub(super) stored_light: Option<Box<ChunkLight>>,
     /// The chunk was loaded with Vanilla's `retrogen` of its biomes per block (stored before
     /// 26.4, `MoveNoiseBiomesFix`): Vanilla loads it as a proto chunk, so the features of its
     /// neighbours write into it until it is full again, unlike a full chunk only lit again.
@@ -178,6 +185,26 @@ impl ProtoHolder {
     /// job slot and frees the chunks waiting for this one.
     fn inline_next(&self) -> bool {
         matches!(self.status(), Some(ChunkStatus::Light | ChunkStatus::Spawn))
+    }
+
+    /// Whether a loaded chunk runs the light steps again: its stored light is not trusted
+    /// (Vanilla: `isLightOn`), or its biomes per block wait for the noise biomes around it
+    /// (stored before 26.4) and the light step, which has them, zooms its biomes.
+    fn lights_again(chunk: &ProtoChunk) -> bool {
+        chunk.status > ChunkStatus::Features && (!chunk.light_on || chunk.biome_retrogen)
+    }
+
+    /// Sets a loaded chunk back to the light steps ([`Self::lights_again`]); the holder keeps
+    /// its stored status and light.
+    fn light_again(&mut self, chunk: &mut ProtoChunk) {
+        self.relit_from = Some(chunk.status);
+        // Below its light step a chunk has no light of its own to keep.
+        self.stored_light = (chunk.status > ChunkStatus::InitializeLight)
+            .then(|| Box::new(chunk.chunk.light().clone()));
+        chunk.status = ChunkStatus::Features;
+        // Its light is initialised again: the light the lit chunks around carried into it
+        // before it was stored is gone, its light step gathers it.
+        chunk.chunk.light_mut().set_gathers_lit_neighbours(true);
     }
 
     /// The job that wrote the chunk is done.
@@ -327,11 +354,18 @@ pub(super) struct ChunkSystem {
     promote_now: FxHashSet<ChunkPos>,
     /// Chunks whose level left [`MAX_LEVEL`].
     unload_candidates: FxHashSet<ChunkPos>,
-    /// The chunks whose changes the light update in flight handles (none: no update in
-    /// flight). The next one starts when it is applied, so every update reads the light the one
-    /// before left. Light updates do not count against the job budget of loading and
-    /// generation.
+    /// The chunks whose changes the light updates in flight handle (none: no update in
+    /// flight). Light updates do not count against the job budget of loading and generation.
     pub(super) relighting: FxHashSet<ChunkPos>,
+    /// The light updates in flight. More than one only while a large backlog waits, and then no
+    /// two of them read or write the same chunk ([`Self::start_relights`]); every other update
+    /// starts when the one before is applied, so it reads the light that one left.
+    relight_jobs: Vec<light::Changed>,
+    /// The owner waits for the light ([`Self::wait_for_light`]).
+    light_waited: bool,
+    /// A large edit is updated in parts (`LightEngine::relight_part`), until no change
+    /// is left.
+    light_parts: bool,
     /// How many light updates a save still waits for, per changed chunk
     /// ([`ChunkSystem::await_light`]).
     awaited_light: FxHashMap<ChunkPos, u8>,
@@ -387,6 +421,9 @@ impl ChunkSystem {
             promote_now: FxHashSet::default(),
             unload_candidates: FxHashSet::default(),
             relighting: FxHashSet::default(),
+            relight_jobs: Vec::new(),
+            light_waited: false,
+            light_parts: false,
             awaited_light: FxHashMap::default(),
             relight_cap: usize::MAX,
             deferred_patches: FxHashMap::default(),
@@ -724,7 +761,7 @@ impl ChunkSystem {
                 if chunk.chunk.is_dense() {
                     Arc::make_mut(&mut chunk).chunk.pack_blocks();
                 }
-                super::save::keep_stored_status(&mut chunk, holder.relit_from);
+                super::save::keep_stored(&mut chunk, &holder);
                 save.push(Snapshot {
                     entities: holder.saved.entities_dirty
                         && (holder.saved.entities_stored || !chunk.entities.is_empty()),
@@ -744,18 +781,14 @@ impl ChunkSystem {
     /// Whether a light update that is queued (`queue`) or running can write the light of the
     /// chunk at `pos`: it stays loaded until the update is applied, so the light it stores is
     /// the light of its blocks.
-    pub(super) fn relight_reaches(
-        &self,
-        pos: ChunkPos,
-        queue: &FxHashMap<ChunkPos, Vec<BlockPos>>,
-    ) -> bool {
+    pub(super) fn relight_reaches(&self, pos: ChunkPos, queue: &RelightQueue) -> bool {
         if queue.is_empty() && self.relighting.is_empty() {
             return false;
         }
         (-1..=1).any(|dz| {
             (-1..=1).any(|dx| {
                 let center = ChunkPos::new(pos.x + dx, pos.z + dz);
-                queue.contains_key(&center) || self.relighting.contains(&center)
+                queue.contains(center) || self.relighting.contains(&center)
             })
         })
     }
@@ -798,13 +831,22 @@ impl ChunkSystem {
         }
         let poi = std::mem::take(&mut holder.saved.poi_dirty);
         let mut chunk = Arc::clone(chunk);
-        super::save::keep_stored_status(&mut chunk, holder.relit_from);
+        super::save::keep_stored(&mut chunk, holder);
         Some(Snapshot {
             chunk,
             blocks,
             entities,
             poi,
         })
+    }
+
+    /// Marks a loaded chunk changed since it was last saved, here or in the world.
+    pub(super) fn note_unsaved(&mut self, pos: ChunkPos, port: &mut impl LivePort) {
+        match self.protos.get_mut(&pos) {
+            Some(holder) if holder.chunk.is_some() => holder.touch(pos, port),
+            Some(_) => {}
+            None => port.touch(pos),
+        }
     }
 
     /// Marks what an encode job could not write unsaved again: `false` if the system has no
@@ -878,6 +920,9 @@ impl ChunkSystem {
                     + h.chunk
                         .as_ref()
                         .map_or(0, |c| size_of::<ProtoChunk>() + c.chunk.heap_bytes())
+                    + h.stored_light
+                        .as_ref()
+                        .map_or(0, |l| size_of::<ChunkLight>() + l.heap_bytes())
             })
             .sum()
     }

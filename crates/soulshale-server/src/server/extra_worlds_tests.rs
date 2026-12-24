@@ -1189,6 +1189,9 @@ mod player_drops;
 #[path = "extra_worlds_tests/plugin_reads.rs"]
 mod plugin_reads;
 
+#[path = "extra_worlds_tests/plugin_builds.rs"]
+mod plugin_builds;
+
 #[path = "extra_worlds_tests/join_placement.rs"]
 mod join_placement;
 
@@ -1414,7 +1417,7 @@ fn idle_remote_menu_allows_saved_return_after_joint_save() {
     );
     assert!(home.save_player_data(&global, viewer).unwrap());
     assert_eq!(
-        soulshale_game::menu::cursor(home.level(), player),
+        soulshale_game::menu::cursor(&home.level().entities, player),
         Some(logs(7))
     );
     assert!(home.entities().player(player).unwrap().inventory.items[0].is_empty());
@@ -1442,7 +1445,7 @@ fn idle_remote_menu_allows_saved_return_after_joint_save() {
     assert_eq!(inv.items[0], logs(3));
     assert_eq!(inv.container.as_ref().unwrap().session, spec.session);
     assert_eq!(
-        soulshale_game::menu::cursor(home.level(), player),
+        soulshale_game::menu::cursor(&home.level().entities, player),
         Some(logs(7))
     );
     drop(worlds);

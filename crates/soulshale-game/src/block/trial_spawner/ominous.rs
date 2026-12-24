@@ -236,7 +236,7 @@ pub fn tick_item_spawner(level: &mut Level, id: EntityId) {
                 let shot = super::super::dispenser::spawn_projectile_item(
                     level,
                     pos,
-                    Direction::Down,
+                    (Direction::Down, Vec3::new(0.0, -1.0, 0.0)),
                     &item,
                     power,
                     uncertainty,

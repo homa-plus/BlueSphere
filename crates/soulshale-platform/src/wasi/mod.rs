@@ -83,6 +83,9 @@ impl Threads for Wasi {
     }
 
     #[inline]
+    fn leave_idle(_thread: &std::thread::JoinHandle<()>) {}
+
+    #[inline]
     fn nice() -> i32 {
         0
     }

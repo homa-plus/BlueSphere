@@ -1,4 +1,4 @@
-abi 1.28
+abi 1.29
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3
@@ -239,6 +239,10 @@ const prop::SITTING: u32 = 290
 const prop::LOOT_SEED: u32 = 291
 const prop::LOOT_LAST_FILLED: u32 = 292
 const prop::LOOT_NEXT_REFILL: u32 = 293
+const prop::VEX_LIMITED_LIFE: u32 = 294
+const prop::VEX_LIFE_TICKS: u32 = 295
+const prop::VILLAGER_CURE_TICKS: u32 = 296
+const prop::BULLET_TARGET: u32 = 297
 const xp_orb_reason::UNKNOWN: u32 = 0
 const xp_orb_reason::PLAYER_DEATH: u32 = 1
 const xp_orb_reason::ENTITY_DEATH: u32 = 2

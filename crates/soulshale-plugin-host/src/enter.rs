@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use soulshale_abi::{Status, status};
 
 use crate::serial_lock::{self, SerialLock};
-use crate::{Plugin, context, crash, events, lockcheck};
+use crate::{Inner, Plugin, context, crash, events, lockcheck};
 
 /// Why a function another plugin called did not run ([`Plugin::enter_function`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,7 +225,7 @@ impl Plugin {
     }
 
     /// Disables the plugin when the call that gave `result` panicked, unless it was the handler
-    /// of an `event` ([`Plugin::handler_panicked`]).
+    /// of an `event` ([`Plugin::handler_panicked`]); the others hear that its APIs are gone.
     fn panicked(&self, result: Status, what: &str, event: Option<(u32, bool)>) -> Status {
         if result != status::PANICKED {
             return result;
@@ -238,6 +238,9 @@ impl Plugin {
                 "Plugin {} panicked in {what} and is disabled; the server keeps running",
                 self.id()
             );
+            if let Some((inner, _)) = Inner::resolve(self.abi_id) {
+                inner.tell_apis(self.local, false);
+            }
         }
         result
     }

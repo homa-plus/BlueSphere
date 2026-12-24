@@ -80,10 +80,16 @@ const EVENTS: [EventKind; 50] = [
     EventKind::RecipeDiscover,
 ];
 
-/// Whether a plugin listens to an event the acting player's data is lent for. Not while
-/// another player's is there.
-pub(crate) fn wanted(level: &Level, hooks: &dyn GameHooks) -> bool {
-    level.entities.acting.is_none() && EVENTS.iter().any(|&kind| hooks.wants(kind))
+/// Whether a plugin listens to an event the data of the acting player `id` is lent for. Not
+/// while it is there already.
+pub(crate) fn wanted(level: &Level, hooks: &dyn GameHooks, id: EntityId) -> bool {
+    vacant(level, id) && EVENTS.iter().any(|&kind| hooks.wants(kind))
+}
+
+/// Whether the data of the acting player `id` is not in `level`.
+pub(crate) fn vacant(level: &Level, id: EntityId) -> bool {
+    let acting = level.entities.acting.as_deref();
+    acting.is_none_or(|a| a.find(|a| a.entity == id).is_none())
 }
 
 /// The parts of a player [`Living::lend`] moves into its level and [`Living::back`] moves
@@ -108,8 +114,9 @@ pub(crate) struct Changed {
 }
 
 impl Living<'_> {
-    /// Moves the data into `level`, where [`wanted`] answered `true`, until [`Self::back`].
+    /// Moves the data into `level`, where it is [`vacant`], until [`Self::back`].
     pub(crate) fn lend(&mut self, level: &mut Level) {
+        let outer = level.entities.acting.take();
         level.entities.acting = Some(Box::new(Acting {
             entity: self.entity,
             uuid: self.uuid,
@@ -126,12 +133,14 @@ impl Living<'_> {
             on_ground: self.on_ground,
             connection: self.connection,
             moved: Vec::new(),
+            outer,
         }));
     }
 
     /// Moves the data back.
     pub(crate) fn back(&mut self, level: &mut Level) -> Option<Changed> {
-        let acting = *level.entities.acting.take()?;
+        let mut acting = *level.entities.acting.take()?;
+        level.entities.acting = acting.outer.take();
         *self.survival = acting.survival;
         if let (Some(to), Some(stats)) = (self.stats.as_deref_mut(), acting.stats) {
             *to = stats.into_inner().unwrap_or_else(PoisonError::into_inner);
@@ -161,7 +170,7 @@ impl PlayerData {
         else {
             return f(self, level);
         };
-        if !wanted(level, &*hooks) {
+        if !wanted(level, &*hooks, id) {
             return f(self, level);
         }
         let connection = LentConnection::new(&self.connection, self.survival.flying);
@@ -298,26 +307,24 @@ impl<T: ActingMenu> crate::hooks::LentPlay for T {
         let Some(mut acting) = level.entities.acting.take() else {
             return false;
         };
+        level.entities.acting = acting.outer.take();
         f(&level.entities, &mut acting.survival);
+        acting.outer = level.entities.acting.take();
         level.entities.acting = Some(acting);
         true
     }
 
-    fn teleport(&mut self, to: Place) -> bool {
+    fn teleport(&mut self, to: Place) -> Option<bool> {
         let world = crate::hooks::LentPlay::world(self);
-        let (Some(level), Some(attributes)) = (world.level, world.attributes) else {
-            return false;
-        };
-        let Some(id) = level.entities.player_by_uuid(attributes.uuid) else {
-            return false;
-        };
+        let (level, attributes) = (world.level?, world.attributes?);
+        let id = level.entities.player_by_uuid(attributes.uuid)?;
         let hooks = level.hooks_for(EventKind::PlayerTeleport);
         let hooks = hooks.as_deref().map(|h| -> &dyn GameHooks { h });
         let cause = crate::hooks::codes::teleport_cause::PLUGIN;
         let Some(place) = super::teleport_event(hooks, world, id, cause, to) else {
-            return false;
+            return Some(false);
         };
-        place.world.is_none() && self.world_mut().0.move_acting(id, &place)
+        Some(place.world.is_none() && self.world_mut().0.move_acting(id, &place))
     }
 
     fn sets_game_mode(&self) -> bool {

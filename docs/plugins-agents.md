@@ -113,7 +113,7 @@ dependency (`~/.cargo/git/checkouts/soulshale-*/`).
 | Question | Where |
 |---|---|
 | Which events exist and what their records hold | Rust: `soulshale_plugin::event` ([`crates/soulshale-plugin/src/event/`](../crates/soulshale-plugin/src/event)); the ABI's records: [`crates/soulshale-abi/src/events/`](../crates/soulshale-abi/src/events) (`player.rs`, `block.rs`, `entity.rs`, `inventory.rs`, `world.rs`, ...); [Events](plugins-events.md) |
-| Which functions exist, what each does | [`crates/soulshale-abi/src/<interface>.rs`](../crates/soulshale-abi/src) (doc comment per function, `Since 1.x` notes); Rust: `soulshale_plugin::raw::<interface>`; C: [`soulshale.h`](../crates/soulshale-abi/include/soulshale.h) |
+| Which functions exist, what each does | [`crates/soulshale-abi/src/<interface>.rs`](../crates/soulshale-abi/src) (doc comment per function, `Since 1.x` notes); Rust: `soulshale_plugin::raw::<interface>` (`unsafe` where a record holds pointers: use the [safe call](plugins-sdk-2.md#safe-calls-instead-of-raw-ones)); C: [`soulshale.h`](../crates/soulshale-abi/include/soulshale.h) |
 | Which version an interface has | `interface! { pub interface Players = "soulshale.players" (1, 22), ... }` in its file; the ABI's own version: `ABI_MAJOR`, `ABI_MINOR` in [`crates/soulshale-abi/src/lib.rs`](../crates/soulshale-abi/src/lib.rs) |
 | Names of blocks, items, entities, tags, biomes | `soulshale_plugin::keys` ([`crates/soulshale-keys`](../crates/soulshale-keys)), also for WASM plugins |
 | `plugin.toml` keys and how they are checked | [Packages and `plugin.toml`](plugins.md#packages-and-plugintoml); [`crates/soulshale-plugin-host/src/loader.rs`](../crates/soulshale-plugin-host/src/loader.rs) |
@@ -465,7 +465,7 @@ services for addons; `AGENTS.md` from the [template](plugin-agents-template.md);
 |---|---|---|
 | Command with permissions | `Command::literal(..).requires("node").then(Command::argument(..))`, `load.permission(node, default)`; suggestions with `.suggests(..)`, `req.set_start(offset)` for the last word, `.suggests_async(..)` off the tick; at runtime `ctx.command(..)`, `ctx.remove_command(name)` | [`examples/commands`](../examples/commands), [Commands](plugins-commands.md) |
 | Menu or shop | `Menu::chest(rows, title)`, `ctx.player(uuid).open(&menu)`, `event::InventoryClick` with `LockedSlots`; take before give | [`examples/shop-menu`](../examples/shop-menu), [Menus](plugins-items.md#menus) |
-| Protected region | Cancel `event::BlockBreak`, `BlockPlace`, filter `EntityExplode` blocks; also answer the protection contract (`register_protection`) so other plugins respect it | [`examples/protect`](../examples/protect) |
+| Protected region | Cancel `event::BlockBreak`, `BlockPlace`, filter `EntityExplode` blocks; also answer the protection contract (`register_protection`, `register_area_protection` for boxes) so other plugins respect it | [`examples/protect`](../examples/protect) |
 | Save data | Persistent data on entities, players, items; files in `data_dir()` written off the tick | [`examples/shop-menu`](../examples/shop-menu) (player data), [Items](plugins-items.md) |
 | Periodic task | `scheduler::every(owner, delay, period, ..)` on the owner of what it touches; `Owner::Global` for messages | [Scheduler](plugins-scheduler.md) |
 | Edit many blocks | Boxes of blocks, chunk captures | [`examples/world-edit`](../examples/world-edit), [Worlds](plugins-worlds.md) |

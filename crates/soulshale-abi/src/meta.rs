@@ -116,6 +116,12 @@ pub const HANDLE_SITES: &[HandleSite] = &[
     site(
         "container",
         "soulshale.inventories",
+        "set_container_max_stack",
+        "container",
+    ),
+    site(
+        "container",
+        "soulshale.inventories",
         "MenuSpec",
         "container",
     ),
@@ -143,6 +149,12 @@ pub const HANDLE_SITES: &[HandleSite] = &[
         "capture",
     )),
     site("chunk-capture", "soulshale.chunks", "capture_queued", "out"),
+    site(
+        "chunk-capture",
+        "soulshale.chunks",
+        "capture_read",
+        "capture",
+    ),
     consumed(site(
         "chunk-capture",
         "soulshale.chunks",

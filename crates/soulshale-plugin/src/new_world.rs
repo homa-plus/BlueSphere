@@ -99,13 +99,15 @@ impl<'a> NewWorld<'a> {
     /// Creates or loads it; it is ready in the next tick
     /// ([`event::WorldLoad`](crate::event::WorldLoad)).
     pub fn create(&self) -> Result<World> {
-        raw::worlds::create(&self.raw()).map(World)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::worlds::create(&self.raw()) }.map(World)
     }
 
     /// [`NewWorld::create`] that opens the world before it returns, so an exclusive context can
     /// use it at once. In another context it is `create`.
     pub fn open(&self, ctx: &Ctx<'_>) -> Result<World> {
-        raw::worlds::open(ctx, &self.raw()).map(World)
+        // SAFETY: every pointer in the record is borrowed for the call.
+        unsafe { raw::worlds::open(ctx, &self.raw()) }.map(World)
     }
 
     fn raw(&self) -> WorldCreate {

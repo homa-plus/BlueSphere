@@ -212,7 +212,8 @@ fn nbt_round_trip() {
         let x = st_mut(&mut v);
         x.owner = Some(0x0123_4567_89ab_cdef_0011_2233_4455_6677);
         x.bound_origin = Some(BlockPos::new(1, 2, 3));
-        x.life_ticks = Some(600);
+        x.limited_life = true;
+        x.life_ticks = 600;
     }
     let mut out = Compound::new();
     Hooks::save(data, &v, &mut out);
@@ -220,7 +221,14 @@ fn nbt_round_trip() {
     Hooks::load(&mut l, &out);
     assert_eq!(st(&l).owner, st(&v).owner);
     assert_eq!(st(&l).bound_origin, Some(BlockPos::new(1, 2, 3)));
-    assert_eq!(st(&l).life_ticks, Some(600));
+    assert_eq!((st(&l).limited_life, st(&l).life_ticks), (true, 600));
+    // A load without a limited life only turns it off; the ticks left stay, unsaved.
+    out.remove("life_ticks");
+    Hooks::load(&mut l, &out);
+    assert_eq!((st(&l).limited_life, st(&l).life_ticks), (false, 600));
+    let mut out = Compound::new();
+    Hooks::save(data, &l, &mut out);
+    assert!(out.get("life_ticks").is_none());
 
     let mut p = MobData::new(Kind::Pillager, 15);
     {
@@ -393,4 +401,35 @@ fn ominous_banner_goes_out_decodable() {
     );
     packet.encode(&mut body);
     assert_eq!(soulshale_protocol::sets::check_item_packet(&body), Ok(()));
+}
+
+/// Paper's `ShulkerBullet.setTarget`: the bullet turns to the new target at once, without one
+/// it flies down.
+#[test]
+fn an_aimed_bullet_turns_at_once() {
+    use soulshale_world::entity::Rotation;
+
+    let mut level = crate::level::tests::flat_level();
+    let ids = std::sync::Arc::clone(level.network_ids_arc());
+    let at = Vec3::new(0.5, -40.5, 0.5);
+    let mut spawn = |pos| {
+        let d = MissileData::new(MissileKind::ShulkerBullet);
+        let rot = Rotation::default();
+        crate::mob::missile::spawn(&mut level.entities, &ids, 7, pos, Vec3::ZERO, rot, d)
+    };
+    let me = spawn(at);
+    let south = spawn(Vec3::new(0.5, -40.5, 10.5));
+    let mut aim = |target| {
+        let mut ents = level.lend_entities();
+        assert!(crate::mob::aim_bullet(&level, &mut ents, me, target));
+        level.return_entities(ents);
+        let d = level.entities.missile(me).expect("the bullet");
+        (d.target, d.ints[0], d.vec)
+    };
+    assert_eq!(
+        aim(Some(south)),
+        (Some(south), 3, Vec3::new(0.0, 0.0, 0.15))
+    );
+    let (target, _, down) = aim(None);
+    assert_eq!((target, down), (None, Vec3::new(0.0, -0.15, 0.0)));
 }

@@ -182,7 +182,7 @@ see [Build profiles](#build-profiles)):
 | Bench (package) | What |
 |---|---|
 | `tick` (soulshale-test) | One server tick of typical scenes in the scenario server: `mobs_mixed_1000` (mob AI, movement, collision), `items_500` (item physics), `animals_200` and `animals_200_players_8` (the difference is mostly the entity tracker), `hoppers_busy`, `hoppers_idle`, `redstone_dust_toggle` (block updates, power), `repeaters_toggle` (scheduled ticks), `random_ticks_farm` |
-| `chunk` (soulshale-chunk) | Section block reads and writes per palette, chunk packet encoding |
+| `chunk` (soulshale-chunk) | Section block reads and writes per palette, writes of a section with few to all blocks changed (block by block and at once), chunk packet encoding |
 | `tickets` (soulshale-world) | Chunk ticket levels of a moving player |
 | `light` (soulshale-light) | Recomputing a 3 × 3 chunk area, updates after one and after 40 block changes |
 | `worldgen` (soulshale-worldgen) | Noise biomes of a 3 × 3 area, terrain without and with carvers (the difference is the carver step) |
@@ -251,7 +251,7 @@ reads them from there). Nobody copies numbers by hand:
 | File | What |
 |---|---|
 | `benchmarks/README.md` | Generated summary: regressions and improvements of Soulshale against the previous run at the top, then per scenario tables and mermaid charts, with date, dev commit, versions and hardware. Never edit it. |
-| `benchmarks/results/latest.json` | The newest result of every scenario (each with its own date and commit). |
+| `benchmarks/results/latest.json` | The newest result of every scenario (each with its own date and commit). `software` of a server's result names what ran: `version` and `commit` of Soulshale, `version` of Vanilla, `version`, `build` and `channel` of Paper. |
 | `benchmarks/results/history.json` | One line per run: the numbers the regression check compares. |
 | `benchmarks/results/runs/<time>.json` | Every published run as measured, one line per scenario. |
 

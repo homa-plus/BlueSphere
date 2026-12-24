@@ -398,6 +398,9 @@ typedef struct SoulGroupsSpec SoulGroupsSpec;
 typedef struct SoulGroupsListener SoulGroupsListener;
 typedef struct SoulProtectionQuery SoulProtectionQuery;
 typedef struct SoulProtectionSpec SoulProtectionSpec;
+typedef struct SoulProtectionAreaQuery SoulProtectionAreaQuery;
+typedef struct SoulProtectionAreaAnswer SoulProtectionAreaAnswer;
+typedef struct SoulProtectionAreaSpec SoulProtectionAreaSpec;
 typedef struct SoulServiceProvider SoulServiceProvider;
 typedef struct SoulAudioSpec SoulAudioSpec;
 typedef struct SoulAudioChannelSpec SoulAudioChannelSpec;
@@ -1171,6 +1174,12 @@ typedef void (*SoulGroupsChangedFn)(void *user, const SoulUuid *player, SoulStr 
  * Answers a protection query: writes one of `protection_answer` to `out`.
  */
 typedef SoulStatus (*SoulProtectionFn)(void *user, const SoulProtectionQuery *query, uint32_t *out);
+
+/**
+ * Since 1.2. Answers a protection query about a box: fills `answer`, whose `answer`
+ * is `protection_answer::ABSTAIN` and whose masks are all 0 at the start.
+ */
+typedef SoulStatus (*SoulProtectionAreaFn)(void *user, const SoulProtectionAreaQuery *query, SoulProtectionAreaAnswer *answer);
 
 /**
  * Opens a channel (`spec`) and writes the provider's handle of it to `out`.
@@ -3465,7 +3474,8 @@ struct SoulEntityDamageEvent {
      */
     SoulUuid attacker;
     /**
-     * The entity that hit directly (the projectile; `Uuid::NIL` for none).
+     * The entity that hit directly (the projectile, since 1.68 also the lightning bolt of
+     * any victim and the ender pearl; `Uuid::NIL` for none).
      */
     SoulUuid direct;
     /**
@@ -3732,7 +3742,9 @@ struct SoulExplodeEvent {
      */
     SoulVec3 center;
     /**
-     * The radius; changeable.
+     * The radius; changeable. Since 1.67 0 for the blocks an ender dragon flies
+     * through: they drop nothing but what is in them. With a radius set here each drops
+     * with a chance of 1 / radius; more blocks do not go.
      */
     float radius;
     /**
@@ -4916,11 +4928,12 @@ struct SoulPistonEvent {
      */
     uint32_t facing;
     /**
-     * The blocks it moves.
+     * The blocks it moves: those it pushes, or those a retracting sticky piston pulls
+     * (since 1.67; empty when it leaves the block in front of it).
      */
     SoulItems_BlockPos moved;
     /**
-     * The blocks it breaks.
+     * The blocks it breaks, on their way.
      */
     SoulItems_BlockPos broken;
 };
@@ -4980,9 +4993,15 @@ struct SoulDispenseEvent {
      */
     SoulBlockState state;
     /**
-     * The stack it dispenses; changeable.
+     * The stack it dispenses; changeable. Another item goes out in its own way.
      */
     SoulItemStack item;
+    /**
+     * Since 1.67. The movement of an item that drops, the direction of a projectile, the
+     * place where TNT, a boat or a minecart appears, else the block it acts on;
+     * changeable.
+     */
+    SoulVec3 velocity;
 };
 
 /**
@@ -5376,7 +5395,8 @@ struct SoulDispenseEntityEvent {
      */
     SoulBlockState state;
     /**
-     * The armor or the shears.
+     * The armor or the shears. Since 1.67 the armor is changeable: the entity wears the
+     * other item instead and the dispenser keeps its own.
      */
     SoulItemStack item;
     /**
@@ -6272,7 +6292,7 @@ struct SoulEnchantEvent {
      */
     SoulUuid player;
     /**
-     * The enchanting table.
+     * The enchanting table; in a menu a plugin opened without one, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -6382,7 +6402,7 @@ struct SoulEnchantPrepareEvent {
      */
     SoulUuid player;
     /**
-     * The enchanting table.
+     * The enchanting table; in a menu a plugin opened without one, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -6602,7 +6622,7 @@ struct SoulPlayerTradeEvent {
      */
     SoulUuid player;
     /**
-     * The merchant.
+     * The merchant (`Uuid::NIL` for a plugin's merchant).
      */
     SoulUuid merchant;
     /**
@@ -6615,7 +6635,8 @@ struct SoulPlayerTradeEvent {
      */
     SoulStr trade;
     /**
-     * Whether the trade gives experience; changeable.
+     * Whether the trade gives experience (at first not with a plugin's merchant);
+     * changeable.
      */
     SoulBool reward_exp;
     /**
@@ -6749,7 +6770,7 @@ struct SoulBeaconEffectEvent {
      */
     SoulUuid player;
     /**
-     * The beacon.
+     * The beacon; in a menu a plugin opened without one, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -6835,7 +6856,7 @@ struct SoulLecternEvent {
      */
     SoulUuid player;
     /**
-     * The lectern.
+     * The lectern; in a menu a plugin opened over its own container, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -10655,7 +10676,9 @@ struct SoulMenuSpec {
      * The menu type: `minecraft:generic_9x1` to `generic_9x6`, `generic_3x3`,
      * `crafter_3x3`, `hopper`, `shulker_box`; since 1.2 also the workstations
      * `anvil`, `crafting`, `grindstone`, `stonecutter`, `smithing`, `loom` and
-     * `cartography_table`, which work as at their block (without a `container`).
+     * `cartography_table`, which work as at their block. With a `container` they and
+     * `enchantment` and `beacon` are only a screen over its slots: no results, prices
+     * or buttons.
      */
     SoulStr menu_type;
     /**
@@ -10667,8 +10690,8 @@ struct SoulMenuSpec {
      */
     SoulItems_SlotItem items;
     /**
-     * Since 1.1. A container of `create_container` whose slots the menu shows and
-     * changes, shared with every other menu over it; 0: the menu's own `items`.
+     * Since 1.1. A container of `create_container` whose first slots (at least as many
+     * as the menu has) the menu shows and changes, shared with every other menu over it; 0: the menu's own `items`.
      */
     uint64_t container;
     /**
@@ -13085,6 +13108,83 @@ struct SoulProtectionSpec {
 };
 
 /**
+ * Since 1.2. A protection query about a box (`may_area`).
+ */
+struct SoulProtectionAreaQuery {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * `protection_action::PLACE`, `protection_action::BREAK` or, only from
+     * callers of `may_area`, `protection_action::EDIT`.
+     */
+    uint32_t action;
+    /**
+     * The player who acts; all zero for none.
+     */
+    SoulUuid player;
+    /**
+     * The world.
+     */
+    SoulWorldHandle world;
+    /**
+     * The box, both corners inclusive.
+     */
+    SoulBlockBox area;
+};
+
+/**
+ * Since 1.2. A provider's answer about a box.
+ */
+struct SoulProtectionAreaAnswer {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Out: one of `protection_answer` for the whole box.
+     */
+    uint32_t answer;
+    /**
+     * Out, read for `protection_answer::MIXED`: the blocks the provider allows, one
+     * bit per block, lowest bit of the first word first, in the order of block arrays
+     * over a `BlockBox`: block `((y - min.y) * size_z + (z - min.z)) * size_x +
+     * (x - min.x)`. A block with neither its bit here nor in `deny` is one the
+     * provider abstains for; one with both is denied. Empty when the caller wants no
+     * mask.
+     */
+    SoulItemsMut_u64 allow;
+    /**
+     * Out: the blocks the provider denies, like `allow` and as long.
+     */
+    SoulItemsMut_u64 deny;
+};
+
+/**
+ * Since 1.2. Area answers of a plugin that is a protection provider
+ * (`protection_area_register`).
+ */
+struct SoulProtectionAreaSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Passed to `check`.
+     */
+    void *user;
+    /**
+     * Frees `user` when the area answers go away; null: nothing to free.
+     */
+    SoulDropFn drop;
+    /**
+     * Answers a query about a box.
+     */
+    SoulProtectionAreaFn check;
+};
+
+/**
  * A registered provider (`providers`).
  */
 struct SoulServiceProvider {
@@ -13740,8 +13840,9 @@ struct SoulData {
      * item stack from before 1.20.5 without `Count`. `status::LIMIT`: more than
      * `upgrade_limits::MAX_NBT` bytes, more than 32 MiB in memory (estimated as Vanilla
      * does), or nested deeper than 512 levels; also for the result's depth, and when the
-     * copies some fixes leave behind take more than 32 MiB. Keep the original on every
-     * error.
+     * copies some fixes leave behind take more than 8 MiB. `status::ERROR`: the system
+     * starts no thread for a deeply nested record now; try again later. Keep the original
+     * on every error.
      *
      * The caller waits until it is done: tens of microseconds for a common record, one to
      * two seconds and 200 MiB of memory for the worst one within the limits, several
@@ -13765,7 +13866,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 66
+#define SOUL_EVENTS_MINOR 68
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -13868,11 +13969,12 @@ struct SoulCommands {
     /**
      * Adds a command tree, also after `load`: the server adds the trees registered during
      * a tick at its next tick and sends every player its command tree again. A top-level
-     * name of a server command replaces it (the server's stays as `minecraft:<name>`)
-     * unless the server has `minecraft:<name>` as a name of its own; one of an earlier
-     * plugin stays with that plugin. Neither is an error: `Commands::taken_commands`
-     * lists the names the plugin did not get. `Commands::remove` removes a tree; adding
-     * one of the name again afterwards replaces it.
+     * name of a server command replaces it (the server's stays as `minecraft:<name>`),
+     * except for those that run the server, such as `stop` and `op`, while it has them as
+     * `minecraft:<name>` too; one of an earlier plugin stays with that plugin. Neither is an
+     * error: `Commands::taken_commands` lists the names the plugin did not get.
+     * `Commands::remove` removes a tree; adding one of the name again afterwards replaces
+     * it.
      */
     SoulStatus (*add)(SoulPluginId plugin, const SoulCommandSpec *spec);
     /**
@@ -14007,7 +14109,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 26
+#define SOUL_PLAYERS_MINOR 27
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -14336,7 +14438,8 @@ struct SoulPlayers {
     SoulStatus (*move_now)(SoulContext *ctx, SoulUuid player, const SoulLocation *to);
     /**
      * Since 1.19. Online players whose `VISIBLE_BY_DEFAULT` is off, before any
-     * viewer-specific overrides. Collected in one call without world access.
+     * viewer-specific overrides (`hidden_from` has them). Collected in one call without
+     * world access.
      */
     SoulStatus (*hidden_by_default)(SoulPluginId plugin, const SoulListSink_Uuid *out);
     /**
@@ -14405,6 +14508,26 @@ struct SoulPlayers {
      * player's data out of the world.
      */
     SoulStatus (*records)(SoulContext *ctx, SoulUuid player, SoulStrBuf *out);
+    /**
+     * Since 1.27. Whether the online player `viewer` may see `entity` (Bukkit's
+     * `Player.canSee`), whatever worlds they are in: what `set_entity_hidden` told the
+     * viewer about it, else the entity's default
+     * (`super::entities::prop::VISIBLE_BY_DEFAULT`). A player always sees itself.
+     * Distance, the invisibility effect and spectator mode do not count. The entity, its
+     * player list entry and the locator bar follow the same rule.
+     * `status::NOT_FOUND` when the viewer is not online, and for an `entity` that is
+     * neither an online player nor one the viewer was told about: of another entity only
+     * its world knows the default, so read the property there.
+     */
+    SoulStatus (*can_see)(SoulPluginId plugin, SoulUuid viewer, SoulUuid entity, SoulBool *out);
+    /**
+     * Since 1.27. Everything hidden from the online player `viewer`, in one call and in no
+     * particular order: the online players `can_see` answers 0 for, in any world, and the
+     * other entities `set_entity_hidden` hid from it. Entities other than players that are
+     * only hidden by default are not among them. `status::NOT_FOUND` when the viewer is
+     * not online.
+     */
+    SoulStatus (*hidden_from)(SoulPluginId plugin, SoulUuid viewer, const SoulListSink_Uuid *out);
 };
 
 /**
@@ -14789,7 +14912,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 28
+#define SOUL_ENTITIES_MINOR 29
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
@@ -15485,6 +15608,10 @@ struct SoulWorlds {
      * touching the live world. `min` is the lowest block corner. `states` contains the
      * numeric block states in generator order (X fastest, then Z, then Y). Returns
      * each position once with its final state, or no blocks if placement failed.
+     * The feature's `origin` must lie in the middle chunk of the area; outside it, or for
+     * an invalid area, the call answers `status::INVALID_ARGUMENT`. Beyond the area the
+     * feature finds air and sets nothing. `status::NOT_FOUND` for another feature than
+     * those of `place_feature`.
      */
     SoulStatus (*plan_feature)(SoulPluginId plugin, const SoulFeatureSpec *spec, SoulBlockPos min, SoulItems_u32 states, const SoulListSink_FeatureBlock *out);
     /**
@@ -15773,7 +15900,7 @@ struct SoulBlocks {
 /* Tier: common. */
 #define SOUL_CHUNKS_NAME "soulshale.chunks"
 #define SOUL_CHUNKS_MAJOR 1
-#define SOUL_CHUNKS_MINOR 6
+#define SOUL_CHUNKS_MINOR 7
 struct SoulChunks {
     uint32_t size;
     uint16_t major;
@@ -15930,6 +16057,25 @@ struct SoulChunks {
      */
     /* Tier: extension. */
     SoulStatus (*packet_data)(SoulContext *ctx, SoulWorldHandle world, int32_t x, int32_t z, const SoulByteSink *out);
+    /**
+     * Since 1.7. Reads whole sections of a capture as `read` reads a loaded chunk
+     * (blocks, biomes and, with `block_entities_out`, the block entities as of the
+     * capture) and keeps the capture: it can be read several times, also by several
+     * threads at once. `data.x` and `data.z` are set to the captured chunk's position;
+     * `data.flags` must be 0, no other flag has a meaning here.
+     *
+     * A capture of a chunk that was in memory reads on any thread, also in a callback.
+     * Any other is read from storage at its first `capture_read` and kept until the
+     * capture is freed; that first read may wait and is `status::WRONG_OWNER` in a
+     * callback, background tasks excepted.
+     *
+     * `status::NOT_FOUND` for an unknown handle, one of another plugin and a chunk that
+     * was never generated to the end; `status::INVALID_ARGUMENT` for a flag or a section
+     * outside the world's height. Free the capture with `release_capture` or
+     * `capture_nbt`; those a plugin still holds are freed when it is disabled.
+     */
+    /* Tier: extension. */
+    SoulStatus (*capture_read)(SoulPluginId plugin, uint64_t capture, SoulChunkData *data);
 };
 
 /**
@@ -16079,7 +16225,7 @@ struct SoulItems {
 /* Tier: common. */
 #define SOUL_INVENTORIES_NAME "soulshale.inventories"
 #define SOUL_INVENTORIES_MAJOR 1
-#define SOUL_INVENTORIES_MINOR 10
+#define SOUL_INVENTORIES_MINOR 11
 struct SoulInventories {
     uint32_t size;
     uint16_t major;
@@ -16130,7 +16276,8 @@ struct SoulInventories {
     SoulStatus (*container_slot)(SoulPluginId plugin, uint64_t container, uint32_t slot, SoulItemStack *out);
     /**
      * Since 1.1. Puts a copy of a stack into a slot of a container; the menus over it show
-     * it with their next tick. Callable from any thread and inside events.
+     * it with their next tick. Callable from any thread and inside events. The stack is
+     * stored whole, whatever `set_container_max_stack` set.
      */
     SoulStatus (*set_container_slot)(SoulPluginId plugin, uint64_t container, uint32_t slot, SoulItemStack stack);
     /**
@@ -16257,11 +16404,12 @@ struct SoulInventories {
      */
     SoulStatus (*set_offers)(SoulContext *ctx, const SoulHolder *holder, SoulItems_MerchantOffer offers);
     /**
-     * Since 1.7. The most items of one slot of a container block (`BLOCK`,
-     * `BLOCK_ENTITY`; Vanilla's `Container.getMaxStackSize`, Bukkit's
-     * `Inventory.getMaxStackSize`): what a plugin set, else 99. A double chest reads its
-     * first half. `status::UNSUPPORTED` for other holders and for block entities
-     * without the setting (hoppers, furnaces, brewing stands, crafters, ...).
+     * Since 1.7. The most items of one slot of a container block (`BLOCK`, `BLOCK_ENTITY`)
+     * or, since 1.11, of a container of `create_container` (`CONTAINER`): Vanilla's
+     * `Container.getMaxStackSize`, Bukkit's `Inventory.getMaxStackSize`. What a plugin set,
+     * else 99. A double chest reads its first half. `status::UNSUPPORTED` for other
+     * holders and for block entities without the setting (hoppers, furnaces, brewing
+     * stands, crafters, ...).
      */
     SoulStatus (*holder_max_stack)(SoulContext *ctx, const SoulHolder *holder, uint32_t *out);
     /**
@@ -16269,7 +16417,8 @@ struct SoulInventories {
      * `setItem`, the slots of menus over the container and the comparator signal, as
      * Paper's; hoppers still merge up to the item's own size. Lowering it shortens no
      * stack. Kept in memory only: it is gone when the block entity unloads. Both halves of
-     * a double chest. `status::UNSUPPORTED` as for `holder_max_stack`.
+     * a double chest. `status::UNSUPPORTED` as for `holder_max_stack`
+     * and for `CONTAINER`, which `set_container_max_stack` sets.
      */
     SoulStatus (*set_holder_max_stack)(SoulContext *ctx, const SoulHolder *holder, uint32_t max);
     /**
@@ -16307,6 +16456,15 @@ struct SoulInventories {
      * lends its world read-only: the table stays.
      */
     SoulStatus (*roll_loot)(SoulContext *ctx, const SoulHolder *holder, uint32_t first, uint32_t count, SoulBool *out);
+    /**
+     * Since 1.11. Sets the most items of one slot of a container of `create_container`
+     * (Bukkit's `Inventory.setMaxStackSize`, any value; 99 without it): the slots of the
+     * menus over it, `set_slots` and `take_into` put no more than that and the item's own
+     * maximum into a slot, and what does not fit stays with the player. Lowering it shortens
+     * no stack. Read it with `holder_max_stack`. Callable from any
+     * thread and inside events. `status::NOT_FOUND` for a released container.
+     */
+    SoulStatus (*set_container_max_stack)(SoulPluginId plugin, uint64_t container, uint32_t max);
 };
 
 /**
@@ -17477,7 +17635,7 @@ struct SoulTrim {
 /* Tier: common. */
 #define SOUL_SERVICES_NAME "soulshale.services"
 #define SOUL_SERVICES_MAJOR 1
-#define SOUL_SERVICES_MINOR 1
+#define SOUL_SERVICES_MINOR 2
 struct SoulServices {
     uint32_t size;
     uint16_t major;
@@ -17581,6 +17739,42 @@ struct SoulServices {
      * The providers of a contract (one of `contract`), the one that answers first.
      */
     SoulStatus (*providers)(SoulPluginId plugin, uint32_t contract, const SoulListSink_ServiceProvider *out);
+    /**
+     * Since 1.2. Adds answers for whole boxes to the plugin's protection provider;
+     * replaces its earlier ones. `may_area` then asks them instead of the provider's
+     * per-block check, at the provider's priority, for `protection_action::PLACE` and
+     * `protection_action::BREAK`, from any thread and several at once. They may be
+     * stricter than the per-block check (see `may_area`), never more lenient: they deny
+     * every block it denies and allow only blocks it allows. They go away with the
+     * provider, also when `protection_register` replaces it. `status::DENIED` without a
+     * provider of the plugin.
+     */
+    SoulStatus (*protection_area_register)(SoulPluginId plugin, const SoulProtectionAreaSpec *spec);
+    /**
+     * Since 1.2. Whether the query's action is allowed in the whole box
+     * (`protection_answer::ALLOW`), nowhere in it (`protection_answer::DENY`) or in
+     * parts (`protection_answer::MIXED`, without a mask also when it is not known).
+     * Per block the providers are asked by the rule of `may`; `protection_action::EDIT` is
+     * allowed where both `BREAK` and `PLACE` are. A question like `may`: nothing is
+     * enforced.
+     *
+     * The question comes from tools that change many blocks at once for a player (a world
+     * editor), and a provider may be stricter here than in `may`: it can let a player
+     * build by hand and still refuse editing tools.
+     *
+     * `denied` is empty, or a mask of one bit per block (rounded up to whole words) that
+     * gets the denied blocks, ordered like `ProtectionAreaAnswer::allow`:
+     * `status::LIMIT` over more than `protection_limits::MAX_MASK_VOLUME` blocks,
+     * `status::INVALID_ARGUMENT` for another length, and for a box whose corners are
+     * not in order.
+     *
+     * A provider that fails or gives an unknown answer denies the blocks no provider
+     * before it decided. One without area answers is asked per block: with a mask up to
+     * `MAX_MASK_VOLUME` times per action (262,144 calls for `EDIT`), without one up to
+     * `protection_limits::MAX_CHECKED_VOLUME` times. So ask for masks from a background
+     * thread, never on a tick.
+     */
+    SoulStatus (*may_area)(SoulPluginId plugin, const SoulProtectionAreaQuery *query, SoulItemsMut_u64 denied, uint32_t *out);
 };
 
 /**
@@ -18718,6 +18912,7 @@ struct SoulInterop {
 #define SOUL_IGNITE_CAUSE_FIREBALL 5u
 #define SOUL_IGNITE_CAUSE_EXPLOSION 6u
 #define SOUL_IGNITE_CAUSE_ARROW 7u
+#define SOUL_IGNITE_CAUSE_ENDER_CRYSTAL 8u
 
 /**
  * What primed TNT (`TntPrimeEvent::cause`).
@@ -19405,6 +19600,10 @@ struct SoulInterop {
 #define SOUL_PROP_LOOT_SEED 291u
 #define SOUL_PROP_LOOT_LAST_FILLED 292u
 #define SOUL_PROP_LOOT_NEXT_REFILL 293u
+#define SOUL_PROP_VEX_LIMITED_LIFE 294u
+#define SOUL_PROP_VEX_LIFE_TICKS 295u
+#define SOUL_PROP_VILLAGER_CURE_TICKS 296u
+#define SOUL_PROP_BULLET_TARGET 297u
 
 /**
  * Since 1.13. Why an experience orb was added (`prop::XP_ORB_REASON`; Paper's
@@ -20316,6 +20515,7 @@ struct SoulInterop {
 #define SOUL_PROTECTION_ACTION_INTERACT 3u
 #define SOUL_PROTECTION_ACTION_DAMAGE 4u
 #define SOUL_PROTECTION_ACTION_ENTER 5u
+#define SOUL_PROTECTION_ACTION_EDIT 6u
 
 /**
  * A protection provider's answer.
@@ -20323,6 +20523,13 @@ struct SoulInterop {
 #define SOUL_PROTECTION_ANSWER_ABSTAIN 0u
 #define SOUL_PROTECTION_ANSWER_ALLOW 1u
 #define SOUL_PROTECTION_ANSWER_DENY 2u
+#define SOUL_PROTECTION_ANSWER_MIXED 3u
+
+/**
+ * Since 1.2. Limits of `may_area`.
+ */
+#define SOUL_PROTECTION_LIMITS_MAX_MASK_VOLUME 131072u
+#define SOUL_PROTECTION_LIMITS_MAX_CHECKED_VOLUME 4096u
 
 /**
  * Kinds of channels (`AudioChannelSpec::kind`).

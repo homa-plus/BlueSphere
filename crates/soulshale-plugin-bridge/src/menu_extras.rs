@@ -27,7 +27,7 @@ fn player(w: &impl ReadWorld, uuid: Uuid) -> Result<soulshale_world::entity::Ent
 /// The recipe of the result of the player's open crafting table, smithing table or stonecutter.
 pub(super) fn menu_recipe(w: &impl ReadWorld, uuid: Uuid) -> Result<Key> {
     let id = player(w, uuid)?;
-    let recipe = menu::menu_recipe(w.level()?, id)
+    let recipe = menu::menu_recipe(w.level()?, w.entities()?, id)
         .ok_or_else(|| Error::not_found("the open menu shows no recipe's result"))?;
     keys::intern(&recipe)
 }
@@ -35,11 +35,11 @@ pub(super) fn menu_recipe(w: &impl ReadWorld, uuid: Uuid) -> Result<Key> {
 /// The player's open merchant menu.
 pub(super) fn merchant(w: &impl ReadWorld, uuid: Uuid) -> Result<MerchantMenuInfo> {
     let id = player(w, uuid)?;
-    let level = w.level()?;
-    let (entity, selected) = menu::merchant_menu(level, id)
+    let entities = w.entities()?;
+    let (entity, selected) = menu::merchant_menu(entities, id)
         .ok_or_else(|| Error::not_found("the player has no open merchant menu"))?;
     let entity = entity
-        .and_then(|e| level.entities.store.get(e))
+        .and_then(|e| entities.store.get(e))
         .map_or(0, |e| e.uuid());
     Ok(MerchantMenuInfo {
         size: soulshale_abi::size_of::<MerchantMenuInfo>(),
@@ -51,7 +51,7 @@ pub(super) fn merchant(w: &impl ReadWorld, uuid: Uuid) -> Result<MerchantMenuInf
 /// The offers of the player's open plugin merchant as an SNBT list.
 pub(super) fn menu_offers(w: &impl ReadWorld, uuid: Uuid) -> Result<String> {
     let id = player(w, uuid)?;
-    let offers = menu::own_offers(w.level()?, id)
+    let offers = menu::own_offers(w.entities()?, id)
         .ok_or_else(|| Error::not_found("the player has no open plugin merchant"))?;
     Ok(offers_text(&offers))
 }

@@ -23,6 +23,8 @@
 
 use std::ffi::c_void;
 
+mod area;
+
 use soulshale_abi::services::{
     EconomyResult, EconomySpec, GroupsListener, GroupsSpec, PlaceholderSpec, ProtectionQuery,
     ProtectionSpec, contract, economy_change, economy_reason, economy_text, group_value,
@@ -136,7 +138,8 @@ pub fn register_placeholders(
         drop: Some(drop_box::<PlaceholderBox>),
         resolve,
     };
-    let result = raw::services::placeholder_register(&spec);
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    let result = unsafe { raw::services::placeholder_register(&spec) };
     if result.is_err() {
         // SAFETY: refused: the host never frees it, so it is still this call's.
         drop(unsafe { Box::from_raw(user) });
@@ -402,7 +405,8 @@ pub fn register_economy(priority: ServicePriority, provider: impl EconomyProvide
         change,
         text,
     };
-    let result = raw::services::economy_register(&spec);
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    let result = unsafe { raw::services::economy_register(&spec) };
     if result.is_err() {
         // SAFETY: refused: the host never frees it, so it is still this call's.
         drop(unsafe { Box::from_raw(user) });
@@ -620,7 +624,8 @@ pub fn register_groups(priority: ServicePriority, provider: impl GroupsProvider)
         list,
         value,
     };
-    let result = raw::services::groups_register(&spec);
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    let result = unsafe { raw::services::groups_register(&spec) };
     if result.is_err() {
         // SAFETY: refused: the host never frees it, so it is still this call's.
         drop(unsafe { Box::from_raw(user) });
@@ -668,7 +673,8 @@ pub fn on_groups_changed(f: impl Fn(Holder<'_>) + Send + Sync + 'static) -> Resu
         drop: Some(drop_box::<ChangedBox>),
         changed,
     };
-    let result = raw::services::groups_listen(&listener);
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    let result = unsafe { raw::services::groups_listen(&listener) };
     if result.is_err() {
         // SAFETY: refused: the host never frees it, so it is still this call's.
         drop(unsafe { Box::from_raw(user) });
@@ -683,22 +689,12 @@ pub struct Groups;
 impl Groups {
     /// The groups of `player` in `world` (empty: everywhere), its primary group first.
     pub fn of(player: Uuid, world: &str) -> Result<Vec<String>> {
-        let mut out = Vec::new();
-        raw::services::groups_list(Some(&player), world, &mut |s| {
-            // SAFETY: the host's string is valid during the push.
-            out.push(unsafe { str(*s) }.to_owned());
-        })?;
-        Ok(out)
+        raw::strings(|out| raw::services::groups_list(Some(&player), world, out))
     }
 
     /// Every group.
     pub fn all() -> Result<Vec<String>> {
-        let mut out = Vec::new();
-        raw::services::groups_list(None, "", &mut |s| {
-            // SAFETY: the host's string is valid during the push.
-            out.push(unsafe { str(*s) }.to_owned());
-        })?;
-        Ok(out)
+        raw::strings(|out| raw::services::groups_list(None, "", out))
     }
 
     /// A value of a player or group in `world` (empty: everywhere); `None` when it has none.
@@ -824,7 +820,8 @@ pub fn register_protection(
         drop: Some(drop_box::<ProtectionBox>),
         check,
     };
-    let result = raw::services::protection_register(&spec);
+    // SAFETY: the functions match `user`, which stays valid until the host drops it.
+    let result = unsafe { raw::services::protection_register(&spec) };
     if result.is_err() {
         // SAFETY: refused: the host never frees it, so it is still this call's.
         drop(unsafe { Box::from_raw(user) });
@@ -857,6 +854,11 @@ pub fn may(player: Option<Uuid>, action: Action, world: World, pos: BlockPos) ->
         target,
     })
 }
+
+pub use area::{
+    AreaAction, AreaAnswer, AreaBlocks, AreaProtection, AreaProtectionProvider, DeniedBlocks,
+    may_area, register_area_protection,
+};
 
 /// A registered provider.
 #[derive(Clone, Debug, PartialEq, Eq)]

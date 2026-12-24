@@ -11,6 +11,7 @@ use soulshale_abi::worlds::{BorderInfo, RayHit, explode_flag, ray_hit};
 use soulshale_abi::{self as abi, status};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::GameMode;
+use soulshale_game::entities::Entities;
 use soulshale_game::level::{
     BlockInteraction, ExplosionStyle, Level, MAX_CENTER_COORDINATE, MAX_SIZE,
 };
@@ -393,12 +394,11 @@ fn trace_blocks(level: &Level, from: Vec3, to: Vec3, flags: u32) -> Option<(Bloc
 /// The nearest entity whose box the segment enters (`ProjectileUtil.getEntityHitResult`: a
 /// box the segment starts in is hit at its start), not a spectator nor `ignore`.
 fn trace_entities(
-    level: &Level,
+    entities: &Entities,
     from: Vec3,
     to: Vec3,
     ignore: Option<u128>,
 ) -> Option<(u128, f64, Vec3)> {
-    let entities = &level.entities;
     let area = Aabb::new(
         from.x.min(to.x),
         from.y.min(to.y),
@@ -478,7 +478,7 @@ pub(super) fn raytrace(
         hit.face = face;
     }
     if flags & raytrace_flag::ENTITIES != 0
-        && let Some((entity, _, pos)) = trace_entities(level, from, end, ignore)
+        && let Some((entity, _, pos)) = trace_entities(w.entities()?, from, end, ignore)
     {
         hit.kind = ray_hit::ENTITY;
         hit.pos = vec(pos);

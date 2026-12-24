@@ -212,8 +212,8 @@ pub(super) fn take_into(
         .get(container_slot as usize)
         .ok_or_else(|| Error::invalid("the container has no such slot"))?;
     let source = items::slot_get(entities, id, a);
-    let n = movable(&source, cell, count);
-    if n == 0 {
+    let n = movable(&source, cell, count).min(shared.room_for(&source).saturating_sub(cell.count));
+    if n <= 0 {
         return Ok(0);
     }
     let (rest, target) = moved(&source, cell, n);

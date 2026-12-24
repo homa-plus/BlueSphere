@@ -715,7 +715,7 @@ pub fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
         crate::equip::tick_set_item_slot(t, EquipmentSlot::Head, stack.clone());
         equipment::take(t, item, stack.count);
         if !t.cx.discarded.contains(&item) {
-            t.cx.discarded.push(item);
+            t.cx.discard_for(item, crate::gameplay_actions::remove_cause::PICKUP);
         }
         let me = t.id;
         if let Some(raid) = raid_id.and_then(|id| t.ents.raids.get_mut(id)) {

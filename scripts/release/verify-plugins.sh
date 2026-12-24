@@ -20,7 +20,9 @@ verify() (
         curl --fail --silent --show-error --location --retry 3 --proto '=https' \
             -o "$asset" "https://github.com/$repo/releases/download/$tag/$asset"
     done
-    cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+    # Its own cache of the signature roots: every cosign run rewrites it, so a shared one can fail
+    # the runs beside it.
+    TUF_ROOT="$tmp/$name/tuf" cosign verify-blob --bundle SHA256SUMS.sigstore.json \
         --certificate-identity "https://github.com/$workflow@refs/heads/main" \
         --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
     sha256sum "$file" | cmp - SHA256SUMS

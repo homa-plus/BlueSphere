@@ -17,6 +17,7 @@ use soulshale_abi::{
     Aabb, BlockPos as AbiPos, Key, Location, Str, Uuid, Value, Vec3, WorldHandle, status,
 };
 use soulshale_data::registry::qualify;
+use soulshale_game::block::PlanError;
 use soulshale_game::survival::{Rule, RuleType};
 use soulshale_plugin_host::WorldCreator;
 use soulshale_plugin_host::api::{
@@ -167,7 +168,12 @@ impl WorldsGlobal for Services {
         let pos = |p: AbiPos| soulshale_base::BlockPos::new(p.x, p.y, p.z);
         let placed = trees
             .plan_feature(name, pos(spec.origin), spec.seed, pos(min), states)
-            .ok_or_else(|| Error::not_found("unknown feature or invalid population area"))?;
+            .map_err(|e| match e {
+                PlanError::UnknownFeature => Error::not_found("no such tree-like feature"),
+                PlanError::InvalidArea => {
+                    Error::invalid("invalid population area, or an origin outside its middle chunk")
+                }
+            })?;
         feature_blocks(placed, out);
         Ok(())
     }
@@ -716,7 +722,7 @@ impl WorldsRead for PluginWorld<'_> {
         occupancy: u32,
         out: &mut dyn FnMut(&PoiHit),
     ) -> Result<()> {
-        super::world_queries::poi(self.0.level(), center, radius, occupancy, out)
+        super::world_queries::poi(self.0.entities(), center, radius, occupancy, out)
     }
 
     fn clock(&self, _world: WorldHandle, clock: Key) -> Result<ClockInfo> {
@@ -803,7 +809,7 @@ impl WorldsRead for LevelView<'_> {
         occupancy: u32,
         out: &mut dyn FnMut(&PoiHit),
     ) -> Result<()> {
-        super::world_queries::poi(self.level()?, center, radius, occupancy, out)
+        super::world_queries::poi(self.entities()?, center, radius, occupancy, out)
     }
 
     /// The clocks are the server's, which a view while the world ticks does not reach.

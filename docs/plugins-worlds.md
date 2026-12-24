@@ -59,8 +59,8 @@ if w.block(pos)? == BlockState::parse("minecraft:dirt")? {
 ## Chunks
 
 `chunk_state`, `is_chunk_loaded`, `load_chunk` (loads or generates a chunk now),
-`set_force_loaded`. Whole chunk sections are read and written in bulk with
-`raw::chunks::read` and `write` ([Large edits](#large-edits)).
+`set_force_loaded`. Whole chunk sections are read and written in bulk with `read_chunk` and
+`write_chunk` ([Reading and writing whole sections](#reading-and-writing-whole-sections)).
 
 `World::request_chunk(x, z, generate, f)` loads a chunk without waiting, from any thread: the
 world's parallel chunk pipeline loads it (with `generate` also generates and later saves one that
@@ -76,10 +76,11 @@ plugin's measurement with 0.1.0-beta.37; they depend on the hardware and on the 
 |---|---|---|---|
 | A few | `block` | `set_block`, `set_block_quietly` | One call each |
 | Up to a few thousand | `blocks` (`raw::blocks::get_box`) | `set_blocks`, or `raw::blocks::set_box` with `NO_PHYSICS` | Read: about 10 ns. Write: about 100 ns with `NO_PHYSICS`, several times that with updates |
-| Whole 16×16×16 sections | `raw::chunks::read` | `raw::chunks::write` | Read: a few ns. Write: about half of `set_box` with `NO_PHYSICS` |
+| Whole 16×16×16 sections | `read_chunk` | `write_chunk` | Read: a few ns. Write: about half of `set_box` with `NO_PHYSICS` |
 
-`raw::chunks::write` sets the blocks without updates unless `batch_flag::UPDATE` is set. An entry of
-`BlockState::NONE` keeps the block that is there, so it also fits edits that are not whole sections.
+`write_chunk` sets the blocks without updates unless the write has `updates()`. An entry of
+`BlockState::NONE` keeps the block that is there, so it also fits edits that are not whole sections
+([below](#reading-and-writing-whole-sections)).
 
 **Split a large edit over ticks.** Run a task on the world's owner that works until its time budget
 is used up and goes on in the next tick:
@@ -94,7 +95,7 @@ fn edit(world: World, mut chunks: Vec<ChunkEdit>) -> Result<()> {
             let Some(chunk) = chunks.pop() else {
                 return Ok(());
             };
-            chunk.write(ctx, world)?; // raw::chunks::write
+            chunk.write(ctx, world)?; // WorldMut::write_chunk
         }
         edit(world, chunks)
     })?;
@@ -104,8 +105,9 @@ fn edit(world: World, mut chunks: Vec<ChunkEdit>) -> Result<()> {
 
 Prepare the sections before, on a background task.
 
-**From a thread the plugin started itself**, `raw::chunks::read_queued` and `write_queued` do the same
-as `read` and `write`: the call waits until the world's owner has run it between two ticks.
+**From a thread the plugin started itself**, `World::read_chunk_queued` and `write_chunk_queued` do
+the same as `read_chunk` and `write_chunk`: the call waits until the world's owner has run it
+between two ticks.
 
 - They work only on such a thread. A callback gets `WRONG_OWNER`, and a task of
   `scheduler::run_async` counts as a callback.
@@ -118,6 +120,70 @@ as `read` and `write`: the call waits until the world's owner has run it between
 of a chunk, you can call `raw::chunks::refresh` right after it, in the same task: players then get the
 chunk once as a whole, which is much less data. You do not have to: a player whose connection falls
 behind gets the changed chunks as a whole anyway.
+
+### Reading and writing whole sections
+
+World editors, terrain tools and rollbacks read whole 16×16×16 sections, change them and write
+them back. `soulshale_plugin::chunk::ChunkSections` is the buffer for it: a palette and 4096
+indices per section, optionally biomes (per 4×4×4 cell or per block), and the block entities of
+the chunk. Reuse one buffer for many chunks, it keeps its memory.
+
+```rust
+use soulshale_plugin::chunk::{ChunkRead, ChunkSections, ChunkWrite};
+
+// In a task on the world (`scheduler::run_on`): replaces stone with air in the sections -4 to 3.
+// `buf` is a ChunkSections.
+let w = ctx.world(world);
+w.read_chunk(x, z, -4..=3, ChunkRead::new().block_entities(), &mut buf)?;
+undo.store(x, z, &buf); // the plugin's own: palette(), indices(), block_entities_nbt()
+buf.set_block_entities_nbt(&[]); // block entities that stay keep their data
+for section in &mut buf {
+    let old = section.palette().iter().position(|s| *s == stone);
+    let new = section.palette_index(air)?;
+    if let (Some(old), Some(indices)) = (old, section.indices_mut()) {
+        for i in indices.iter_mut().filter(|i| usize::from(**i) == old) {
+            *i = new;
+        }
+    }
+}
+let changed = w.write_chunk(x, z, &mut buf, ChunkWrite::new())?;
+```
+
+**Block states and biomes are numbers of the running server.** They may mean something else after
+a restart, an update or a change of data packs. An undo in memory may keep them; for a file or a
+database store `BlockState::text` and the names of the biomes. A biome's number is its place in
+the list of names:
+
+```rust
+let names = soulshale_plugin::registry_entries("minecraft:worldgen/biome")?;
+let name = names.get(id as usize);
+let plains = names.iter().position(|n| n == "minecraft:plains");
+```
+
+- **Writing part of a section:** `section(y).fill(BlockState::NONE)` keeps every block that is
+  there until an index points to another state; `KEEP_BIOME` does the same for biomes. A section
+  without blocks writes only its biomes.
+- **Updates:** blocks are set as they are, without neighbour updates or drops, unless the write
+  has `updates()`. Light and heightmaps follow either way. Without updates the contents of a
+  container that is replaced are lost; with them they drop, so writing an earlier read back would
+  duplicate them.
+- **Block entities** are those of the whole chunk, whatever sections were read. A write merges the
+  data it is given; `replace_block_entities()` makes it the whole data, for an undo. An undo of
+  some sections leaves out the block entities of the others.
+- **Loading:** a chunk that is not loaded is `NotLoaded` unless the read or write has `load()`.
+- One call covers one chunk: [spread large edits over ticks](#large-edits) by the number of calls.
+
+| Where | `read_chunk`, `write_chunk` | `World::read_chunk_queued`, `write_chunk_queued` |
+|---|---|---|
+| Task on the world | at once | `WrongOwner` |
+| Command, or event while its world ticks (read-only) | reads a loaded chunk, else `WrongOwner`: write in a task on the world | `WrongOwner` |
+| Task of another owner | waits until the world is handed over | `WrongOwner` |
+| The plugin's own thread | no `Ctx` there | runs between the world's ticks, the call waits |
+
+Between two queued calls the world ticks on: a chunk that nothing keeps loaded may be unloaded
+before the write, which then needs `load()` too.
+
+WebAssembly plugins have no threads of their own, so the queued calls are of no use to them.
 
 ### Reading chunks on other threads
 
@@ -137,9 +203,40 @@ for capture in captures {
 }
 ```
 
+`ChunkCapture::read` (`soulshale.chunks` 1.7) reads whole sections of a capture instead, into the
+`ChunkSections` that `read_chunk` fills: blocks as palette and indices, biomes and block entities.
+That is much cheaper than NBT, works several times and on several threads at once, and keeps the
+capture:
+
+```rust
+let capture = ctx.world(world).capture_chunk(x, z)?; // the chunk as it is now
+// Later, on any thread, as often as needed:
+let mut buf = ChunkSections::new();
+capture.read(-4..=19, ChunkRead::new().block_entities(), &mut buf)?;
+```
+
+A chunk that was in memory when it was captured reads everywhere, also inside a callback. Any
+other is read from storage at the first `read`, which answers `WRONG_OWNER` inside a callback (a
+background task may wait for it), and is then as it was last saved at that moment. A capture keeps
+the blocks it shares in memory once the world changes them, up to 8 KiB per section, so free it
+when you are done. A plugin reads only its own captures, and those it still holds are freed when it
+is disabled.
+
+A capture is a copy, no items move. Writing it to a world creates the items in its containers (and
+the bees in its hives) a second time wherever the first ones still exist:
+
+- a player or a hopper took them out after the capture,
+- they were dropped, by an edit with `updates()` or because someone broke the container,
+- the container was picked up with its contents (a shulker box),
+- the original is still there, because the capture is written to another place, or the same capture
+  is written more than once.
+
+An undo should therefore only put contents back into containers that its own edit emptied or
+removed without dropping them.
+
 `World::capture_chunks` captures up to 4096 chunks per call in one task on the world's owner;
-`ctx.world(world).capture_chunk(x, z)` captures one inside a callback. A capture dropped
-unread is freed. Chunks that were never generated end with `NOT_FOUND`. The region files of a
+`ctx.world(world).capture_chunk(x, z)` captures one inside a callback. A capture that
+is dropped is freed. Chunks that were never generated end with `NOT_FOUND`. The region files of a
 world lie in its folder (`World::info`), which tells which regions exist.
 
 `event::ChunksSaved` reports, once per tick and world, the chunks that were handed to storage
@@ -240,8 +337,8 @@ and 0.3 to 0.6 µs to place, so 64×64×64 blocks can take longer than a tick. T
 - `place_begin` plans the placement on a thread of the server, then `place_part` places about as
   many blocks per call as you say, e.g. once per tick until it returns true. All parts together
   give the same result as one `place`, however you cut them.
-- [`raw::chunks::read` and `write`](#chunks) move plain blocks of large areas faster and chunk by
-  chunk.
+- [`read_chunk` and `write_chunk`](#reading-and-writing-whole-sections) move plain blocks of large
+  areas faster and chunk by chunk.
 
 ```rust
 let placement = raw::structures::place_begin(ctx, world, template, &spec)?;
