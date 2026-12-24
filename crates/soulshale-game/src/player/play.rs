@@ -224,6 +224,9 @@ pub struct PlayContext<'a> {
     /// Where menu handlers teleported the player during this action: its entity is there, the
     /// packet handler tells the connection ([`super::acting::apply_moves`]).
     pub moved: Vec<crate::hooks::Place>,
+    /// What happened to the player's connection while the player stood in the level for a
+    /// command, for the packet handler to take over before [`Self::moved`].
+    pub stood: Option<Box<crate::state::acting::Stood>>,
 }
 
 pub(crate) struct PacketMotion<'a> {
@@ -263,7 +266,7 @@ impl<'a> PlayContext<'a> {
                         game_mode: self.actor.game_mode,
                         selected: self.inventory.selected,
                         on_ground: Some(self.actor.on_ground),
-                        connection,
+                        connection: connection.seen,
                         stats: self
                             .stats
                             .as_ref()
@@ -306,10 +309,13 @@ impl<'a> PlayContext<'a> {
             survival,
             stats: self.stats.take().map(std::cell::RefCell::into_inner),
             recipe_book: self.recipe_book.take(),
+            advancements: self.advancements.take(),
             game_mode: self.actor.game_mode,
             selected: self.inventory.selected,
             on_ground: Some(self.actor.on_ground),
             connection,
+            moved: std::mem::take(&mut self.moved),
+            stood: self.stood.take(),
         };
         if let Some(level) = self.level.level_mut() {
             living.lend(level);
@@ -319,6 +325,7 @@ impl<'a> PlayContext<'a> {
         self.survival = Some(living.survival);
         self.stats = living.stats.map(std::cell::RefCell::new);
         self.recipe_book = living.recipe_book;
+        self.advancements = living.advancements;
         if let Some(changed) = changed {
             self.handlers_changed(changed);
         }
@@ -350,6 +357,10 @@ impl<'a> PlayContext<'a> {
 
     fn handlers_changed(&mut self, changed: super::acting::Changed) {
         self.connection = Some(changed.connection);
+        if let Some(stood) = changed.stood {
+            self.stood = Some(stood);
+            self.stood_in();
+        }
         if changed.game_mode != self.actor.game_mode {
             self.actor.game_mode = changed.game_mode;
             if let Some(survival) = self.survival.as_deref() {
@@ -362,7 +373,45 @@ impl<'a> PlayContext<'a> {
             self.actor.x_rot = place.pitch;
             self.level.actor_moved(self.actor.pos);
         }
-        self.moved.extend(changed.moved);
+        self.moved = changed.moved;
+    }
+
+    /// The player as a command left it when it stood in the level.
+    fn stood_in(&mut self) {
+        let Some((level, id)) = self.entity_in_level() else {
+            return;
+        };
+        let (Some(entity), Some(survival)) =
+            (level.entities.store.get(id), self.survival.as_deref())
+        else {
+            return;
+        };
+        let game_mode = self.actor.game_mode;
+        let level = self.actor.permission_level;
+        let inventory = &*self.inventory;
+        self.actor = Actor {
+            respawn_here: self.actor.respawn_here,
+            leads_mobs: self.actor.leads_mobs,
+            ..super::player_actor(
+                Some(self.data),
+                &entity,
+                game_mode,
+                survival,
+                inventory,
+                level,
+            )
+        };
+        self.level.actor_moved(self.actor.pos);
+    }
+
+    /// The player's advancements, here or in its level ([`Self::acting`]).
+    fn advancements(&mut self) -> Option<&mut crate::advancements::PlayerAdvancements> {
+        if let Some(advancements) = self.advancements.as_deref_mut() {
+            return Some(advancements);
+        }
+        let id = self.actor.entity?;
+        let acting = self.level.level_mut()?.entities.acting.as_deref_mut()?;
+        acting.find_mut(|a| a.entity == id)?.advancements.as_mut()
     }
 
     pub(super) fn player_event(
@@ -404,6 +453,9 @@ impl<'a> PlayContext<'a> {
     /// The player turned to where `body` looks; its head follows with its tick.
     pub(super) fn turn(&mut self, body: &super::Body) {
         (self.actor.y_rot, self.actor.x_rot) = (body.y_rot, body.x_rot);
+        if let Some(lent) = self.connection.as_mut().and_then(|c| c.body.as_mut()) {
+            (lent.y_rot, lent.x_rot) = (body.y_rot, body.x_rot);
+        }
         let entity = (self.actor.entity).zip(self.level.level_mut());
         if let Some(mut e) = entity.and_then(|(id, level)| level.entities.store.get_mut(id)) {
             let mut rot = e.as_ref().rot();
@@ -582,7 +634,7 @@ impl<'a> PlayContext<'a> {
 
     /// Fires a criterion trigger of the player.
     pub fn trigger(&mut self, event: Event) {
-        if let Some(advancements) = self.advancements.as_deref_mut() {
+        if let Some(advancements) = self.advancements() {
             advancements.trigger(event);
         }
     }
@@ -597,9 +649,9 @@ impl<'a> PlayContext<'a> {
         pos: BlockPos,
         make: impl FnOnce(BlockState) -> Event,
     ) {
-        if let Some(advancements) = self.advancements.as_deref_mut() {
-            let level = &*self.level;
-            advancements.trigger_with(kind, || make(level.block(pos)));
+        if self.advancements().is_some_and(|a| a.listens(kind)) {
+            let event = make(self.level.block(pos));
+            self.trigger(event);
         }
     }
 }

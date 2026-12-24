@@ -7,9 +7,15 @@ use soulshale_config::GameMode;
 use soulshale_world::entity::EntityId;
 
 use crate::event::Place;
+use crate::item::ItemStack;
 use crate::recipe::book::PlayerRecipeBook;
-use crate::state::hooks::{LentAttributes, LentConnection, LentStats};
+use crate::state::advancements::progress::PlayerAdvancements;
+use crate::state::hooks::{LentAttributes, LentStats};
 use crate::state::inventory::PlayerInventory;
+use crate::state::player::connection::Connection;
+use crate::state::player::lent::LentConnection;
+use crate::state::player::movement::Body;
+use crate::state::player::{ChunkView, ClientInformation};
 use crate::state::survival::player::Survival;
 use crate::stats::StatsCounter;
 
@@ -21,6 +27,7 @@ pub struct Acting {
     pub(crate) survival: Survival,
     pub(crate) stats: Option<Mutex<StatsCounter>>,
     pub(crate) recipe_book: Option<PlayerRecipeBook>,
+    pub(crate) advancements: Option<PlayerAdvancements>,
     /// The inventory, where the event's site does not lend it itself.
     pub(crate) inventory: Option<PlayerInventory>,
     /// Whether that inventory's open menu is with the event's site.
@@ -32,9 +39,32 @@ pub struct Acting {
     /// Where the handlers teleported the player: its entity is there already, its connection
     /// follows (`apply_moves`).
     pub(crate) moved: Vec<Place>,
+    /// What the player left when it last stood in the level; [`Self::moved`] comes after it.
+    pub(crate) stood: Option<Box<Stood>>,
     /// The acting player around this one: a handler of its event made this one act
     /// (`Player.breakBlock`).
     pub(crate) outer: Option<Box<Acting>>,
+}
+
+/// What no action of a player reads or changes: moved into its level
+/// ([`crate::state::Entities`]) while its packets are handled, for a command that needs the
+/// whole player.
+#[derive(Debug)]
+pub struct Rest {
+    pub(crate) client: ClientInformation,
+    pub(crate) chunk_view: ChunkView,
+    pub(crate) last_equipment: [ItemStack; 6],
+    pub(crate) post_effects: Vec<String>,
+    pub(crate) previous_game_mode: Option<GameMode>,
+}
+
+/// The connection of a player that stood in the level for a plugin's command: what happened to
+/// it there, for its own connection to take over (`Connection::adopt`).
+#[derive(Debug)]
+pub struct Stood {
+    pub(crate) connection: Connection,
+    /// Where it was put; `None` where it was before.
+    pub(crate) body: Option<Body>,
 }
 
 impl LentStats for Mutex<StatsCounter> {
@@ -83,7 +113,7 @@ impl Acting {
                 .as_ref()
                 .map_or(self.selected, |inventory| inventory.selected),
             on_ground: self.on_ground,
-            connection: self.connection,
+            connection: self.connection.seen,
             stats: self.stats.as_ref().map(|s| -> &dyn LentStats { s }),
         }
     }

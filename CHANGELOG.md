@@ -73,6 +73,13 @@ version shows its section.
 
 ### Plugins
 
+- **Console commands that plugins run in a player's event work, and at once.** `/give`, `/clear`,
+  `/tp`, `/effect`, `/xp`, `/item`, `/gamemode` and all other server commands a plugin runs from a
+  menu click, an interaction, a block break or another event of a player
+  (`Bukkit.dispatchCommand`, `Player.performCommand`) did nothing before and left a warning in the
+  log. This broke menus, crates and shops that hand out items with a command. Now the effect is there
+  when the call returns, as on Paper. In a few events in the middle of an action (the bite of an
+  item, a bow shot) it comes right after.
 - **Plugins can be written in C++.** `soulshale.h` used words that C++ reserves, so no C++ compiler
   took it. In C++ the field `namespace` of `SoulPlaceholderSpec` is now `namespace_`; C plugins build
   as before. More in [C and C++ plugins](docs/plugins-c.md#c).

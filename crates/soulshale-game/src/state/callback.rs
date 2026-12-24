@@ -10,6 +10,8 @@ pub trait WorldTypes: 'static {
     type Survival;
     type Env<'a>: 'a;
     type MobContext;
+    /// What a player has besides its action's pieces.
+    type Stand;
 
     fn entities(level: &Self::Level) -> &Self::Entities;
 }

@@ -132,6 +132,7 @@ fn nested_breaks_leave_both_players_readable() {
         advancements: None,
         connection: Some(connection),
         moved: Vec::new(),
+        stood: None,
     };
     assert!(ctx.destroy_block(OWN, None));
     assert!(ctx.survival.is_some());
@@ -298,4 +299,162 @@ fn a_teleport_in_every_click_moves_or_waits() {
         assert_eq!(*hooks.fired.lock().unwrap(), 1);
         assert_eq!(body.pos, if refuse { start } else { TO });
     }
+}
+
+/// A handler that runs a command in every event of the acting player: the hand and the carried
+/// stack are cleared, two diamonds come and the player is hurt.
+#[derive(Default)]
+struct Command {
+    ran: Mutex<Vec<EventKind>>,
+    fails: bool,
+}
+
+impl Command {
+    fn run(&self, kind: EventKind, play: &mut dyn LentPlay) {
+        let mut stands = |uuid| {
+            let connection = PlayerData::placeholder().connection;
+            (uuid == 1).then(|| crate::hooks::Stand {
+                profile: super::super::GameProfile::default(),
+                connection,
+            })
+        };
+        let ran = play.stand_in(&mut stands, &mut |level| {
+            assert!(level.entities.acting.is_none());
+            let id = level.entities.player_by_uuid(1).expect("the player");
+            assert!(level.entities.menu_in_use(id));
+            let player = level.entities.player_mut(id).expect("the whole player");
+            *player.inventory.selected_item_mut().expect("the hand") = ItemStack::EMPTY;
+            if let Some(menu) = &mut player.inventory.container {
+                menu.state.carried = ItemStack::EMPTY;
+            }
+            player.inventory.items[7] = ItemStack::new(soulshale_data::item::ids::DIAMOND.0, 2);
+            player.survival.health = 7.0;
+            self.ran.lock().unwrap().push(kind);
+            assert!(!self.fails, "the command fails");
+        });
+        assert!(ran, "{kind:?}");
+        assert_eq!(play.inventory_mut().items[7].count, 2);
+    }
+}
+
+impl GameHooks for Command {
+    fn wants(&self, kind: EventKind) -> bool {
+        matches!(kind, EventKind::BlockBreak | EventKind::InventoryClick)
+    }
+
+    fn event(&self, _: HookWorld<'_>, _: &mut Event) {}
+
+    fn event_play(&self, play: &mut dyn LentPlay, event: &mut Event) {
+        self.run(event.kind, play);
+    }
+
+    fn event_lent(&self, _: HookWorld<'_>, ev: &mut Event, _: u128, lent: &mut dyn LentMenu) {
+        self.run(ev.kind, lent.play_mut().expect("the clicking player"));
+    }
+}
+
+/// What a command changed is the player's afterwards, once, also when the command failed.
+fn changed(player: &PlayerData) {
+    let left = player.inventory.items.iter().filter(|s| !s.is_empty());
+    assert_eq!(left.map(|s| s.count).collect::<Vec<_>>(), [2]);
+    assert_eq!(player.survival.health.to_bits(), 7.0_f32.to_bits());
+}
+
+/// The player whose block break runs a command stands whole in its level meanwhile.
+#[test]
+fn a_command_in_a_block_break_finds_the_player_in_its_level() {
+    for fails in [false, true] {
+        let (mut level, _, [me, other]) = world();
+        let hooks = Arc::new(Command {
+            fails,
+            ..Command::default()
+        });
+        level.set_hooks(hooks.clone());
+        level.set_block_and_update(OWN, blocks::DIRT.default_state());
+        let mut taken = level.entities.take_player(me).expect("the player");
+        let player = &mut taken.data;
+        *player.inventory.selected_item_mut().expect("the hand") =
+            ItemStack::new(soulshale_data::item::ids::EMERALD.0, 5);
+        assert!(player.park(&mut level, me));
+        let connection = LentConnection::new(&player.connection, false);
+        let mut level = TestLevel::of(level);
+        let data = GameData::default();
+        let mut ctx = PlayContext {
+            hooks: &*hooks,
+            survival: Some(&mut player.survival),
+            recipe_book: Some(&mut player.recipe_book),
+            level: &mut level,
+            inventory: &mut player.inventory,
+            actor: super::Actor {
+                entity: Some(me),
+                ..actor(None, GameMode::Survival)
+            },
+            data: &data,
+            spawn_protected: &|_| false,
+            drops: &mut Vec::new(),
+            swings: &mut Vec::new(),
+            stats: Some(std::cell::RefCell::new(&mut player.stats)),
+            advancements: Some(&mut player.advancements),
+            connection: Some(connection),
+            moved: Vec::new(),
+            stood: None,
+        };
+        assert!(ctx.destroy_block(OWN, None));
+        assert!(ctx.stood.is_some());
+        let mut level = *level.world.expect("world");
+        assert!(level.entities.acting.is_none());
+        player.unpark(&mut level, me);
+        assert!(level.entities.rests.is_empty());
+        changed(player);
+        level.entities.return_player(taken);
+        assert!(level.entities.player(me).is_some() && level.entities.player(other).is_some());
+        assert_eq!(*hooks.ran.lock().unwrap(), [EventKind::BlockBreak]);
+    }
+}
+
+/// The same in a click into an open menu: the carried stack the command cleared is not put
+/// into the clicked slot.
+#[test]
+fn a_command_in_a_click_finds_the_player_in_its_level() {
+    let (mut level, _, [me, _]) = world();
+    let cart = soulshale_nbt::snbt::parse_compound(
+        "{id:\"minecraft:chest_minecart\",Pos:[1.5d,-59.0d,1.5d],UUID:[I;0,0,0,9]}",
+    );
+    assert!(level.load_entity(cart.expect("snbt")));
+    let cart = level.entities.store.by_uuid(9).expect("the minecart");
+    let title = soulshale_protocol::text::Component::text("cart");
+    assert!(crate::menu::open_entity(&mut level, me, cart, false, title).is_some());
+    let hooks = Arc::new(Command::default());
+    level.set_hooks(hooks.clone());
+    let mut taken = level.entities.take_player(me).expect("the player");
+    let emeralds = || ItemStack::new(soulshale_data::item::ids::EMERALD.0, 5);
+    let inventory = &mut taken.data.inventory;
+    *inventory.selected_item_mut().expect("the hand") = emeralds();
+    let menu = inventory.container.as_mut().expect("the open menu");
+    menu.state.carried = emeralds();
+    let mut drops = Vec::new();
+    taken.data.acting(&mut level, me, |p, level| {
+        crate::menu::container::with_view(
+            &mut p.inventory,
+            level,
+            Vec3::default(),
+            None,
+            None,
+            |view| {
+                view.acting = true;
+                let input = soulshale_protocol::packets::play::serverbound::ContainerInput::Pickup;
+                assert!(view.click_events(None, &*hooks, 1, 0, 0, input));
+                let ctx = crate::menu::ClickContext { infinite: false };
+                crate::menu::container::click(None, view, 0, 0, input, ctx, &mut drops);
+            },
+        );
+    });
+    assert!(drops.is_empty() && level.entities.acting.is_none());
+    changed(&taken.data);
+    let menu = taken.data.inventory.container.as_ref();
+    assert!(menu.expect("the menu stays open").state.carried.is_empty());
+    level.entities.return_player(taken);
+    let cart = level.entities.minecart_mut(cart).expect("the minecart");
+    assert!(cart.items.iter().all(ItemStack::is_empty));
+    assert_eq!(*hooks.ran.lock().unwrap(), [EventKind::InventoryClick]);
 }

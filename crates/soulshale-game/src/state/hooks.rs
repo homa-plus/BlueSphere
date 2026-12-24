@@ -85,7 +85,7 @@ pub struct LentAttributes<'a, C: WorldTypes = World> {
     /// Whether its packets left it on the ground; `None`: as its entity has it.
     pub on_ground: Option<bool>,
     /// Connection fields lent by the packet handler.
-    pub connection: LentConnection,
+    pub connection: SeenConnection,
     /// The acting player's live statistics while handling its packets.
     pub stats: Option<&'a dyn LentStats>,
 }
@@ -98,9 +98,9 @@ impl<C: WorldTypes> Clone for LentAttributes<'_, C> {
     }
 }
 
-/// The acting player's connection fields while the connection handles its own packets.
+/// The acting player's connection fields the handlers of its events read.
 #[derive(Clone, Copy, Debug)]
-pub struct LentConnection {
+pub struct SeenConnection {
     /// Last accepted movement keys.
     pub input: soulshale_protocol::packets::play::serverbound::Input,
     /// Current flight state, including changes in this packet batch.
@@ -116,6 +116,9 @@ pub struct LentConnection {
     /// Personal simulation distance override.
     pub simulation_distance: Option<u8>,
 }
+
+/// Finds what a player has besides its action's pieces ([`WorldTypes::Stand`]) by its UUID.
+pub type Stands<'a, C = World> = dyn FnMut(u128) -> Option<<C as WorldTypes>::Stand> + 'a;
 
 /// Access to the statistics held by a play handler during a synchronous plugin call.
 pub trait LentStats: std::fmt::Debug {
@@ -224,6 +227,12 @@ pub trait LentPlay<C: WorldTypes = World> {
     /// Break a loaded block once as `player`, without starting a dig or advancing time: the
     /// acting player, or another one whose data is in the level. `None` when it is not there.
     fn break_block(&mut self, player: u128, pos: BlockPos) -> Option<bool>;
+    /// Runs `f` on the whole level, the acting player (with its inventory, open menu and
+    /// carried stack) and those around it standing in it like the others. `false`, with
+    /// nothing done, where the action cannot let go of all of it: `f` has to wait then.
+    fn stand_in(&mut self, _stands: &mut Stands<'_, C>, _f: &mut dyn FnMut(&mut C::Level)) -> bool {
+        false
+    }
 }
 
 /// What the handlers of an event may change through a [`LentLevel`].

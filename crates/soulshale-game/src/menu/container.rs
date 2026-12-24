@@ -786,16 +786,38 @@ fn built_menu(
         _ => Vec::new(),
     };
     ContainerMenu {
-        state: MenuState::new(id, slots, kind.data_count()),
-        kind,
         storage: request.storage,
         pos: request.pos,
         block: request.block,
         opened_on: opened_on(level, request.storage),
         local,
+        data,
+        plugin,
+        player,
+        opener: request.player,
+        shared,
+        ..bare_menu(MenuState::new(id, slots, kind.data_count()), kind)
+    }
+}
+
+/// What stands for a menu that is elsewhere: it has no slots and no carried stack.
+fn no_menu() -> ContainerMenu {
+    bare_menu(MenuState::new(-1, 0, 0), MenuKind::Generic { rows: 0 })
+}
+
+/// A menu of `kind` without anything in it.
+fn bare_menu(state: MenuState, kind: MenuKind) -> ContainerMenu {
+    ContainerMenu {
+        state,
+        kind,
+        storage: Storage::Local,
+        pos: BlockPos::new(0, 0, 0),
+        block: soulshale_data::block::ids::AIR,
+        opened_on: [None; 2],
+        local: Vec::new(),
         result_updates: Vec::new(),
         preparing: false,
-        data,
+        data: Vec::new(),
         item_name: None,
         repair_item_count_cost: 0,
         only_renaming: false,
@@ -808,11 +830,11 @@ fn built_menu(
         crafter_seen: Vec::new(),
         may_build: true,
         merchant: super::merchant::MerchantMenu::default(),
-        plugin,
+        plugin: false,
         placeless: false,
-        player,
-        opener: request.player,
-        shared,
+        player: 0,
+        opener: None,
+        shared: None,
         shared_version: 0,
         pending_action: None,
         fallback: None,

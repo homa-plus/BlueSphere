@@ -491,7 +491,7 @@ impl crate::hooks::LentPlay for PlayLoan<'_, '_> {
         motion.movement.reset_position(body.pos);
         motion.movement.floating.reset_ticks();
         if let Some(connection) = &mut ctx.connection {
-            connection.teleport = motion.movement.pending_teleport().map(|(id, _)| id);
+            connection.follow(motion.movement, body);
         }
         if let Some(survival) = &mut ctx.survival {
             survival.teleported();
@@ -598,6 +598,32 @@ impl crate::hooks::LentPlay for PlayLoan<'_, '_> {
         }
         self.destroy_as(player, pos)
     }
+
+    fn stand_in(
+        &mut self,
+        stands: &mut crate::hooks::Stands<'_>,
+        f: &mut dyn FnMut(&mut crate::level::Level),
+    ) -> bool {
+        let ctx = &mut *self.ctx;
+        if let (Some(motion), Some(connection)) = (&self.motion, &mut ctx.connection) {
+            connection.follow(motion.movement, motion.body);
+        }
+        let done = ctx.lend_level_to_other(|level| {
+            level
+                .level_mut()
+                .is_some_and(|level| crate::player::stand_in::stand_in(level, stands, f))
+        });
+        if done
+            && let Some(motion) = &mut self.motion
+            && let Some(stood) = ctx.stood.as_deref()
+        {
+            motion.movement.adopt(&stood.connection.movement);
+            if let Some(body) = stood.body {
+                *motion.body = body;
+            }
+        }
+        done
+    }
 }
 
 /// How often breaks of one block nest in each other's events: a listener that breaks its own
@@ -629,6 +655,7 @@ impl PlayLoan<'_, '_> {
             });
             let broken = actor.map(|actor| {
                 level.act_as(id);
+                let parked = level.level_mut().is_some_and(|l| other.park(l, id));
                 let connection =
                     crate::hooks::LentConnection::new(&other.connection, other.survival.flying);
                 let mut ctx = PlayContext {
@@ -646,6 +673,7 @@ impl PlayLoan<'_, '_> {
                     advancements: Some(&mut other.advancements),
                     connection: Some(connection),
                     moved: Vec::new(),
+                    stood: None,
                 };
                 let mut loan = PlayLoan {
                     ctx: &mut ctx,
@@ -654,6 +682,17 @@ impl PlayLoan<'_, '_> {
                 };
                 let broken = loan.destroy_block(pos, None);
                 *active = loan.active;
+                let (stood, moved) = (ctx.stood.take(), std::mem::take(&mut ctx.moved));
+                let game_mode = ctx.actor.game_mode;
+                if let Some(level) = level.level_mut() {
+                    if parked {
+                        other.unpark(level, id);
+                    }
+                    other.follow_action(level, id, stood, moved);
+                }
+                if other.game_mode != game_mode {
+                    other.game_mode_changed(game_mode);
+                }
                 level.act_as(me);
                 level.actor_moved(at);
                 broken

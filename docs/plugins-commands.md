@@ -49,7 +49,10 @@ load.command(
 - `soulshale_plugin::run_console("say hi")` runs any command as the console in the next
   global phase. `WorldMut::run_command(Sender::Console, "say hi")` runs it now, in the
   callback's context, and tells whether it parsed, its successes and its result value (Paper's
-  `dispatchCommand`); a world the context does not own answers `WRONG_OWNER`.
+  `dispatchCommand`), also inside a player's own event (a click, an interaction, a block
+  break): what it gives or clears is there when the call returns. In events in the middle of the
+  world's tick the line waits until the end of that step, and its result only tells whether the
+  command exists and parses. A world the context does not own answers `WRONG_OWNER`.
 
 ## Commands while the plugin runs
 

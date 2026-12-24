@@ -66,6 +66,18 @@ impl crate::hooks::acting::ActingMenu for ContainerView<'_> {
     fn world_mut(&mut self) -> (&mut crate::state::Level, &mut PlayerInventory) {
         (self.level, self.inv)
     }
+
+    fn lay_menu_back(&mut self) {
+        let none = super::no_menu();
+        self.inv.container = Some(Box::new(std::mem::replace(self.menu, none)));
+    }
+
+    // It cannot close meanwhile (`Entities::menu_in_use`).
+    fn take_menu_again(&mut self) {
+        if let Some(menu) = self.inv.container.take() {
+            *self.menu = *menu;
+        }
+    }
 }
 
 impl ContainerView<'_> {

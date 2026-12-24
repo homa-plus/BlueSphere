@@ -858,7 +858,7 @@ pub(super) fn state(w: &impl ReadWorld, player: AbiUuid) -> Result<PlayerState> 
     let (survival, connection) = if let Some(p) = entities.player(id) {
         (
             &p.survival,
-            soulshale_game::hooks::LentConnection::new(&p.connection, p.survival.flying),
+            soulshale_game::hooks::SeenConnection::new(&p.connection, p.survival.flying),
         )
     } else if let Some(lent) = w.lent_attributes(player.to_u128()) {
         (lent.survival, lent.connection)
@@ -965,9 +965,7 @@ pub(super) fn set_statistic(
 fn open_merchant(w: &mut PluginWorld<'_>, player: u128, merchant: u128, force: bool) -> Result<()> {
     use soulshale_game::mob::{OpenTradeError, open_for_plugin};
     let entities = w.0.entities();
-    let player = entities
-        .player_by_uuid(player)
-        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let player = super::inventories::viewer(entities, player)?;
     let merchant = entities
         .store
         .by_uuid(merchant)

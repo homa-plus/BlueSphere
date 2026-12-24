@@ -83,10 +83,7 @@ pub(super) fn open_bound(
     if menu_type != names::block::ENDER_CHEST && level.loaded_block(at).is_none() {
         return Err(Error::invalid("the menu's block is not loaded"));
     }
-    let id = level
-        .entities
-        .player_by_uuid(uuid)
-        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let id = super::inventories::viewer(&level.entities, uuid)?;
     let container = menu::open_bound(level, id, menu_type, title, at, 0)
         .ok_or_else(|| Error::not_found("the menu did not open"))?;
     u32::try_from(container).map_err(|_| Error::invalid("no container id"))
@@ -117,10 +114,7 @@ pub(super) fn open_merchant(
         parsed.0.push(offer);
     }
     let level = w.0.level_mut();
-    let id = level
-        .entities
-        .player_by_uuid(uuid)
-        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let id = super::inventories::viewer(&level.entities, uuid)?;
     let container = menu::open_merchant(level, id, title, parsed)
         .ok_or_else(|| Error::not_found("the player cannot open a menu now"))?;
     u32::try_from(container).map_err(|_| Error::invalid("no container id"))

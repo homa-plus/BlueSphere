@@ -33,6 +33,7 @@ pub(crate) mod own_click;
 pub(crate) mod play;
 pub(crate) use crate::sink;
 pub(crate) mod spectator;
+pub(crate) mod stand_in;
 pub mod using;
 pub(crate) mod world;
 
@@ -557,7 +558,7 @@ pub fn lent_attributes<'a>(
         game_mode,
         selected: inventory.selected,
         on_ground: None,
-        connection: crate::hooks::LentConnection::new(connection, survival.flying),
+        connection: crate::hooks::SeenConnection::new(connection, survival.flying),
         stats: None,
     }
 }
