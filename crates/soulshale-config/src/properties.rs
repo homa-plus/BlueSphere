@@ -159,9 +159,7 @@ fn in_range<T: PropertyValue>(key: &str, value: T, range: Option<(i64, i64)>) ->
     match value.out_of_range(min, max) {
         Some(bound) => {
             log::warn!(
-                "server.properties: {key}={} is outside the allowed range {min} to {max}, \
-                 using {}",
-                value.render(),
+                "server.properties: {key} is outside the allowed range {min} to {max}, using {}",
                 bound.render()
             );
             bound
@@ -249,7 +247,7 @@ macro_rules! properties {
                                 );
                             }
                             None => log::warn!(
-                                "server.properties: invalid value {raw:?} for {}, using {:?}",
+                                "server.properties: invalid value for {}, using {:?}",
                                 $key,
                                 properties.$field.render()
                             ),

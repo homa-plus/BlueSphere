@@ -495,6 +495,12 @@ version shows its section.
 
 ### Updates and settings
 
+- **Errors about a configuration no longer show what the file holds.** Before, a typo in a line with a
+  password or key (missing quotes, for example) wrote that whole line into the log. Now the message
+  names the file, the line, the column and the reason. An error about a value names the setting and
+  what is allowed. This holds for `soulshale.toml`, `server.properties`, the settings taken over from
+  Paper and Spigot, `proxy.toml` and the `config.toml` of every plugin. If you have shared such a log,
+  change the password or key it shows.
 - `/soulshale update`, `updates.auto-update` and the downloads of the plugin build check that a
   release was built and signed by the project before anything of it runs. A release without a
   valid signature is not installed, and the answer says why. All releases since 0.1.0-beta.8 are

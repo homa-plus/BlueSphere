@@ -18,6 +18,7 @@ soulshale-base.workspace = true
 soulshale-data.workspace = true
 soulshale-nbt.workspace = true
 soulshale-protocol.workspace = true
+soulshale-toml.workspace = true
 flate2.workspace = true
 log.workspace = true
 memchr.workspace = true

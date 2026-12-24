@@ -35,6 +35,7 @@ pub use rule::{
     Profile, RedstoneImplementation, RuleInfo, RuleSet, RuleValue, StorageLayout, UpdateChannel,
     ValueShape, ValueType, VanillaOr, WorldFormat,
 };
+pub use soulshale_toml::parse as parse_toml;
 pub use toml;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,6 +44,7 @@ use std::path::{Path, PathBuf};
 use std::{fmt, io};
 
 use soulshale_platform::fs;
+use soulshale_toml::kind;
 
 /// File name of the Vanilla properties.
 pub const PROPERTIES_FILE: &str = "server.properties";
@@ -121,7 +123,8 @@ impl ExtraWorld {
             toml::Value::String(s) => Ok(s.clone()),
             toml::Value::Integer(i) if key == "seed" => Ok(i.to_string()),
             other => Err(format!(
-                "extra-worlds.{name}.{key}: expected a string, found {other}"
+                "extra-worlds.{name}.{key}: expected a string, found {}",
+                kind(other)
             )),
         };
         for (key, value) in section {
@@ -130,7 +133,7 @@ impl ExtraWorld {
                     let env = text(key, value)?.to_ascii_lowercase();
                     if !Self::ENVIRONMENTS.contains(&env.as_str()) {
                         return Err(format!(
-                            "extra-worlds.{name}.environment: {env:?} is none of normal, nether, the_end"
+                            "extra-worlds.{name}.environment: expected one of normal, nether, the_end"
                         ));
                     }
                     world.environment = env;
@@ -139,8 +142,8 @@ impl ExtraWorld {
                     let generator = text(key, value)?;
                     if !Self::GENERATORS.contains(&generator.as_str()) && !generator.contains(':') {
                         return Err(format!(
-                            "extra-worlds.{name}.generator: {generator:?} is none of {} and no \
-                             dimension key",
+                            "extra-worlds.{name}.generator: expected one of {} or a dimension \
+                             key",
                             Self::GENERATORS.join(", ")
                         ));
                     }
@@ -183,15 +186,16 @@ pub fn plugin_generator(value: &str) -> Option<Result<(&str, &str), String>> {
         return Some(if valid(name) {
             Ok((name, id))
         } else {
-            Err(format!(
-                "{value:?}: expected plugin:<name>[:<id>] with a name of letters, digits, _, - and ."
-            ))
+            Err(
+                "expected plugin:<name>[:<id>] with a name of letters, digits, _, - and ."
+                    .to_owned(),
+            )
         });
     }
     let rest = value.strip_prefix("bukkit:")?;
     let plugin = rest.split_once(':').map_or(rest, |(p, _)| p);
     Some(if plugin.is_empty() {
-        Err(format!("{value:?}: expected bukkit:<Plugin>[:<id>]"))
+        Err("expected bukkit:<Plugin>[:<id>]".to_owned())
     } else {
         Ok(("bukkit", rest))
     })
@@ -272,7 +276,7 @@ pub(crate) fn former_env_name(key: &str) -> Option<String> {
 /// returns the text (unchanged if it does not parse: loading reports that, and reads the old
 /// names as the new ones).
 fn rewrite_renamed_tables(path: &Path, mut text: String) -> String {
-    let Ok(table) = text.parse::<toml::Table>() else {
+    let Ok(table) = soulshale_toml::parse(&text) else {
         return text;
     };
     let worlds = table.get("worlds").and_then(toml::Value::as_table);
@@ -332,7 +336,7 @@ fn rewrite_renamed_tables(path: &Path, mut text: String) -> String {
 /// Removes the [`RETIRED_KEYS`] that `text` sets from the file at `path`; returns the text
 /// without them (unchanged if it does not parse: loading reports that).
 fn drop_retired_keys(path: &Path, mut text: String) -> String {
-    let Ok(table) = text.parse::<toml::Table>() else {
+    let Ok(table) = soulshale_toml::parse(&text) else {
         return text;
     };
     let worlds = table.get("worlds").and_then(toml::Value::as_table);
@@ -377,7 +381,7 @@ pub const VOICE_PLUGIN: &str = "soulshale-voice";
 /// line in the log. Returns the text (unchanged if it does not parse, has no `[voice]` or the
 /// move fails, with a warning then).
 fn move_voice_section(dir: &Path, path: &Path, text: String) -> String {
-    let Ok(table) = text.parse::<toml::Table>() else {
+    let Ok(table) = soulshale_toml::parse(&text) else {
         return text;
     };
     let Some(voice) = table.get("voice").and_then(toml::Value::as_table) else {
@@ -441,7 +445,7 @@ fn note_voice_variables() {
 /// profile that replaced it, with one line in the log; returns the text (unchanged if it does not
 /// parse or sets no retired name: loading handles those).
 fn migrate_retired_profile(path: &Path, text: String) -> String {
-    let Ok(table) = text.parse::<toml::Table>() else {
+    let Ok(table) = soulshale_toml::parse(&text) else {
         return text;
     };
     let Some(old) = table.get("profile").and_then(toml::Value::as_str) else {
@@ -549,9 +553,9 @@ impl Config {
         } else {
             text
         };
-        let mut table: toml::Table = text.parse().map_err(|e: toml::de::Error| ConfigError {
+        let mut table = soulshale_toml::parse(&text).map_err(|message| ConfigError {
             path: toml_path.clone(),
-            message: e.to_string(),
+            message,
         })?;
         if !table.contains_key("profile") {
             // Written before a non-Vanilla default existed (#319): the server keeps Vanilla.
@@ -617,7 +621,7 @@ impl Config {
         }
         let profile = Profile::retired(name).ok_or_else(|| {
             let names: Vec<&str> = Profile::ALL.iter().map(|p| p.name()).collect();
-            format!("unknown profile {name:?} ({})", names.join(", "))
+            format!("unknown profile (there are {})", names.join(", "))
         })?;
         if from_env {
             log::warn!(
@@ -663,7 +667,12 @@ impl Config {
             Some(name) => Some(name.to_owned()),
             None => match file_profile {
                 Some(toml::Value::String(name)) => Some(name),
-                Some(other) => return Err(format!("profile: expected a string, found {other}")),
+                Some(other) => {
+                    return Err(format!(
+                        "profile: expected a string, found {}",
+                        kind(&other)
+                    ));
+                }
                 None => None,
             },
         };
@@ -679,7 +688,12 @@ impl Config {
                     _ => Err(format!("extra-worlds.{name:?}: expected a table")),
                 })
                 .collect::<Result<Vec<_>, _>>()?,
-            Some(other) => return Err(format!("extra-worlds: expected a table, found {other}")),
+            Some(other) => {
+                return Err(format!(
+                    "extra-worlds: expected a table, found {}",
+                    kind(&other)
+                ));
+            }
             None => Vec::new(),
         };
         let schedule =
@@ -696,7 +710,7 @@ impl Config {
                 }
                 sections
             }
-            Some(other) => return Err(format!("worlds: expected a table, found {other}")),
+            Some(other) => return Err(format!("worlds: expected a table, found {}", kind(&other))),
             None => toml::Table::new(),
         };
 
@@ -774,7 +788,7 @@ impl Config {
                 Some(Err(e)) => return Err(format!("{prefix}generation.generator: {e}")),
                 None => {
                     return Err(format!(
-                        "{prefix}generation.generator: {generator:?} is no plugin generator \
+                        "{prefix}generation.generator: expected a plugin generator \
                          (plugin:<name>[:<id>] or bukkit:<Plugin>[:<id>])"
                     ));
                 }
@@ -972,9 +986,9 @@ impl EnvOverrides {
             let text = R::RULES
                 .iter()
                 .any(|r| r.key == key && r.value.ty == ValueType::Text);
-            let value = match raw.parse::<toml::Value>() {
-                Ok(v @ (toml::Value::String(_) | toml::Value::Array(_))) => v,
-                Ok(v) if !text => v,
+            let value = match soulshale_toml::value(raw) {
+                Some(v @ (toml::Value::String(_) | toml::Value::Array(_))) => v,
+                Some(v) if !text => v,
                 _ => toml::Value::String(raw.clone()),
             };
             rules
@@ -1048,10 +1062,7 @@ pub fn set_properties(dir: &Path, values: &[(&str, String)]) -> Result<(), Confi
     ServerProperties::from_map(&map).write_to_map(&mut written);
     for (key, value) in values {
         if written.get(*key) != Some(value) {
-            return Err(ConfigError::new(
-                &path,
-                format!("invalid value for {key}: {value:?}"),
-            ));
+            return Err(ConfigError::new(&path, format!("invalid value for {key}")));
         }
     }
     edit::write_atomic(&path, &properties::render(&written)).map_err(|e| ConfigError::io(&path, &e))
@@ -1108,7 +1119,7 @@ fn keep_damaged_properties(
         .filter(|(k, _)| ServerProperties::KEYS.contains(&k.as_str()))
         .filter_map(|(k, v)| {
             let new = written.get(k)?;
-            (new != v).then(|| format!("{k}={v} -> {new}"))
+            (new != v).then(|| format!("{k} (now {new})"))
         })
         .collect();
     let garbage = read.keys().any(|k| {
@@ -1131,7 +1142,7 @@ fn keep_damaged_properties(
         "is damaged (lines that are no key=value settings)".to_owned()
     } else {
         format!(
-            "has invalid values, replaced by their defaults: {}",
+            "has invalid values, which were replaced: {}",
             replaced.join(", ")
         )
     };
