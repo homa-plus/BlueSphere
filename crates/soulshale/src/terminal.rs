@@ -54,6 +54,20 @@ pub fn read_early() -> EarlyConsole {
     }
 }
 
+/// The line of plain console input that stops the server like Ctrl-C (its character, which a pipe
+/// passes on like any other). The jar launcher sends it: `stop` may be a plugin's command or
+/// blocked.
+const INTERRUPT: &str = "\u{3}";
+
+/// A line of plain console input.
+fn take(handle: &ServerHandle, line: String) {
+    if line == INTERRUPT {
+        handle.stop();
+    } else {
+        handle.console(line);
+    }
+}
+
 /// Reads console commands. With a person at the terminal: a line editor with a `> ` prompt,
 /// history, and log lines printed above the input line. Otherwise (Docker, Pterodactyl, systemd,
 /// pipes) plain stdin lines, read since [`read_early`]: the lines read so far go to the server
@@ -61,12 +75,12 @@ pub fn read_early() -> EarlyConsole {
 pub fn spawn_console(handle: ServerHandle, early: EarlyConsole) {
     if let EarlyConsole(Some(lines)) = early {
         while let Ok(line) = lines.try_recv() {
-            handle.console(line);
+            take(&handle, line);
         }
         let spawned = soulshale_platform::thread::named("Server console forwarder".to_owned())
             .spawn(move || {
                 for line in lines {
-                    handle.console(line);
+                    take(&handle, line);
                 }
             });
         if let Err(e) = spawned {

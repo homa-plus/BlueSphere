@@ -104,6 +104,22 @@ commands or changes the list with `/soulshale config`; else change it in the fil
 `soulshale restart` or `soulshale backup` blocked, `/soulshale schedule` adds and runs no such
 tasks; those in `soulshale.toml` still run at their times.
 
+## Names plugins take
+
+A native plugin gets every command name it registers, as on Paper. That includes names of the
+server's own commands, such as `/tp`, `/stop`, `/op` and `/ban`. The server's command then stays as
+`/minecraft:<name>`, for the same players as before and in the console. When the plugin is turned
+off, the server has its name again.
+
+If a plugin takes `/stop`, a panel or script that sends `stop` to the console runs the plugin's
+command. Let it send `minecraft:stop` instead. Signals (Ctrl-C, SIGTERM, `docker stop`), restarts,
+updates and the [control socket](control-socket.md) stop the server without the command, so they
+always work.
+
+WebAssembly plugins cannot take a name of the server. An entry of `commands.blocked` blocks the
+plugin's command and the server's. More for plugin authors:
+[When a name is taken](plugins-commands.md#when-a-name-is-taken).
+
 ## Finding lag
 
 `/soulshale lag [<seconds>]` finds what slows the server down, like a profiler plugin but built
