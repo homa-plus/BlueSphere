@@ -186,10 +186,11 @@ fn chunk_load_lends_the_world_outside_game_actions() {
 }
 
 /// A plugin listening to `CHUNK_UNLOAD` of one chunk that reads and replaces a block of it, and
-/// asks for the chunk with a ticket if `keep`.
+/// asks for the chunk with a ticket if `keep`; first it loads the chunk beside if `beside`.
 struct OnChunkUnload {
     pos: BlockPos,
     keep: bool,
+    beside: bool,
     seen: Mutex<Vec<soulshale_data::block::BlockState>>,
 }
 
@@ -203,6 +204,11 @@ impl GameHooks for OnChunkUnload {
             return;
         }
         assert_eq!(lent.writes, LentWrites::World);
+        if self.beside {
+            let beside = ChunkPos::new(event.pos.x - 1, event.pos.z);
+            lent.level.load_chunk_for_plugin(beside);
+            assert!(lent.level.chunks.is_accessible(beside));
+        }
         let before = lent.level.loaded_block(self.pos).expect("readable");
         (self.seen.lock())
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -222,7 +228,7 @@ impl GameHooks for OnChunkUnload {
 fn chunk_unload_lends_the_chunk_once() {
     let pos = BlockPos::new(20 * 16 + 8, -60, 8);
     let chunk = chunk_of(pos);
-    for keep in [false, true] {
+    for (keep, beside) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut level = flat_level();
         let ticket = level.chunks.add_ticket(chunk, 33);
         for _ in 0..4 {
@@ -233,6 +239,7 @@ fn chunk_unload_lends_the_chunk_once() {
         let hooks = Arc::new(OnChunkUnload {
             pos,
             keep,
+            beside,
             seen: Mutex::new(Vec::new()),
         });
         level.set_hooks(hooks.clone());
@@ -243,10 +250,14 @@ fn chunk_unload_lends_the_chunk_once() {
         }
         assert_eq!(level.loaded_block(pos), None, "hidden before it unloads");
         assert!(level.chunks.request_unload(chunk, true));
-        for _ in 0..8 {
-            level.chunks.end_tick();
-            level.chunks.purge_stale_tickets();
-            level.tick_chunk_runtime();
+        for _ in 0..2 {
+            for _ in 0..8 {
+                level.chunks.end_tick();
+                level.chunks.purge_stale_tickets();
+                level.tick_chunk_runtime();
+            }
+            // The chunk loaded beside it held it for a moment: its unload waits anew.
+            level.chunks.request_unload(chunk, true);
         }
         let seen = (hooks.seen.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
         assert_eq!(*seen, [stone], "told once with the block as it was");

@@ -231,12 +231,13 @@ impl Chunks {
         }) && !system.relight_reaches(pos, &self.relight)
     }
 
-    /// Whether the unload of a chunk was not told to the game yet: it went live, and it was not
-    /// told since it was last accessible ([`Chunks::note_unload_told`]).
+    /// Whether the unload of a chunk is still to be told to the game: it went live, was not told
+    /// since it was last accessible ([`Chunks::note_unload_told`]), and nothing needs it again (a
+    /// handler of another chunk's unload can load it).
     pub fn unload_untold(&self, pos: ChunkPos) -> bool {
         self.holders
             .get(&pos)
-            .is_some_and(|h| !h.unpromoted && !h.unload_told)
+            .is_some_and(|h| !h.unpromoted && !h.unload_told && h.level > MAX_LEVEL)
     }
 
     /// The game told the unload of a chunk. A chunk whose unload then waits (its handlers
@@ -248,7 +249,8 @@ impl Chunks {
     }
 
     /// Makes a full chunk that is loaded but no longer accessible readable and writable like
-    /// one at the border of the loaded area, for the handlers of an event about its unload.
+    /// one at the border of the loaded area, for the handlers of an event about its unload. It
+    /// stays so until it closes, also while they load chunks beside it.
     /// Returns the level to give back to [`Chunks::close_hidden`]; `None` (and no change) for a
     /// chunk that is accessible, did not go live or is not loaded.
     pub fn open_hidden(&mut self, pos: ChunkPos) -> Option<u8> {
@@ -262,12 +264,14 @@ impl Chunks {
         let level = std::mem::replace(&mut holder.level, FULL_LEVEL);
         holder.accessible = true;
         self.visibility.insert(pos, visibility_of_level(FULL_LEVEL));
+        self.opened.push(pos);
         Some(level)
     }
 
     /// Ends [`Chunks::open_hidden`]: the chunk is as its tickets say, also those the handlers
     /// added.
     pub fn close_hidden(&mut self, pos: ChunkPos, level: u8) {
+        self.opened.retain(|&p| p != pos);
         self.visibility.remove(&pos);
         let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
             return;

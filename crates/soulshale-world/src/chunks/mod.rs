@@ -571,6 +571,9 @@ pub struct Chunks {
     /// ([`Chunks::free_dead`]): freeing them is no work for the world thread.
     dead: Dead,
     unload_candidates: FxHashSet<ChunkPos>,
+    /// The chunks open for the handlers of an event about their unload ([`Chunks::open_hidden`]):
+    /// level changes reach them when they close. Almost always empty, one inside another at most.
+    opened: Vec<ChunkPos>,
     /// Changed blocks whose light is still to update, per chunk ([`system::LivePort::relight_queue`]).
     relight: relight_queue::RelightQueue,
     /// The last flushing save did not wait for the light of all changed blocks
@@ -799,6 +802,7 @@ impl Chunks {
             changed: Vec::new(),
             dead: Dead::default(),
             unload_candidates: FxHashSet::default(),
+            opened: Vec::new(),
             relight: relight_queue::RelightQueue::default(),
             light_left: false,
             light_changes: FxHashMap::default(),
@@ -1186,6 +1190,9 @@ impl Chunks {
         let mut check = std::mem::take(&mut self.visibility_check);
         check.sort_unstable_by_key(|p| (p.x, p.z));
         for &pos in &check {
+            if self.opened.contains(&pos) {
+                continue; // checked again when it closes
+            }
             let new = self.current_visibility(pos);
             let old = if new == Visibility::Hidden {
                 self.visibility.remove(&pos)

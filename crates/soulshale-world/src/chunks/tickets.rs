@@ -378,6 +378,9 @@ impl Chunks {
     /// Brings a chunk's holder to its current level (the lower of ticket and generation level):
     /// a full chunk's here, any other's in the chunk system.
     pub(super) fn apply_level_change(&mut self, pos: ChunkPos, system: &mut system::ChunkSystem) {
+        if self.opened.contains(&pos) {
+            return; // [`Chunks::close_hidden`] applies it
+        }
         let ticket = self.levels.level(pos);
         if self.generation_tickets.contains_key(&pos) {
             // The pyramid of a chunk being generated follows its ticket level.
