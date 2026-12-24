@@ -20,9 +20,10 @@
 //!    only while the lease is `IN_CALL`, which it enters by a CAS IDLE → `IN_CALL` (Acquire, after
 //!    its Acquire load of LENT) and leaves by a Release store of IDLE or DONE. The lender ends a
 //!    lend only by a CAS IDLE → REVOKED or by seeing DONE (both Acquire), so the two never
-//!    overlap and every write of one happens before the other's next access. A wait nested in
-//!    the lend's own one may end the lend in the same way ([`end_lends`]) and use the frame, which
-//!    is free again before the lend's wait goes on and sees that.
+//!    overlap and every write of one happens before the other's next access. A wait or a call
+//!    nested in the lend's own wait may end the lend in the same way ([`end_lends`],
+//!    [`take_back`]) and use the frame, which is free again before the lend's wait goes on and
+//!    sees that.
 //!
 //! 3. **No borrow escapes.** The caller's call gets `&'x mut L::World<'x>` for a lifetime
 //!    `'x` the call is generic over (`for<'x>`), so it can neither keep the reference nor
@@ -836,24 +837,43 @@ pub(crate) fn end_lends() -> Served {
             IDLE => frame.core.pending.load(Ordering::Relaxed),
             _ => false,
         };
-        let over = lease_state(word) != IDLE
-            || revoke
-                && request
-                    .lease
-                    .compare_exchange(
-                        word,
-                        lease_word(word >> 2, REVOKED),
-                        Ordering::Acquire,
-                        Ordering::Relaxed,
-                    )
-                    .is_ok();
-        if over {
-            frame.lent.borrow_mut().take();
-            frame.busy.set(false);
+        if end_lend(frame, &request, word, revoke) {
             ended = Served::Answered;
         }
     }
     ended
+}
+
+/// Ends the lend of `frame` to `request`, whose lease was `word` and not in a call, when it is
+/// over or, with `revoke`, idle still; whether the frame is free now.
+fn end_lend(frame: &Frame, request: &Request, word: u64, revoke: bool) -> bool {
+    let over = lease_state(word) != IDLE
+        || revoke
+            && request
+                .lease
+                .compare_exchange(
+                    word,
+                    lease_word(word >> 2, REVOKED),
+                    Ordering::Acquire,
+                    Ordering::Relaxed,
+                )
+                .is_ok();
+    if over {
+        frame.lent.borrow_mut().take();
+        frame.busy.set(false);
+    }
+    over
+}
+
+/// Takes the world of `frame` back for a call of this thread on it, which runs inside the wait of
+/// the lend (a call handed to this thread); whether the frame is free now. Not from a caller that
+/// uses the world: that call may itself wait for the end of the one handed over.
+fn take_back(frame: &Frame) -> bool {
+    let Some(request) = frame.lent.borrow().clone() else {
+        return false;
+    };
+    let word = request.lease.load(Ordering::Acquire);
+    lease_state(word) != IN_CALL && end_lend(frame, &request, word, true)
 }
 
 /// Counts a lend of this thread while it waits for its world to come back, and rings the
@@ -1105,7 +1125,7 @@ impl<L: Lend> Slot<L> {
         }
         if let Some(frame) = held(&self.core) {
             let frame = registered(frame);
-            if frame.busy.get() || (whole && !frame.whole) {
+            if (whole && !frame.whole) || (frame.busy.get() && !take_back(frame)) {
                 return Err(Refused::Reentrant);
             }
             let _busy = Busy::set(frame);

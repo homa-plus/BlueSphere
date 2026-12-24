@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{HelpLock, Log, spawn};
 use crate::{
-    Slot, Wait, end_leases, offer_help, owner_wait, owner_wait_or_refuse, thread_token, waker,
+    Refused, Slot, Wait, end_leases, offer_help, owner_wait, owner_wait_or_refuse, thread_token,
+    waker,
 };
 
 /// A thread that holds a plugin's lock waits for world B and lends its own world A meanwhile
@@ -226,4 +227,52 @@ fn a_call_handed_to_a_lender_takes_the_idle_lent_world_back() {
     assert_eq!(borrower.join().expect("the borrower"), (Ok(()), true));
     assert_eq!(other.join().expect("the other thread"), Ok(()));
     assert_eq!(world, ["borrower", "other"]);
+}
+
+/// As above, but the call handed to the lender uses the lent world itself: it gets it, as its
+/// caller only keeps the lease. A caller in the middle of a call on that world keeps it.
+#[test]
+fn a_call_handed_to_a_lender_uses_the_idle_lent_world() {
+    for in_call in [false, true] {
+        let a = Arc::new(Slot::<Log>::new("a"));
+        let done = Arc::new(AtomicBool::new(false));
+        let holder = waker();
+        let borrower = {
+            let (a, done) = (Arc::clone(&a), Arc::clone(&done));
+            spawn(move || {
+                let mut handed = None;
+                let mut hand_over = || {
+                    offer_help(&holder, || None::<()>, &mut || {
+                        handed = Some(a.call(false, |w, _| w.push("handed call")));
+                        true
+                    })
+                    .ran
+                };
+                let ran = a.call(false, |w, _| {
+                    w.push("borrower");
+                    in_call && hand_over()
+                });
+                let ran = ran.map(|ran| ran || hand_over());
+                let after = a.call(false, |w, _| w.push("borrower again"));
+                end_leases();
+                done.store(true, Ordering::Release);
+                holder.wake();
+                (ran, handed, after)
+            })
+        };
+        let mut world = Vec::new();
+        a.hold(&mut world, true, || {
+            owner_wait(Wait::PluginLock, || {
+                done.load(Ordering::Acquire).then_some(())
+            });
+        });
+        let answers = borrower.join().expect("the borrower");
+        if in_call {
+            assert_eq!(answers, (Ok(true), Some(Err(Refused::Reentrant)), Ok(())));
+            assert_eq!(world, ["borrower", "borrower again"]);
+        } else {
+            assert_eq!(answers, (Ok(true), Some(Ok(())), Ok(())));
+            assert_eq!(world, ["borrower", "handed call", "borrower again"]);
+        }
+    }
 }
