@@ -133,9 +133,13 @@ impl Inner {
             parent: Some(Arc::clone(parent)),
             group,
             loading: AtomicBool::new(true),
+            threads: AtomicBool::new(true),
             ..Plugin::new(manifest, (local, abi_id), data_dir, sha256, info)
         }));
         drop(plugins);
+        // Its plugins run threads of their own: the first one may ask for a world while the
+        // handler that waits for it runs already.
+        parent.threads.store(true, Ordering::Relaxed);
         self.unlist(&key);
         Ok(abi_id)
     }

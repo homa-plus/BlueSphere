@@ -407,8 +407,8 @@ flowchart TD
   for a lock the handler holds, but waits in the world's queue, or without one for the owner's
   next point with the whole world; and an entity the step has out of the level is not reported
   as not found (`Owned::may_lack`): a player answers as its last tick left it, anything else
-  waits like such a write. Events open worlds only for a plugin that has used a context on a
-  thread of its own, so handlers of other plugins cost nothing more. A callback
+  waits like such a write. Events open worlds only for a plugin that hosts plugins, is hosted
+  or has used a context on a thread of its own, so handlers of other plugins cost nothing more. A callback
   inside a host call or a hold opens nothing. A host call that
   loads or unloads a world takes the open worlds off for the rest of the callback
   (`withdraw`), since that may move them. The other worlds a world's callback has idle

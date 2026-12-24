@@ -276,8 +276,8 @@ pub(crate) struct Plugin {
     pub(crate) writes: AtomicU64,
     /// What the host gate counts of its calls to other worlds.
     pub(crate) gate: api::route::Counts,
-    /// It runs code on threads of its own ([`context::thread_ctx`]), which may wait for a world
-    /// while a handler of it waits for them.
+    /// It runs code on threads of its own, which may wait for a world while a handler of it
+    /// waits for them: it hosts plugins, is hosted, or asked for a [`context::thread_ctx`].
     pub(crate) threads: AtomicBool,
     /// The calls its commands were refused.
     pub(crate) refusals: commands::Refusals,
