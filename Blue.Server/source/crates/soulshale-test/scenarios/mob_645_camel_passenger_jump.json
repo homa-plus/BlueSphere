@@ -1,0 +1,110 @@
+{
+  "description": "Two client players ride a saddled camel: the second one sits behind the first (addPassenger puts a player first only while no player leads). The second one, who does not control the camel, sends START_RIDING_JUMP (only getControlledVehicle jumps): the camel does not dash.",
+  "tier": "fast",
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -55,
+      15
+    ]
+  ],
+  "ticks": 20,
+  "entities": [
+    {
+      "name": "a",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        6.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "b",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "camel",
+      "type": "minecraft:camel",
+      "pos": [
+        7.5,
+        -60.0,
+        7.5
+      ],
+      "seed": 4,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity @e[type=minecraft:camel,limit=1] {NoAI:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace entity @e[type=minecraft:camel,limit=1] saddle with minecraft:saddle"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "a",
+      "packet": "interact",
+      "data": "00000000",
+      "what": "Interact { camel, main hand }",
+      "target": "camel"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "b",
+      "packet": "interact",
+      "data": "00000000",
+      "what": "Interact { camel, main hand }",
+      "target": "camel"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "b",
+      "packet": "player_command",
+      "data": "000364",
+      "what": "StartRidingJump 100",
+      "target": "b"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "b",
+      "packet": "player_command",
+      "data": "000400",
+      "what": "StopRidingJump",
+      "target": "b"
+    }
+  ]
+}

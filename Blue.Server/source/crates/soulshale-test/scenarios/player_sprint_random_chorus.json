@@ -1,0 +1,19 @@
+{
+  "description": "A client player sprints in place on grass, then eats a chorus fruit: every sprinting tick over a visible block draws the sprint particle's position from the player's random on the server too, so the teleport lands where Vanilla's does only when those draws are made.",
+  "tier": "fast",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [[-9, -61, -9], [9, -52, 9]],
+  "ticks": 90,
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "client": true, "pos": [0.5, -60.0, 0.5], "rot": [0, 0]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "packet", "entity": "steve", "packet": "move_player_pos", "data": "3fe0000000000000c04e0000000000003fe000000000000001", "what": "MovePlayerPos 0.5 -60.0 0.5 on_ground=True"},
+    {"tick": 2, "op": "packet", "entity": "steve", "packet": "player_command", "data": "000100", "target": "steve", "what": "StartSprinting"},
+    {"tick": 30, "op": "packet", "entity": "steve", "packet": "player_command", "data": "000200", "target": "steve", "what": "StopSprinting"},
+    {"tick": 33, "op": "packet", "entity": "steve", "packet": "player_command", "data": "000100", "target": "steve", "what": "StartSprinting"},
+    {"tick": 40, "op": "use_item", "entity": "steve", "item": "minecraft:chorus_fruit"}
+  ]
+}

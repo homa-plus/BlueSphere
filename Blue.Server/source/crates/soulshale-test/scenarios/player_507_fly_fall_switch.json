@@ -1,0 +1,222 @@
+{
+  "description": "Two creative players come down from 10 blocks above the ground, one flying, one falling, switch to survival 1.5 blocks above the ground and land (#507). Flying resets the fall distance every tick (Player.aiStep), so the flyer lands unhurt; the faller's fall distance kept growing in creative and hurts on landing in survival.",
+  "tier": "fast",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      9,
+      -49,
+      5
+    ]
+  ],
+  "ticks": 16,
+  "entities": [
+    {
+      "name": "flyer",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -50.0,
+        2.5
+      ]
+    },
+    {
+      "name": "faller",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        6.5,
+        -50.0,
+        2.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "gamemode creative @a"
+    },
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "flyer",
+      "packet": "player_abilities",
+      "data": "02",
+      "what": "PlayerAbilities { flying: true }"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "flyer",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c049800000000000400400000000000000",
+      "what": "MovePlayerPos { x: 2.5, y: -51.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "faller",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c049800000000000400400000000000000",
+      "what": "MovePlayerPos { x: 6.5, y: -51.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "flyer",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04a000000000000400400000000000000",
+      "what": "MovePlayerPos { x: 2.5, y: -52.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "faller",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c04a000000000000400400000000000000",
+      "what": "MovePlayerPos { x: 6.5, y: -52.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "flyer",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04a800000000000400400000000000000",
+      "what": "MovePlayerPos { x: 2.5, y: -53.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "faller",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c04a800000000000400400000000000000",
+      "what": "MovePlayerPos { x: 6.5, y: -53.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "flyer",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04b000000000000400400000000000000",
+      "what": "MovePlayerPos { x: 2.5, y: -54.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "faller",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c04b000000000000400400000000000000",
+      "what": "MovePlayerPos { x: 6.5, y: -54.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "flyer",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04b800000000000400400000000000000",
+      "what": "MovePlayerPos { x: 2.5, y: -55.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "faller",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c04b800000000000400400000000000000",
+      "what": "MovePlayerPos { x: 6.5, y: -55.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "flyer",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04c000000000000400400000000000000",
+      "what": "MovePlayerPos { x: 2.5, y: -56.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "faller",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c04c000000000000400400000000000000",
+      "what": "MovePlayerPos { x: 6.5, y: -56.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "flyer",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04c800000000000400400000000000000",
+      "what": "MovePlayerPos { x: 2.5, y: -57.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "faller",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c04c800000000000400400000000000000",
+      "what": "MovePlayerPos { x: 6.5, y: -57.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "flyer",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04d000000000000400400000000000000",
+      "what": "MovePlayerPos { x: 2.5, y: -58.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "faller",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c04d000000000000400400000000000000",
+      "what": "MovePlayerPos { x: 6.5, y: -58.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 11,
+      "op": "command",
+      "command": "gamemode survival @a"
+    },
+    {
+      "tick": 12,
+      "op": "packet",
+      "entity": "flyer",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04d800000000000400400000000000000",
+      "what": "MovePlayerPos { x: 2.5, y: -59.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "flyer",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04e000000000000400400000000000001",
+      "what": "MovePlayerPos { x: 2.5, y: -60.0, z: 2.5, on_ground: True, horizontal_collision: False }"
+    },
+    {
+      "tick": 12,
+      "op": "packet",
+      "entity": "faller",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c04d800000000000400400000000000000",
+      "what": "MovePlayerPos { x: 6.5, y: -59.0, z: 2.5, on_ground: False, horizontal_collision: False }"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "faller",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c04e000000000000400400000000000001",
+      "what": "MovePlayerPos { x: 6.5, y: -60.0, z: 2.5, on_ground: True, horizontal_collision: False }"
+    }
+  ]
+}

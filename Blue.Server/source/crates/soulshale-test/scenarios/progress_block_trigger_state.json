@@ -1,0 +1,113 @@
+{
+  "description": "Location triggers check the block as it is when they fire, not after later changes of the same tick: a lever clicked twice (default_block_use of the powered lever), a copper block placed and waxed at once (placed_block of the unwaxed block, wax_on: HoneycombItem fires before it changes the block) and the wax scraped off with an axe (wax_off: the block transformer fires before the change).",
+  "tier": "fast",
+  "dimensions": true,
+  "datapack": "progress_triggers",
+  "progress_state": true,
+  "player_state": true,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      7,
+      -56,
+      7
+    ]
+  ],
+  "ticks": 6,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -60,
+        4
+      ],
+      "block": "minecraft:lever[face=floor,facing=north]"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        3,
+        -60,
+        4
+      ],
+      "face": "up",
+      "item": "minecraft:air"
+    },
+    {
+      "tick": 2,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        3,
+        -60,
+        4
+      ],
+      "face": "up",
+      "item": "minecraft:air"
+    },
+    {
+      "tick": 3,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        4,
+        -61,
+        4
+      ],
+      "face": "up",
+      "item": "minecraft:copper_block"
+    },
+    {
+      "tick": 3,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        4,
+        -60,
+        4
+      ],
+      "face": "up",
+      "item": "minecraft:honeycomb",
+      "hand": "off"
+    },
+    {
+      "tick": 4,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        4,
+        -60,
+        4
+      ],
+      "face": "up",
+      "item": "minecraft:iron_axe"
+    }
+  ],
+  "rules": {
+    "spawn_monsters": "false"
+  }
+}

@@ -1,0 +1,265 @@
+//! `soulshale.chunks`: chunks of a world: how far they are loaded, loading and keeping them,
+//! snapshots for other threads and whole-section batches for world editors.
+
+use super::prelude::*;
+use super::scheduler::TaskFn;
+
+decl! {
+    types {}
+    consts {
+        /// How far a chunk is loaded, Vanilla's `FullChunkStatus`.
+        pub mod chunk_state: u32 {
+            /// Not loaded.
+            UNLOADED = 0,
+            /// Loaded at the border: blocks readable, nothing ticks.
+            FULL = 1,
+            /// Blocks tick.
+            BLOCK_TICKING = 2,
+            /// Blocks and entities tick.
+            ENTITY_TICKING = 3,
+        }
+        /// Options of `read` and `write` ([`ChunkData::flags`]).
+        pub mod batch_flag: u32 {
+            /// Loads the chunk first when it is not loaded (generating it if needed); without it
+            /// a chunk that is not loaded fails with [`status::NOT_LOADED`].
+            LOAD = 1,
+            /// Writes with Vanilla's updates for every changed block (neighbour and shape
+            /// updates, `onPlace` and drops). Without it the blocks are set as they are, like a
+            /// world editor's fast mode; block entities, points of interest, heightmaps and
+            /// light follow the new blocks either way.
+            UPDATE = 2,
+            /// Since 1.5. Writes load each compound of [`ChunkData::block_entities_in`] as the
+            /// whole data of its block entity (`BlockEntity.loadWithComponents`: what it leaves
+            /// out gets its default) instead of merging it. Position and type are the block's;
+            /// what the old data held is gone, not dropped. A compound without a position inside
+            /// the chunk is [`status::INVALID_ARGUMENT`], nothing is written then.
+            REPLACE_BLOCK_ENTITIES = 4,
+        }
+        /// Since 1.4. Limits of the chunks interface.
+        pub mod chunk_limits: u32 {
+            /// The most chunks one `capture_queued` call captures.
+            MAX_CAPTURE_BATCH = 4096,
+            /// Since 1.8. The most holds ([`chunk_request_flag::HOLD`]) a plugin has at once, in
+            /// all worlds together.
+            MAX_HOLDS = 512,
+        }
+        /// Options of `request`.
+        pub mod chunk_request_flag: u32 {
+            /// Generates the chunk when it never was; without it a chunk that was never
+            /// generated is not loaded.
+            GENERATE = 1,
+            /// Since 1.8. Holds the chunk loaded after `run` until [`Chunks::release`] ends the
+            /// hold, without letting it tick: the hold alone gives it [`chunk_state::FULL`], and
+            /// the eight chunks around it come only as far as its light needs them. Each request
+            /// is a hold of its own. It also ends when the request ends without the chunk, when
+            /// the world unloads and when the plugin is disabled or reloaded.
+            HOLD = 2,
+        }
+    }
+    structs {
+        /// One 16×16×16 section of a [`ChunkData`]: block states as a palette with 4096
+        /// indices, and the biomes.
+        pub struct ChunkSection {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Section Y (block Y >> 4), inside the world's height.
+            pub y: i32,
+            /// Numeric block states. Reads: room for 4096 entries, `palette_len` set to the
+            /// entries written. Writes: an entry of [`block_state::NONE`] keeps the block that
+            /// is there.
+            pub palette: ItemsMut<BlockState>,
+            /// Entries of `palette` written by a read.
+            pub palette_len: u32,
+            /// 4096 indices into `palette`, at `(y * 16 + z) * 16 + x` in section coordinates.
+            /// Empty in a write that changes only biomes; reads always need it.
+            pub indices: ItemsMut<u16>,
+            /// 64 numeric biome ids (the order of `data.registry_entries` for
+            /// `minecraft:worldgen/biome`) at `(y * 4 + z) * 4 + x` in quart coordinates; empty
+            /// to skip them. In writes an entry of `u32::MAX` keeps the biome that is there. A
+            /// read gives a cell the biome of its first block, a write sets all 64 blocks of it.
+            /// Since 1.5 also 4096 entries, the biome of each block at `(y * 16 + z) * 16 + x`
+            /// like `indices`; the length tells which.
+            pub biomes: ItemsMut<u32>,
+        }
+        /// A batch of whole sections of one chunk for `read` and `write`.
+        pub struct ChunkData {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Chunk X.
+            pub x: i32,
+            /// Chunk Z.
+            pub z: i32,
+            /// Flags from [`batch_flag`].
+            pub flags: u32,
+            /// The sections.
+            pub sections: ItemsMut<ChunkSection>,
+            /// Reads: receives the chunk's block entities as `/data get block` shows them (with
+            /// `x`, `y`, `z` and `id`) as binary NBT: an uncompressed compound with an empty name
+            /// holding the list `block_entities`; null to skip them.
+            pub block_entities_out: *const ByteSink,
+            /// Writes: block entity data in the same binary form, compounds with absolute `x`,
+            /// `y`, `z`, merged after the blocks are written as `/data merge block`; empty for
+            /// none.
+            pub block_entities_in: Bytes,
+            /// Writes: set to the number of blocks that changed.
+            pub changed: u32,
+        }
+        /// What runs when a chunk `request` ended.
+        pub struct ChunkRequestSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Runs once on the owner of the chunk when the request ended, while the chunk is
+            /// held loaded: `state` tells whether it is loaded (not when it was never generated
+            /// and the request did not generate it, or it could not be read).
+            pub run: TaskFn,
+            /// Frees `user` after `run`, or when the request is dropped with its plugin.
+            pub drop: Option<DropFn>,
+            /// Passed to `run` and `drop`.
+            pub user: *mut c_void,
+        }
+        /// Since 1.3. A structure that reaches into a chunk (`structures`).
+        pub struct StructureRef {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The structure (`minecraft:worldgen/structure`).
+            pub structure: Key,
+            /// The lowest corner of the box around its pieces.
+            pub min: BlockPos,
+            /// The highest corner of the box around its pieces (inclusive).
+            pub max: BlockPos,
+        }
+    }
+}
+
+interface! {
+    /// Chunks of a world.
+    pub interface Chunks = "soulshale.chunks" (1, 8), export soulshale_chunks {
+        /// How far a chunk is loaded ([`chunk_state`]).
+        fn state(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> u32 [read(world)];
+        /// Loads a chunk now, generating it when it never was: the owner waits. It stays loaded
+        /// only as long as the world keeps it (a ticket keeps it longer).
+        fn load(ctx: Ctx, world: WorldHandle, x: i32, z: i32) [write(world)];
+        /// Force-loads (non-zero) a chunk or ends it, as `/forceload` (saved with the world).
+        fn set_force_loaded(ctx: Ctx, world: WorldHandle, x: i32, z: i32, loaded: Bool) [write(world)];
+        /// Adds (non-zero) or removes the plugin's ticket on a chunk: it stays loaded and
+        /// ticking while a plugin holds one (not saved; dropped when the plugin is disabled).
+        fn set_ticket(ctx: Ctx, world: WorldHandle, x: i32, z: i32, held: Bool) [write(world)];
+        /// Captures a chunk for `capture_nbt`: a full chunk in memory as it is now, with its
+        /// current block entities (the blocks are a shared copy, only the block entities are
+        /// copied on the owner), any other as it was last saved. Writes the capture's handle.
+        /// [`status::INVALID_ARGUMENT`] outside the world's coordinate limits.
+        fn capture(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> u64 [read(world)];
+        /// Completes a capture: the chunk as Vanilla's chunk NBT, as a region file holds it (a
+        /// named root with an empty name, uncompressed); [`status::NOT_FOUND`] for a chunk
+        /// that was never saved or an unknown handle. Frees the handle, also on failure. From
+        /// any thread but a world's owner: it may wait for storage.
+        fn capture_nbt(plugin: PluginId, capture: u64) -> Bytes [global];
+        /// Reads whole sections of a chunk ([`ChunkData`]: blocks as palette and indices,
+        /// biomes, block entities). [`status::NOT_LOADED`] for a chunk that is not loaded (see
+        /// [`batch_flag::LOAD`]), [`status::INVALID_ARGUMENT`] for a section outside the
+        /// world's height. A read-only context (an event fired while the world ticks, such as a
+        /// chunk's load event) reads a chunk that is loaded too; one that `LOAD` would
+        /// have to load first is [`status::WRONG_OWNER`] there.
+        fn read(ctx: Ctx, world: WorldHandle, data: InOut<ChunkData>) [write(world)];
+        /// Writes whole sections of a chunk ([`ChunkData`]): blocks, biomes and block entity
+        /// data. Light and heightmaps are recomputed; players get each changed section once
+        /// (`refresh` after a write that replaces most of a chunk sends them less).
+        /// [`status::NOT_LOADED`] for a chunk that is not loaded (see [`batch_flag::LOAD`]).
+        /// [`status::INVALID_ARGUMENT`] for an unknown block state or biome id, a palette index
+        /// out of range or a section outside the world's height; nothing is written then.
+        fn write(ctx: Ctx, world: WorldHandle, data: InOut<ChunkData>) [write(world)];
+        /// `read` from a thread that runs no plugin callback (the plugin's own threads): it is
+        /// queued to the world's owner, runs between the world's ticks and the call waits. The
+        /// owner takes new queued calls for at most 20 ms, then the world's next tick runs
+        /// first. [`status::WRONG_OWNER`] from a callback (waiting there could deadlock); a
+        /// task on [`owner::BACKGROUND`] is one too.
+        fn read_queued(plugin: PluginId, world: WorldHandle, data: InOut<ChunkData>) [host];
+        /// `write` from a thread that runs no plugin callback, as `read_queued`.
+        fn write_queued(plugin: PluginId, world: WorldHandle, data: InOut<ChunkData>) [host];
+        /// Loads a chunk without waiting, from any thread (1.1): the world loads it, or
+        /// generates it with [`chunk_request_flag::GENERATE`], in its parallel chunk pipeline
+        /// like the chunks of its players, and `spec.run` runs on the chunk's owner once the
+        /// request ended. Writes the request's id. [`status::INVALID_ARGUMENT`] outside the
+        /// world's coordinate limits, [`status::LIMIT`] for a hold beyond
+        /// [`chunk_limits::MAX_HOLDS`]; when refused, `spec.drop` does not run.
+        fn request(plugin: PluginId, world: WorldHandle, x: i32, z: i32, flags: u32, spec: In<ChunkRequestSpec>) -> u64 [host];
+        /// Since 1.2. Unloads a chunk soon (`World.unloadChunk`): one that no ticket keeps
+        /// loaded (no player sees it, not force-loaded, no plugin ticket) unloads within the
+        /// next two ticks instead of after the world's unload delay, its entities and block
+        /// entities written back first; without `save` its block changes since the last save
+        /// are not saved. Answers 0 when a ticket keeps it loaded, non-zero otherwise (also for
+        /// a chunk that is not loaded).
+        fn unload(ctx: Ctx, world: WorldHandle, x: i32, z: i32, save: Bool) -> Bool [write(world)];
+        /// Since 1.2. Whether a chunk is force-loaded (`/forceload`, `set_force_loaded`).
+        fn is_force_loaded(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Bool [read(world)];
+        /// Since 1.2. The force-loaded chunks, each packed as Vanilla's `ChunkPos.toLong`: x in
+        /// the low 32 bits, z in the high ones.
+        fn force_loaded(ctx: Ctx, world: WorldHandle) -> Each<i64> [read(world)];
+        /// Since 1.2. Sends a chunk again to the players that see it (`World.refreshChunk`),
+        /// with their next chunk batch, instead of its large changes of this tick. Answers
+        /// whether the chunk is loaded.
+        fn refresh(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Bool [write(world)];
+        /// Since 1.3. The structures whose starts reach into a chunk (Bukkit's
+        /// `Chunk.getStructures`: the chunk's structure references), each with the box of its
+        /// pieces; only starts in loaded chunks. [`status::NOT_LOADED`] for a chunk that is not
+        /// loaded.
+        fn structures(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Each<StructureRef> [read(world)];
+        /// Since 1.3. Sets the ticks players spent in a loaded chunk (`InhabitedTime`, which
+        /// makes local difficulty grow); saved with the chunk. [`status::NOT_LOADED`] for a
+        /// chunk that is not loaded, [`status::INVALID_ARGUMENT`] for a negative time.
+        fn set_inhabited_time(ctx: Ctx, world: WorldHandle, x: i32, z: i32, ticks: i64) [write(world)];
+        /// Since 1.3. The light of a loaded chunk: for each section from the bottom up 2048
+        /// bytes of sky light, then for each section 2048 bytes of block light, as Vanilla's
+        /// `DataLayer` packs them (index `y << 8 | z << 4 | x`, the low nibble first). Sky
+        /// light reads as the client reads it (full light above the highest data, none in a
+        /// world without sky). [`status::NOT_LOADED`] for a chunk that is not loaded.
+        fn light(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Bytes [read(world)];
+        /// Since 1.3. The loaded (full) chunks, packed as [`Chunks::force_loaded`] packs them.
+        fn loaded(ctx: Ctx, world: WorldHandle) -> Each<i64> [read(world)];
+        /// Since 1.4. `capture` of many chunks from a thread that runs no plugin callback (a
+        /// map renderer's threads): one task on the world's owner captures every chunk of
+        /// `chunks` (packed as [`Chunks::force_loaded`] packs them) between its ticks, the
+        /// call waits and writes one capture handle per chunk to `out`, which has the same
+        /// length. Complete each with `capture_nbt` (on any thread, in parallel) or free it
+        /// with `release_capture`. At most [`chunk_limits::MAX_CAPTURE_BATCH`] chunks
+        /// ([`status::LIMIT`]); [`status::INVALID_ARGUMENT`] for a chunk outside the world's
+        /// coordinate limits or `out` of another length; [`status::WRONG_OWNER`] from a
+        /// callback, as `read_queued`. Nothing is captured when it fails.
+        fn capture_queued(plugin: PluginId, world: WorldHandle, chunks: Items<i64>, out: ItemsMut<u64>) [host];
+        /// Since 1.4. Frees a capture without completing it; nothing for an unknown handle.
+        fn release_capture(plugin: PluginId, capture: u64) [host];
+        /// Since 1.6. The chunk part of Vanilla's `level_chunk_with_light` packet of a loaded
+        /// chunk (`ClientboundLevelChunkPacketData`): heightmaps, section data and block
+        /// entities with their update tags, for a plugin that builds chunk packets itself. The
+        /// bytes have the format of the server's newest Minecraft version and may change with
+        /// each one: nothing to store. The position and the light are not part of them (see
+        /// `light`). They show every block, also those Anti-Xray hides from players.
+        /// [`status::NOT_LOADED`] for a chunk that is not loaded.
+        fn packet_data(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Bytes [read(world)];
+        /// Since 1.7. Reads whole sections of a capture as `read` reads a loaded chunk
+        /// (blocks, biomes and, with `block_entities_out`, the block entities as of the
+        /// capture) and keeps the capture: it can be read several times, also by several
+        /// threads at once. `data.x` and `data.z` are set to the captured chunk's position;
+        /// `data.flags` must be 0, no other flag has a meaning here.
+        ///
+        /// A capture of a chunk that was in memory reads on any thread, also in a callback.
+        /// Any other is read from storage at its first `capture_read` and kept until the
+        /// capture is freed; that first read may wait and is [`status::WRONG_OWNER`] in a
+        /// callback, background tasks excepted.
+        ///
+        /// [`status::NOT_FOUND`] for an unknown handle, one of another plugin and a chunk that
+        /// was never generated to the end; [`status::INVALID_ARGUMENT`] for a flag or a section
+        /// outside the world's height. Free the capture with `release_capture` or
+        /// `capture_nbt`; those a plugin still holds are freed when it is disabled.
+        fn capture_read(plugin: PluginId, capture: u64, data: InOut<ChunkData>) [global];
+        /// Since 1.8. Ends the hold of a `request` with [`chunk_request_flag::HOLD`], from any
+        /// thread; `request` is the id that call wrote. The world lets go of the chunk between
+        /// its ticks: when nothing else keeps it loaded, it unloads after the world's unload
+        /// delay, with non-zero `unload` within the next ticks as by `unload` with `save`.
+        /// Before the request ended, it goes on and `run` runs, only the hold is gone. Nothing
+        /// for an id that holds nothing (any more).
+        fn release(plugin: PluginId, request: u64, unload: Bool) [host];
+    }
+}
+
+unit!(Chunks);

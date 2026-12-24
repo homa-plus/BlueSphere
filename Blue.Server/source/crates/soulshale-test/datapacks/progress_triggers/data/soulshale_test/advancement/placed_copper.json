@@ -1,0 +1,13 @@
+{
+  "criteria": {
+    "placed_copper": {
+      "trigger": "minecraft:placed_block",
+      "conditions": {
+        "location": {
+          "type": "minecraft:match_block",
+          "blocks": "minecraft:copper_block"
+        }
+      }
+    }
+  }
+}

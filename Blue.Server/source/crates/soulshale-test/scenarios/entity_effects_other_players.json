@@ -1,0 +1,290 @@
+{
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": "events",
+  "client_packets": true,
+  "client_effects": true,
+  "client_particles": true,
+  "level_rng": true,
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      63,
+      -57,
+      31
+    ]
+  ],
+  "description": "Server particles and events of entities and blocks as other players see them: alex's full sword hit on a pig (damage_indicator and sweep_attack particles), two punches breaking an armor stand (its block particles), shearing a mooshroom (explosion particles), a water bottle on dirt (splash particles, mud), a sculk sensor hearing it all (vibration particles), a crafter powered by redstone and a vault opened with a trial key (level events). bob brushes suspicious sand meanwhile (the brush sound goes to everyone but the brushing player). bob stands 5 blocks away, carl 40 blocks away.",
+  "ticks": 140,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -60,
+        7
+      ],
+      "block": "minecraft:sculk_sensor"
+    },
+    {
+      "op": "set",
+      "pos": [
+        -2,
+        -60,
+        0
+      ],
+      "block": "minecraft:crafter[orientation=north_up]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        0,
+        -60,
+        5
+      ],
+      "block": "minecraft:vault[facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -61,
+        1
+      ],
+      "block": "minecraft:dirt"
+    }
+  ],
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        30
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:iron_sword",
+          1
+        ],
+        [
+          2,
+          "minecraft:shears",
+          1
+        ],
+        [
+          4,
+          "minecraft:trial_key",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "bob",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        7.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        90,
+        40
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:brush",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "carl",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        44.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        90,
+        0
+      ],
+      "inventory": []
+    },
+    {
+      "name": "pig",
+      "type": "minecraft:pig",
+      "pos": [
+        3.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        180,
+        0
+      ],
+      "seed": 1
+    },
+    {
+      "name": "stand",
+      "type": "minecraft:armor_stand",
+      "pos": [
+        1.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 2
+    },
+    {
+      "name": "mooshroom",
+      "type": "minecraft:mooshroom",
+      "pos": [
+        0.5,
+        -60.0,
+        1.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 3
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace block -2 -60 0 container.0 with minecraft:oak_planks"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace entity alex hotbar.3 with minecraft:potion[potion_contents={potion:\"minecraft:water\"}]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 5 -61 2 minecraft:suspicious_sand{item:{id:\"minecraft:diamond\",count:1}}"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "bob",
+      "packet": "use_item_on",
+      "data": "000000014000002fc3013f0000003f8000003f00000000000c",
+      "what": "UseItemOn { hand 0, 5 -61 2, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 20,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "attack",
+      "data": "00",
+      "target": "pig",
+      "what": "Attack pig"
+    },
+    {
+      "tick": 25,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "set_carried_item",
+      "data": "0001",
+      "what": "SetCarriedItem 1"
+    },
+    {
+      "tick": 30,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "attack",
+      "data": "00",
+      "target": "stand",
+      "what": "Attack stand"
+    },
+    {
+      "tick": 32,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "attack",
+      "data": "00",
+      "target": "stand",
+      "what": "Attack stand"
+    },
+    {
+      "tick": 40,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "set_carried_item",
+      "data": "0002",
+      "what": "SetCarriedItem 2"
+    },
+    {
+      "tick": 41,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "interact",
+      "data": "00000000",
+      "target": "mooshroom",
+      "what": "Interact { mooshroom, main hand }"
+    },
+    {
+      "tick": 45,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "set_carried_item",
+      "data": "0003",
+      "what": "SetCarriedItem 3"
+    },
+    {
+      "tick": 46,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000004000001fc3013f0000003f8000003f00000000000d",
+      "what": "UseItemOn { hand 0, 1 -61 1, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 50,
+      "op": "command",
+      "command": "setblock -3 -60 0 minecraft:redstone_block"
+    },
+    {
+      "tick": 60,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "set_carried_item",
+      "data": "0004",
+      "what": "SetCarriedItem 4"
+    },
+    {
+      "tick": 80,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000000000005fc4053f8000003f0000003f00000000000e",
+      "what": "UseItemOn { hand 0, 0 -60 5, east, hit (1.0, 0.5, 0.5) }"
+    }
+  ]
+}

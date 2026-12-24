@@ -1,0 +1,1000 @@
+name: CI
+
+# Every push and pull request starts a run, so every commit gets a result. When only Markdown
+# files or published benchmark results changed (nothing checks them), the changes job finds that
+# and the checks are skipped, which counts as passed; docs/configuration.md is generated from the
+# configuration schema and checked, so it still counts as a change to check.
+on:
+  push:
+    branches: [dev, main, "release/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Pushes to dev and main each keep their own
+# run: a later push (also one that only changes unchecked paths) must not cancel the check of the
+# commit before it.
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # No debug info in CI builds: smaller caches, faster links.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  RUST_BACKTRACE: "1"
+  # More tries for crate and toolchain downloads (cargo waits longer each time and honours
+  # Retry-After): a short outage or rate limit must not fail a job.
+  CARGO_NET_RETRY: "10"
+  RUSTUP_MAX_RETRIES: "10"
+
+jobs:
+  # Whether anything outside the unchecked paths changed: the pushed commits (from the previous
+  # tip) or the pull request's merge commit against its base. Unknown ranges (a new branch, a
+  # force push, workflow_dispatch) count as changed. Only trees are fetched, and the files the
+  # next steps hash.
+  # Then the Vanilla data the build extracts from Mojang's server jars (#213): the current version
+  # and the older ones of soulshale-multiversion. When the cache has no entry for this pipeline,
+  # this job extracts it once and saves it before the other jobs start, so they never fetch the
+  # jars, a JDK and ASM all at the same moment (rate limits); with the entry there it only looks
+  # it up. One job for both: every other job waits for it, and a second one costs another start.
+  # The key hashes what the cache entries of soulshale-datagen are keyed by (cache.rs: the
+  # pinned jars, the extractor sources without the goldens, the PIPELINE files), so a change to
+  # the code generation or a golden does not hold every job back (scripts/ci-lint.py checks it).
+  changes:
+    name: Changed paths and Vanilla data
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      check: ${{ steps.diff.outputs.check }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          filter: blob:none
+          sparse-checkout: |
+            .github
+            data
+            tools/extractor
+            crates/soulshale-datagen
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=
+          case "$EVENT" in
+            pull_request) base=HEAD^1 ;;
+            push)
+              if [[ -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]] &&
+                git fetch -q --depth=1 --filter=blob:none origin "$BEFORE"; then
+                base="$BEFORE"
+              fi
+              ;;
+          esac
+          check=true
+          if [ -n "$base" ]; then
+            # A failing diff fails the job (and so the run) instead of skipping the checks.
+            files=$(git diff --name-only --no-renames "$base" HEAD)
+            check=false
+            while IFS= read -r file; do
+              case "$file" in
+                docs/configuration.md) check=true ;;
+                benchmarks/* | *.md) ;;
+                *) check=true ;;
+              esac
+            done <<<"$files"
+          fi
+          echo "check=$check" | tee -a "$GITHUB_OUTPUT"
+      - id: lookup
+        if: steps.diff.outputs.check == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          lookup-only: true
+      # A missing entry: the older one restored (its versions and pipeline may still match),
+      # the rest extracted, the whole entry saved. That needs the whole checkout.
+      - if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
+        run: git sparse-checkout disable
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
+        run: rustup toolchain install --profile minimal
+      # xtask and its crates through sccache (the other jobs build the same xtask): the
+      # extraction starts without compiling them first.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
+        with:
+          version: v0.19.0
+      - name: Tools present
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
+        run: bash scripts/ci-tools.sh sccache
+      - name: Extract
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+          RUSTC_WRAPPER: sccache
+        run: cargo xtask vanilla export "$RUNNER_TEMP/vanilla-data"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+
+  fmt:
+    name: Format
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history scripts/revert-guard.py compares with (its last 200 commits).
+          fetch-depth: 400
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      # rustfmt and clippy are components in rust-toolchain.toml: `rustup toolchain install`
+      # without a toolchain name installs those and ignores any `--component` (ci-lint.py).
+      - run: rustup toolchain install --profile minimal
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-fmt
+      # The workflows (actionlint, with shellcheck over every `run:`), rustup installs that
+      # silently skip components, keys Cargo ignores in a Cargo.toml, and the Python (ruff),
+      # JavaScript (oxlint) and shell scripts (shellcheck); a few seconds.
+      - run: python3 scripts/ci-lint.py
+      - run: cargo fmt --all --check
+      - run: cargo fmt --check --manifest-path fuzz/Cargo.toml
+      # No foreign licence headers, decompiler artefacts or Minecraft assets (#534); about 1 s.
+      - run: python3 scripts/provenance.py headers
+      # The plugin ABI's C names have the prefix Soul/SOUL_; under 1 s.
+      - run: bash scripts/names.sh
+      # Release scripts push only dev to main and the release tag, never into other repositories
+      # such as the website (which shows versions by itself); under 1 s.
+      - run: bash scripts/release-guard.sh
+      # No commit undoes commits that already landed without `git revert` (a commit made on a
+      # stale working tree); about 1 s. Compares the pushed commits or the pull request. main and
+      # release branches take over commits that were compared when they landed on dev: there it
+      # compares the commits dev does not have (a release's own commits, scripts/release/publish.sh
+      # checks the same before the release), not days of dev history as one change.
+      - name: Silent reverts
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          REF: ${{ github.ref }}
+        run: |
+          base=HEAD^1
+          if [ "$EVENT" = push ]; then
+            base=$BEFORE
+            [[ -n "$base" && ! "$base" =~ ^0+$ ]] && git cat-file -e "$base^{commit}" 2>/dev/null || base=HEAD^1
+            if [[ "$REF" == refs/heads/main || "$REF" == refs/heads/release/* ]]; then
+              git fetch -q --no-tags --depth=400 origin +refs/heads/dev:refs/remotes/origin/dev
+              base=$(git merge-base HEAD origin/dev) || { echo "::error::no merge base with dev"; exit 1; }
+            fi
+          fi
+          python3 scripts/revert-guard.py "$(git rev-parse "$base")" HEAD
+
+  clippy:
+    name: Clippy
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
+      # `changes` before this one starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Dev (and manual runs, to measure a branch warm) write the cache; others read it.
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-clippy
+      # Clippy with the clean-code rules: no warning (#502).
+      - run: cargo xtask lints
+
+  # The tests run in parallel jobs: the world generation goldens and the game and world crates
+  # (menu fuzz and chunk level tests) in two parts each, the test harness (parity scenarios) in
+  # three parts and all other crates in three. Together they run every test of the workspace; the
+  # doc tests and the codegen checks run in a job of their own.
+  test:
+    name: Tests (all other crates ${{ matrix.slice }}/3)
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        slice: [1, 2, 3]
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
+      # `changes` before this one starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      # The workspace crates through sccache (GitHub cache): crates a change does not touch, above
+      # all the optimised world generation, come from the cache instead of being rebuilt.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      # The Vanilla data pack the tests extract from the pinned server jar. After rust-cache so
+      # that its post step saves before rust-cache cleans target/ (which drops this directory).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/vanilla-cache
+          key: vanilla-pack-${{ hashFiles('data/vanilla/version.toml') }}
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-nextest
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-nextest sccache
+      - name: Tests
+        run: >-
+          cargo nextest run --workspace --exclude soulshale-worldgen --exclude soulshale-game
+          --exclude soulshale-world --exclude soulshale-test --all-features --locked --profile ci
+          --no-tests=warn --partition slice:${{ matrix.slice }}/3
+      # The micro benchmarks (`[[bench]]` targets on tools/microbench) run every routine once, so
+      # they keep compiling and working; the same flags as the tests, so nothing builds twice.
+      - name: Micro benchmarks (smoke run)
+        if: matrix.slice == 1
+        run: cargo test --bench '*' --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked
+      # The light engine against the light the pinned Vanilla server computed from the finished
+      # blocks of a world (ignored by default; the nightly runs it too). The world comes from the
+      # cache and is generated from Mojang's server jar only when the version or the script changed.
+      - id: light-worlds
+        if: matrix.slice == 1
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/reference-worlds/generated
+          key: reference-worlds-generated-${{ hashFiles('data/vanilla/version.toml', 'scripts/reference-worlds.sh') }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.slice == 1 && steps.light-worlds.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Light against the Vanilla world
+        if: matrix.slice == 1
+        run: |
+          mkdir -p target/reference-worlds
+          scripts/reference-worlds.sh target/reference-worlds light > target/reference-worlds/env
+          set -a; . target/reference-worlds/env; set +a
+          cargo nextest run --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked --profile ci --run-ignored only -E 'binary_id(soulshale-light::vanilla_world_light)'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: junit-${{ matrix.slice }}
+          path: target/nextest/ci/junit.xml
+
+  test-game:
+    name: Tests (game and world ${{ matrix.slice }}/2)
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        slice: [1, 2]
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
+      # `changes` before this one starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      # The workspace crates through sccache (GitHub cache): crates a change does not touch, above
+      # all the optimised world generation, come from the cache instead of being rebuilt.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      # The Vanilla data pack the tests extract from the pinned server jar. After rust-cache so
+      # that its post step saves before rust-cache cleans target/ (which drops this directory).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/vanilla-cache
+          key: vanilla-pack-${{ hashFiles('data/vanilla/version.toml') }}
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-nextest
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-nextest sccache
+      - name: Tests
+        run: >-
+          cargo nextest run -p soulshale-game -p soulshale-world --all-features --locked --profile ci
+          --no-tests=warn --partition slice:${{ matrix.slice }}/2
+      - name: Micro benchmarks (smoke run)
+        if: matrix.slice == 1
+        run: cargo test --bench '*' -p soulshale-game -p soulshale-world --all-features --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: junit-game-${{ matrix.slice }}
+          path: target/nextest/ci/junit.xml
+
+  # The parity scenarios in three parts side by side (SOULSHALE_SCENARIO_SHARD: every third
+  # scenario in name order, so the parts together run all of them). Part 1 also runs the other
+  # tests of the harness, part 3, the shortest, its micro benchmarks.
+  test-parity:
+    name: Tests (parity scenarios ${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+        include:
+          - shard: 1
+            filter: all()
+          - shard: 2
+            filter: binary(parity)
+          - shard: 3
+            filter: binary(parity)
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+      SOULSHALE_SCENARIO_SHARD: ${{ matrix.shard }}/3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
+      # `changes` before this one starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      # The workspace crates through sccache (GitHub cache): crates a change does not touch, above
+      # all the optimised world generation, come from the cache instead of being rebuilt.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      # The Vanilla data pack the tests extract from the pinned server jar. After rust-cache so
+      # that its post step saves before rust-cache cleans target/ (which drops this directory).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/vanilla-cache
+          key: vanilla-pack-${{ hashFiles('data/vanilla/version.toml') }}
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-nextest
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-nextest sccache
+      # The scenarios tick mobs in chunk levels: with the world crate at opt-level 1 they run
+      # about a third faster for no longer build. Same code and the same checks: debug
+      # assertions and overflow checks stay on.
+      - name: Tests
+        run: >-
+          cargo nextest run -p soulshale-test --all-features --locked --profile ci --no-tests=warn
+          --config 'profile.dev.package.soulshale-world.opt-level=1' -E '${{ matrix.filter }}'
+      - name: Micro benchmarks (smoke run)
+        if: matrix.shard == 3
+        run: >-
+          cargo test --bench '*' -p soulshale-test --all-features --locked
+          --config 'profile.dev.package.soulshale-world.opt-level=1'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: junit-parity-${{ matrix.shard }}
+          path: target/nextest/ci/junit.xml
+
+  codegen:
+    name: Doc tests and codegen
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
+      # `changes` before this one starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      # The workspace crates through sccache (GitHub cache): crates a change does not touch, above
+      # all the optimised world generation, come from the cache instead of being rebuilt.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      # The Vanilla data pack the tests extract from the pinned server jar. After rust-cache so
+      # that its post step saves before rust-cache cleans target/ (which drops this directory).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/vanilla-cache
+          key: vanilla-pack-${{ hashFiles('data/vanilla/version.toml') }}
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh sccache
+      - name: Generated code is current
+        run: cargo xtask codegen --check
+      - name: Pterodactyl egg is current
+        run: cargo xtask egg --check
+      - name: Parity goldens are current
+        run: cargo xtask golden check
+      - name: Doc tests
+        run: cargo test --workspace --all-features --locked --doc
+      # The Rust SDK and the conformance plugin build for the WebAssembly plugin layer's guests
+      # (#505); a few seconds, only the ABI and the SDK are compiled.
+      - name: Plugin SDK for wasm32-wasip2
+        run: |
+          rustup target add wasm32-wasip2
+          cargo check --locked --target wasm32-wasip2 -p soulshale-plugin -p soulshale-conformance
+
+  # The core builds for other targets than the Linux it is tested on (CONTRIBUTING.md, Platform
+  # layer): WebAssembly with WASI threads for every library crate of the server (with clippy) and
+  # Windows (MSVC)
+  # for the workspace, checked on
+  # Linux with the Windows SDK cargo-xwin fetches. Compiled only, nothing linked or run, beside
+  # the tests.
+  portability:
+    name: Portability (wasm32-wasip1-threads, Windows)
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      WASI_SDK: wasi-sdk-34.0-x86_64-linux
+      XWIN_ACCEPT_LICENSE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      # llvm-tools has the llvm-ar that cargo-xwin names as the Windows archiver. `rustup toolchain
+      # install` takes the components from rust-toolchain.toml only, so it is added on its own;
+      # rustup keeps it off PATH, so its directory goes onto PATH for the later steps.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-portability-v2-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: |
+          rustup toolchain install --profile minimal
+          rustup component add llvm-tools
+          rustup target add wasm32-wasip1-threads x86_64-pc-windows-msvc
+          bin="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin"
+          test -x "$bin/llvm-ar" || { echo "::error::llvm-ar missing in $bin"; exit 1; }
+          echo "$bin" >> "$GITHUB_PATH"
+      # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
+      # `changes` before this one starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-xwin
+      # The C compilers of the two targets: the WASI SDK (clang with the WASI sysroot, for
+      # libdeflate, zstd and ring) and the Windows CRT and SDK headers of cargo-xwin (minutes to
+      # download). Fetched and saved before the checks run, so a failing check keeps them.
+      - id: sdks
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/wasi-sdk
+            ~/.cache/cargo-xwin
+          key: portability-sdks-${{ env.WASI_SDK }}-xwin-v1
+      - name: SDKs
+        if: steps.sdks.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/wasi-sdk
+          curl -fsSL --retry 5 "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/$WASI_SDK.tar.gz" | tar -xz -C ~/.cache/wasi-sdk
+          cargo xwin env --target x86_64-pc-windows-msvc > /dev/null
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.sdks.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cache/wasi-sdk
+            ~/.cache/cargo-xwin
+          key: portability-sdks-${{ env.WASI_SDK }}-xwin-v1
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh llvm-ar cargo-xwin "$HOME/.cache/wasi-sdk/$WASI_SDK/bin/clang" "$HOME/.cache/wasi-sdk/$WASI_SDK/bin/llvm-ar"
+      - name: wasm32-wasip1-threads
+        run: bash scripts/portability-check.sh wasm32-wasip1-threads
+      - name: Windows (x86_64-pc-windows-msvc)
+        run: bash scripts/portability-check.sh windows
+
+  test-worldgen:
+    name: Tests (world generation ${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # Two parts of about equal length: the slowest golden binaries and all the rest (the
+      # complement, so a new test always runs in exactly one part).
+      matrix:
+        part: [structures, rest]
+        include:
+          - part: structures
+            filter: binary(structure_goldens) | binary(large_structure_goldens)
+          - part: rest
+            filter: not (binary(structure_goldens) | binary(large_structure_goldens))
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
+      # `changes` before this one starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      # The workspace crates through sccache (GitHub cache): crates a change does not touch, above
+      # all the optimised world generation, come from the cache instead of being rebuilt.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/vanilla-cache
+          key: vanilla-pack-${{ hashFiles('data/vanilla/version.toml') }}
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-nextest
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-nextest sccache
+      - name: Tests
+        run: >-
+          cargo nextest run -p soulshale-worldgen --all-features --locked --profile ci --no-tests=warn
+          -E '${{ matrix.filter }}'
+      - name: Micro benchmarks (smoke run)
+        if: matrix.part == 'rest'
+        run: cargo test --bench '*' -p soulshale-worldgen --all-features --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: junit-worldgen-${{ matrix.part }}
+          path: target/nextest/ci/junit.xml
+
+  # The size of the server binary (#677): `cargo xtask size` builds it with the release-fast
+  # profile (the release profile without fat LTO, which takes too long for every run) and fails
+  # when it is more than 5 % above its entry in size-baseline.toml. The idle-CPU guard runs
+  # here because it needs that same release-fast build. The job's critical path is that one
+  # server build: only the load bot is built beside it, the proxy and the plugins of a
+  # development build on a runner of their own (dev-builds).
+  size:
+    name: Binary size
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
+      # `changes` before this one starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      # The workspace crates through sccache (GitHub cache): crates a change does not touch come
+      # from the cache instead of being optimised again.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh sccache
+      # The load bot of the guards below starts in the background before the server's build. That
+      # one spends most of its time in a few large crates that keep one core busy; the load bot
+      # uses the idle cores at the lowest CPU priority (through its own sccache server, whose
+      # compilers inherit it) instead of running after it. Own target folder (target/side), so
+      # neither cargo waits for the other's lock; rust-cache keeps its third-party crates (with
+      # their C builds) like those of target/release-fast, and unchanged workspace crates come
+      # from sccache. The step "Load bot" below waits for it and shows its log.
+      - name: Load bot (start)
+        run: |
+          side="$RUNNER_TEMP/side"
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/side" SCCACHE_SERVER_PORT=4227
+          # Create both target directories before the two Cargo processes start on a cold cache.
+          mkdir -p "$side" "$CARGO_TARGET_DIR"
+          echo "SIDE_TARGET=$CARGO_TARGET_DIR" >> "$GITHUB_ENV"
+          nice -n 19 sccache --start-server
+          (
+            nice -n 19 cargo build --locked --profile release-fast -p loadbot
+            echo $? > "$side/status"
+          ) > "$side/log" 2>&1 < /dev/null &
+      - run: cargo xtask size
+      - name: Load bot
+        run: |
+          side="$RUNNER_TEMP/side"
+          while [ ! -f "$side/status" ]; do sleep 1; done
+          cat "$side/log"
+          SCCACHE_SERVER_PORT=4227 sccache --stop-server > /dev/null || true
+          exit "$(cat "$side/status")"
+      # The busy-loop and idle-CPU guard (#975) on the server built above (plus the load bot):
+      # two idle servers with every kind of long-lived connection open, one woken from sleep;
+      # fails when a thread spins or the idle CPU is over its budget, with a table per thread.
+      # It runs after the builds, on an otherwise idle runner.
+      - name: Idle CPU
+        run: cargo xtask idle-cpu --loadbot "$SIDE_TARGET/release-fast/loadbot"
+      # The join stall guard on the same binaries: a fresh world on two cores that busy loops
+      # share while players join (one per second and a burst), change dimension, teleport,
+      # die and respawn; fails when a tick thread waits for background work (no tick for 1 s).
+      - name: Join stall
+        run: cargo xtask join-stall --loadbot "$SIDE_TARGET/release-fast/loadbot"
+      - name: Server for the development binaries
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+        run: |
+          mkdir -p target/dev-server
+          cp target/release-fast/soulshale "$SIDE_TARGET/release-fast/loadbot" target/dev-server/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+        with:
+          name: dev-server
+          path: target/dev-server
+          retention-days: 1
+          if-no-files-found: error
+
+  # What a development build has besides the server: the proxy, the native example plugins and the
+  # plugins from repositories of their own, release-fast. Beside the server's build instead of in
+  # its job, where they took CPU from it.
+  dev-builds:
+    name: Development builds
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
+      # `changes` before this one starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh sccache
+      - run: cargo build --locked --profile release-fast -p soulshale-proxy
+      - run: cargo build --locked --profile release-fast -p soulshale-example-hello -p soulshale-example-packets
+      - name: Plugins
+        run: |
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
+          for name in tablist voice distant; do
+            src=$(python3 scripts/plugin-source.py "$name")
+            cargo build --locked --profile release-fast --manifest-path "$src/Cargo.toml"
+          done
+      - name: Collect
+        run: |
+          out=target/dev-builds
+          mkdir -p "$out"
+          cp target/release-fast/soulshale-proxy crates/soulshale-plugin-bridge/openbukkit.txt "$out/"
+          echo "$GITHUB_SHA" > "$out/commit"
+          for ex in hello packets; do
+            mkdir -p "$out/examples/$ex"
+            cp examples/$ex/plugin.toml examples/$ex/config.toml \
+              "target/release-fast/libsoulshale_example_$ex.so" "$out/examples/$ex/"
+          done
+          mkdir -p "$out/plugins"
+          target=$(rustc -vV | sed -n 's/^host: //p')
+          for name in tablist voice distant; do
+            pkg="$RUNNER_TEMP/soul-$name"
+            mkdir -p "$pkg/native/$target"
+            src=$(python3 scripts/plugin-source.py "$name")
+            cp "$src/plugin.toml" LICENSE NOTICE "$pkg/"
+            cp "target/release-fast/libsoulshale_$name.so" "$pkg/native/$target/"
+            (cd "$pkg" && zip -X -q -r -9 "$GITHUB_WORKSPACE/$out/plugins/soulshale-$name.soul" .)
+            test -s "$out/plugins/soulshale-$name.soul"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-builds
+          path: target/dev-builds
+          retention-days: 1
+          if-no-files-found: error
+
+  # The development build in one artifact, for the test servers. Outside dev (and manual runs) the
+  # job passes with nothing to do.
+  dev-binaries:
+    name: Development binaries
+    needs: [size, dev-builds]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+        with:
+          pattern: dev-*
+          merge-multiple: true
+          path: dev-binaries
+      # Keep the artifact name stable for consumers of development builds.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+        with:
+          name: testserver-bin
+          path: dev-binaries
+          retention-days: 3
+          if-no-files-found: error
+
+  # The replay kit (`cargo xtask parity kit`): parity_fuzz and the compiled Vanilla recorder,
+  # so a machine that builds nothing can replay session recordings against Vanilla with the
+  # newest dev. Only for dev pushes (and manual runs), on its own runner beside the others; a
+  # failure does not fail the run (the machines keep the previous kit).
+  replay-kit:
+    name: Replay kit
+    needs: changes
+    if: needs.changes.outputs.check == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev'))
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      # The pinned server jar, unpacked: fetched from Mojang once per version.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target/vanilla/*/server.jar
+            target/vanilla/*/versions
+            target/vanilla/*/libraries
+          key: replay-kit-vanilla-${{ hashFiles('data/vanilla/version.toml') }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh java sccache
+      - run: cargo xtask parity kit target/replay-kit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: replay-kit
+          path: target/replay-kit
+          retention-days: 3
+          if-no-files-found: error
+
+  deny:
+    name: Dependencies (cargo-deny)
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # Prebuilt binary instead of the action's container build; same command as the action's
+      # defaults.
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deny,cargo-about
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-deny cargo-about
+      - run: cargo deny --log-level warn --all-features check
+      # Every publishable crate packages against crates.io: none depends, even optionally, on a
+      # crate that is never published (scripts/package-check.sh, also in the quick check).
+      # Takes seconds; one that hangs is stopped and tried once more.
+      - run: |
+          status=0
+          timeout -k 10 180 bash scripts/package-check.sh || status=$?
+          if (( status == 124 || status == 137 )); then
+            echo "::warning::package-check.sh hung for 3 minutes, trying again"
+            status=0
+            timeout -k 10 180 bash scripts/package-check.sh || status=$?
+          fi
+          exit "$status"
+      # The third-party licences the releases ship (scripts/release/third-party-licenses.py):
+      # fails when a dependency of the server has no readable or no allowed licence.
+      - run: python3 scripts/release/third-party-licenses.py --output "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+
+  # The repository's Actions cache holds 10 GB; beyond that GitHub evicts the entries read least
+  # recently, first the release dry runs' (read only by those runs), which then compiled every
+  # dependency again. rust-cache restores only the newest entry of a key prefix (all but the
+  # Cargo.lock hash), so the older ones of dev, left behind by every lock change, are deleted once
+  # the jobs have saved the new ones: kept until the next push, they took a third of the space and
+  # GitHub evicted sccache entries less than two hours old. sccache entries are not touched.
+  caches:
+    name: Cache cleanup
+    needs: [clippy, test, test-game, test-parity, codegen, portability, test-worldgen, size, dev-builds, replay-kit]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete superseded rust-cache entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --ref refs/heads/dev --key v0-rust- --limit 1000 --json id,key,createdAt |
+              jq -r 'group_by(.key | sub("-[^-]*$"; ""))[] | sort_by(.createdAt) | .[:-1][]
+                  | "\(.id) \(.key)"' |
+              while read -r id key; do
+                  echo "deleting $key"
+                  # A concurrent run may have deleted it already.
+                  gh cache delete "$id" || echo "::warning::could not delete $key"
+              done

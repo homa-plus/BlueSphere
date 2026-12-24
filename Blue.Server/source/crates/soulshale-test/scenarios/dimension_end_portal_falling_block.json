@@ -1,0 +1,15 @@
+{
+  "description": "Falling sand passing through a floating overworld end portal goes to the End in the tick it enters the portal (handlePortal right after its move), keeps falling there with its motion and lands on the End platform; its forced overworld tick does nothing in mid-air.",
+  "dimensions": true,
+  "dimension": "minecraft:the_end",
+  "rules": {"spawn_monsters": "false"},
+  "region": [[95, 45, -5], [105, 53, 5]],
+  "views": [{"dimension": "minecraft:overworld", "region": [[-1, -62, -1], [2, -51, 2]]}],
+  "ticks": 14,
+  "setup": [
+    {"op": "set", "pos": [0, -55, 0], "block": "minecraft:end_portal"}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:falling_block 0.5 -52.0 0.5 {BlockState:\"minecraft:gravel\",Time:1}"}
+  ]
+}

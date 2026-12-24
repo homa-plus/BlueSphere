@@ -1,0 +1,27 @@
+{
+  "description": "What a client player gets when it mounts and leaves a boat and a donkey by sneaking (#694): ServerPlayer.startRiding teleports it to the seat (Relative.ROTATION); ServerPlayer.removeVehicle sends set_passengers before the dismount teleport (Relative DELTA and ROTATION), since a client that still rides ignores the teleport's position (the client view marks such a teleport `riding`). The boat rests on the ground, so it sends no motion.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_packets": true,
+  "client_combat": true,
+  "rules": {"spawn_monsters": "false"},
+  "region": [[0, -61, 0], [15, -55, 15]],
+  "ticks": 30,
+  "setup": [
+    {"op": "fill", "from": [0, -60, 0], "to": [15, -60, 15], "block": "minecraft:stone"}
+  ],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "client": true, "pos": [10.5, -59.0, 8.5], "rot": [-90, 0]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:oak_boat 4.5 -59 8.5 {Rotation:[-90f,0f]}"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:donkey 11.5 -59 4.5 {NoAI:1b,Tame:1b,Rotation:[0f,0f]}"},
+    {"tick": 3, "op": "command", "command": "ride steve mount @e[type=minecraft:oak_boat,limit=1]"},
+    {"tick": 8, "op": "packet", "entity": "steve", "packet": "player_input", "data": "20", "what": "PlayerInput { shift }"},
+    {"tick": 9, "op": "packet", "entity": "steve", "packet": "player_input", "data": "00", "what": "PlayerInput { }"},
+    {"tick": 15, "op": "command", "command": "ride steve mount @e[type=minecraft:donkey,limit=1]"},
+    {"tick": 20, "op": "packet", "entity": "steve", "packet": "player_input", "data": "20", "what": "PlayerInput { shift }"},
+    {"tick": 21, "op": "packet", "entity": "steve", "packet": "player_input", "data": "00", "what": "PlayerInput { }"}
+  ]
+}

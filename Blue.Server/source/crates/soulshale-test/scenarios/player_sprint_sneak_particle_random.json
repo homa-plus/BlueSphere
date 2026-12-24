@@ -1,0 +1,95 @@
+{
+  "description": "A sprinting player standing on the ground presses and releases the sneak key, then drops items. Entity.canSpawnSprintParticle asks isCrouching, the pose, which follows the sneak key only at the end of the player's tick (updatePlayerPose): in the tick the key goes down the sprint particle still draws its position from the player's random, in the tick it goes up it does not. The dropped items' random motion shows the player's random.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      4,
+      -62,
+      3
+    ],
+    [
+      12,
+      -56,
+      11
+    ]
+  ],
+  "ticks": 30,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:stone",
+          4
+        ]
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_command",
+      "target": "p",
+      "data": "000100",
+      "what": "PlayerCommand { action: StartSprinting }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_input",
+      "data": "20",
+      "what": "PlayerInput { shift }"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_input",
+      "data": "00",
+      "what": "PlayerInput { }"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "0400000000000000000000",
+      "what": "PlayerAction { action: DropItem, pos: [0, 0, 0], direction: 0, sequence: 0 }"
+    },
+    {
+      "tick": 12,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_input",
+      "data": "20",
+      "what": "PlayerInput { shift }"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "0400000000000000000000",
+      "what": "PlayerAction { action: DropItem, pos: [0, 0, 0], direction: 0, sequence: 0 }"
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "description": "A shulker from a spawn egg looking at the player. Random parity scenario (#132), shrunk by `cargo xtask parity fuzz`.",
+  "tier": "bulk",
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      7,
+      -56,
+      7
+    ]
+  ],
+  "ticks": 40,
+  "player_state": true,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        3.5,
+        -60.0,
+        1.5
+      ]
+    },
+    {
+      "name": "cow",
+      "type": "minecraft:cow",
+      "pos": [
+        3.5,
+        -60.0,
+        3.5
+      ],
+      "seed": 1
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "use_item",
+      "entity": "steve",
+      "item": "minecraft:shulker_spawn_egg"
+    },
+    {
+      "tick": 5,
+      "op": "release_item",
+      "entity": "steve"
+    },
+    {
+      "tick": 8,
+      "op": "use",
+      "entity": "steve",
+      "item": "minecraft:shulker_spawn_egg",
+      "pos": [
+        3,
+        -61,
+        2
+      ]
+    },
+    {
+      "tick": 12,
+      "op": "interact",
+      "entity": "steve",
+      "item": "minecraft:shulker_spawn_egg",
+      "target": "cow"
+    },
+    {
+      "tick": 16,
+      "op": "attack_entity",
+      "entity": "steve",
+      "item": "minecraft:shulker_spawn_egg",
+      "target": "cow"
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+abi 1.1
+const display_slot::LIST: u32 = 0
+const display_slot::SIDEBAR: u32 = 1
+const display_slot::BELOW_NAME: u32 = 2
+const display_slot::SIDEBAR_TEAM_BLACK: u32 = 3
+const render_type::INTEGER: u32 = 0
+const render_type::HEARTS: u32 = 1
+const number_format::NONE: u32 = 0
+const number_format::BLANK: u32 = 1
+const number_format::STYLED: u32 = 2
+const number_format::FIXED: u32 = 3
+const team_option::DISPLAY_NAME: u32 = 0
+const team_option::COLOR: u32 = 1
+const team_option::PREFIX: u32 = 2
+const team_option::SUFFIX: u32 = 3
+const team_option::FRIENDLY_FIRE: u32 = 4
+const team_option::SEE_FRIENDLY_INVISIBLES: u32 = 5
+const team_option::NAMETAG_VISIBILITY: u32 = 6
+const team_option::DEATH_MESSAGE_VISIBILITY: u32 = 7
+const team_option::COLLISION_RULE: u32 = 8
+struct TeamInfo size=160 align=8
+  size: u32 @0
+  name: Str @8
+  display_name: Str @24
+  prefix: Str @40
+  suffix: Str @56
+  color: Str @72
+  friendly_fire: Bool @88
+  see_friendly_invisibles: Bool @92
+  nametag_visibility: Str @96
+  death_message_visibility: Str @112
+  collision_rule: Str @128
+  members: Items<Str> @144
+struct ObjectiveInfo size=96 align=8
+  size: u32 @0
+  name: Str @8
+  criterion: Str @24
+  display: Str @40
+  render_type: u32 @56
+  number_format: u32 @60
+  format_value: Str @64
+  slots: Items<u32> @80
+struct ScoreInfo size=72 align=8
+  size: u32 @0
+  holder: Str @8
+  value: i32 @24
+  locked: Bool @28
+  display: Str @32
+  number_format: u32 @48
+  format_value: Str @56
+struct Scoreboard size=184 align=8
+  objective_add(plugin:PluginId,name:Str,criterion:Str,display:Text) [global] @8
+  objective_remove(plugin:PluginId,name:Str) [global] @16
+  objective_display(plugin:PluginId,slot:u32,name:Str) [global] @24
+  score(plugin:PluginId,objective:Str,holder:Str)->i32 [global] @32
+  score_set(plugin:PluginId,objective:Str,holder:Str,value:i32) [global] @40
+  score_reset(plugin:PluginId,objective:Str,holder:Str) [global] @48
+  team_add(plugin:PluginId,name:Str) [global] @56
+  team_remove(plugin:PluginId,name:Str) [global] @64
+  team_join(plugin:PluginId,team:Str,holder:Str) [global] @72
+  team_leave(plugin:PluginId,holder:Str) [global] @80
+  team_set(plugin:PluginId,team:Str,option:u32,value:Str) [global] @88
+  team_of(plugin:PluginId,holder:Str)->Str [global] @96
+  teams(plugin:PluginId)->Each<Str> [global] @104
+  team(plugin:PluginId,name:Str)->Each<TeamInfo> [global] @112
+  objectives(plugin:PluginId)->Each<ObjectiveInfo> [global] @120
+  objective_set(plugin:PluginId,name:Str,display:Text,render_type:u32) [global] @128
+  objective_set_format(plugin:PluginId,name:Str,format:u32,value:Text) [global] @136
+  scores(plugin:PluginId,objective:Str)->Each<ScoreInfo> [global] @144
+  holders(plugin:PluginId)->Each<Str> [global] @152
+  score_set_locked(plugin:PluginId,objective:Str,holder:Str,locked:Bool) [global] @160
+  score_set_display(plugin:PluginId,objective:Str,holder:Str,display:Text) [global] @168
+  score_set_format(plugin:PluginId,objective:Str,holder:Str,format:u32,value:Text) [global] @176

@@ -1,0 +1,324 @@
+{
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": "events",
+  "client_packets": true,
+  "client_effects": true,
+  "client_particles": true,
+  "level_rng": true,
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      63,
+      -57,
+      31
+    ]
+  ],
+  "description": "Block effects as other players see them (#885): alex and bob use one decorated pot (empty hand: NEGATIVE wobble and insert_fail; an item that fits: POSITIVE wobble, dust_plume particles and insert sound; an item that does not fit: NEGATIVE wobble), then alex opens and closes a chest, an ender chest, a shulker box and a barrel, plays a note block, rings a bell and puts a disc into a jukebox (note particles while it plays). bob stands 4 blocks away (sounds, particles, block events), carl 40 blocks away (block and level events within 64 blocks, no particles past 32, no sounds past 16).",
+  "ticks": 80,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        2
+      ],
+      "block": "minecraft:decorated_pot"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        4
+      ],
+      "block": "minecraft:chest[facing=west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        0,
+        -60,
+        4
+      ],
+      "block": "minecraft:ender_chest[facing=east]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        0,
+        -60,
+        2
+      ],
+      "block": "minecraft:shulker_box[facing=up]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        0,
+        -60,
+        0
+      ],
+      "block": "minecraft:barrel[facing=up]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -60,
+        0
+      ],
+      "block": "minecraft:note_block"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        0
+      ],
+      "block": "minecraft:bell[attachment=floor,facing=north]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        2,
+        -60,
+        5
+      ],
+      "block": "minecraft:jukebox"
+    }
+  ],
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        30
+      ],
+      "inventory": [
+        [
+          1,
+          "minecraft:diamond",
+          3
+        ],
+        [
+          2,
+          "minecraft:dirt",
+          1
+        ],
+        [
+          3,
+          "minecraft:music_disc_13",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "bob",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        6.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        90,
+        30
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:diamond",
+          2
+        ]
+      ]
+    },
+    {
+      "name": "carl",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        44.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        90,
+        0
+      ],
+      "inventory": []
+    }
+  ],
+  "actions": [
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000010000002fc4013f0000003f8000003f000000000001",
+      "what": "UseItemOn { hand 0, 4 -60 2, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "set_carried_item",
+      "data": "0001",
+      "what": "SetCarriedItem 1"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000010000002fc4013f0000003f8000003f000000000002",
+      "what": "UseItemOn { hand 0, 4 -60 2, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "bob",
+      "packet": "use_item_on",
+      "data": "000000010000002fc4053f8000003f0000003f000000000003",
+      "what": "UseItemOn { hand 0, 4 -60 2, east, hit (1.0, 0.5, 0.5) }"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "set_carried_item",
+      "data": "0002",
+      "what": "SetCarriedItem 2"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000010000002fc4013f0000003f8000003f000000000004",
+      "what": "UseItemOn { hand 0, 4 -60 2, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "set_carried_item",
+      "data": "0000",
+      "what": "SetCarriedItem 0"
+    },
+    {
+      "tick": 14,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000010000004fc4013f0000003f8000003f000000000005",
+      "what": "UseItemOn { hand 0, 4 -60 4, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 18,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "container_close",
+      "data": "01",
+      "what": "ContainerClose { 1 }"
+    },
+    {
+      "tick": 20,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000000000004fc4013f0000003f8000003f000000000006",
+      "what": "UseItemOn { hand 0, 0 -60 4, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 24,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "container_close",
+      "data": "02",
+      "what": "ContainerClose { 2 }"
+    },
+    {
+      "tick": 26,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000000000002fc4053f8000003f0000003f000000000007",
+      "what": "UseItemOn { hand 0, 0 -60 2, east, hit (1.0, 0.5, 0.5) }"
+    },
+    {
+      "tick": 36,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "container_close",
+      "data": "03",
+      "what": "ContainerClose { 3 }"
+    },
+    {
+      "tick": 38,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000000000000fc4013f0000003f8000003f000000000008",
+      "what": "UseItemOn { hand 0, 0 -60 0, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 40,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "container_close",
+      "data": "04",
+      "what": "ContainerClose { 4 }"
+    },
+    {
+      "tick": 42,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000008000000fc4013f0000003f8000003f000000000009",
+      "what": "UseItemOn { hand 0, 2 -60 0, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 44,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000010000000fc4033f0000003f0000003f80000000000a",
+      "what": "UseItemOn { hand 0, 4 -60 0, south, hit (0.5, 0.5, 1.0) }"
+    },
+    {
+      "tick": 46,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "set_carried_item",
+      "data": "0003",
+      "what": "SetCarriedItem 3"
+    },
+    {
+      "tick": 47,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000008000005fc4013f0000003f8000003f00000000000b",
+      "what": "UseItemOn { hand 0, 2 -60 5, up, hit (0.5, 1.0, 0.5) }"
+    }
+  ]
+}

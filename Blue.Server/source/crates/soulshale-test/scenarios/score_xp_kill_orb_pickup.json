@@ -1,0 +1,66 @@
+{
+  "description": "A cow killed next to the player drops its experience orbs; the player picks one up in the same tick and its xp score follows.",
+  "tier": "fast",
+  "dimensions": true,
+  "player_state": true,
+  "progress_state": true,
+  "block_entities": true,
+  "feedback": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      31,
+      -57,
+      31
+    ]
+  ],
+  "ticks": 62,
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        30
+      ],
+      "food": 4
+    },
+    {
+      "name": "cow",
+      "type": "minecraft:cow",
+      "pos": [
+        2.5,
+        -60.0,
+        4.0
+      ],
+      "seed": 3
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "scoreboard objectives add o6 xp"
+    },
+    {
+      "tick": 59,
+      "op": "command",
+      "command": "damage @e[type=minecraft:cow,limit=1] 100 minecraft:player_attack by alex"
+    }
+  ],
+  "scores": true,
+  "client_view": true
+}

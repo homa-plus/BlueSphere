@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "used_lever": {
+      "trigger": "minecraft:default_block_use",
+      "conditions": {
+        "location": {
+          "type": "minecraft:match_block",
+          "blocks": "minecraft:lever",
+          "properties": {
+            "powered": "true"
+          }
+        }
+      }
+    }
+  }
+}

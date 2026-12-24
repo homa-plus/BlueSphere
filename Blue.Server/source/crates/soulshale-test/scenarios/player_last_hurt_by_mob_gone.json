@@ -1,0 +1,118 @@
+{
+  "description": "A player's last_hurt_by_mob (#796): forgotten after 100 ticks only while the mob is still in the world. Steve is hurt by an armor stand that /kill then removes at once (no dying): Vanilla keeps the reference (and saves it) for good. Alex is hurt by a pig that stays: forgotten after 100 ticks.",
+  "tier": "fast",
+  "time": 18000,
+  "feedback": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -8,
+      -62,
+      -8
+    ],
+    [
+      23,
+      -55,
+      23
+    ]
+  ],
+  "ticks": 112,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        11.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "stand",
+      "type": "minecraft:armor_stand",
+      "seed": 1,
+      "pos": [
+        4.5,
+        -60.0,
+        14.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "pig",
+      "type": "minecraft:pig",
+      "pos": [
+        11.5,
+        -60.0,
+        14.5
+      ],
+      "rot": [
+        180,
+        0
+      ],
+      "seed": 6,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "damage steve 1 minecraft:mob_attack by @e[type=minecraft:armor_stand,limit=1]"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "damage alex 1 minecraft:mob_attack by @e[type=minecraft:pig,limit=1]"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "data get entity steve last_hurt_by_mob"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "data get entity alex last_hurt_by_mob"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "kill @e[type=minecraft:armor_stand]"
+    },
+    {
+      "tick": 110,
+      "op": "command",
+      "command": "data get entity steve last_hurt_by_mob"
+    },
+    {
+      "tick": 110,
+      "op": "command",
+      "command": "data get entity alex last_hurt_by_mob"
+    }
+  ]
+}

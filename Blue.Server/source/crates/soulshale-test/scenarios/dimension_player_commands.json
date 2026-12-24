@@ -1,0 +1,39 @@
+{
+  "description": "Player commands from the console in the overworld on a player in the Nether (#722): clear counts and removes there (test, partial, none found, all), and give, item replace, enchant, experience, effect, attribute and recipe report the same results and messages as for a player of the source's world.",
+  "tier": "fast",
+  "dimensions": true,
+  "feedback": true,
+  "rules": {"spawn_monsters": "false"},
+  "region": [[-2, -61, -2], [5, -58, 5]],
+  "ticks": 6,
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [1.5, -60.0, 1.5], "rot": [0, 0]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "execute in minecraft:the_nether run tp steve 1.5 4.0 1.5"},
+    {"tick": 2, "op": "command", "command": "give steve minecraft:iron_sword"},
+    {"tick": 2, "op": "command", "command": "give steve minecraft:stone 5"},
+    {"tick": 2, "op": "command", "command": "give steve minecraft:dirt 2"},
+    {"tick": 3, "op": "command", "command": "clear steve minecraft:stone 0"},
+    {"tick": 3, "op": "command", "command": "clear steve minecraft:stone 2"},
+    {"tick": 3, "op": "command", "command": "clear steve minecraft:stone 0"},
+    {"tick": 3, "op": "command", "command": "clear steve minecraft:diamond 0"},
+    {"tick": 3, "op": "command", "command": "clear steve minecraft:diamond"},
+    {"tick": 3, "op": "command", "command": "clear @a minecraft:dirt 0"},
+    {"tick": 4, "op": "command", "command": "enchant steve minecraft:sharpness 2"},
+    {"tick": 4, "op": "command", "command": "item replace entity steve hotbar.3 with minecraft:apple 4"},
+    {"tick": 4, "op": "command", "command": "clear steve minecraft:apple 0"},
+    {"tick": 4, "op": "command", "command": "experience add steve 3 levels"},
+    {"tick": 4, "op": "command", "command": "experience set steve 1000 points"},
+    {"tick": 4, "op": "command", "command": "experience query steve levels"},
+    {"tick": 4, "op": "command", "command": "effect give steve minecraft:speed 10 1"},
+    {"tick": 4, "op": "command", "command": "effect clear steve minecraft:speed"},
+    {"tick": 4, "op": "command", "command": "effect clear steve minecraft:speed"},
+    {"tick": 4, "op": "command", "command": "attribute steve minecraft:max_health base set 30"},
+    {"tick": 4, "op": "command", "command": "attribute steve minecraft:max_health get"},
+    {"tick": 4, "op": "command", "command": "attribute steve minecraft:max_health modifier add t:m 2 add_value"},
+    {"tick": 4, "op": "command", "command": "attribute steve minecraft:max_health get"},
+    {"tick": 5, "op": "command", "command": "clear steve"},
+    {"tick": 5, "op": "command", "command": "clear steve"}
+  ]
+}

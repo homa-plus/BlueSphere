@@ -1,0 +1,282 @@
+{
+ "description": "Passenger and vehicle attachment points from the extracted entity data (#468, gaps B-51, I-33): camel front/back seats (an animal 0.2 further ahead), the four happy ghast seats turned with its yaw, the BABY_DIMENSIONS points of baby cows, llamas, horses and pigs, a baby donkey's chested-horse point, a baby zombie villager's vehicle point on a chicken, a slime's size-dependent point.",
+ "tier": "fast",
+ "time": 6000,
+ "region": [
+  [
+   0,
+   -61,
+   0
+  ],
+  [
+   20,
+   -50,
+   20
+  ]
+ ],
+ "ticks": 40,
+ "rules": {
+  "spawn_monsters": "false",
+  "mob_griefing": "false"
+ },
+ "setup": [
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    20,
+    -56,
+    0
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    20
+   ],
+   "to": [
+    20,
+    -56,
+    20
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    0,
+    -60,
+    0
+   ],
+   "to": [
+    0,
+    -56,
+    20
+   ],
+   "block": "minecraft:stone"
+  },
+  {
+   "op": "fill",
+   "from": [
+    20,
+    -60,
+    0
+   ],
+   "to": [
+    20,
+    -56,
+    20
+   ],
+   "block": "minecraft:stone"
+  }
+ ],
+ "actions": [
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:camel 3.5 -60 3.5 {UUID:[I;1,4,53,40],NoAI:1b,PersistenceRequired:1b,Rotation:[30f,0f]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 3.5 -60 3.5 {UUID:[I;1,4,53,41],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:pig 3.5 -60 3.5 {UUID:[I;1,4,53,42],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-003500000029 mount 00000001-0000-0004-0000-003500000028"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-00350000002a mount 00000001-0000-0004-0000-003500000028"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:happy_ghast 12.5 -60 4.5 {UUID:[I;1,4,53,43],NoAI:1b,PersistenceRequired:1b,Rotation:[30f,0f]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:silverfish 12.5 -60 4.5 {UUID:[I;1,4,53,44],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:silverfish 12.5 -60 4.5 {UUID:[I;1,4,53,45],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:silverfish 12.5 -60 4.5 {UUID:[I;1,4,53,46],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:silverfish 12.5 -60 4.5 {UUID:[I;1,4,53,47],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-00350000002c mount 00000001-0000-0004-0000-00350000002b"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-00350000002d mount 00000001-0000-0004-0000-00350000002b"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-00350000002e mount 00000001-0000-0004-0000-00350000002b"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-00350000002f mount 00000001-0000-0004-0000-00350000002b"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:cow 3.5 -60 10.5 {UUID:[I;1,4,53,48],NoAI:1b,PersistenceRequired:1b,Age:-24000}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:silverfish 3.5 -60 10.5 {UUID:[I;1,4,53,49],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-003500000031 mount 00000001-0000-0004-0000-003500000030"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:donkey 7.5 -60 10.5 {UUID:[I;1,4,53,50],NoAI:1b,PersistenceRequired:1b,Age:-24000,Rotation:[60f,0f]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:silverfish 7.5 -60 10.5 {UUID:[I;1,4,53,51],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-003500000033 mount 00000001-0000-0004-0000-003500000032"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:llama 11.5 -60 10.5 {UUID:[I;1,4,53,52],NoAI:1b,PersistenceRequired:1b,Age:-24000,Rotation:[45f,0f]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:silverfish 11.5 -60 10.5 {UUID:[I;1,4,53,53],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-003500000035 mount 00000001-0000-0004-0000-003500000034"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:chicken 15.5 -60 10.5 {UUID:[I;1,4,53,54],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie_villager 15.5 -60 10.5 {UUID:[I;1,4,53,55],NoAI:1b,PersistenceRequired:1b,IsBaby:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-003500000037 mount 00000001-0000-0004-0000-003500000036"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:horse 3.5 -60 15.5 {UUID:[I;1,4,53,56],NoAI:1b,PersistenceRequired:1b,Age:-24000}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:silverfish 3.5 -60 15.5 {UUID:[I;1,4,53,57],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-003500000039 mount 00000001-0000-0004-0000-003500000038"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:camel 8.5 -60 15.5 {UUID:[I;1,4,53,58],NoAI:1b,PersistenceRequired:1b,Age:-24000,Rotation:[-40f,0f]}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:silverfish 8.5 -60 15.5 {UUID:[I;1,4,53,59],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:rabbit 8.5 -60 15.5 {UUID:[I;1,4,53,60],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-00350000003b mount 00000001-0000-0004-0000-00350000003a"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-00350000003c mount 00000001-0000-0004-0000-00350000003a"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:slime 14.5 -60 15.5 {UUID:[I;1,4,53,61],NoAI:1b,PersistenceRequired:1b,Size:2}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:silverfish 14.5 -60 15.5 {UUID:[I;1,4,53,62],NoAI:1b,PersistenceRequired:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-00350000003e mount 00000001-0000-0004-0000-00350000003d"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:pig 17.5 -60 4.5 {UUID:[I;1,4,53,63],NoAI:1b,PersistenceRequired:1b,Age:-24000}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "summon minecraft:zombie 17.5 -60 4.5 {UUID:[I;1,4,53,64],NoAI:1b,PersistenceRequired:1b,IsBaby:1b}"
+  },
+  {
+   "tick": 1,
+   "op": "command",
+   "command": "ride 00000001-0000-0004-0000-003500000040 mount 00000001-0000-0004-0000-00350000003f"
+  }
+ ]
+}

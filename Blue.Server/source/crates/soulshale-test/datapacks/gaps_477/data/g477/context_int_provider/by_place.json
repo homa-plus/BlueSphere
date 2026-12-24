@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:conditional",
+  "condition": {
+    "type": "minecraft:location_check",
+    "predicate": {
+      "position": {
+        "y": {
+          "min": -60.0,
+          "max": -59.0
+        }
+      }
+    }
+  },
+  "on_true": 3,
+  "on_false": 1
+}

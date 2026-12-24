@@ -1,0 +1,16 @@
+abi 1.0
+const form_limits::MAX_FORM_JSON: u32 = 262144
+struct BedrockPlayer size=120 align=8
+  size: u32 @0
+  xuid: Str @8
+  username: Str @24
+  java_name: Str @40
+  version: Str @56
+  language: Str @72
+  device_model: Str @88
+  device_os: i32 @104
+  ui_profile: i32 @108
+  input_mode: i32 @112
+struct Bedrock size=24 align=8
+  player(plugin:PluginId,player:Uuid)->Each<BedrockPlayer> [global] @8
+  send_form(plugin:PluginId,player:Uuid,json:Str)->u32 [global] @16

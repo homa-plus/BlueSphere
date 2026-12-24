@@ -1,0 +1,15 @@
+{
+  "description": "An arrow flies at a bamboo stalk beside its unmoved spot: it hits the collision box where the random offset moved it and stays stuck in it.",
+  "tier": "fast",
+  "region": [[0, -61, 0], [5, -56, 5]],
+  "ticks": 30,
+  "setup": [
+    {"op": "set", "pos": [2, -61, 2], "block": "minecraft:dirt"},
+    {"op": "set", "pos": [2, -60, 2], "block": "minecraft:bamboo"},
+    {"op": "set", "pos": [2, -59, 2], "block": "minecraft:bamboo"},
+    {"op": "set", "pos": [2, -58, 2], "block": "minecraft:bamboo"}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:arrow 0.5 -58.5 2.28 {Motion:[1.5,0.0,0.0]}"}
+  ]
+}

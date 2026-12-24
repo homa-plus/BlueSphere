@@ -1,0 +1,92 @@
+{
+  "description": "A sleeping client player sends moves (handlePlayerPositionChange while sleeping): a move of less than a block from its bed is ignored, a farther one teleports the client back; the player stays in its bed and keeps sleeping.",
+  "tier": "fast",
+  "time": 18000,
+  "sleep_state": true,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      10,
+      -57,
+      12
+    ]
+  ],
+  "ticks": 16,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        6
+      ],
+      "block": "minecraft:red_bed[facing=south,occupied=false,part=foot]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -60,
+        7
+      ],
+      "block": "minecraft:red_bed[facing=south,occupied=false,part=head]"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        4,
+        -60,
+        6
+      ],
+      "item": "minecraft:air"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4013333333333333c04da80000000000401e00000000000001",
+      "what": "MovePlayerPos 4.8 -59.3125 7.5 on_ground=True"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4012000000000000c04da80000000000402500000000000001",
+      "what": "MovePlayerPos 4.5 -59.3125 10.5 on_ground=True"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4012000000000000c04ca80000000000401e00000000000000",
+      "what": "MovePlayerPos 4.5 -57.3125 7.5 on_ground=False"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "description": "Gravity block duplication in Vanilla's order: sand whose box touches an overworld end portal as it lands beside it goes to the End in that tick (handlePortal right after its move) and still lands in the overworld (forceTickAfterTeleportToDuplicate); its copy lands on the End platform.",
+  "dimensions": true,
+  "dimension": "minecraft:the_end",
+  "rules": {"spawn_monsters": "false"},
+  "region": [[95, 45, -5], [105, 53, 5]],
+  "views": [{"dimension": "minecraft:overworld", "region": [[-1, -62, -1], [3, -57, 2]]}],
+  "ticks": 8,
+  "setup": [
+    {"op": "set", "pos": [0, -60, 0], "block": "minecraft:end_portal"}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:falling_block 1.45 -59.2 0.5 {BlockState:\"minecraft:sand\",Time:1,Motion:[0.0,-1.0,0.0]}"}
+  ]
+}

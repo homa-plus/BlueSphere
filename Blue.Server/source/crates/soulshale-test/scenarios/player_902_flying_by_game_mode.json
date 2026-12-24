@@ -1,0 +1,158 @@
+{
+  "description": "The client asks to fly (player_abilities with flying) in each game mode (#902): Vanilla takes it only where the abilities allow flying (ServerGamePacketListenerImpl.handlePlayerAbilities: flying && mayfly): survival and adventure stay on the ground, creative and spectator fly; the saved abilities after each request, stored into a probe chest.",
+  "tier": "fast",
+  "block_entities": true,
+  "region": [
+    [
+      -4,
+      -61,
+      -4
+    ],
+    [
+      7,
+      -55,
+      7
+    ]
+  ],
+  "ticks": 12,
+  "entities": [
+    {
+      "name": "s",
+      "type": "minecraft:player",
+      "pos": [
+        0.5,
+        -60.0,
+        0.5
+      ],
+      "client": true
+    },
+    {
+      "name": "a",
+      "type": "minecraft:player",
+      "pos": [
+        2.5,
+        -60.0,
+        0.5
+      ],
+      "game_mode": "adventure",
+      "client": true
+    },
+    {
+      "name": "c",
+      "type": "minecraft:player",
+      "pos": [
+        4.5,
+        -60.0,
+        0.5
+      ],
+      "game_mode": "creative",
+      "client": true
+    },
+    {
+      "name": "v",
+      "type": "minecraft:player",
+      "pos": [
+        6.5,
+        -60.0,
+        0.5
+      ],
+      "game_mode": "spectator",
+      "client": true
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 0 -60 -3 minecraft:chest"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace block 0 -60 -3 container.0 with minecraft:paper"
+    },
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "s",
+      "packet": "player_abilities",
+      "data": "02",
+      "what": "PlayerAbilities { flying: true }"
+    },
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "a",
+      "packet": "player_abilities",
+      "data": "02",
+      "what": "PlayerAbilities { flying: true }"
+    },
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "c",
+      "packet": "player_abilities",
+      "data": "02",
+      "what": "PlayerAbilities { flying: true }"
+    },
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "v",
+      "packet": "player_abilities",
+      "data": "02",
+      "what": "PlayerAbilities { flying: true }"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "data modify storage t:p s set from entity s abilities"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "data modify storage t:p a set from entity a abilities"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "data modify storage t:p c set from entity c abilities"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "data modify storage t:p v set from entity v abilities"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "c",
+      "packet": "player_abilities",
+      "data": "00",
+      "what": "PlayerAbilities { flying: false }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "v",
+      "packet": "player_abilities",
+      "data": "00",
+      "what": "PlayerAbilities { flying: false }"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "data modify storage t:p c2 set from entity c abilities"
+    },
+    {
+      "tick": 7,
+      "op": "command",
+      "command": "data modify storage t:p v2 set from entity v abilities"
+    },
+    {
+      "tick": 8,
+      "op": "command",
+      "command": "data modify block 0 -60 -3 Items[0].components.\"minecraft:custom_data\" set from storage t:p"
+    }
+  ]
+}

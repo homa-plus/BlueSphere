@@ -1,0 +1,161 @@
+# The `unsafe` keywords in the code of each crate (#915), checked by `cargo xtask lints`: a crate
+# may not gain any without a reason. When the count changes, add a line `# <new count>: <reason>`
+# below the crate's earlier ones: `+` what needs `unsafe` and why no safe way or existing safe
+# wrapper does, `-` what went. The lint fails while the last such line is not for the count.
+# A crate not named here has none and forbids it (`#![forbid(unsafe_code)]`).
+# 33: the allocators with their settings read before `main` (`alloc.rs`), the Windows console
+# (`terminal.rs`) and taking over an inherited process (`main.rs`).
+"crates/soulshale" = 33
+# 51: + the function pointer type of hosting 1.2's hang report (`HangReportFn`), a C ABI
+# callback the host calls; like every callback type of the ABI it cannot be a safe `fn`.
+# 56: + the five function pointer types of slots 1.2's player data store (`PlayerData*Fn`).
+# 55: shared byte views and the generator population callback.
+# 61: embedding entry, root functions and three callbacks.
+# 60: one shared immutable slice view and the population data callback.
+# 59: shared slice views and the location-aware permission callback.
+# 63: + the four function pointer types of slots 1.8's density functions (`Density*Fn`,
+# `GeneratorDensitiesFn`).
+# 64: + `GeneratorFeaturesFn` of slots 1.9's feature rules.
+# 74: + the ten function pointer types of the standard contracts (`services`: placeholders,
+# economy, groups, protection), C ABI callbacks the host calls.
+# 77: + the click callback (`players` 1.22), the chat renderer callback and its setter
+# (`events` 1.36).
+# 78: + the function pointer type of slots 1.10's generator spawn origin (`GeneratorSpawnFn`).
+# 79: + `GeneratorFeatureFactorsFn` of slots 1.11's per-chunk feature factors.
+# 80: + `GeneratorCarversFn` of slots 1.13's carver rules.
+# 81: + `HttpFn` of network 1.5's HTTP handlers of the game port.
+# 91: + the ten function pointer types of the audio provider (`soulshale.audio`), C ABI
+# callbacks the host calls.
+# 92: + `ResourcePackAddFn` of events 1.44, which offers packs to a client in configuration.
+# 93: + `HostedLockFn` of hosting 1.4: how the host takes a hosting plugin's lock and runs its call.
+# 95: + `FunctionFn` and `ReplyFn` of calls between plugins (`soulshale.interop`), the C ABI
+# callbacks that run a function and take its answer.
+# 96: + `ProtectionAreaFn` of services 1.2's area answers, a C ABI callback the host calls.
+"crates/soulshale-abi" = 96
+# 17: the floating point environment, prefetching and the FMA kernels (CPU instructions without a
+# safe function) and the counting allocator of the memory tests.
+"crates/soulshale-base" = 17
+# 14: the embedding FFI entry, shims, validated buffer access and callbacks.
+"crates/soulshale-embed" = 14
+# 3: the lender of the other worlds' levels that a world's command blocks reach while they run
+# (`LentLevels`): its erased lifetime, its use under the lock and sending it with the lock.
+"crates/soulshale-command-exec" = 3
+# 9: lending a world's `&mut` to another thread (way H, `lend.rs`, with the soundness argument
+# in its module docs): the cast back of a frame's address and the reads of live frames.
+# 8: - the read of a serving hold's own frame, which goes through the wrapper for registered frames.
+"crates/soulshale-handover" = 8
+# 15: + `pread`/`pwrite` of the WASI backend (positional file IO; std's WASI `FileExt` is
+# unstable).
+# 20: + the process inheritance (`process::inherit`) and the close-on-exec marks of a player
+# handover, moved from soulshale-base and soulshale-net.
+# 52: + the fatal fault handlers and the library loading (`fault`, `dylib`), moved from
+# soulshale-plugin-host (which lost 28); the four more are the WASI backend's `Library` and
+# the symbol lookup every backend offers.
+# 80: + the WASI build's allocator (`wasi/alloc.rs`): a global allocator over the C library's
+# `malloc`, its intrusive free lists and the thread key that returns them when a thread ends.
+# 81: + the WASI build's `sbrk` (`wasi/brk.rs`), exported unmangled in place of the C library's.
+# 93: + the stack samples of the watchdog's hang report (`native/stack/linux.rs`): the
+# real-time signal handler, `tgkill`, the interrupted `ucontext` and the unwinder's C API.
+# 94: + the status events of the web shell's page (`wasi/browser.rs`, `soulshale_web.event`).
+# 98: + the futex wait and wake of `thread::Event` and the two pointer steps of the lock-free
+# `thread::Inbox`: threads at the idle priority must never hold a lock a tick thread waits for
+# (priority inversion), and std offers neither a futex nor a lock-free list.
+# 99: + `thread::leave_idle`: std has no call for the scheduling class of another thread.
+"crates/soulshale-platform" = 99
+# 125: + the SDK's player data store (`slots::player_data`): its five C callbacks and the
+# reads of the host's records and sinks in them.
+# 134: + the generator's optional biome lookup and population (`slots::Generator`): their
+# three C callbacks, the reads of the host's block entity records and the population sink.
+# 135: + the read of the generator id a world passes (`GenWorldView::generator_id`).
+# 144: + density functions (`slots::density_function`, `Generator::densities`): their four C
+# callbacks, the reads of the host's grid and output array and the push to its sink.
+# 147: + feature rules (`Generator::feature_rules`): their C callback, the read of the host's
+# sink and the push to it.
+# 146: - a persistent data read that `DataHolder` now shares.
+# 159: + the reads of the host's lists and strings in boss bar and scoreboard records
+# (`raw::slice` and its five uses, two names, one string copy) and the self-clearing
+# metadata's C event callback with its two reads.
+# 192: + the standard contracts (`services`): the C callbacks of placeholder, economy, groups
+# and protection providers and the groups listener, the reads of the host's arguments and
+# sinks in them, and the boxes they free when the host lets go.
+# 190: - `raw::slice`: lent lists are read through soulshale-abi's `Items::as_slice`.
+# 196: + the click callback's trampoline and the read of its box and payload; the chat
+# renderer's trampoline, the read of its request and the call of the host's setter and text out.
+# 198: + the generator's spawn origin (`Generator::spawn`): its C callback and the write of
+# the host's position.
+# 200: + per-chunk feature factors (`ChunkGenerator::feature_factors`): their C callback and the
+# write to the host's output array.
+# 201: + the read of a populate area's structure boxes (`GenChunkView::structures`).
+# 204: + carver rules (`ChunkGenerator::carver_rules`): their C callback, the read of its
+# arguments and the push of each rule to the host's sink.
+# 233: + the audio provider (`audio.rs`): its eleven C callbacks with the reads of their
+# records, strings and bytes, the writes to the host's outputs and sink, and its box.
+# 234: + the call of the host's `ResourcePacksOut::add` (`event/packs.rs`).
+# 235: + reading the strings of `server::version`.
+# 261: + the C callbacks of context goals, HTTP handlers, registry changes and the permission
+# provider with a location, with the reads of their arguments and the write of a changed entry;
+# the test of a recipe's record reads its lists.
+# 264: + the stand-in for the host in the tests of the chunk calls (`chunk/tests.rs`): it writes
+# through a read's records, reads a write's and calls the byte sink.
+# 362: + the calls of the raw functions that take pointers, which are `unsafe fn` since SDK 2.0: one
+# block per call, where the record is built from borrowed values; `Value::from_raw`; the callbacks of
+# the structure transformers (`event/structures.rs`).
+# 363: + the call of `chunks.capture_read` in `ChunkCapture::read`.
+# 368: + area protection (`services/area.rs`): the provider's registration and C callback with its data
+# and the host's masks, and the box taken back when the host refuses it, like the other contracts.
+# 385: + functions plugins offer each other (`calls/`): the three C callbacks with the reads of their
+# records, the calls that pass borrowed bytes, and the reads of the listed functions, whose records
+# may be longer than this SDK's.
+"crates/soulshale-plugin" = 385
+# 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
+# 29: + the test level that answers a plugin's chunk calls (`chunk_batch/sdk_tests.rs`): the
+# host's `read_batch` and `write_batch`, as `chunks.rs` calls them for a world.
+# 30: + `chunks.capture_read` reads the plugin's record through `read_batch`, as `chunks.read`.
+"crates/soulshale-plugin-bridge" = 30
+# 157: + the calls into a plugin's player data store and the push of its player list
+# (`player_data.rs`).
+# 166: + the calls into a plugin's density functions (create, sample, destroy), the call of a
+# generator's `densities` and the push of its records with the reads of their strings
+# (`density.rs`).
+# 171: + the call of a generator's `features` and the push of its feature rule records with
+# the reads of their strings (`generator.rs`).
+# 186: + the calls into the providers and listeners of the standard contracts and the push
+# of a provider's group names (`api/services.rs`).
+# 191: + the chat renderer slot, the handler's context it reads and the renderer call; the
+# click callback call.
+# 192: + the call of a generator's spawn origin (`GeneratorInstance::spawn`).
+# 193: + the call of a generator's `feature_factors` (`generator.rs`).
+# 198: + the call of a generator's `carver_rules` and its sink `push_carver_rule` with the
+# reads of the record and its carver name (`generator.rs`).
+# 199: + the call of an HTTP handler of the game port (`http.rs`).
+# 232: + the calls into the audio provider and the reads of the consumers' strings
+# (`api/audio.rs`, `audio.rs`), and the fake provider of their test (`api/audio_tests.rs`).
+# 233: + `ResourcePacksOut::add` and its reads of the plugin's texts (`events/packs.rs`);
+# `enable` and `disable` are called in one place each (`switch.rs`).
+# 245: + the wait for a hosting plugin's lock (`wait_lock`): the read of its record and holder,
+# the calls of its two functions, the callback's context before and after the wait, and the C
+# functions of a lock in its tests.
+# 247: + the permission provider of `permissions_tests.rs`: a provider is an
+# `unsafe extern "C" fn` by the plugin interface and reads the node and output it gets.
+# 285: + calls between plugins (`interop/`): the call of a provider's function and of a caller's
+# reply, the reads of their C records and of a child's rights, the two tasks of a later call with
+# their boxes, and in the tests the C functions of providers, callers and event handlers.
+# 286: + the C event handler of the `HANDLERS_CHANGED` test, which reads the record it is lent.
+# 295: + the calls of a protection provider's two C functions for `may_area` and, in its tests,
+# a provider in C functions of its own.
+"crates/soulshale-plugin-host" = 295
+# 23: + reading the configuration event and its call of `ResourcePacksOut::add`.
+"crates/soulshale-plugin-host/tests/plugins/conformance" = 23
+# 3: the allocator setting jemalloc reads by symbol name and the two steps of taking over an
+# inherited process and its sockets.
+"crates/soulshale-proxy" = 3
+# 2: what stayed after the plugin bridge (27) moved to soulshale-plugin-bridge.
+# 3: + the read of the ticking thread's waiting worlds that its plugin calls reach
+# (`world/idle.rs`, registered for the scope of the tick).
+"crates/soulshale-server" = 3
+# 2: reading a section a holder keeps alive through its raw pointer (`chunks/holders.rs`).
+"crates/soulshale-world" = 2
+# 2: the AVX2 noise kernel and its gather instruction (`noise/perlin.rs`).
+"crates/soulshale-worldgen" = 2
+# 6: the C function table one plugin offers another (`Greeter`), its call and its buffer.
+"examples/service" = 6

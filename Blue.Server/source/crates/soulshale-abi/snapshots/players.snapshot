@@ -1,0 +1,236 @@
+abi 1.29
+type ClickCallbackFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,player:Uuid,payload:Str,)->Status
+const sound_source::MASTER: u32 = 0
+const sound_source::MUSIC: u32 = 1
+const sound_source::RECORD: u32 = 2
+const sound_source::WEATHER: u32 = 3
+const sound_source::BLOCK: u32 = 4
+const sound_source::HOSTILE: u32 = 5
+const sound_source::NEUTRAL: u32 = 6
+const sound_source::PLAYER: u32 = 7
+const sound_source::AMBIENT: u32 = 8
+const sound_source::VOICE: u32 = 9
+const sound_source::UI: u32 = 10
+const sound_source::ANY: u32 = 4294967295
+const player_flag::ON_GROUND: u32 = 1
+const player_flag::SPRINTING: u32 = 2
+const player_flag::SNEAKING: u32 = 4
+const player_flag::SWIMMING: u32 = 8
+const player_flag::FALL_FLYING: u32 = 16
+const player_flag::PASSENGER: u32 = 32
+const player_flag::DETAILED: u32 = 65536
+const player_flag::FLYING: u32 = 131072
+const player_flag::AWAITING_TELEPORT: u32 = 262144
+const player_flag::CLIENT_LOADED: u32 = 524288
+const input_key::FORWARD: u32 = 1
+const input_key::BACKWARD: u32 = 2
+const input_key::LEFT: u32 = 4
+const input_key::RIGHT: u32 = 8
+const input_key::JUMP: u32 = 16
+const input_key::SHIFT: u32 = 32
+const input_key::SPRINT: u32 = 64
+const client_edition::JAVA: u32 = 0
+const client_edition::BEDROCK: u32 = 1
+const client_flag::TRANSLATED: u32 = 1
+const client_flag::VIRTUAL: u32 = 2
+const input_mode::UNKNOWN: u32 = 0
+const input_mode::MOUSE: u32 = 1
+const input_mode::TOUCH: u32 = 2
+const input_mode::GAMEPAD: u32 = 3
+const input_mode::MOTION_CONTROLLER: u32 = 4
+const position_flag::ALIVE: u32 = 1
+const position_flag::SPECTATOR: u32 = 2
+const sign_flag::GLOWING: u32 = 1
+const sign_flag::HANGING: u32 = 2
+const equipment_slot::MAINHAND: u32 = 0
+const equipment_slot::OFFHAND: u32 = 1
+const equipment_slot::FEET: u32 = 2
+const equipment_slot::LEGS: u32 = 3
+const equipment_slot::CHEST: u32 = 4
+const equipment_slot::HEAD: u32 = 5
+const equipment_slot::BODY: u32 = 6
+const equipment_slot::SADDLE: u32 = 7
+const profile_flag::TEXTURES: u32 = 1
+const profile_flag::CACHED: u32 = 2
+struct ChatSpec size=96 align=8
+  size: u32 @0
+  chat_type: Str @8
+  message: Text @24
+  sender: Text @48
+  target: Text @72
+struct TitleSpec size=72 align=8
+  size: u32 @0
+  title: Text @8
+  subtitle: Text @32
+  fade_in_ticks: i32 @56
+  stay_ticks: i32 @60
+  fade_out_ticks: i32 @64
+struct SoundSpec size=72 align=8
+  size: u32 @0
+  sound: Str @8
+  source: u32 @24
+  pos: Vec3 @32
+  volume: f32 @56
+  pitch: f32 @60
+  seed: i64 @64
+struct ParticleSpec size=88 align=8
+  size: u32 @0
+  particle: Str @8
+  pos: Vec3 @24
+  delta: Vec3 @48
+  speed: f32 @72
+  count: i32 @76
+  force: Bool @80
+struct PlayerInfo size=24 align=4
+  size: u32 @0
+  world: WorldHandle @4
+  game_mode: u32 @12
+  op_level: u32 @16
+  ping: i32 @20
+struct ClientInfo size=104 align=8
+  size: u32 @0
+  edition: u32 @4
+  protocol: i32 @8
+  flags: u32 @12
+  input_mode: u32 @16
+  device_os: i32 @20
+  version: Str @24
+  brand: Str @40
+  address: Str @56
+  virtual_host: Str @72
+  handshake_host: Str @88
+struct ClientMod size=40 align=8
+  size: u32 @0
+  name: Str @8
+  properties: Items<ModProperty> @24
+struct ModProperty size=32 align=8
+  key: Str @0
+  value: Str @16
+struct PlayerState size=136 align=8
+  size: u32 @0
+  flags: u32 @4
+  pos: Vec3 @8
+  bounds: Aabb @32
+  velocity: Vec3 @80
+  yaw: f32 @104
+  pitch: f32 @108
+  fall_distance: f64 @112
+  attack_strength: f32 @120
+  input: u32 @124
+  teleport_id: i32 @128
+struct BlockChange size=16 align=4
+  pos: BlockPos @0
+  state: BlockState @12
+struct SignSpec size=64 align=8
+  size: u32 @0
+  front: Items<Text> @8
+  back: Items<Text> @24
+  color: Str @40
+  flags: u32 @56
+struct EquipmentItem size=16 align=8
+  slot: u32 @0
+  stack: ItemStack @8
+struct ResourcePackSpec size=88 align=8
+  size: u32 @0
+  id: Uuid @8
+  url: Str @24
+  hash: Str @40
+  prompt: Text @56
+  required: Bool @80
+struct PlayTimes size=40 align=8
+  size: u32 @0
+  played_before: Bool @4
+  first_played: i64 @8
+  last_played: i64 @16
+  last_login: i64 @24
+  last_seen: i64 @32
+struct PlayerPosition size=96 align=8
+  size: u32 @0
+  player: Uuid @8
+  world: WorldHandle @24
+  pos: Vec3 @32
+  eye: Vec3 @56
+  yaw: f32 @80
+  pitch: f32 @84
+  flags: u32 @88
+struct ClickCallbackSpec size=56 align=8
+  size: u32 @0
+  run: ClickCallbackFn @8
+  drop: Option<DropFn> @16
+  user: *mutc_void @24
+  uses: u32 @32
+  ttl_seconds: u32 @36
+  player: Uuid @40
+struct KnownPlayer size=48 align=8
+  size: u32 @0
+  player: Uuid @8
+  name: Str @24
+  last_seen: i64 @40
+struct Players size=544 align=8
+  online(plugin:PluginId)->Each<Uuid> [global] @8
+  find(plugin:PluginId,name:Str)->Uuid [global] @16
+  name(plugin:PluginId,player:Uuid)->Str [global] @24
+  info(plugin:PluginId,player:Uuid)->PlayerInfo [global] @32
+  client(plugin:PluginId,player:Uuid)->Each<ClientInfo> [global] @40
+  send_message(plugin:PluginId,player:Uuid,message:Text) [global] @48
+  send_action_bar(plugin:PluginId,player:Uuid,text:Text) [global] @56
+  send_title(plugin:PluginId,player:Uuid,title:In<TitleSpec>) [global] @64
+  set_tab_list(plugin:PluginId,player:Uuid,header:Text,footer:Text) [global] @72
+  play_sound(plugin:PluginId,player:Uuid,sound:In<SoundSpec>) [global] @80
+  stop_sound(plugin:PluginId,player:Uuid,sound:Str,source:u32) [global] @88
+  spawn_particle(plugin:PluginId,player:Uuid,particles:In<ParticleSpec>) [global] @96
+  kick(plugin:PluginId,player:Uuid,reason:Text) [global] @104
+  transfer(plugin:PluginId,player:Uuid,host:Str,port:u32) [global] @112
+  move_to(plugin:PluginId,player:Uuid,to:In<Location>) [global] @120
+  saved_data(plugin:PluginId,player:Uuid)->Bytes [global] @128
+  save_data(plugin:PluginId,player:Uuid,nbt:Bytes) [global] @136
+  state(ctx:Ctx,player:Uuid)->PlayerState [read(player)] @144
+  statistic(ctx:Ctx,player:Uuid,name:Str)->i32 [read(player)] @152
+  set_statistic(ctx:Ctx,player:Uuid,name:Str,value:i32) [write(player)] @160
+  advancement_done(ctx:Ctx,player:Uuid,advancement:Str)->Bool [read(player)] @168
+  set_advancement(ctx:Ctx,player:Uuid,advancement:Str,criterion:Str,granted:Bool) [write(player)] @176
+  set_entity_hidden(ctx:Ctx,player:Uuid,entity:Uuid,hidden:Bool) [write(player)] @184
+  show_dialog(ctx:Ctx,player:Uuid,dialog:Str) [write(player)] @192
+  clear_dialog(ctx:Ctx,player:Uuid) [write(player)] @200
+  chat(ctx:Ctx,player:Uuid,text:Str) [write(player)] @208
+  send_block_changes(plugin:PluginId,player:Uuid,changes:Items<BlockChange>) [global] @216
+  send_sign(plugin:PluginId,player:Uuid,pos:BlockPos,sign:In<SignSpec>) [global] @224
+  send_equipment(plugin:PluginId,player:Uuid,entity:i32,items:Items<EquipmentItem>) [global] @232
+  push_resource_pack(plugin:PluginId,player:Uuid,pack:In<ResourcePackSpec>) [global] @240
+  pop_resource_pack(plugin:PluginId,player:Uuid,id:Uuid,all:Bool) [global] @248
+  set_list_name(plugin:PluginId,player:Uuid,name:Text) [global] @256
+  set_list_order(plugin:PluginId,player:Uuid,order:i32) [global] @264
+  cooldown(ctx:Ctx,player:Uuid,group:Str)->i32 [read(player)] @272
+  set_cooldown(ctx:Ctx,player:Uuid,group:Str,ticks:i32) [write(player)] @280
+  open_book(ctx:Ctx,player:Uuid,book:ItemStack) [write(player)] @288
+  open_sign(ctx:Ctx,player:Uuid,pos:BlockPos,front:Bool) [write(player)] @296
+  play_times(plugin:PluginId,player:Uuid)->PlayTimes [global] @304
+  set_profile(ctx:Ctx,player:Uuid,name:Str,properties:Str) [write(player)] @312
+  open_merchant(ctx:Ctx,player:Uuid,merchant:Uuid,force:Bool) [write(player)] @320
+  sent_chunks(ctx:Ctx,player:Uuid)->Each<i64> [read(player)] @328
+  position(plugin:PluginId,player:Uuid)->PlayerPosition [global] @336
+  positions(plugin:PluginId)->Each<PlayerPosition> [global] @344
+  set_display_name(plugin:PluginId,player:Uuid,name:Text) [global] @352
+  profile_properties(plugin:PluginId,player:Uuid)->Str [global] @360
+  load_data(ctx:Ctx,player:Uuid) [write(player)] @368
+  refresh(ctx:Ctx,player:Uuid,respawn:Bool) [write(player)] @376
+  save_live(ctx:Ctx,player:Uuid) [write(player)] @384
+  known(plugin:PluginId)->Each<KnownPlayer> [global] @392
+  send_chat(plugin:PluginId,player:Uuid,chat:In<ChatSpec>) [global] @400
+  delete_chat(plugin:PluginId,player:Uuid,signature:Bytes) [global] @408
+  resend_inventory(ctx:Ctx,player:Uuid) [write(player)] @416
+  request_respawn(ctx:Ctx,player:Uuid) [write(player)] @424
+  spectator_target(ctx:Ctx,player:Uuid)->Uuid [read(player)] @432
+  move_now(ctx:Ctx,player:Uuid,to:In<Location>) [host] @440
+  hidden_by_default(plugin:PluginId)->Each<Uuid> [global] @448
+  item_use_hand(plugin:PluginId,player:Uuid)->i32 [global] @456
+  find_known(plugin:PluginId,name:Str)->Each<KnownPlayer> [global] @464
+  lookup_profile(plugin:PluginId,name:Str,id:Uuid,flags:u32)->Str [global] @472
+  click_callback(plugin:PluginId,spec:In<ClickCallbackSpec>)->u64 [host] @480
+  display_name(plugin:PluginId,player:Uuid)->Str [global] @488
+  list_name(plugin:PluginId,player:Uuid)->Str [global] @496
+  records(ctx:Ctx,player:Uuid)->Str [read(player)] @504
+  can_see(plugin:PluginId,viewer:Uuid,entity:Uuid)->Bool [global] @512
+  hidden_from(plugin:PluginId,viewer:Uuid)->Each<Uuid> [global] @520
+  client_mods(plugin:PluginId,player:Uuid)->Each<ClientMod> [global] @528
+  data_on_disk(plugin:PluginId,player:Uuid)->Bool [global] @536

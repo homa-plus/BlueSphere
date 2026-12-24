@@ -1,0 +1,44 @@
+{
+  "description": "Natural spawning with only a spectator in the world (#507, a spectator flying past a pillager outpost): with spectators_generate_chunks the spectator's chunk counts for DistanceManager.hasPlayersNearby, so the chunks within five of it are spawning chunks (shuffled with the level random, inhabited time), but no mob spawns there: the local mob cap and the nearest player leave spectators out.",
+  "tier": "fast",
+  "dimensions": true,
+  "level_rng": true,
+  "difficulty": "normal",
+  "time": 6000,
+  "rules": {
+    "spawn_mobs": "true",
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -8,
+      -61,
+      -8
+    ],
+    [
+      23,
+      -55,
+      23
+    ]
+  ],
+  "ticks": 30,
+  "entities": [
+    {
+      "name": "ghost",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -50.0,
+        8.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "gamemode spectator @a"
+    }
+  ]
+}

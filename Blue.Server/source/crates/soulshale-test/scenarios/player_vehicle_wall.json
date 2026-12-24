@@ -1,0 +1,94 @@
+{
+  "description": "A client player steers a boat against a stone wall with move_vehicle packets: a move that ends slightly inside the wall and a move through it go back, a move along the free side is taken.",
+  "tier": "fast",
+  "dimensions": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -16,
+      -61,
+      -16
+    ],
+    [
+      31,
+      -56,
+      31
+    ]
+  ],
+  "ticks": 12,
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "fill 6 -60 0 6 -58 5 minecraft:stone"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:oak_boat 4.5 -60 2.5 {Rotation:[-90f,0f]}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "ride alex mount @e[type=minecraft:oak_boat,limit=1]"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_vehicle",
+      "data": "401399999999999ac04e0000000000004004000000000000c2b400000000000001",
+      "what": "MoveVehicle { 4.9 -60.0 2.5 }"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_vehicle",
+      "data": "4015666666666666c04e0000000000004004000000000000c2b400000000000001",
+      "what": "MoveVehicle { 5.35 -60.0 2.5 }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_vehicle",
+      "data": "401c000000000000c04e0000000000004004000000000000c2b400000000000001",
+      "what": "MoveVehicle { 7.0 -60.0 2.5 }"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_vehicle",
+      "data": "4021000000000000c04e0000000000004004000000000000c2b400000000000001",
+      "what": "MoveVehicle { 8.5 -60.0 2.5 }"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_vehicle",
+      "data": "4014000000000000c04e0000000000004004000000000000c2b400000000000001",
+      "what": "MoveVehicle { 5.0 -60.0 2.5 }"
+    }
+  ]
+}

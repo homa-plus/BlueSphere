@@ -1,0 +1,156 @@
+{
+  "description": "Lava in the Overworld (drop-off 2, tick delay 30, slower rising levels with the level random) flows down an irregular hill until it settles, then its source is removed and the flow drains in Vanilla's order and pace.",
+  "tier": "fast",
+  "world": {
+    "seed": 225,
+    "layers": [
+      [
+        "minecraft:bedrock",
+        1
+      ],
+      [
+        "minecraft:stone",
+        3
+      ]
+    ]
+  },
+  "level_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      23,
+      -51,
+      15
+    ]
+  ],
+  "ticks": 1400,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        2
+      ],
+      "to": [
+        23,
+        -52,
+        13
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        1,
+        -52,
+        3
+      ],
+      "to": [
+        3,
+        -52,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        4,
+        -53,
+        3
+      ],
+      "to": [
+        4,
+        -52,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        5,
+        -55,
+        3
+      ],
+      "to": [
+        7,
+        -52,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        8,
+        -56,
+        3
+      ],
+      "to": [
+        9,
+        -52,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        10,
+        -57,
+        3
+      ],
+      "to": [
+        13,
+        -52,
+        12
+      ],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [
+        14,
+        -60,
+        3
+      ],
+      "to": [
+        22,
+        -52,
+        12
+      ],
+      "block": "minecraft:air"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "place",
+      "pos": [
+        1,
+        -52,
+        7
+      ],
+      "block": "minecraft:lava"
+    },
+    {
+      "tick": 600,
+      "op": "place",
+      "pos": [
+        1,
+        -52,
+        7
+      ],
+      "block": "minecraft:air"
+    }
+  ]
+}

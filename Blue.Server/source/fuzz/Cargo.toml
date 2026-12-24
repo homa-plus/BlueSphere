@@ -1,0 +1,127 @@
+# Fuzz targets for the input decoders (SEC-01..07). Not a member of the main workspace: it needs a
+# nightly toolchain and libFuzzer. Run with `cargo +nightly fuzz run <target>` from the repository
+# root; see `docs/development.md`.
+[package]
+name = "soulshale-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+soulshale-data = { path = "../crates/soulshale-data" }
+soulshale-datafix = { path = "../crates/soulshale-datafix" }
+soulshale-multiversion = { path = "../crates/soulshale-multiversion" }
+soulshale-nbt = { path = "../crates/soulshale-nbt" }
+soulshale-protocol = { path = "../crates/soulshale-protocol" }
+
+# Its own workspace, so the main workspace never builds it.
+[workspace]
+
+[profile.release]
+debug = 1
+# An overflow in a length or an index is a finding, not a silent wrong value.
+overflow-checks = true
+
+[[bin]]
+name = "nbt_read"
+path = "fuzz_targets/nbt_read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "snbt_parse"
+path = "fuzz_targets/snbt_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame_decode"
+path = "fuzz_targets/frame_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "frame_roundtrip"
+path = "fuzz_targets/frame_roundtrip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "packet_handshake"
+path = "fuzz_targets/packet_handshake.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "packet_status"
+path = "fuzz_targets/packet_status.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "packet_login"
+path = "fuzz_targets/packet_login.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "packet_configuration"
+path = "fuzz_targets/packet_configuration.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "packet_play"
+path = "fuzz_targets/packet_play.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "item_components"
+path = "fuzz_targets/item_components.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_json"
+path = "fuzz_targets/text_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "multiversion_serverbound"
+path = "fuzz_targets/multiversion_serverbound.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "multiversion_clientbound"
+path = "fuzz_targets/multiversion_clientbound.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "record_upgrade"
+path = "fuzz_targets/record_upgrade.rs"
+test = false
+doc = false
+bench = false

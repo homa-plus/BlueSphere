@@ -1,0 +1,11 @@
+{
+  "description": "A saved world whose chunks stopped at intermediate statuses (initialize_light, terrain, biomes, structure_starts; snapshots/worldgen_partial_chunks, generated around chunk 0, -14 and cut) resumes: the missing statuses are generated and the chunks decorated one at a time like the recorder does (#734). Far from the spawn, whose search decorates in Vanilla's own order.",
+  "tier": "fast",
+  "world": {
+    "seed": 9069409708580573944,
+    "snapshot": "snapshots/worldgen_partial_chunks",
+    "unordered_ticks": true
+  },
+  "region": [[-32, 100, -320], [31, 150, -257]],
+  "ticks": 1
+}

@@ -1,0 +1,121 @@
+{
+  "description": "A sprinting player runs over the edge of a pit while its client still reports it on the ground, then drops an item. Entity.checkSupportingBlock finds no block below the box at the new position and, since the last check found one, looks again with the box shifted back by the move: mainSupportingBlockPos stays the block at the edge, so getOnPosLegacy is that block's column and the sprint particle draws its position from the player's random (the block straight below the feet is air). The frames hold the player's random; the dropped item's random motion shows it too. On the server with all dimensions.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "dimensions": true,
+  "player_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      4,
+      -64,
+      3
+    ],
+    [
+      12,
+      -56,
+      12
+    ]
+  ],
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        4,
+        -63,
+        8
+      ],
+      "to": [
+        12,
+        -61,
+        12
+      ],
+      "block": "minecraft:air"
+    }
+  ],
+  "ticks": 20,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:stone",
+          4
+        ]
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_command",
+      "target": "p",
+      "data": "000100",
+      "what": "PlayerCommand { action: StartSprinting }"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000401800000000000001",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 6.0, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000401a66666666666601",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 6.6, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000401ccccccccccccd01",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 7.2, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000401f33333333333301",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 7.8, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e0000000000004020cccccccccccd01",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 8.4, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "0400000000000000000000",
+      "what": "PlayerAction { action: DropItem, pos: [0, 0, 0], direction: 0, sequence: 0 }"
+    }
+  ]
+}

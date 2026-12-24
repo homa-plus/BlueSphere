@@ -1,0 +1,56 @@
+abi 1.4
+const recipe_type::UNKNOWN: u32 = 0
+const recipe_type::SHAPED: u32 = 1
+const recipe_type::SHAPELESS: u32 = 2
+const recipe_type::TRANSMUTE: u32 = 3
+const recipe_type::SMELTING: u32 = 4
+const recipe_type::BLASTING: u32 = 5
+const recipe_type::SMOKING: u32 = 6
+const recipe_type::CAMPFIRE_COOKING: u32 = 7
+const recipe_type::STONECUTTING: u32 = 8
+const recipe_type::SMITHING_TRANSFORM: u32 = 9
+const recipe_type::SMITHING_TRIM: u32 = 10
+const recipe_type::BREWING: u32 = 11
+const recipe_category::UNKNOWN: u32 = 0
+const recipe_category::BUILDING: u32 = 1
+const recipe_category::REDSTONE: u32 = 2
+const recipe_category::EQUIPMENT: u32 = 3
+const recipe_category::MISC: u32 = 4
+const recipe_category::FOOD: u32 = 5
+const recipe_category::BLOCKS: u32 = 6
+const choice_kind::UNKNOWN: u32 = 0
+const choice_kind::ITEM: u32 = 1
+const choice_kind::TAG: u32 = 2
+const choice_kind::STACK: u32 = 3
+struct RecipeChoice size=24 align=8
+  kind: u32 @0
+  key: Str @8
+struct RecipeIngredient size=16 align=8
+  choices: Items<RecipeChoice> @0
+struct PatternKey size=24 align=8
+  symbol: u32 @0
+  ingredient: RecipeIngredient @8
+struct Recipe size=136 align=8
+  size: u32 @0
+  key: Str @8
+  recipe_type: u32 @24
+  category: u32 @28
+  group: Str @32
+  result: ItemStack @48
+  pattern: Items<Str> @56
+  keys: Items<PatternKey> @72
+  ingredients: Items<RecipeIngredient> @88
+  experience: f32 @104
+  cooking_time: i32 @108
+  show_notification: Bool @112
+  trim_pattern: Str @120
+struct Recipes size=80 align=8
+  list(plugin:PluginId)->Each<Str> [global] @8
+  info(plugin:PluginId,key:Str)->Each<Recipe> [global] @16
+  add(plugin:PluginId,recipe:In<Recipe>)->Bool [global] @24
+  remove(plugin:PluginId,key:Str)->Bool [global] @32
+  discover(ctx:Ctx,player:Uuid,key:Str,discovered:Bool)->Bool [write(player)] @40
+  discovered(ctx:Ctx,player:Uuid)->Each<Str> [read(player)] @48
+  clear(plugin:PluginId) [global] @56
+  craft(ctx:Ctx,world:WorldHandle,grid:Items<ItemStack>)->Each<ItemStack> [read(world)] @64
+  craft_recipe(ctx:Ctx,world:WorldHandle,grid:Items<ItemStack>)->Str [read(world)] @72

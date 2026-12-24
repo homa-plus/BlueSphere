@@ -1,0 +1,19 @@
+{"format":1,
+"region":[[60,-61,0],[79,-60,8]],
+"palette":[
+"minecraft:grass_block[snowy=false]",
+"minecraft:air"],
+"frames":[
+{"tick":0,"blocks":[180,0,180,1],"block_ticks":[],"fluid_ticks":[],"entities":[]},
+{"tick":1,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[]},
+{"tick":2,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[]},
+{"tick":3,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[],"feedback":["/setblock 127 -61 0 minecraft:oak_fence","msg {\"translate\":\"commands.setblock.success\",\"with\":[127,-61,0]}","result true 1","/execute if block 127 -61 0 minecraft:oak_fence[east=true]","msg {\"translate\":\"commands.execute.conditional.pass\"}","result true 1"]},
+{"tick":4,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[]},
+{"tick":5,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[]},
+{"tick":6,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[],"feedback":["/fill 120 -61 4 300 -61 4 minecraft:gold_block keep","result false 0","msg {\"text\":\"\",\"extra\":[{\"translate\":\"commands.fill.failed\"}],\"color\":\"red\"}","/execute if block 200 -61 4 minecraft:grass_block","msg {\"translate\":\"commands.execute.conditional.pass\"}","result true 1"]},
+{"tick":7,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[]},
+{"tick":8,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[]},
+{"tick":9,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[],"feedback":["/fill 120 -61 8 300 -61 8 minecraft:diamond_block replace minecraft:grass_block","msg {\"translate\":\"commands.fill.success\",\"with\":[181]}","result true 181","/execute if block 200 -61 8 minecraft:diamond_block","msg {\"translate\":\"commands.execute.conditional.pass\"}","result true 1"]},
+{"tick":10,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[]},
+{"tick":11,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[]},
+{"tick":12,"changes":[],"block_ticks":[],"fluid_ticks":[],"entities":[]}]}

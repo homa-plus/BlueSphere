@@ -1,0 +1,262 @@
+{
+  "description": "Riptide hit before the pose update (#793): two players in the rain launch with Riptide II tridents, one at a cow it touches on the first spin tick, one at an iron golem a few blocks ahead; checkAutoSpinAttack runs in aiStep before updatePlayerPose, so the first never shows the spin pose and the second stands again on the tick of its hit. The pose shows in the box height: a command before every tick tests the volume 1 to 2 blocks above each player's feet (standing box 1.8 high, spin box 0.6).",
+  "tier": "fast",
+  "rules": {
+    "spawn_monsters": "false",
+    "advance_weather": "false"
+  },
+  "weather": "rain",
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      31,
+      -30,
+      15
+    ]
+  ],
+  "ticks": 40,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        2.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        -90,
+        -10
+      ]
+    },
+    {
+      "name": "near",
+      "type": "minecraft:cow",
+      "pos": [
+        3.6,
+        -60.0,
+        4.5
+      ],
+      "seed": 7931
+    },
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "pos": [
+        2.5,
+        -60.0,
+        11.5
+      ],
+      "rot": [
+        -90,
+        -10
+      ]
+    },
+    {
+      "name": "far",
+      "type": "minecraft:iron_golem",
+      "pos": [
+        8.5,
+        -60.0,
+        11.5
+      ],
+      "seed": 7932
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "execute as @e[type=!minecraft:player] run data merge entity @s {NoAI:1b,PersistenceRequired:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "use_item",
+      "entity": "steve",
+      "item": "minecraft:trident",
+      "components": "{\"minecraft:enchantments\": {\"minecraft:riptide\": 2}}"
+    },
+    {
+      "tick": 2,
+      "op": "use_item",
+      "entity": "alex",
+      "item": "minecraft:trident",
+      "components": "{\"minecraft:enchantments\": {\"minecraft:riptide\": 2}}"
+    },
+    {
+      "tick": 15,
+      "op": "release_item",
+      "entity": "steve"
+    },
+    {
+      "tick": 15,
+      "op": "release_item",
+      "entity": "alex"
+    },
+    {
+      "tick": 15,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 15,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 16,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 16,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 17,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 17,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 18,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 18,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 19,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 19,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 20,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 20,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 21,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 21,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 22,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 22,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 23,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 23,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 24,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 24,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 25,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 25,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 26,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 26,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 27,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 27,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 28,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 28,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 29,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 29,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 30,
+      "op": "command",
+      "command": "execute as @a[name=steve] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    },
+    {
+      "tick": 30,
+      "op": "command",
+      "command": "execute as @a[name=alex] at @s positioned ~-0.5 ~1 ~-0.5 if entity @s[dx=0,dy=0,dz=0]"
+    }
+  ],
+  "feedback": true
+}

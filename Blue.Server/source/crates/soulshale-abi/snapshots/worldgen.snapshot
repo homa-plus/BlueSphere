@@ -1,0 +1,11 @@
+abi 1.0
+type TransformBlockFn = unsafeextern"C"fn(user:*mutc_void,pos:BlockPos,current:BlockState,world:BlockState,out:*mutBlockState,)->Status
+type TransformEntityFn = unsafeextern"C"fn(user:*mutc_void,data:Str,data_out:*constTextOut,keep:*mutBool,)->Status
+struct StructureTransformer size=40 align=8
+  size: u32 @0
+  user: *mutc_void @8
+  block: Option<TransformBlockFn> @16
+  entity: Option<TransformEntityFn> @24
+  drop: Option<DropFn> @32
+struct Worldgen size=16 align=8
+  transform(plugin:PluginId,spec:In<StructureTransformer>) [host] @8

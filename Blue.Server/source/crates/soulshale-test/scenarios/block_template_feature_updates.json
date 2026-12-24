@@ -1,0 +1,55 @@
+{
+  "description": "/place feature with a template feature updates the neighbours of every block it placed: the lit lamps without power beside the blocks of a desert well go out.",
+  "tier": "fast",
+  "dimensions": true,
+  "datapack": "inline_pool_feature",
+  "dimension": "soulshale_test:inline_pools",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      16,
+      -52,
+      16
+    ]
+  ],
+  "ticks": 12,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        8.5,
+        -60.0,
+        20.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute in soulshale_test:inline_pools run tp steve 8.5 -60.0 20.5"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "execute in soulshale_test:inline_pools run fill 2 -60 2 14 -60 14 minecraft:redstone_lamp[lit=true] strict"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute in soulshale_test:inline_pools run place feature {type:\"minecraft:template\",templates:[{data:{id:\"minecraft:desert_well/well\",rotations:[\"none\"]},weight:1}]} 8 -60 8"
+    }
+  ]
+}

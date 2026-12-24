@@ -1,0 +1,79 @@
+{
+  "description": "Sheep stand on lily pads at noon, a survival player watches from the shore (#702): one in the middle of a three blocks deep pond level with the bank, one in a deep lake whose surface lies a block below the bank, one over water a block deep. Lily pad collision (onGround on the thin pad), the TRAPDOOR path type of the pad, water avoiding stroll, float goal and body/head rotation.",
+  "time": 6000,
+  "region": [
+    [0, -63, 0],
+    [36, -57, 26]
+  ],
+  "ticks": 450,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [1, -63, 1],
+      "to": [11, -61, 11],
+      "block": "minecraft:water"
+    },
+    {
+      "op": "set",
+      "pos": [6, -60, 6],
+      "block": "minecraft:lily_pad"
+    },
+    {
+      "op": "fill",
+      "from": [15, -61, 1],
+      "to": [35, -61, 21],
+      "block": "minecraft:air"
+    },
+    {
+      "op": "fill",
+      "from": [15, -63, 1],
+      "to": [35, -62, 21],
+      "block": "minecraft:water"
+    },
+    {
+      "op": "set",
+      "pos": [25, -61, 11],
+      "block": "minecraft:lily_pad"
+    },
+    {
+      "op": "fill",
+      "from": [1, -61, 15],
+      "to": [11, -61, 25],
+      "block": "minecraft:water"
+    },
+    {
+      "op": "set",
+      "pos": [6, -60, 20],
+      "block": "minecraft:lily_pad"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [13.5, -60.0, 13.5]
+    },
+    {
+      "name": "pond_sheep",
+      "type": "minecraft:sheep",
+      "pos": [6.5, -59.90625, 6.5],
+      "seed": 9,
+      "finalize": false
+    },
+    {
+      "name": "lake_sheep",
+      "type": "minecraft:sheep",
+      "pos": [25.5, -60.90625, 11.5],
+      "seed": 10,
+      "finalize": false
+    },
+    {
+      "name": "shallow_sheep",
+      "type": "minecraft:sheep",
+      "pos": [6.5, -59.90625, 20.5],
+      "seed": 11,
+      "finalize": false
+    }
+  ],
+  "tier": "fast"
+}

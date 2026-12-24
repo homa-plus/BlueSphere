@@ -1,0 +1,19 @@
+[package]
+name = "soulshale-toml"
+description = "Reads TOML files people write, with errors that name the place and the reason but never the file's content."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["minecraft", "server", "toml"]
+categories = ["config", "parser-implementations"]
+
+[dependencies]
+toml.workspace = true
+toml_edit.workspace = true
+
+[lints]
+workspace = true

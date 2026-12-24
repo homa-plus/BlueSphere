@@ -1,0 +1,11 @@
+# The WebAssembly plugin layer release that `plugins.wasm.auto-setup` installs for this Soulshale
+# version: a line `version <x.y.z>`, then the lines of the release's SHA256SUMS
+# (`<sha256>  wasm-<version>-<target>.tar.gz`). Without them (no release pinned yet) or for a
+# target without a line, the log says how to build and install the layer by hand.
+# Written by scripts/release/pin-layer.sh wasm <version> (checks the release's attestation).
+version 0.1.4
+0f1f4ea1692477681f5df3b7c4c04c041927bf3be5b6929219e09345504fbab4  wasm-0.1.4-aarch64-apple-darwin.tar.gz
+4b4b4ddc0226c125d97dc78b269aabd0c8976bde1b1e83d79e0311c18b9a8ad5  wasm-0.1.4-aarch64-unknown-linux-gnu.tar.gz
+c69d788efc010243fbb0d9e4f484687c13240c528dab1a379a6cfb7a739ba266  wasm-0.1.4-x86_64-apple-darwin.tar.gz
+68e5a76c3fde4190cff760468baf252dd7925475aea68e7e6f44cc4d1e5d3c46  wasm-0.1.4-x86_64-pc-windows-msvc.tar.gz
+f8c13106ed0660a1e28a5eccb1f579bc8a5f1690c815196ca5bac41b71afd652  wasm-0.1.4-x86_64-unknown-linux-gnu.tar.gz

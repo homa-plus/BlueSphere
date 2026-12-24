@@ -1,0 +1,198 @@
+{
+  "description": "End crystals a player placed on obsidian set into flat ground in the Overworld (EndCrystalItem.useOn) and broke with a snowball explode with ExplosionInteraction.BLOCK whether mob griefing is on or off (only blockExplosionDropDecay applies). The explosion's centre is the obsidian's top face, so every downward ray first meets the obsidian (resistance 1200) and the ground stays whole; the dirt and cobblestone walls standing on the ground next to the crystals break.",
+  "tier": "fast",
+  "world": {
+    "seed": 225,
+    "layers": [
+      [
+        "minecraft:bedrock",
+        1
+      ],
+      [
+        "minecraft:stone",
+        2
+      ],
+      [
+        "minecraft:dirt",
+        1
+      ]
+    ]
+  },
+  "region": [
+    [
+      0,
+      -64,
+      -24
+    ],
+    [
+      16,
+      -55,
+      24
+    ]
+  ],
+  "ticks": 80,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -61,
+        10
+      ],
+      "block": "minecraft:obsidian"
+    },
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -61,
+        -15
+      ],
+      "block": "minecraft:obsidian"
+    },
+    {
+      "op": "fill",
+      "from": [
+        5,
+        -60,
+        8
+      ],
+      "to": [
+        5,
+        -58,
+        13
+      ],
+      "block": "minecraft:dirt"
+    },
+    {
+      "op": "fill",
+      "from": [
+        11,
+        -60,
+        8
+      ],
+      "to": [
+        11,
+        -59,
+        12
+      ],
+      "block": "minecraft:cobblestone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        5,
+        -60,
+        -17
+      ],
+      "to": [
+        5,
+        -58,
+        -12
+      ],
+      "block": "minecraft:dirt"
+    },
+    {
+      "op": "fill",
+      "from": [
+        11,
+        -60,
+        -17
+      ],
+      "to": [
+        11,
+        -59,
+        -13
+      ],
+      "block": "minecraft:cobblestone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        8.5,
+        -60.0,
+        15.5
+      ],
+      "rot": [
+        -180.0,
+        5.9
+      ]
+    },
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "pos": [
+        8.5,
+        -60.0,
+        -9.5
+      ],
+      "rot": [
+        -180.0,
+        5.9
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "effect",
+      "entity": "steve",
+      "effect": "minecraft:resistance",
+      "duration": 600,
+      "amplifier": 4
+    },
+    {
+      "tick": 1,
+      "op": "effect",
+      "entity": "alex",
+      "effect": "minecraft:resistance",
+      "duration": 600,
+      "amplifier": 4
+    },
+    {
+      "tick": 2,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        8,
+        -61,
+        10
+      ],
+      "item": "minecraft:end_crystal"
+    },
+    {
+      "tick": 2,
+      "op": "use",
+      "entity": "alex",
+      "pos": [
+        8,
+        -61,
+        -15
+      ],
+      "item": "minecraft:end_crystal"
+    },
+    {
+      "tick": 10,
+      "op": "use_item",
+      "entity": "steve",
+      "item": "minecraft:snowball"
+    },
+    {
+      "tick": 40,
+      "op": "command",
+      "command": "gamerule mob_griefing false"
+    },
+    {
+      "tick": 42,
+      "op": "use_item",
+      "entity": "alex",
+      "item": "minecraft:snowball"
+    }
+  ]
+}

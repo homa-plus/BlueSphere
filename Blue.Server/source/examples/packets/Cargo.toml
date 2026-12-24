@@ -1,0 +1,20 @@
+[package]
+name = "soulshale-example-packets"
+description = "Example Soulshale plugin: a packet listener that tags system messages."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+soulshale-plugin.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,32 @@
+{
+  "description": "Locator bar icons and remakes: a mob's connections keep their icon on a team change until they break, an attribute update of a transmitting mob tracks it again, /waypoint modify untracks and tracks (mobs and players), and every team change of a player (join, leave, modify) remakes its connections.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_packets": true,
+  "client_waypoints": true,
+  "difficulty": "normal",
+  "rules": {"spawn_monsters": "false"},
+  "region": [[-16, -61, -16], [31, -58, 31]],
+  "ticks": 40,
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [1.5, -60.0, 2.5]},
+    {"name": "alex", "type": "minecraft:player", "pos": [5.5, -60.0, 2.5]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "team add red"},
+    {"tick": 1, "op": "command", "command": "team modify red color red"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:husk 21.5 -60 2.5 {NoAI:1b,UUID:[I;1,2,3,4],attributes:[{id:\"minecraft:waypoint_transmit_range\",base:1000d}]}"},
+    {"tick": 4, "op": "command", "command": "attribute @e[type=minecraft:husk,limit=1] minecraft:waypoint_transmit_range base set 900"},
+    {"tick": 7, "op": "command", "command": "attribute @e[type=minecraft:husk,limit=1] minecraft:waypoint_transmit_range base set 800"},
+    {"tick": 10, "op": "command", "command": "team join red @e[type=minecraft:husk,limit=1]"},
+    {"tick": 13, "op": "command", "command": "tp @e[type=minecraft:husk,limit=1] 22.5 -60 2.5"},
+    {"tick": 16, "op": "command", "command": "tp @e[type=minecraft:husk,limit=1] 26.5 -60 2.5"},
+    {"tick": 19, "op": "command", "command": "waypoint modify @e[type=minecraft:husk,limit=1] color blue"},
+    {"tick": 22, "op": "command", "command": "team join red steve"},
+    {"tick": 25, "op": "command", "command": "team modify red prefix \"x\""},
+    {"tick": 28, "op": "command", "command": "waypoint modify steve color hex 00FF00"},
+    {"tick": 31, "op": "command", "command": "team leave steve"},
+    {"tick": 34, "op": "command", "command": "waypoint modify @e[type=minecraft:husk,limit=1] color reset"}
+  ]
+}

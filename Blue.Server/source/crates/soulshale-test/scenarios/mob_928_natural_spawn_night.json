@@ -1,0 +1,75 @@
+{
+  "description": "Natural spawning around a player at night (#928): monsters and bats spawn on the dark surface of a plains world and in a closed cave below it, up to the global cap of the player's spawning chunks (getNaturalSpawnChunkCount), with the level random drawn call by call like Vanilla's createState, spawnForChunk and the spawn rules (light, floor, distance to the player). The player joins in tick 2 and phantoms and patrols are off: the custom spawners then draw nothing in the first minute on either side.",
+  "tier": "fast",
+  "dimensions": true,
+  "level_rng": true,
+  "difficulty": "normal",
+  "time": 18001,
+  "world": {
+    "layers": [
+      [
+        "minecraft:bedrock",
+        1
+      ],
+      [
+        "minecraft:stone",
+        40
+      ],
+      [
+        "minecraft:dirt",
+        2
+      ],
+      [
+        "minecraft:grass_block",
+        1
+      ]
+    ]
+  },
+  "rules": {
+    "spawn_mobs": "true",
+    "spawn_phantoms": "false",
+    "spawn_patrols": "false"
+  },
+  "region": [
+    [
+      -24,
+      -55,
+      -24
+    ],
+    [
+      39,
+      -18,
+      39
+    ]
+  ],
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        -24,
+        -54,
+        -24
+      ],
+      "to": [
+        39,
+        -50,
+        39
+      ],
+      "block": "minecraft:air"
+    }
+  ],
+  "ticks": 200,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -20.0,
+        8.5
+      ],
+      "join": 2
+    }
+  ]
+}

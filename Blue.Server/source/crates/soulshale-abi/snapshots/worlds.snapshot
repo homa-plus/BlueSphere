@@ -1,0 +1,249 @@
+abi 1.22
+const world_prop::VOID_DAMAGE: u32 = 1
+const world_prop::VOID_DAMAGE_AMOUNT: u32 = 2
+const world_prop::VOID_DAMAGE_OFFSET: u32 = 3
+const world_prop::BLOCK_ENTITIES: u32 = 4
+const world_prop::TICKING_BLOCK_ENTITIES: u32 = 5
+const world_prop::HARDCORE: u32 = 6
+const world_prop::DIFFICULTY: u32 = 7
+const world_prop::RAINING: u32 = 8
+const world_prop::THUNDERING: u32 = 9
+const world_prop::MAX_TNT_PER_TICK: u32 = 10
+const poi_occupancy::HAS_SPACE: u32 = 0
+const poi_occupancy::IS_OCCUPIED: u32 = 1
+const poi_occupancy::ANY: u32 = 2
+const data_scope::WORLD: u32 = 0
+const data_scope::CHUNK: u32 = 1
+const weather::CLEAR: u32 = 0
+const weather::RAIN: u32 = 1
+const weather::THUNDER: u32 = 2
+const environment::NORMAL: u32 = 0
+const environment::NETHER: u32 = 1
+const environment::THE_END: u32 = 2
+const environment::CUSTOM: u32 = 3
+const spawn_category::MONSTER: u32 = 0
+const spawn_category::CREATURE: u32 = 1
+const spawn_category::AMBIENT: u32 = 2
+const spawn_category::AXOLOTLS: u32 = 3
+const spawn_category::UNDERGROUND_WATER_CREATURE: u32 = 4
+const spawn_category::WATER_CREATURE: u32 = 5
+const spawn_category::WATER_AMBIENT: u32 = 6
+const spawn_flag::MONSTERS: u32 = 1
+const spawn_flag::ANIMALS: u32 = 2
+const dragon_fight_action::GENERATE_PORTAL: u32 = 1
+const dragon_fight_action::RESET_CRYSTALS: u32 = 2
+const dragon_fight_action::SET_RESPAWN_PHASE: u32 = 3
+const dragon_fight_action::INITIATE_RESPAWN: u32 = 4
+const dragon_fight_action::SET_PREVIOUSLY_KILLED: u32 = 5
+const dragon_fight_action::SPAWN_GATEWAY: u32 = 6
+const world_create_flag::SEED: u32 = 1
+const world_create_flag::NO_STRUCTURES: u32 = 2
+const world_create_flag::EXISTING: u32 = 4
+const world_create_flag::SPAWN: u32 = 8
+const world_create_flag::FLAT_BASE: u32 = 16
+const world_create_flag::AMPLIFIED_BASE: u32 = 32
+const world_create_flag::LARGE_BIOMES_BASE: u32 = 64
+const world_flag::LOADED: u32 = 1
+const world_flag::EXTRA: u32 = 2
+const world_flag::FLAT: u32 = 4
+const explode_flag::BREAK_BLOCKS: u32 = 1
+const explode_flag::FIRE: u32 = 2
+const raytrace_flag::BLOCKS: u32 = 1
+const raytrace_flag::FLUIDS: u32 = 2
+const raytrace_flag::ENTITIES: u32 = 4
+const raytrace_flag::OUTLINE: u32 = 8
+const raytrace_flag::SOURCE_FLUIDS: u32 = 16
+const feature_flag::SEEDED: u32 = 1
+const feature_flag::CAPTURE: u32 = 2
+const ray_hit::MISS: u32 = 0
+const ray_hit::BLOCK: u32 = 1
+const ray_hit::ENTITY: u32 = 2
+const collide_flag::BORDER: u32 = 1
+const box_hit::COLLISION: u32 = 1
+const box_hit::LIQUID: u32 = 2
+const move_flag::ON_GROUND: u32 = 1
+const move_flag::COLLIDED_X: u32 = 2
+const move_flag::COLLIDED_Y: u32 = 4
+const move_flag::COLLIDED_Z: u32 = 8
+const move_flag::HORIZONTAL_COLLISION: u32 = 16
+const lightning_flag::VISUAL_ONLY: u32 = 1
+const distance_limits::MIN: i32 = 2
+const distance_limits::MAX: i32 = 32
+const query_limits::MAX_EXTENT: u32 = 64
+const query_limits::MAX_POI_RADIUS: u32 = 256
+struct WorldCreate size=112 align=8
+  size: u32 @0
+  name: Str @8
+  environment: u32 @24
+  generator: Str @32
+  seed: i64 @48
+  flags: u32 @56
+  dimension_type: Str @64
+  spawn: Vec3 @80
+  spawn_yaw: f32 @104
+struct WorldInfo size=120 align=8
+  size: u32 @0
+  world: WorldHandle @4
+  environment: u32 @12
+  flags: u32 @16
+  seed: i64 @24
+  dimension: Str @32
+  folder: Str @48
+  min_y: i32 @64
+  height: u32 @68
+  dimension_type: Str @72
+  dimension_dir: Str @88
+  uid: Uuid @104
+struct WeatherInfo size=28 align=4
+  size: u32 @0
+  weather: u32 @4
+  rain_time: i32 @8
+  thunder_time: i32 @12
+  clear_time: i32 @16
+  raining: Bool @20
+  thundering: Bool @24
+struct BorderInfo size=72 align=8
+  size: u32 @0
+  center_x: f64 @8
+  center_z: f64 @16
+  diameter: f64 @24
+  target: f64 @32
+  lerp_ticks: i64 @40
+  damage_per_block: f64 @48
+  safe_zone: f64 @56
+  warning_blocks: i32 @64
+  warning_time: i32 @68
+struct ExplosionSpec size=56 align=8
+  size: u32 @0
+  center: Vec3 @8
+  radius: f32 @32
+  flags: u32 @36
+  source: Uuid @40
+struct RaySpec size=80 align=8
+  size: u32 @0
+  from: Vec3 @8
+  to: Vec3 @32
+  flags: u32 @56
+  ignore: Uuid @64
+struct RayHit size=64 align=8
+  size: u32 @0
+  kind: u32 @4
+  pos: Vec3 @8
+  block: BlockPos @32
+  face: u32 @44
+  entity: Uuid @48
+struct FeatureSpec size=48 align=8
+  size: u32 @0
+  feature: Str @8
+  origin: BlockPos @24
+  flags: u32 @36
+  seed: i64 @40
+struct FeatureBlock size=20 align=4
+  size: u32 @0
+  pos: BlockPos @4
+  state: BlockState @16
+struct StructureHit size=20 align=4
+  size: u32 @0
+  pos: BlockPos @4
+  structure: Key @16
+struct DragonFightInfo size=64 align=8
+  size: u32 @0
+  dragon: Uuid @8
+  portal: BlockPos @24
+  has_portal: Bool @36
+  previously_killed: Bool @40
+  dragon_killed: Bool @44
+  respawn_phase: i32 @48
+  gateways_left: u32 @52
+  crystals: u32 @56
+struct MoveQuery size=88 align=8
+  size: u32 @0
+  flags: u32 @4
+  bounds: Aabb @8
+  movement: Vec3 @56
+  step_height: f32 @80
+struct MoveResult size=32 align=8
+  size: u32 @0
+  flags: u32 @4
+  movement: Vec3 @8
+struct BiomeSearch size=48 align=8
+  size: u32 @0
+  from: BlockPos @4
+  biomes: Str @16
+  radius: i32 @32
+  horizontal_step: i32 @36
+  vertical_step: i32 @40
+struct BiomeHit size=20 align=4
+  size: u32 @0
+  pos: BlockPos @4
+  biome: Key @16
+struct PoiHit size=16 align=4
+  pos: BlockPos @0
+  kind: Key @12
+struct ClockInfo size=24 align=8
+  size: u32 @0
+  total_ticks: i64 @8
+  rate: f32 @16
+  paused: Bool @20
+struct Broadcast size=32 align=8
+  size: u32 @0
+  range: f64 @8
+  except: Uuid @16
+struct Worlds size=464 align=8
+  list(plugin:PluginId)->Each<WorldHandle> [global] @8
+  info(plugin:PluginId,world:WorldHandle)->Each<WorldInfo> [global] @16
+  find(plugin:PluginId,name:Str)->WorldHandle [global] @24
+  create(plugin:PluginId,spec:In<WorldCreate>)->WorldHandle [global] @32
+  open(ctx:Ctx,spec:In<WorldCreate>)->WorldHandle [host] @40
+  unload(plugin:PluginId,world:WorldHandle,save:Bool) [global] @48
+  time(plugin:PluginId,world:WorldHandle)->i64 [global] @56
+  set_time(plugin:PluginId,world:WorldHandle,time:i64) [global] @64
+  weather(plugin:PluginId,world:WorldHandle)->WeatherInfo [global] @72
+  set_weather(plugin:PluginId,world:WorldHandle,weather:u32,duration_ticks:i32) [global] @80
+  game_rule(plugin:PluginId,world:WorldHandle,rule:Str)->Str [global] @88
+  set_game_rule(plugin:PluginId,world:WorldHandle,rule:Str,value:Str) [global] @96
+  spawn(ctx:Ctx,world:WorldHandle)->Location [read(world)] @104
+  set_spawn(ctx:Ctx,world:WorldHandle,to:In<Location>) [write(world)] @112
+  border(ctx:Ctx,world:WorldHandle)->BorderInfo [read(world)] @120
+  set_border(ctx:Ctx,world:WorldHandle,border:In<BorderInfo>) [write(world)] @128
+  explode(ctx:Ctx,world:WorldHandle,spec:In<ExplosionSpec>) [write(world)] @136
+  raytrace(ctx:Ctx,world:WorldHandle,ray:In<RaySpec>)->RayHit [read(world)] @144
+  collision_boxes(ctx:Ctx,world:WorldHandle,area:Aabb,flags:u32)->Each<Aabb> [read(world)] @152
+  box_check(ctx:Ctx,world:WorldHandle,area:Aabb,flags:u32)->u32 [read(world)] @160
+  collide_move(ctx:Ctx,world:WorldHandle,query:In<MoveQuery>)->MoveResult [read(world)] @168
+  strike_lightning(ctx:Ctx,world:WorldHandle,pos:Vec3,flags:u32)->Uuid [write(world)] @176
+  game_time(ctx:Ctx,world:WorldHandle)->i64 [read(world)] @184
+  sky_darken(ctx:Ctx,world:WorldHandle)->i32 [read(world)] @192
+  view_distance(plugin:PluginId,world:WorldHandle)->i32 [global] @200
+  set_view_distance(plugin:PluginId,world:WorldHandle,distance:i32) [global] @208
+  simulation_distance(plugin:PluginId,world:WorldHandle)->i32 [global] @216
+  set_simulation_distance(plugin:PluginId,world:WorldHandle,distance:i32) [global] @224
+  place_feature(ctx:Ctx,world:WorldHandle,spec:In<FeatureSpec>)->Each<FeatureBlock> [write(world)] @232
+  spawn_limit(ctx:Ctx,world:WorldHandle,category:u32)->i32 [read(world)] @240
+  set_spawn_limit(ctx:Ctx,world:WorldHandle,category:u32,limit:i32) [write(world)] @248
+  ticks_per_spawn(ctx:Ctx,world:WorldHandle,category:u32)->i32 [read(world)] @256
+  set_ticks_per_spawn(ctx:Ctx,world:WorldHandle,category:u32,ticks:i32) [write(world)] @264
+  spawn_flags(ctx:Ctx,world:WorldHandle)->u32 [read(world)] @272
+  set_spawn_flags(ctx:Ctx,world:WorldHandle,flags:u32) [write(world)] @280
+  bonus_chest(ctx:Ctx,world:WorldHandle)->Bool [read(world)] @288
+  game_event(ctx:Ctx,world:WorldHandle,event:Key,pos:Vec3,source:Uuid) [write(world)] @296
+  locate_structure(ctx:Ctx,world:WorldHandle,from:BlockPos,structure:Str,radius:i32,skip_known:Bool)->StructureHit [write(world)] @304
+  dragon_fight(ctx:Ctx,world:WorldHandle)->DragonFightInfo [read(world)] @312
+  dragon_fight_act(ctx:Ctx,world:WorldHandle,action:u32,arg:i64)->Bool [write(world)] @320
+  locate_biome(ctx:Ctx,world:WorldHandle,search:In<BiomeSearch>)->BiomeHit [read(world)] @328
+  prop(ctx:Ctx,world:WorldHandle,prop:u32)->Value [read(world)] @336
+  set_prop(ctx:Ctx,world:WorldHandle,prop:u32,value:In<Value>) [write(world)] @344
+  lightning_target(ctx:Ctx,world:WorldHandle,pos:BlockPos,rod_only:Bool)->Value [write(world)] @352
+  plugin_data(ctx:Ctx,world:WorldHandle,scope:u32,x:i32,z:i32)->Bytes [read(world)] @360
+  set_plugin_data(ctx:Ctx,world:WorldHandle,scope:u32,x:i32,z:i32,nbt:Bytes) [write(world)] @368
+  respawn_position(ctx:Ctx,world:WorldHandle,at:In<Location>,forced:Bool)->Location [write(world)] @376
+  poi(ctx:Ctx,world:WorldHandle,center:BlockPos,radius:i32,occupancy:u32)->Each<PoiHit> [read(world)] @384
+  clock(ctx:Ctx,world:WorldHandle,clock:Key)->ClockInfo [read(world)] @392
+  set_clock(ctx:Ctx,world:WorldHandle,clock:Key,info:In<ClockInfo>) [write(world)] @400
+  structure_at(ctx:Ctx,world:WorldHandle,pos:BlockPos,structure:Str)->Bool [write(world)] @408
+  particles(plugin:PluginId,world:WorldHandle,particles:In<ParticleSpec>,to:In<Broadcast>) [global] @416
+  play_sound(plugin:PluginId,world:WorldHandle,sound:In<SoundSpec>,to:In<Broadcast>) [global] @424
+  plan_feature(plugin:PluginId,spec:In<FeatureSpec>,min:BlockPos,states:Items<u32>)->Each<FeatureBlock> [global] @432
+  save_now(ctx:Ctx,world:WorldHandle,flush:Bool) [host] @440
+  unload_now(ctx:Ctx,world:WorldHandle,save:Bool) [host] @448
+  tick_time_left(ctx:Ctx,world:WorldHandle)->u64 [host] @456

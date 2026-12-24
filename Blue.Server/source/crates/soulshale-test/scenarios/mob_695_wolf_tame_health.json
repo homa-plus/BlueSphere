@@ -1,0 +1,73 @@
+{
+  "description": "A wild wolf moves to another section and back so the client player tracks it, then the player feeds it bones to a wild wolf until it is tame (#695): Wolf.applyTamingSideEffects sets the max health base to 40 (setBaseValue) and heals it, so the client gets the wolf's update_attributes at once and its tail rises.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_packets": true,
+  "client_attributes": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      12,
+      -55,
+      12
+    ]
+  ],
+  "ticks": 24,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        5.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        -90,
+        0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:bone",
+          64
+        ]
+      ]
+    },
+    {
+      "name": "wolf",
+      "type": "minecraft:wolf",
+      "pos": [
+        7.0,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        90,
+        0
+      ],
+      "seed": 3
+    }
+  ],
+  "actions": [
+    {"tick": 2, "op": "command", "command": "tp @e[type=minecraft:wolf,limit=1] 7.0 -60.0 -1.5"},
+    {"tick": 3, "op": "command", "command": "tp @e[type=minecraft:wolf,limit=1] 7.0 -60.0 5.5"},
+    {"tick": 4, "op": "packet", "entity": "steve", "packet": "interact", "data": "00000000", "what": "Interact { wolf, main hand, at 0 0 0 }", "target": "wolf"},
+    {"tick": 5, "op": "packet", "entity": "steve", "packet": "interact", "data": "00000000", "what": "Interact { wolf, main hand, at 0 0 0 }", "target": "wolf"},
+    {"tick": 7, "op": "packet", "entity": "steve", "packet": "interact", "data": "00000000", "what": "Interact { wolf, main hand, at 0 0 0 }", "target": "wolf"},
+    {"tick": 9, "op": "packet", "entity": "steve", "packet": "interact", "data": "00000000", "what": "Interact { wolf, main hand, at 0 0 0 }", "target": "wolf"},
+    {"tick": 11, "op": "packet", "entity": "steve", "packet": "interact", "data": "00000000", "what": "Interact { wolf, main hand, at 0 0 0 }", "target": "wolf"},
+    {"tick": 13, "op": "packet", "entity": "steve", "packet": "interact", "data": "00000000", "what": "Interact { wolf, main hand, at 0 0 0 }", "target": "wolf"},
+    {"tick": 15, "op": "packet", "entity": "steve", "packet": "interact", "data": "00000000", "what": "Interact { wolf, main hand, at 0 0 0 }", "target": "wolf"},
+    {"tick": 17, "op": "packet", "entity": "steve", "packet": "interact", "data": "00000000", "what": "Interact { wolf, main hand, at 0 0 0 }", "target": "wolf"}
+  ]
+}

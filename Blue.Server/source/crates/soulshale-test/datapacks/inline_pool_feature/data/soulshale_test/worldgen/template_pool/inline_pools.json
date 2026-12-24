@@ -1,0 +1,52 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:feature_pool_element",
+        "projection": "rigid",
+        "feature": {
+          "feature": {
+            "type": "minecraft:simple_block",
+            "to_place": {
+              "id": "minecraft:gold_block"
+            }
+          },
+          "placement": [
+            {
+              "type": "minecraft:in_square"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:list_pool_element",
+        "projection": "rigid",
+        "elements": [
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "projection": "rigid",
+            "feature": {
+              "feature": {
+                "type": "minecraft:simple_block",
+                "to_place": {
+                  "id": "minecraft:diamond_block"
+                }
+              },
+              "placement": []
+            }
+          },
+          {
+            "element_type": "minecraft:feature_pool_element",
+            "projection": "rigid",
+            "feature": "minecraft:flower_default"
+          }
+        ]
+      }
+    }
+  ]
+}

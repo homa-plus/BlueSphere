@@ -1,0 +1,229 @@
+{
+  "description": "A survival player on the ground. The server's own travel of a player collides with the floor below it every tick (verticalCollisionBelow), so a move on the ground only resends the blocks under the player (forceSendPlayerSupportBlocks) when the move before it in the same tick left the floor: the hop at 100 sends nothing (connection younger than 200 ticks), the walk on the floor from 200 to 204 sends nothing (stands on something), the hop at 205 sends the two blocks under the corners of its box after the move, the decorated pot with its block entity data, the hop at 215 nothing (at most once per 200 ticks). Every packet the player gets must match Vanilla.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "dimensions": true,
+  "client_view": "events",
+  "client_packets": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      2,
+      -62,
+      2
+    ],
+    [
+      14,
+      -56,
+      14
+    ]
+  ],
+  "ticks": 225,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        9,
+        -61,
+        5
+      ],
+      "block": "minecraft:decorated_pot[cracked=false,facing=north,waterlogged=false]"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 100,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df33333333333401600000000000000",
+      "what": "MovePlayerPos { x: 8.5, y: -59.9, z: 5.5, on_ground: false }"
+    },
+    {
+      "tick": 100,
+      "op": "packet",
+      "entity": "p",
+      "packet": "client_tick_end",
+      "data": "",
+      "what": "ClientTickEnd"
+    },
+    {
+      "tick": 100,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000401600000000000001",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 5.5, on_ground: true }"
+    },
+    {
+      "tick": 100,
+      "op": "packet",
+      "entity": "p",
+      "packet": "client_tick_end",
+      "data": "",
+      "what": "ClientTickEnd"
+    },
+    {
+      "tick": 200,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021333333333333c04e000000000000401600000000000001",
+      "what": "MovePlayerPos { x: 8.6, y: -60.0, z: 5.5, on_ground: true }"
+    },
+    {
+      "tick": 200,
+      "op": "packet",
+      "entity": "p",
+      "packet": "client_tick_end",
+      "data": "",
+      "what": "ClientTickEnd"
+    },
+    {
+      "tick": 201,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021666666666666c04e000000000000401600000000000001",
+      "what": "MovePlayerPos { x: 8.7, y: -60.0, z: 5.5, on_ground: true }"
+    },
+    {
+      "tick": 201,
+      "op": "packet",
+      "entity": "p",
+      "packet": "client_tick_end",
+      "data": "",
+      "what": "ClientTickEnd"
+    },
+    {
+      "tick": 202,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "402199999999999ac04e000000000000401600000000000001",
+      "what": "MovePlayerPos { x: 8.8, y: -60.0, z: 5.5, on_ground: true }"
+    },
+    {
+      "tick": 202,
+      "op": "packet",
+      "entity": "p",
+      "packet": "client_tick_end",
+      "data": "",
+      "what": "ClientTickEnd"
+    },
+    {
+      "tick": 203,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021cccccccccccdc04e000000000000401600000000000001",
+      "what": "MovePlayerPos { x: 8.9, y: -60.0, z: 5.5, on_ground: true }"
+    },
+    {
+      "tick": 203,
+      "op": "packet",
+      "entity": "p",
+      "packet": "client_tick_end",
+      "data": "",
+      "what": "ClientTickEnd"
+    },
+    {
+      "tick": 204,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4022000000000000c04e000000000000401600000000000001",
+      "what": "MovePlayerPos { x: 9.0, y: -60.0, z: 5.5, on_ground: true }"
+    },
+    {
+      "tick": 204,
+      "op": "packet",
+      "entity": "p",
+      "packet": "client_tick_end",
+      "data": "",
+      "what": "ClientTickEnd"
+    },
+    {
+      "tick": 205,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4022000000000000c04df33333333333401600000000000000",
+      "what": "MovePlayerPos { x: 9.0, y: -59.9, z: 5.5, on_ground: false }"
+    },
+    {
+      "tick": 205,
+      "op": "packet",
+      "entity": "p",
+      "packet": "client_tick_end",
+      "data": "",
+      "what": "ClientTickEnd"
+    },
+    {
+      "tick": 205,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4022000000000000c04e000000000000401600000000000001",
+      "what": "MovePlayerPos { x: 9.0, y: -60.0, z: 5.5, on_ground: true }"
+    },
+    {
+      "tick": 205,
+      "op": "packet",
+      "entity": "p",
+      "packet": "client_tick_end",
+      "data": "",
+      "what": "ClientTickEnd"
+    },
+    {
+      "tick": 215,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4022000000000000c04df33333333333401600000000000000",
+      "what": "MovePlayerPos { x: 9.0, y: -59.9, z: 5.5, on_ground: false }"
+    },
+    {
+      "tick": 215,
+      "op": "packet",
+      "entity": "p",
+      "packet": "client_tick_end",
+      "data": "",
+      "what": "ClientTickEnd"
+    },
+    {
+      "tick": 215,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4022000000000000c04e000000000000401600000000000001",
+      "what": "MovePlayerPos { x: 9.0, y: -60.0, z: 5.5, on_ground: true }"
+    },
+    {
+      "tick": 215,
+      "op": "packet",
+      "entity": "p",
+      "packet": "client_tick_end",
+      "data": "",
+      "what": "ClientTickEnd"
+    }
+  ]
+}

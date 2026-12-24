@@ -1,0 +1,13 @@
+{"format":1,
+"region":[[0,-62,0],[15,-36,15]],
+"palette":[
+"minecraft:dirt",
+"minecraft:grass_block[snowy=false]",
+"minecraft:air",
+"minecraft:powder_snow",
+"minecraft:slime_block",
+"minecraft:farmland[moisture=0]",
+"minecraft:gravel"],
+"frames":[
+{"tick":0,"blocks":[256,0,256,1,80,2,1,3,8,2,1,4,202,2,1,0,184,2,1,5,111,2,1,6,5810,2],"block_ticks":[[13,-58,4,"minecraft:gravel",2,0]],"fluid_ticks":[],"entities":[["minecraft:player",4615063718147915776,-4589730970243956736,4609434218613702656,0,0,0,{"name":"p","inv":[[0,"minecraft:ender_pearl",4],[1,"minecraft:oak_planks",16],[2,"minecraft:dirt",32],[3,"minecraft:snowball",16],[10,"minecraft:wooden_axe",1],[35,"minecraft:cobblestone",32]],"food":[19,1084227584],"rot":[1134395392,0,1134395392],"hp":1101004800}],["minecraft:slime",4617878467915022336,-4589730970243956736,4602678819172646912,0,0,0,{"name":"m0","rot":[1119092736,0,1119092736,1119092736],"hp":1101004800,"rng":126841446783869,"goals":[],"targets":[]}]],"level_rng":25214903917},
+{"tick":1,"changes":[],"block_ticks":[[13,-58,4,"minecraft:gravel",1,0]],"fluid_ticks":[],"entities":[["minecraft:player",4615063718147915776,-4589730970243956736,4609434218613702656,0,0,0,{"name":"p","inv":[[0,"minecraft:ender_pearl",4],[1,"minecraft:oak_planks",16],[2,"minecraft:dirt",32],[3,"minecraft:snowball",16],[10,"minecraft:wooden_axe",1],[35,"minecraft:cobblestone",32]],"food":[19,1084227584],"rot":[-1024909312,1103372288,-1024909312],"hp":1101004800}],["minecraft:slime",4617878467915022336,-4589730970243956736,4602804919957247230,0,-4633058300709086167,4578497731687831940,{"name":"m0","rot":[0,0,0,0],"hp":1101004800,"rng":164920498273438,"goals":["CubeMobKeepOnJumpingGoal"],"targets":[]}]],"level_rng":25214903917}]}

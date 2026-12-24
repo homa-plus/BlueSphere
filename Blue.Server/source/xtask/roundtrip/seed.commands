@@ -1,0 +1,283 @@
+# The commands that fill the round-trip test world (cargo xtask roundtrip, #476), sent over RCON
+# one by one. ${PDC} and ${BPDC} become Bukkit PDC tags on Paper and Spigot (nothing else),
+# ${PLAYER} the joining test player. The commands after [player] run once the player is online.
+# Saved data: game rules, weather, clocks, world border, spawn, chunk tickets, scoreboard and
+# teams, command storage, boss bars, stopwatches, random sequences, a map (the shipwreck map's
+# exploration map), the dragon fight and the wandering trader.
+tick freeze
+forceload add 0 0 47 47
+fill 0 199 0 47 199 47 stone
+fill 0 200 0 47 230 47 air
+fill 0 200 40 47 205 40 stone
+fill 29 197 29 38 199 38 stone
+fill 30 199 30 37 199 37 water
+gamerule keep_inventory true
+gamerule mob_griefing false
+gamerule random_tick_speed 5
+gamerule advance_time false
+gamerule advance_weather false
+gamerule spawn_mobs false
+gamerule respawn_radius 3
+gamerule players_sleeping_percentage 50
+gamerule spawn_wandering_traders false
+gamerule max_entity_cramming 100
+difficulty hard
+time set 6000
+weather thunder 100000
+worldborder center 10 10
+worldborder set 5000
+worldborder damage amount 0.5
+worldborder damage buffer 3
+worldborder warning distance 10
+worldborder warning time 20
+setworldspawn 5 200 5 90 0
+execute in minecraft:the_nether run forceload add 0 0
+execute in minecraft:the_end run forceload add 0 0
+execute in minecraft:the_nether run setblock 0 100 0 chest{Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5}]}
+setblock 8 200 2 chest{CustomName:"Box",Items:[]${BPDC}}
+data modify block 8 200 2 Items append value {Slot:0b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:enchantments":{"minecraft:sharpness":5,"minecraft:unbreaking":3},"minecraft:custom_name":"Excalibur","minecraft:lore":["line one"],"minecraft:damage":10,"minecraft:repair_cost":3,"minecraft:attribute_modifiers":[{type:"minecraft:attack_damage",id:"test:dmg",amount:2d,operation:"add_value",slot:"mainhand"}],"minecraft:custom_data":{PublicBukkitValues:{"test:k":"v"},foo:1b}}}
+data modify block 8 200 2 Items append value {Slot:1b,id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:"Title"},author:"Author",pages:[{raw:"hello"},{raw:"world"}],generation:1,resolved:1b}}}
+data modify block 8 200 2 Items append value {Slot:2b,id:"minecraft:shulker_box",count:1,components:{"minecraft:container":[{slot:0,item:{id:"minecraft:apple",count:3}},{slot:5,item:{id:"minecraft:iron_ingot",count:7}}],"minecraft:custom_name":"Box"}}
+data modify block 8 200 2 Items append value {Slot:3b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:strong_healing",custom_color:255,custom_effects:[{id:"minecraft:luck",duration:200,amplifier:1b}]}}}
+data modify block 8 200 2 Items append value {Slot:4b,id:"minecraft:firework_rocket",count:3,components:{"minecraft:fireworks":{flight_duration:2b,explosions:[{shape:"star",colors:[I;16711680],fade_colors:[I;255],has_trail:1b,has_twinkle:1b}]}}}
+data modify block 8 200 2 Items append value {Slot:5b,id:"minecraft:player_head",count:1,components:{"minecraft:profile":{name:"Test",id:[I;1,2,3,4],properties:[{name:"textures",value:"e30="}]}}}
+data modify block 8 200 2 Items append value {Slot:6b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}
+data modify block 8 200 2 Items append value {Slot:7b,id:"minecraft:leather_chestplate",count:1,components:{"minecraft:dyed_color":16711680,"minecraft:trim":{material:"minecraft:gold",pattern:"minecraft:coast"}}}
+data modify block 8 200 2 Items append value {Slot:8b,id:"minecraft:bundle",count:1,components:{"minecraft:bundle_contents":[{id:"minecraft:stick",count:2},{id:"minecraft:feather",count:1}]}}
+data modify block 8 200 2 Items append value {Slot:9b,id:"minecraft:white_banner",count:1,components:{"minecraft:banner_patterns":[{pattern:"minecraft:cross",color:"red"},{pattern:"minecraft:border",color:"blue"}]}}
+data modify block 8 200 2 Items append value {Slot:10b,id:"minecraft:goat_horn",count:1,components:{"minecraft:instrument":"minecraft:ponder_goat_horn"}}
+data modify block 8 200 2 Items append value {Slot:11b,id:"minecraft:suspicious_stew",count:1,components:{"minecraft:suspicious_stew_effects":[{id:"minecraft:saturation",duration:7}]}}
+data modify block 8 200 2 Items append value {Slot:12b,id:"minecraft:crossbow",count:1,components:{"minecraft:charged_projectiles":[{id:"minecraft:arrow",count:1}]}}
+data modify block 8 200 2 Items append value {Slot:13b,id:"minecraft:compass",count:1,components:{"minecraft:lodestone_tracker":{target:{dimension:"minecraft:overworld",pos:[I;1,2,3]},tracked:0b}}}
+data modify block 8 200 2 Items append value {Slot:14b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:stored_enchantments":{"minecraft:mending":1}}}
+data modify block 8 200 2 Items append value {Slot:15b,id:"minecraft:writable_book",count:1,components:{"minecraft:writable_book_content":{pages:[{raw:"draft"}]}}}
+data modify block 8 200 2 Items append value {Slot:16b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:unbreakable":{},"minecraft:can_break":{blocks:"minecraft:stone"},"minecraft:tooltip_display":{hidden_components:["minecraft:unbreakable"]}}}
+data modify block 8 200 2 Items append value {Slot:17b,id:"minecraft:stone",count:64}
+data modify block 8 200 2 Items append value {Slot:18b,id:"minecraft:tipped_arrow",count:16,components:{"minecraft:potion_contents":{potion:"minecraft:poison"}}}
+data modify block 8 200 2 Items append value {Slot:19b,id:"minecraft:elytra",count:1,components:{"minecraft:damage":100,"minecraft:enchantment_glint_override":1b,"minecraft:rarity":"epic"}}
+data modify block 8 200 2 Items append value {Slot:20b,id:"minecraft:oak_sign",count:1,components:{"minecraft:block_entity_data":{id:"minecraft:sign",front_text:{messages:["a","b","c","d"]}}}}
+data modify block 8 200 2 Items append value {Slot:21b,id:"minecraft:chest",count:1,components:{"minecraft:container_loot":{loot_table:"minecraft:chests/simple_dungeon",seed:5L}}}
+data modify block 8 200 2 Items append value {Slot:22b,id:"minecraft:bee_nest",count:1,components:{"minecraft:bees":[{entity_data:{id:"minecraft:bee"},ticks_in_hive:0,min_ticks_in_hive:600}],"minecraft:block_state":{honey_level:"3"}}}
+data modify block 8 200 2 Items append value {Slot:23b,id:"minecraft:wolf_armor",count:1,components:{"minecraft:dyed_color":255,"minecraft:damage":3}}
+data modify block 8 200 2 Items append value {Slot:24b,id:"minecraft:music_disc_cat",count:1}
+data modify block 8 200 2 Items append value {Slot:25b,id:"minecraft:knowledge_book",count:1,components:{"minecraft:recipes":["minecraft:oak_planks"]}}
+data modify block 8 200 2 Items append value {Slot:26b,id:"minecraft:apple",count:99,components:{"minecraft:max_stack_size":99,"minecraft:custom_model_data":{floats:[1f],strings:["x"]}}}
+setblock 10 200 2 trapped_chest{Items:[{Slot:0b,id:"minecraft:zombie_spawn_egg",count:1,components:{"minecraft:entity_data":{id:"minecraft:zombie",CustomName:"egg"}}},{Slot:1b,id:"minecraft:armor_stand",count:1,components:{"minecraft:entity_data":{id:"minecraft:armor_stand",Small:1b}}},{Slot:2b,id:"minecraft:diamond_helmet",count:1,components:{"minecraft:trim":{material:"minecraft:emerald",pattern:"minecraft:spire"},"minecraft:enchantments":{"minecraft:protection":4}}},{Slot:3b,id:"minecraft:shield",count:1,components:{"minecraft:base_color":"red","minecraft:banner_patterns":[{pattern:"minecraft:creeper",color:"black"}]}},{Slot:4b,id:"minecraft:totem_of_undying",count:1}]}
+setblock 12 200 2 barrel{Items:[{Slot:3b,id:"minecraft:carrot",count:5}],LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:7L}
+setblock 14 200 2 furnace[lit=true]{Items:[{Slot:0b,id:"minecraft:iron_ore",count:3},{Slot:1b,id:"minecraft:coal",count:2}],cooking_time_spent:50s,cooking_total_time:200s,lit_time_remaining:100s,lit_total_time:1600s,RecipesUsed:{"minecraft:iron_ingot":2}}
+setblock 16 200 2 smoker{Items:[{Slot:0b,id:"minecraft:beef",count:1}]}
+setblock 18 200 2 blast_furnace{CustomName:"Blast"}
+setblock 20 200 2 brewing_stand{Items:[{Slot:3b,id:"minecraft:nether_wart",count:1},{Slot:4b,id:"minecraft:blaze_powder",count:5}],Fuel:10b,BrewTime:0s}
+setblock 22 200 2 hopper[facing=down]{Items:[{Slot:0b,id:"minecraft:dirt",count:1}],TransferCooldown:5}
+setblock 24 200 2 dropper{Items:[{Slot:4b,id:"minecraft:arrow",count:12}]}
+setblock 26 200 2 dispenser{Items:[{Slot:0b,id:"minecraft:fire_charge",count:2}],CustomName:"Disp"}
+setblock 28 200 2 red_shulker_box{Items:[{Slot:1b,id:"minecraft:diamond",count:4}],CustomName:"Shulk"}
+setblock 30 200 2 oak_sign[rotation=4]{front_text:{messages:["one",{text:"two",color:"red"},"three","four"],color:"blue",has_glowing_text:1b},back_text:{messages:["b1","","",""]},is_waxed:1b}
+setblock 32 200 2 oak_hanging_sign{front_text:{messages:["hang","","",""]}}
+setblock 34 200 2 white_banner{patterns:[{pattern:"minecraft:stripe_top",color:"red"},{pattern:"minecraft:globe",color:"green"}],CustomName:"Flag"}
+setblock 36 200 2 beehive[honey_level=2]{bees:[{entity_data:{id:"minecraft:bee",CustomName:"Buzz"},ticks_in_hive:5,min_ticks_in_hive:1000000}]}
+setblock 38 200 2 lectern[has_book=true]{Book:{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:{raw:"Title"},author:"Author",pages:[{raw:"hello"},{raw:"world"}],generation:1,resolved:1b}}},Page:1}
+setblock 40 200 2 jukebox[has_record=true]{RecordItem:{id:"minecraft:music_disc_cat",count:1},ticks_since_song_started:0L}
+setblock 42 200 2 decorated_pot{sherds:{back:"minecraft:brick",left:"minecraft:arms_up_pottery_sherd",right:"minecraft:brick",front:"minecraft:skull_pottery_sherd"},item:{id:"minecraft:diamond",count:2}}
+setblock 44 200 2 chiseled_bookshelf[slot_0_occupied=true]{Items:[{Slot:0b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:stored_enchantments":{"minecraft:mending":1}}}],last_interacted_slot:0}
+setblock 46 200 2 command_block{Command:"say hi",auto:0b,TrackOutput:1b,CustomName:"cb",SuccessCount:2,UpdateLastExecution:1b}
+setblock 8 200 5 structure_block[mode=save]{name:"test:s",mode:"SAVE",posX:1,posY:1,posZ:1,sizeX:5,sizeY:5,sizeZ:5,author:"me",showboundingbox:1b,integrity:0.5f,seed:3L,metadata:"m"}
+setblock 10 200 5 campfire[lit=true]{Items:[{Slot:0b,id:"minecraft:beef",count:1}],CookingTimes:[I;10,0,0,0],CookingTotalTimes:[I;600,0,0,0]}
+setblock 12 200 5 player_head{profile:{name:"Test",id:[I;1,2,3,4],properties:[{name:"textures",value:"e30="}]},note_block_sound:"minecraft:block.note_block.harp",custom_name:"Head"}
+setblock 14 200 5 suspicious_sand{item:{id:"minecraft:emerald",count:1}}
+setblock 16 200 5 beacon{primary_effect:"minecraft:speed",secondary_effect:"minecraft:regeneration",CustomName:"Beac"}
+setblock 18 200 5 enchanting_table{CustomName:"Ench"}
+setblock 20 200 5 end_gateway{Age:10L,exit_portal:[I;0,100,0],ExactTeleport:1b}
+setblock 22 200 5 bell{}
+setblock 24 200 5 conduit{}
+setblock 26 200 5 sculk_sensor{last_vibration_frequency:5}
+setblock 28 200 5 calibrated_sculk_sensor{}
+setblock 30 200 5 sculk_catalyst{}
+setblock 32 200 5 sculk_shrieker{warning_level:2}
+setblock 34 200 5 crafter{Items:[{Slot:0b,id:"minecraft:oak_planks",count:1}],disabled_slots:[I;1,2],triggered:0,crafting_ticks_remaining:0}
+setblock 36 200 5 comparator{OutputSignal:5}
+setblock 38 200 5 daylight_detector{}
+setblock 40 200 5 ender_chest{}
+setblock 42 200 5 oak_shelf{Items:[{Slot:1b,id:"minecraft:apple",count:1}]}
+setblock 44 200 5 copper_golem_statue{CustomName:"Statue"}
+setblock 46 200 5 jigsaw{name:"test:a",target:"test:b",pool:"minecraft:empty",final_state:"minecraft:stone",joint:"rollable",selection_priority:1,placement_priority:2}
+setblock 8 200 8 trial_spawner{spawn_range:2,required_player_range:2,normal_config:{spawn_potentials:[{data:{entity:{id:"minecraft:zombie"}},weight:1}]}}
+setblock 10 200 8 vault{config:{loot_table:"minecraft:chests/trial_chambers/reward",activation_range:2.0d,deactivation_range:3.0d}}
+setblock 12 200 8 spawner{SpawnData:{entity:{id:"minecraft:zombie"}},Delay:20s,MinSpawnDelay:200s,MaxSpawnDelay:800s,SpawnCount:4s,RequiredPlayerRange:2s}
+setblock 14 200 8 creaking_heart{}
+setblock 16 200 8 test_block[mode=log]{message:"msg",mode:"log"}
+setblock 18 200 8 red_bed[part=foot]{}
+setblock 20 200 8 end_portal{}
+setblock 22 200 8 dragon_head{custom_name:"Dragon"}
+setblock 24 200 8 potent_sulfur{}
+setblock 26 200 8 test_instance_block{}
+setblock 45 200 45 water
+setblock 44 200 12 redstone_block
+setblock 45 200 12 repeater[facing=west]
+setblock 46 200 12 sand
+setblock 46 201 12 sand
+setblock 10 200 14 oak_fence
+summon minecraft:villager 2.5 200.1 12.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,VillagerData:{profession:"minecraft:librarian",level:3,type:"minecraft:taiga"},Xp:20,Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:5},sell:{id:"minecraft:enchanted_book",count:1,components:{"minecraft:stored_enchantments":{"minecraft:mending":1}}},maxUses:12,uses:3,xp:5,priceMultiplier:0.2f,demand:1,specialPrice:0,rewardExp:1b}]},Gossips:[{Type:"major_positive",Value:10,Target:[I;1,2,3,4]}],CustomName:"Libby",Tags:["t1"]${PDC}}
+summon minecraft:zombie_villager 4.5 200.1 12.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,VillagerData:{profession:"minecraft:farmer",level:2,type:"minecraft:desert"},ConversionTime:-1}
+summon minecraft:armor_stand 6.5 200.1 12.5 {ShowArms:1b,Small:1b,NoBasePlate:1b,Pose:{Head:[10f,20f,30f],RightArm:[1f,2f,3f]},equipment:{head:{id:"minecraft:diamond_helmet",count:1},mainhand:{id:"minecraft:diamond_sword",count:1,components:{"minecraft:enchantments":{"minecraft:sharpness":5,"minecraft:unbreaking":3},"minecraft:custom_name":"Excalibur","minecraft:lore":["line one"],"minecraft:damage":10,"minecraft:repair_cost":3,"minecraft:attribute_modifiers":[{type:"minecraft:attack_damage",id:"test:dmg",amount:2d,operation:"add_value",slot:"mainhand"}],"minecraft:custom_data":{PublicBukkitValues:{"test:k":"v"},foo:1b}}}},DisabledSlots:4144959${PDC}}
+summon minecraft:zombie 8.5 200.1 12.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,CustomName:"Zed",CustomNameVisible:1b,Tags:["a","b"],Invulnerable:1b,CanPickUpLoot:1b,IsBaby:1b,equipment:{head:{id:"minecraft:carved_pumpkin",count:1},mainhand:{id:"minecraft:shulker_box",count:1,components:{"minecraft:container":[{slot:0,item:{id:"minecraft:apple",count:3}},{slot:5,item:{id:"minecraft:iron_ingot",count:7}}],"minecraft:custom_name":"Box"}}},drop_chances:{head:1f},attributes:[{id:"minecraft:max_health",base:40d,modifiers:[{id:"test:hp",amount:2d,operation:"add_value"}]}],active_effects:[{id:"minecraft:speed",amplifier:1b,duration:1000000,show_particles:0b}],Health:30f,Glowing:1b,NoGravity:1b,DeathLootTable:"minecraft:entities/pig",DeathLootTableSeed:5L${PDC}}
+summon minecraft:horse 10.5 200.1 12.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Tame:1b,Variant:513,equipment:{saddle:{id:"minecraft:saddle",count:1}},Owner:[I;1,2,3,4],Temper:50}
+summon minecraft:donkey 12.5 200.1 12.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,ChestedHorse:1b,Tame:1b,Items:[{Slot:2b,id:"minecraft:apple",count:1}]}
+summon minecraft:llama 14.5 200.1 12.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Strength:3,Variant:2,equipment:{body:{id:"minecraft:red_carpet",count:1}}}
+summon minecraft:spider 16.5 200.1 12.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Passengers:[{id:"minecraft:skeleton",NoAI:1b,PersistenceRequired:1b,Silent:1b,Passengers:[{id:"minecraft:chicken",NoAI:1b,PersistenceRequired:1b,Silent:1b,EggLayTime:100000000}]}]}
+summon minecraft:chest_minecart 18.5 200.1 12.5 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:9}],CustomName:"Cart"}
+summon minecraft:hopper_minecart 20.5 200.1 12.5 {Enabled:0b}
+summon minecraft:command_block_minecart 22.5 200.1 12.5 {Command:"say cart"}
+summon minecraft:tnt_minecart 24.5 200.1 12.5 {fuse:-1}
+summon minecraft:furnace_minecart 26.5 200.1 12.5 {Fuel:100s}
+summon minecraft:spawner_minecart 2.5 200.1 16.5 {SpawnData:{entity:{id:"minecraft:pig"}},RequiredPlayerRange:1s}
+summon minecraft:oak_boat 4.5 200.1 16.5 {Passengers:[{id:"minecraft:pig",NoAI:1b,PersistenceRequired:1b,Silent:1b,variant:"minecraft:warm"}]}
+summon minecraft:oak_chest_boat 6.5 200.1 16.5 {Items:[{Slot:0b,id:"minecraft:oak_log",count:4}]}
+summon minecraft:bamboo_raft 8.5 200.1 16.5 {}
+summon minecraft:item 10.5 200.1 16.5 {Item:{id:"minecraft:diamond_sword",count:1,components:{"minecraft:enchantments":{"minecraft:sharpness":5,"minecraft:unbreaking":3},"minecraft:custom_name":"Excalibur","minecraft:lore":["line one"],"minecraft:damage":10,"minecraft:repair_cost":3,"minecraft:attribute_modifiers":[{type:"minecraft:attack_damage",id:"test:dmg",amount:2d,operation:"add_value",slot:"mainhand"}],"minecraft:custom_data":{PublicBukkitValues:{"test:k":"v"},foo:1b}}},PickupDelay:32767s,Age:-32768s,NoGravity:1b}
+summon minecraft:experience_orb 12.5 200.1 16.5 {Value:7s,Count:2,Age:-30000s,NoGravity:1b}
+summon minecraft:cat 14.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,variant:"minecraft:black",CollarColor:3b,Owner:[I;1,2,3,4],Sitting:1b}
+summon minecraft:parrot 16.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Variant:2}
+summon minecraft:fox 18.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Type:"snow",Trusted:[[I;1,2,3,4]]}
+summon minecraft:panda 20.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,MainGene:"lazy",HiddenGene:"brown"}
+summon minecraft:bee 22.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,HasNectar:1b,HasStung:0b,hive_pos:[I;36,200,2],CannotEnterHiveTicks:100}
+summon minecraft:allay 24.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Inventory:[{id:"minecraft:diamond",count:1}],equipment:{mainhand:{id:"minecraft:diamond",count:1}}}
+summon minecraft:wolf 11.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,variant:"minecraft:ashen",CollarColor:5b,Owner:[I;1,2,3,4],equipment:{body:{id:"minecraft:wolf_armor",count:1,components:{"minecraft:dyed_color":255,"minecraft:damage":3}}},leash:[I;10,200,14]}
+summon minecraft:sheep 2.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Color:5b,Sheared:1b}
+summon minecraft:goat 4.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,HasLeftHorn:0b,IsScreamingGoat:1b}
+summon minecraft:camel 6.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:sniffer 8.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:armadillo 10.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,state:"scared"}
+summon minecraft:happy_ghast 12.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,equipment:{body:{id:"minecraft:white_harness",count:1}}}
+summon minecraft:copper_golem 14.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,weather_state:"oxidized"}
+summon minecraft:mannequin 16.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,profile:{name:"Manny"},hidden_layers:["cape"],main_hand:"left",description:"desc"}
+summon minecraft:nautilus 18.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:zombie_nautilus 20.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:camel_husk 22.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:parched 24.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:sulfur_cube 26.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:block_display 2.5 200.1 24.5 {block_state:{id:"minecraft:oak_stairs",properties:{facing:"east"}},transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],scale:[2f,2f,2f],translation:[0f,1f,0f]},brightness:{sky:15,block:3},glow_color_override:16711680,view_range:2f${PDC}}
+summon minecraft:item_display 4.5 200.1 24.5 {item:{id:"minecraft:diamond_sword",count:1,components:{"minecraft:enchantments":{"minecraft:sharpness":5,"minecraft:unbreaking":3},"minecraft:custom_name":"Excalibur","minecraft:lore":["line one"],"minecraft:damage":10,"minecraft:repair_cost":3,"minecraft:attribute_modifiers":[{type:"minecraft:attack_damage",id:"test:dmg",amount:2d,operation:"add_value",slot:"mainhand"}],"minecraft:custom_data":{PublicBukkitValues:{"test:k":"v"},foo:1b}}},item_display:"head"}
+summon minecraft:text_display 6.5 200.1 24.5 {text:{text:"Hello",color:"gold"},background:-16777216,line_width:100,alignment:"center",billboard:"center"}
+summon minecraft:interaction 8.5 200.1 24.5 {width:2f,height:3f,response:1b}
+summon minecraft:marker 10.5 200.1 24.5 {data:{custom:{a:1}}}
+summon minecraft:end_crystal 12.5 200.1 24.5 {ShowBottom:0b,beam_target:[I;0,210,0]}
+summon minecraft:falling_block 14.5 200.1 24.5 {BlockState:{id:"minecraft:sand"},NoGravity:1b,Time:-1000000,DropItem:0b}
+summon minecraft:tnt 16.5 200.1 24.5 {fuse:32767s,explosion_power:2f,NoGravity:1b}
+summon minecraft:arrow 18.5 200.1 24.5 {pickup:1b,damage:3d,item:{id:"minecraft:tipped_arrow",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:poison"}}},NoGravity:1b}
+summon minecraft:trident 20.5 200.1 24.5 {item:{id:"minecraft:trident",count:1,components:{"minecraft:enchantments":{"minecraft:loyalty":3}}},NoGravity:1b}
+summon minecraft:area_effect_cloud 22.5 200.1 24.5 {Duration:1000000,Radius:1f,WaitTime:0,potion_contents:{potion:"minecraft:regeneration"}}
+summon minecraft:shulker 24.5 200.1 24.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Color:3b,AttachFace:0b,Peek:0b}
+summon minecraft:slime 26.5 200.1 24.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Size:3}
+summon minecraft:piglin 2.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,IsImmuneToZombification:1b,CannotHunt:1b,Inventory:[{id:"minecraft:gold_ingot",count:2}]}
+summon minecraft:hoglin 4.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,IsImmuneToZombification:1b}
+summon minecraft:iron_golem 6.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,PlayerCreated:1b}
+summon minecraft:snow_golem 8.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Pumpkin:0b}
+# Invulnerable: rain hurts it and every hit teleports it with an unseeded random, so the chunk it
+# ends in and the sculk sensors its teleports reach would differ from run to run.
+summon minecraft:enderman 10.5 200.1 28.5 {NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,Silent:1b,carriedBlockState:{id:"minecraft:grass_block",properties:{snowy:"false"}}}
+summon minecraft:creeper 12.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,powered:1b,Fuse:30s,ExplosionRadius:3b}
+summon minecraft:pillager 14.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,PatrolLeader:1b,Patrolling:1b}
+summon minecraft:vex 16.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,NoGravity:1b,life_ticks:1000000}
+summon minecraft:rabbit 18.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,RabbitType:99}
+summon minecraft:mooshroom 20.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Type:"brown"}
+summon minecraft:strider 22.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,equipment:{saddle:{id:"minecraft:saddle",count:1}}}
+summon minecraft:turtle 24.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,home_pos:[I;1,2,3]}
+summon minecraft:cow 26.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,variant:"minecraft:cold",Age:-20000}
+summon minecraft:frog 2.5 200.1 32.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,variant:"minecraft:cold"}
+summon minecraft:wandering_trader 4.5 200.1 32.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,DespawnDelay:0}
+summon minecraft:ominous_item_spawner 6.5 200.1 32.5 {spawn_item_after_ticks:1000000L,item:{id:"minecraft:diamond",count:1}}
+summon minecraft:small_fireball 8.5 200.1 32.5 {acceleration_power:0d,Motion:[0d,0d,0d],NoGravity:1b}
+summon minecraft:glow_item_frame 10.5 200 32.5 {Facing:1b,Item:{id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}},ItemRotation:3b,Fixed:1b}
+summon minecraft:item_frame 12.5 200 32.5 {Facing:1b,Item:{id:"minecraft:diamond",count:1},Fixed:1b,Invisible:1b}
+summon minecraft:pig 14.5 200.1 32.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Tags:["ride"]}
+summon minecraft:painting 20 201 41 {variant:"minecraft:kebab",facing:3b}
+summon minecraft:tropical_fish 33.5 199.2 33.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:axolotl 33.5 199.2 33.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:pufferfish 33.5 199.2 33.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:glow_squid 33.5 199.2 33.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:dolphin 33.5 199.2 33.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+summon minecraft:salmon 33.5 199.2 33.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
+scoreboard objectives add obj dummy {"text":"Obj","color":"red"}
+scoreboard objectives add deaths deathCount
+scoreboard objectives setdisplay sidebar obj
+scoreboard players set #fake obj 7
+scoreboard players set @e[type=zombie] obj 3
+team add red {"text":"Red"}
+team modify red color red
+team modify red friendlyFire false
+team modify red prefix "[R] "
+team modify red nametagVisibility hideForOtherTeams
+team join red @e[type=villager]
+data modify storage test:s v set value {a:1,b:[1,2,3],c:"x"}
+bossbar add test:b "Boss"
+bossbar set test:b color red
+bossbar set test:b max 50
+bossbar set test:b value 20
+stopwatch create test:w
+random value 1..6 test:seq
+setblock 30 200 14 barrel
+loot insert 30 200 14 loot minecraft:chests/shipwreck_map
+execute in minecraft:the_end run summon minecraft:zombie 3 70 3 {NoAI:1b,PersistenceRequired:1b,Silent:1b,CustomName:"EndZed"}
+[player]
+tp ${PLAYER} 2.5 200 2.5 45 10
+gamemode creative ${PLAYER}
+item replace entity ${PLAYER} hotbar.0 from block 8 200 2 container.0
+item replace entity ${PLAYER} hotbar.1 from block 8 200 2 container.1
+item replace entity ${PLAYER} hotbar.2 from block 8 200 2 container.2
+item replace entity ${PLAYER} hotbar.3 from block 8 200 2 container.3
+item replace entity ${PLAYER} hotbar.4 from block 8 200 2 container.4
+item replace entity ${PLAYER} hotbar.5 from block 8 200 2 container.5
+item replace entity ${PLAYER} hotbar.6 from block 8 200 2 container.6
+item replace entity ${PLAYER} hotbar.7 from block 8 200 2 container.7
+item replace entity ${PLAYER} hotbar.8 from block 8 200 2 container.8
+item replace entity ${PLAYER} inventory.0 from block 8 200 2 container.9
+item replace entity ${PLAYER} inventory.1 from block 8 200 2 container.10
+item replace entity ${PLAYER} inventory.2 from block 8 200 2 container.11
+item replace entity ${PLAYER} inventory.3 from block 8 200 2 container.12
+item replace entity ${PLAYER} inventory.4 from block 8 200 2 container.13
+item replace entity ${PLAYER} inventory.5 from block 8 200 2 container.14
+item replace entity ${PLAYER} inventory.6 from block 8 200 2 container.15
+item replace entity ${PLAYER} inventory.7 from block 8 200 2 container.16
+item replace entity ${PLAYER} inventory.8 from block 8 200 2 container.17
+item replace entity ${PLAYER} inventory.9 from block 8 200 2 container.18
+item replace entity ${PLAYER} inventory.10 from block 8 200 2 container.19
+item replace entity ${PLAYER} inventory.11 from block 8 200 2 container.20
+item replace entity ${PLAYER} inventory.12 from block 8 200 2 container.21
+item replace entity ${PLAYER} inventory.13 from block 8 200 2 container.22
+item replace entity ${PLAYER} inventory.14 from block 8 200 2 container.23
+item replace entity ${PLAYER} inventory.15 from block 8 200 2 container.24
+item replace entity ${PLAYER} inventory.16 from block 8 200 2 container.25
+item replace entity ${PLAYER} inventory.17 from block 8 200 2 container.26
+item replace entity ${PLAYER} inventory.18 from block 10 200 2 container.0
+item replace entity ${PLAYER} inventory.19 from block 10 200 2 container.1
+item replace entity ${PLAYER} inventory.20 from block 10 200 2 container.2
+item replace entity ${PLAYER} inventory.21 from block 10 200 2 container.3
+item replace entity ${PLAYER} inventory.22 from block 10 200 2 container.4
+item replace entity ${PLAYER} armor.head from block 10 200 2 container.2
+item replace entity ${PLAYER} armor.chest from block 8 200 2 container.7
+item replace entity ${PLAYER} weapon.offhand from block 10 200 2 container.3
+item replace entity ${PLAYER} enderchest.0 from block 8 200 2 container.0
+item replace entity ${PLAYER} enderchest.1 from block 8 200 2 container.1
+item replace entity ${PLAYER} enderchest.2 from block 8 200 2 container.2
+item replace entity ${PLAYER} enderchest.3 from block 8 200 2 container.3
+item replace entity ${PLAYER} enderchest.4 from block 8 200 2 container.4
+item replace entity ${PLAYER} enderchest.5 from block 8 200 2 container.5
+effect give ${PLAYER} minecraft:speed infinite 1 true
+effect give ${PLAYER} minecraft:night_vision 99999 0
+attribute ${PLAYER} minecraft:max_health modifier add test:hp 4 add_value
+attribute ${PLAYER} minecraft:block_interaction_range base set 6
+xp set ${PLAYER} 30 levels
+xp add ${PLAYER} 5 points
+advancement grant ${PLAYER} only minecraft:story/root
+advancement grant ${PLAYER} only minecraft:story/mine_stone
+advancement grant ${PLAYER} only minecraft:adventure/kill_all_mobs minecraft:zombie
+recipe give ${PLAYER} *
+recipe take ${PLAYER} minecraft:oak_planks
+spawnpoint ${PLAYER} 5 200 5 90 0
+tag ${PLAYER} add playertag
+scoreboard players set ${PLAYER} obj 42
+team join red ${PLAYER}
+bossbar set test:b players ${PLAYER}
+loot give ${PLAYER} loot minecraft:chests/shipwreck_map
+ride ${PLAYER} mount @e[type=pig,tag=ride,limit=1]

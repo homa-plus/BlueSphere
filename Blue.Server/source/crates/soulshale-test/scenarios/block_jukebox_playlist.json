@@ -1,0 +1,108 @@
+{
+  "description": "Jukebox playlist mode (a single chest above): the finished disc trades places with the next one in the chest, a popped disc lands on the chest and the empty jukebox takes the next disc, the chest opens as the jukebox menu; a chest placed beside makes it a double chest and ends playlist mode.",
+  "tier": "fast",
+  "level_rng": true,
+  "player_state": true,
+  "block_entities": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -55,
+      15
+    ]
+  ],
+  "ticks": 70,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        8.5,
+        -60.0,
+        10.5
+      ],
+      "rot": [
+        180,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 8 -60 8 minecraft:jukebox[has_record=true]{RecordItem:{id:\"minecraft:music_disc_11\",count:1},ticks_since_song_started:1430L}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 8 -59 8 minecraft:chest[facing=south]{Items:[{Slot:3b,id:\"minecraft:music_disc_13\",count:1},{Slot:7b,id:\"minecraft:stone\",count:5}]}"
+    },
+    {
+      "tick": 25,
+      "op": "use",
+      "entity": "steve",
+      "item": "minecraft:air",
+      "pos": [
+        8,
+        -60,
+        8
+      ],
+      "face": "south"
+    },
+    {
+      "tick": 35,
+      "op": "use",
+      "entity": "steve",
+      "item": "minecraft:air",
+      "pos": [
+        8,
+        -59,
+        8
+      ]
+    },
+    {
+      "tick": 45,
+      "op": "use",
+      "entity": "steve",
+      "item": "minecraft:chest",
+      "pos": [
+        9,
+        -60,
+        8
+      ],
+      "face": "up"
+    },
+    {
+      "tick": 55,
+      "op": "use",
+      "entity": "steve",
+      "item": "minecraft:air",
+      "pos": [
+        8,
+        -60,
+        8
+      ],
+      "face": "south"
+    }
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        9,
+        -60,
+        8
+      ],
+      "block": "minecraft:stone"
+    }
+  ]
+}

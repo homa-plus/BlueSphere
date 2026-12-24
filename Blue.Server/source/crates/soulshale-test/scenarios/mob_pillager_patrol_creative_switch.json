@@ -1,0 +1,124 @@
+{
+  "description": "A pillager patrol shares its target and stops on creative (#828): the patrolling leader holds ground and hands the survival player to the other patrol member (`HoldGroundAttackGoal`), both shoot; when the player switches to creative `Mob.getTarget` drops the player for both, also for the member that got the target handed over without a running target goal, and after the switch back to survival they target and shoot again.",
+  "time": 18000,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -58,
+      15
+    ]
+  ],
+  "ticks": 280,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        15,
+        -58,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        15
+      ],
+      "to": [
+        15,
+        -58,
+        15
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        0,
+        -58,
+        15
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        15,
+        -60,
+        0
+      ],
+      "to": [
+        15,
+        -58,
+        15
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        7.5,
+        -60.0,
+        12.5
+      ]
+    },
+    {
+      "name": "leader",
+      "type": "minecraft:pillager",
+      "pos": [
+        7.5,
+        -60.0,
+        3.5
+      ],
+      "seed": 11
+    },
+    {
+      "name": "member",
+      "type": "minecraft:pillager",
+      "pos": [
+        3.5,
+        -60.0,
+        2.5
+      ],
+      "seed": 21
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "execute as @e[type=minecraft:pillager] run data merge entity @s {Patrolling:1b}"
+    },
+    {
+      "tick": 120,
+      "op": "command",
+      "command": "gamemode creative steve"
+    },
+    {
+      "tick": 200,
+      "op": "command",
+      "command": "gamemode survival steve"
+    }
+  ],
+  "tier": "fast"
+}

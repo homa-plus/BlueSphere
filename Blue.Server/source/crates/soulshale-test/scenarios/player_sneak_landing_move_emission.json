@@ -1,0 +1,224 @@
+{
+  "description": "A sneaking client player hops along a shallow pool: each move up and each move back down to exactly the floor, which its client reports on the ground. Entity.move(PLAYER) of the landing move collides with nothing (it ends exactly on the floor), so onGround is false while the move emits and the sneak does not silence it: both moves count towards moveDist and the swim sounds (their pitch from the player's random) come at Vanilla's pace. The frames hold the player's random.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "player_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      4,
+      -62,
+      5
+    ],
+    [
+      13,
+      -57,
+      18
+    ]
+  ],
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        6,
+        -60,
+        7
+      ],
+      "to": [
+        11,
+        -60,
+        17
+      ],
+      "block": "minecraft:water"
+    }
+  ],
+  "ticks": 26,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_input",
+      "data": "20",
+      "what": "PlayerInput { shift: true }"
+    },
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df33333333333402199999999999a00",
+      "what": "MovePlayerPos { x: 8.5, y: -59.9, z: 8.8, on_ground: false }"
+    },
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000402233333333333301",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 9.1, on_ground: true }"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df333333333334022cccccccccccd00",
+      "what": "MovePlayerPos { x: 8.5, y: -59.9, z: 9.4, on_ground: false }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000402366666666666601",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 9.7, on_ground: true }"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df33333333333402400000000000000",
+      "what": "MovePlayerPos { x: 8.5, y: -59.9, z: 10.0, on_ground: false }"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000402499999999999a01",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 10.3, on_ground: true }"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df33333333333402533333333333300",
+      "what": "MovePlayerPos { x: 8.5, y: -59.9, z: 10.6, on_ground: false }"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e0000000000004025cccccccccccd01",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 10.9, on_ground: true }"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df33333333333402666666666666600",
+      "what": "MovePlayerPos { x: 8.5, y: -59.9, z: 11.2, on_ground: false }"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000402700000000000001",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 11.5, on_ground: true }"
+    },
+    {
+      "tick": 12,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df33333333333402799999999999a00",
+      "what": "MovePlayerPos { x: 8.5, y: -59.9, z: 11.8, on_ground: false }"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000402833333333333301",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 12.1, on_ground: true }"
+    },
+    {
+      "tick": 14,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df333333333334028cccccccccccd00",
+      "what": "MovePlayerPos { x: 8.5, y: -59.9, z: 12.4, on_ground: false }"
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000402966666666666601",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 12.7, on_ground: true }"
+    },
+    {
+      "tick": 16,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df33333333333402a00000000000000",
+      "what": "MovePlayerPos { x: 8.5, y: -59.9, z: 13.0, on_ground: false }"
+    },
+    {
+      "tick": 17,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000402a99999999999a01",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 13.3, on_ground: true }"
+    },
+    {
+      "tick": 18,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df33333333333402b33333333333300",
+      "what": "MovePlayerPos { x: 8.5, y: -59.9, z: 13.6, on_ground: false }"
+    },
+    {
+      "tick": 19,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000402bcccccccccccd01",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 13.9, on_ground: true }"
+    },
+    {
+      "tick": 20,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df33333333333402c66666666666600",
+      "what": "MovePlayerPos { x: 8.5, y: -59.9, z: 14.2, on_ground: false }"
+    },
+    {
+      "tick": 21,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000402d00000000000001",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 14.5, on_ground: true }"
+    }
+  ]
+}

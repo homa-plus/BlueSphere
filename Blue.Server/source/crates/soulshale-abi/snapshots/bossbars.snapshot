@@ -1,0 +1,54 @@
+abi 1.1
+const bossbar_color::PINK: u32 = 0
+const bossbar_color::BLUE: u32 = 1
+const bossbar_color::RED: u32 = 2
+const bossbar_color::GREEN: u32 = 3
+const bossbar_color::YELLOW: u32 = 4
+const bossbar_color::PURPLE: u32 = 5
+const bossbar_color::WHITE: u32 = 6
+const bossbar_style::PROGRESS: u32 = 0
+const bossbar_style::NOTCHED_6: u32 = 1
+const bossbar_style::NOTCHED_10: u32 = 2
+const bossbar_style::NOTCHED_12: u32 = 3
+const bossbar_style::NOTCHED_20: u32 = 4
+const bossbar_flag::DARKEN_SCREEN: u32 = 1
+const bossbar_flag::PLAY_MUSIC: u32 = 2
+const bossbar_flag::CREATE_FOG: u32 = 4
+struct BossBarState size=24 align=4
+  size: u32 @0
+  value: i32 @4
+  max: i32 @8
+  color: u32 @12
+  style: u32 @16
+  visible: Bool @20
+struct BossBarInfo size=80 align=8
+  size: u32 @0
+  key: Str @8
+  name: Str @24
+  state: BossBarState @40
+  players: Items<Uuid> @64
+struct EntityBarState size=24 align=4
+  size: u32 @0
+  progress: f32 @4
+  color: u32 @8
+  style: u32 @12
+  flags: u32 @16
+  visible: Bool @20
+struct EntityBarInfo size=64 align=8
+  size: u32 @0
+  name: Str @8
+  state: EntityBarState @24
+  players: Items<Uuid> @48
+struct BossBars size=104 align=8
+  create(plugin:PluginId,key:Str,name:Text) [global] @8
+  remove(plugin:PluginId,key:Str) [global] @16
+  get(plugin:PluginId,key:Str)->BossBarState [global] @24
+  set(plugin:PluginId,key:Str,state:In<BossBarState>) [global] @32
+  set_name(plugin:PluginId,key:Str,name:Text) [global] @40
+  show(plugin:PluginId,key:Str,player:Uuid,shown:Bool) [global] @48
+  list(plugin:PluginId)->Each<Str> [global] @56
+  info(plugin:PluginId,key:Str)->Each<BossBarInfo> [global] @64
+  entity_bar(ctx:Ctx,entity:Uuid)->Each<EntityBarInfo> [read(entity)] @72
+  set_entity_bar(ctx:Ctx,entity:Uuid,state:In<EntityBarState>) [write(entity)] @80
+  set_entity_bar_name(ctx:Ctx,entity:Uuid,name:Text) [write(entity)] @88
+  show_entity_bar(ctx:Ctx,entity:Uuid,player:Uuid,shown:Bool) [write(entity)] @96

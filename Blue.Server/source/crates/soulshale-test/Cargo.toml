@@ -1,0 +1,54 @@
+[package]
+name = "soulshale-test"
+description = "Test harness: headless world builder, scenario runner, trace format, golden storage and in-memory clients."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+soulshale-gamedata.workspace = true
+soulshale-item.workspace = true
+soulshale-block.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+toml.workspace = true
+soulshale-base.workspace = true
+soulshale-chunk.workspace = true
+soulshale-config.workspace = true
+soulshale-data.workspace = true
+soulshale-datapack.workspace = true
+soulshale-game = { workspace = true, features = ["test-support"] }
+soulshale-light.workspace = true
+soulshale-nbt.workspace = true
+soulshale-protocol.workspace = true
+soulshale-server = { workspace = true, features = ["test-support"] }
+soulshale-storage.workspace = true
+soulshale-world.workspace = true
+soulshale-worldgen.workspace = true
+zstd.workspace = true
+
+# The allocator of `parity_fuzz` (Unix only: its C++ part does not build with clang-cl for Windows).
+[target.'cfg(unix)'.dependencies]
+mimalloc = { version = "0.1", default-features = false }
+
+[dev-dependencies]
+soulshale-datagen.workspace = true
+soulshale-platform.workspace = true
+microbench.workspace = true
+# The allocator of the parity tests (see `tests/parity.rs`).
+mimalloc = { version = "0.1", default-features = false }
+tokio.workspace = true
+
+[[bench]]
+name = "tick"
+harness = false
+
+[lints]
+workspace = true

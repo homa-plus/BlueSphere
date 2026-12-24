@@ -1,0 +1,51 @@
+{
+  "description": "An enderman spawner on the surface of the End, under full sky light (the End has sky light since 26.x) (#696): Monster.checkMonsterSpawnRules passes when the sky light 15 is not above nextInt(32) (monster_spawn_light_level 15), and Enderman.getWalkTargetValue is 0 at any light, so Mob.checkSpawnRules lets the enderman spawn; natural End spawns take the same checks.",
+  "tier": "fast",
+  "dimensions": true,
+  "dimension": "minecraft:the_end",
+  "level_rng": true,
+  "difficulty": "normal",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      3,
+      0
+    ],
+    [
+      15,
+      12,
+      15
+    ]
+  ],
+  "ticks": 40,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        8.5,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        180,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute in minecraft:the_end run tp steve 8.5 4.0 2.5 180 0"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "execute in minecraft:the_end run setblock 8 4 12 minecraft:spawner{SpawnData:{entity:{id:\"minecraft:enderman\"}},Delay:1s,SpawnCount:1s,SpawnRange:1s,RequiredPlayerRange:32s}"
+    }
+  ]
+}

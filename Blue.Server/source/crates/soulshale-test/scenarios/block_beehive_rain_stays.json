@@ -1,0 +1,13 @@
+{
+  "description": "BeehiveBlockEntity.releaseOccupant in rain: the weather sets BEES_STAY_IN_HIVE, so bees whose time in the hive is up stay inside by day while it rains; the hive with stored bees still draws for its working sound every tick (#629).",
+  "tier": "fast",
+  "level_rng": true,
+  "time": 6000,
+  "weather": "rain",
+  "rules": {"spawn_monsters": "false", "spawn_mobs": "false"},
+  "region": [[0, -61, 0], [15, -55, 15]],
+  "ticks": 20,
+  "actions": [
+    {"tick": 1, "op": "command", "command": "setblock 4 -60 4 minecraft:beehive[facing=south]{bees:[{entity_data:{id:\"minecraft:bee\"},ticks_in_hive:3000,min_ticks_in_hive:600},{entity_data:{id:\"minecraft:bee\",HasNectar:1b},ticks_in_hive:3000,min_ticks_in_hive:2400}]}"}
+  ]
+}

@@ -1,0 +1,82 @@
+name: Bug report
+description: Something crashes, does not work or behaves differently from Vanilla.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problem?** Please do not open an issue. [Report it privately](https://github.com/hthoene/soulshale/security/advisories/new).
+
+        Please try the [newest version](https://soulshale.org/downloads) first: the bug may be fixed already.
+  - type: input
+    id: version
+    attributes:
+      label: Soulshale version
+      description: "The first line of the console shows it, and so does `/soulshale version`."
+      placeholder: Soulshale 0.1.0-beta.… (Minecraft …)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: As few steps as possible, with commands, coordinates or a seed where it helps.
+      placeholder: |
+        1. Start the server with ...
+        2. Place ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What Vanilla or the documentation does instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: plugins
+    attributes:
+      label: Which kinds of plugins are installed?
+      description: Choose every kind that is in your `plugins/` folder.
+      multiple: true
+      options:
+        - No plugins
+        - Native plugins (.soul)
+        - WebAssembly plugins (.wasm)
+        - Java plugins (.jar)
+    validations:
+      required: true
+  - type: textarea
+    id: plugin-list
+    attributes:
+      label: Plugins and their versions
+      description: "`/plugins` lists them. If you can, say whether the bug also happens without plugins."
+  - type: input
+    id: client
+    attributes:
+      label: Client
+      description: Java or Bedrock Edition and its version. Name the proxy if you use one.
+  - type: input
+    id: platform
+    attributes:
+      label: System
+      description: Your operating system and how you run the server (program, Docker, Pterodactyl, server jar).
+  - type: input
+    id: profile
+    attributes:
+      label: Profile and changed settings
+      description: The profile (balanced, vanilla, ...) and every setting you changed.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: The part of the server log around the problem, or the crash report. Remove IP addresses and other private data first.
+      render: text

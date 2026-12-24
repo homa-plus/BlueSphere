@@ -1,0 +1,111 @@
+abi 1.1
+type GoalCheckFn = unsafeextern"C"fn(user:*mutc_void,mob:*constGoalMob)->Bool
+type GoalFn = unsafeextern"C"fn(user:*mutc_void,mob:*constGoalMob)
+type GoalTickFn = unsafeextern"C"fn(user:*mutc_void,mob:*constGoalMob,action:*mutGoalAction)
+type ContextGoalCheckFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,mob:*constGoalMob)->Bool
+type ContextGoalFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,mob:*constGoalMob)
+type ContextGoalTickFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,mob:*constGoalMob,action:*mutGoalAction,)
+const goal_flag::MOVE: u32 = 1
+const goal_flag::LOOK: u32 = 2
+const goal_flag::JUMP: u32 = 4
+const goal_flag::TARGET: u32 = 8
+const goal_action::MOVE: u32 = 1
+const goal_action::LOOK: u32 = 2
+const goal_action::JUMP: u32 = 4
+const goal_action::TARGET: u32 = 8
+const goal_action::STOP: u32 = 16
+const goal_clear::GOALS: u32 = 1
+const goal_clear::TARGETS: u32 = 2
+const nav_flag::OPEN_DOORS: u32 = 1
+const nav_flag::PASS_DOORS: u32 = 2
+const nav_flag::FLOAT: u32 = 4
+const path_point::NEXT: u32 = 1
+const path_point::REACHES: u32 = 2
+const npc_flag::LISTED: u32 = 1
+const npc_flag::AI: u32 = 2
+struct GoalMob size=128 align=8
+  size: u32 @0
+  mob: Uuid @8
+  world: WorldHandle @24
+  pos: Vec3 @32
+  yaw: f32 @56
+  pitch: f32 @60
+  health: f32 @64
+  on_ground: Bool @68
+  navigating: Bool @72
+  target: Uuid @80
+  target_pos: Vec3 @96
+  game_time: i64 @120
+struct GoalAction size=80 align=8
+  size: u32 @0
+  actions: u32 @4
+  move_to: Vec3 @8
+  speed: f64 @32
+  look_at: Vec3 @40
+  target: Uuid @64
+struct GoalSpec size=72 align=8
+  size: u32 @0
+  priority: i32 @4
+  flags: u32 @8
+  target: Bool @12
+  can_use: GoalCheckFn @16
+  can_continue: Option<GoalCheckFn> @24
+  start: Option<GoalFn> @32
+  stop: Option<GoalFn> @40
+  tick: GoalTickFn @48
+  drop: Option<DropFn> @56
+  user: *mutc_void @64
+struct NpcSpec size=96 align=8
+  size: u32 @0
+  kind: Key @4
+  pos: Vec3 @8
+  yaw: f32 @32
+  pitch: f32 @36
+  uuid: Uuid @40
+  name: Str @56
+  properties: Str @72
+  flags: u32 @88
+struct ContextGoalSpec size=80 align=8
+  size: u32 @0
+  priority: i32 @4
+  flags: u32 @8
+  target: Bool @12
+  key: Key @16
+  can_use: ContextGoalCheckFn @24
+  can_continue: Option<ContextGoalCheckFn> @32
+  start: Option<ContextGoalFn> @40
+  stop: Option<ContextGoalFn> @48
+  tick: ContextGoalTickFn @56
+  drop: Option<DropFn> @64
+  user: *mutc_void @72
+struct GoalInfo size=32 align=8
+  size: u32 @0
+  key: Key @4
+  id: u64 @8
+  priority: i32 @16
+  flags: u32 @20
+  running: Bool @24
+  target: Bool @28
+struct PathPoint size=20 align=4
+  size: u32 @0
+  flags: u32 @4
+  pos: BlockPos @8
+struct Ai size=152 align=8
+  target(ctx:Ctx,mob:Uuid)->Uuid [read(mob)] @8
+  set_target(ctx:Ctx,mob:Uuid,target:Uuid) [write(mob)] @16
+  navigate(ctx:Ctx,mob:Uuid,to:Vec3,speed:f64) [write(mob)] @24
+  move_to(ctx:Ctx,mob:Uuid,to:Vec3,speed:f64) [write(mob)] @32
+  attack(ctx:Ctx,mob:Uuid,target:Uuid)->Bool [write(mob)] @40
+  add_goal(ctx:Ctx,mob:Uuid,goal:In<GoalSpec>)->u64 [write(mob)] @48
+  remove_goal(ctx:Ctx,mob:Uuid,goal:u64) [write(mob)] @56
+  clear_goals(ctx:Ctx,mob:Uuid,which:u32) [write(mob)] @64
+  spawn_npc(ctx:Ctx,world:WorldHandle,spec:In<NpcSpec>)->Uuid [write(world)] @72
+  set_npc_profile(ctx:Ctx,npc:Uuid,name:Str,properties:Str) [write(npc)] @80
+  add_context_goal(ctx:Ctx,mob:Uuid,goal:In<ContextGoalSpec>)->u64 [write(mob)] @88
+  goals(ctx:Ctx,mob:Uuid)->Each<GoalInfo> [read(mob)] @96
+  remove_vanilla_goals(ctx:Ctx,mob:Uuid,key:Key) [write(mob)] @104
+  find_path(ctx:Ctx,mob:Uuid,to:Vec3,reach:i32)->Each<PathPoint> [write(mob)] @112
+  path(ctx:Ctx,mob:Uuid)->Each<PathPoint> [read(mob)] @120
+  nav_flags(ctx:Ctx,mob:Uuid)->u32 [read(mob)] @128
+  set_nav_flags(ctx:Ctx,mob:Uuid,flags:u32) [write(mob)] @136
+  look_at(ctx:Ctx,mob:Uuid,at:Vec3,yaw_speed:f32,pitch_max:f32) [write(mob)] @144

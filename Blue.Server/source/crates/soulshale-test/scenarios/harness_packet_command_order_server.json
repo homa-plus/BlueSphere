@@ -1,0 +1,88 @@
+{
+  "description": "The actions of one tick run in their order, packets and commands alike (the recorder handles each packet at once, like Vanilla when it arrives): tick 3 selects hotbar slot 1 (diamond) by packet, then commands test the main hand (gold at 2 -60 2, not at 3 -60 3); tick 5 puts an emerald into slot 2 by command, selects slot 2 by packet, then a command tests the main hand (gold at 4 -60 4). On the server across dimensions.",
+  "tier": "fast",
+  "dimensions": true,
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      8,
+      -58,
+      8
+    ]
+  ],
+  "ticks": 8,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        6.5,
+        -60.0,
+        6.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:stick",
+          1
+        ],
+        [
+          1,
+          "minecraft:diamond",
+          1
+        ]
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "set_carried_item",
+      "data": "0001",
+      "what": "SetCarriedItem { 1 }"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "execute as @a[name=steve] if items entity @s weapon.mainhand minecraft:diamond run setblock 2 -60 2 minecraft:gold_block"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "execute as @a[name=steve] if items entity @s weapon.mainhand minecraft:stick run setblock 3 -60 3 minecraft:gold_block"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "item replace entity @a[name=steve] hotbar.2 with minecraft:emerald"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "set_carried_item",
+      "data": "0002",
+      "what": "SetCarriedItem { 2 }"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute as @a[name=steve] if items entity @s weapon.mainhand minecraft:emerald run setblock 4 -60 4 minecraft:gold_block"
+    }
+  ]
+}

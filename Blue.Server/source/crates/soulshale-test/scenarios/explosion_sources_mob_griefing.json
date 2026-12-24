@@ -1,0 +1,348 @@
+{
+  "description": "Every explosion source of the Overworld with mob griefing on, one per cell: primed TNT and a TNT minecart (ExplosionInteraction.TNT), a creeper, a ghast fireball and a wither skull plus a dangerous one (MOB), a charged respawn anchor used outside the Nether (BLOCK) and a wind charge (TRIGGER, flips the lever). MOB explosions break blocks and a creeper's chest drops its items; the TNT cell's chest drops its contents.",
+  "tier": "fast",
+  "world": {
+    "seed": 884,
+    "layers": [
+      [
+        "minecraft:bedrock",
+        1
+      ],
+      [
+        "minecraft:stone",
+        2
+      ],
+      [
+        "minecraft:dirt",
+        1
+      ]
+    ]
+  },
+  "region": [
+    [
+      0,
+      -64,
+      0
+    ],
+    [
+      160,
+      -54,
+      16
+    ]
+  ],
+  "ticks": 60,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        5,
+        -60,
+        8
+      ],
+      "to": [
+        5,
+        -58,
+        8
+      ],
+      "block": "minecraft:oak_planks"
+    },
+    {
+      "op": "fill",
+      "from": [
+        11,
+        -60,
+        8
+      ],
+      "to": [
+        11,
+        -59,
+        8
+      ],
+      "block": "minecraft:dirt"
+    },
+    {
+      "op": "fill",
+      "from": [
+        29,
+        -60,
+        8
+      ],
+      "to": [
+        29,
+        -58,
+        8
+      ],
+      "block": "minecraft:oak_planks"
+    },
+    {
+      "op": "fill",
+      "from": [
+        35,
+        -60,
+        8
+      ],
+      "to": [
+        35,
+        -59,
+        8
+      ],
+      "block": "minecraft:dirt"
+    },
+    {
+      "op": "fill",
+      "from": [
+        53,
+        -60,
+        8
+      ],
+      "to": [
+        53,
+        -58,
+        8
+      ],
+      "block": "minecraft:oak_planks"
+    },
+    {
+      "op": "fill",
+      "from": [
+        59,
+        -60,
+        8
+      ],
+      "to": [
+        59,
+        -59,
+        8
+      ],
+      "block": "minecraft:dirt"
+    },
+    {
+      "op": "fill",
+      "from": [
+        77,
+        -60,
+        8
+      ],
+      "to": [
+        77,
+        -58,
+        8
+      ],
+      "block": "minecraft:oak_planks"
+    },
+    {
+      "op": "fill",
+      "from": [
+        83,
+        -60,
+        8
+      ],
+      "to": [
+        83,
+        -59,
+        8
+      ],
+      "block": "minecraft:dirt"
+    },
+    {
+      "op": "fill",
+      "from": [
+        101,
+        -60,
+        8
+      ],
+      "to": [
+        101,
+        -58,
+        8
+      ],
+      "block": "minecraft:oak_planks"
+    },
+    {
+      "op": "fill",
+      "from": [
+        107,
+        -60,
+        8
+      ],
+      "to": [
+        107,
+        -59,
+        8
+      ],
+      "block": "minecraft:dirt"
+    },
+    {
+      "op": "fill",
+      "from": [
+        125,
+        -60,
+        8
+      ],
+      "to": [
+        125,
+        -58,
+        8
+      ],
+      "block": "minecraft:oak_planks"
+    },
+    {
+      "op": "fill",
+      "from": [
+        131,
+        -60,
+        8
+      ],
+      "to": [
+        131,
+        -59,
+        8
+      ],
+      "block": "minecraft:dirt"
+    },
+    {
+      "op": "fill",
+      "from": [
+        149,
+        -60,
+        8
+      ],
+      "to": [
+        149,
+        -58,
+        8
+      ],
+      "block": "minecraft:oak_planks"
+    },
+    {
+      "op": "fill",
+      "from": [
+        155,
+        -60,
+        8
+      ],
+      "to": [
+        155,
+        -59,
+        8
+      ],
+      "block": "minecraft:dirt"
+    },
+    {
+      "op": "set",
+      "pos": [
+        128,
+        -60,
+        8
+      ],
+      "block": "minecraft:respawn_anchor[charges=1]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        124,
+        -60,
+        5
+      ],
+      "to": [
+        132,
+        -56,
+        5
+      ],
+      "block": "minecraft:obsidian"
+    },
+    {
+      "op": "set",
+      "pos": [
+        153,
+        -60,
+        8
+      ],
+      "block": "minecraft:lever[face=floor,facing=north,powered=false]"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        128.5,
+        -60.0,
+        3.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "effect",
+      "entity": "steve",
+      "effect": "minecraft:resistance",
+      "duration": 600,
+      "amplifier": 4
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 8 -60 10 minecraft:chest[facing=north]{Items:[{Slot:0b,id:\"minecraft:diamond\",count:3}]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 56 -60 10 minecraft:chest[facing=north]{Items:[{Slot:0b,id:\"minecraft:diamond\",count:3}]}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:tnt 8.5 -60 8.5 {fuse:10s}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:tnt_minecart 32.5 -60 8.5 {fuse:10}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:creeper 56.5 -60 8.5 {NoAI:1b,Fuse:10s,ignited:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:fireball 80.5 -58.5 8.5 {Motion:[0.0,-0.3,0.0],acceleration_power:0.0d}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:wither_skull 98.5 -58.5 8.5 {Motion:[0.0,-0.3,0.0],acceleration_power:0.0d}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:wither_skull 110.5 -58.5 8.5 {Motion:[0.0,-0.3,0.0],acceleration_power:0.0d,dangerous:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:wind_charge 152.5 -58.5 8.5 {Motion:[0.0,-0.3,0.0],acceleration_power:0.0d}"
+    },
+    {
+      "tick": 3,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        128,
+        -60,
+        8
+      ],
+      "item": "minecraft:air"
+    }
+  ]
+}

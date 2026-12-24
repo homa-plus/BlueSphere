@@ -1,0 +1,20 @@
+{
+  "description": "TNT goes off behind a bamboo stalk (generated, shrunk): the stalk's collision box is moved by its random offset, so the rays from the player to the explosion pass beside it and the player gets the full knockback.",
+  "tier": "fast",
+  "region": [[0, -61, 0], [7, -56, 7]],
+  "ticks": 40,
+  "block_entities": true,
+  "player_state": true,
+  "setup": [],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [3.5, -60.0, 0.5]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "place", "pos": [3, -60, 3], "block": "minecraft:bamboo"},
+    {"tick": 3, "op": "place", "pos": [4, -60, 3], "block": "minecraft:stone"},
+    {"tick": 5, "op": "use", "entity": "steve", "item": "minecraft:air", "pos": [3, -60, 3]},
+    {"tick": 8, "op": "attack", "entity": "steve", "pos": [3, -60, 3]},
+    {"tick": 12, "op": "place", "pos": [4, -60, 3], "block": "minecraft:air"},
+    {"tick": 15, "op": "command", "command": "summon minecraft:tnt 3.5 -60 5.5 {fuse:1}"}
+  ]
+}

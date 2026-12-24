@@ -1,0 +1,11 @@
+{
+  "description": "Chunks saved full by 26.3 (snapshots/old_chunk_border, cut from a recorded world) next to missing ones: the new chunks blend into the old terrain, and the old chunks, loaded with the biome retrogen as proto chunks, take what the decoration of the new row writes into them (short grass on their border) and keep the delays of their stored fluid ticks.",
+  "tier": "fast",
+  "world": {
+    "seed": 9069409708580573944,
+    "snapshot": "snapshots/old_chunk_border",
+    "unordered_ticks": true
+  },
+  "region": [[1120, 80, -200], [1195, 100, -177]],
+  "ticks": 3
+}

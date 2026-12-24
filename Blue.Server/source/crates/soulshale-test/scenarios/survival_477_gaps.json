@@ -1,0 +1,33 @@
+{
+  "description": "Survival gaps of #477 with the data pack gaps_477: a trade set without a random sequence draws the offers of a farmer from the level random; a compostable provider with a location_check of the composter's position adds three layers to the composter on the floor and one to the composter on a block.",
+  "tier": "fast",
+  "dimensions": true,
+  "datapack": "gaps_477",
+  "block_entities": true,
+  "level_rng": true,
+  "player_state": true,
+  "rules": {"spawn_monsters": "false"},
+  "time": 6000,
+  "region": [[0, -61, 0], [12, -57, 12]],
+  "ticks": 12,
+  "setup": [
+    {"op": "set", "pos": [2, -60, 2], "block": "minecraft:composter[level=0]"},
+    {"op": "set", "pos": [4, -60, 2], "block": "minecraft:stone"},
+    {"op": "set", "pos": [4, -59, 2], "block": "minecraft:composter[level=0]"}
+  ],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [3.5, -60.0, 4.5], "rot": [180, 20]},
+    {"name": "farmer", "type": "minecraft:villager", "pos": [6.5, -60.0, 8.5], "rot": [180, 0], "seed": 11}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "setblock 0 -60 0 minecraft:chest"},
+    {"tick": 1, "op": "command", "command": "item replace block 0 -60 0 container.0 with minecraft:paper"},
+    {"tick": 1, "op": "command", "command": "data merge entity @e[type=minecraft:villager,limit=1] {VillagerData:{profession:\"minecraft:farmer\",level:1,type:\"minecraft:plains\"},NoAI:1b}"},
+    {"tick": 2, "op": "use", "entity": "steve", "pos": [2, -60, 2], "face": "up", "item": "minecraft:stick", "count": 3, "components": "{\"minecraft:compostable\":{layers:\"g477:by_place\"}}"},
+    {"tick": 3, "op": "use", "entity": "steve", "pos": [4, -59, 2], "face": "up"},
+    {"tick": 4, "op": "command", "command": "tp steve 6.5 -60 6.5 0 0"},
+    {"tick": 5, "op": "interact", "entity": "steve", "target": "farmer", "inventory": [{"slot": 9, "item": "minecraft:emerald", "count": 64}]},
+    {"tick": 7, "op": "command", "command": "data modify storage t:p farmer set from entity @e[type=minecraft:villager,limit=1] Offers"},
+    {"tick": 7, "op": "command", "command": "data modify block 0 -60 0 Items[0].components.\"minecraft:custom_data\" set from storage t:p"}
+  ]
+}

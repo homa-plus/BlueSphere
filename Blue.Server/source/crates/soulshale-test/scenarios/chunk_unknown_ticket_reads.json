@@ -1,0 +1,55 @@
+{
+  "description": "Every chunk a setBlock or getBlockState touches gets Vanilla's unknown ticket (level 33, timeout 1), also when it is accessible already. After /forceload remove takes the forced tickets, a chunk written before the tick (a placed block) or in the tick before after the ticket purge (a piston's block event) stays accessible one tick longer, an untouched chunk drops at once.",
+  "tier": "fast",
+  "region": [
+    [
+      64,
+      -60,
+      0
+    ],
+    [
+      104,
+      -60,
+      0
+    ]
+  ],
+  "ticks": 7,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        100,
+        -60,
+        0
+      ],
+      "block": "minecraft:piston[extended=false,facing=east]"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "place",
+      "pos": [
+        99,
+        -60,
+        0
+      ],
+      "block": "minecraft:redstone_block"
+    },
+    {
+      "tick": 3,
+      "op": "place",
+      "pos": [
+        88,
+        -60,
+        0
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "forceload remove 48 -16 127 31"
+    }
+  ]
+}

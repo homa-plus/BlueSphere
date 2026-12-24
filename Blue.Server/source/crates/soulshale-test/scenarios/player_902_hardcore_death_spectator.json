@@ -1,0 +1,70 @@
+{
+  "description": "A hardcore world (#902): /difficulty easy keeps it hard (MinecraftServer.setDifficulty), the client sees the hardcore flag at login; the player dies (/kill at tick 10), its client asks to respawn (client_command at tick 15) and it comes back as a spectator (handleClientCommand PERFORM_RESPAWN in hardcore).",
+  "dimensions": true,
+  "client_view": true,
+  "hardcore": true,
+  "feedback": true,
+  "rules": {
+    "spawn_monsters": "false",
+    "respawn_radius": "0"
+  },
+  "region": [
+    [
+      -2,
+      -61,
+      -2
+    ],
+    [
+      10,
+      -55,
+      10
+    ]
+  ],
+  "ticks": 30,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "difficulty easy"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "difficulty"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "kill steve"
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "client_command",
+      "data": "00",
+      "what": "ClientCommand { action: PerformRespawn }"
+    },
+    {
+      "tick": 20,
+      "op": "command",
+      "command": "execute if entity @a[gamemode=spectator]"
+    }
+  ]
+}

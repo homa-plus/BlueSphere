@@ -1,0 +1,199 @@
+{
+  "description": "Lava in the Nether (drop-off 1, tick delay 10) flows down an irregular hill until it settles, then its source is removed and the flow drains in Vanilla's order and pace.",
+  "tier": "fast",
+  "level_rng": true,
+  "dimensions": true,
+  "dimension": "minecraft:the_nether",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      3,
+      0
+    ],
+    [
+      44,
+      18,
+      15
+    ]
+  ],
+  "ticks": 1150,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        4,
+        2
+      ],
+      "to": [
+        44,
+        17,
+        13
+      ],
+      "block": "minecraft:netherrack",
+      "dimension": "minecraft:the_nether"
+    },
+    {
+      "op": "fill",
+      "from": [
+        1,
+        17,
+        3
+      ],
+      "to": [
+        6,
+        17,
+        12
+      ],
+      "block": "minecraft:air",
+      "dimension": "minecraft:the_nether"
+    },
+    {
+      "op": "fill",
+      "from": [
+        7,
+        16,
+        3
+      ],
+      "to": [
+        8,
+        17,
+        12
+      ],
+      "block": "minecraft:air",
+      "dimension": "minecraft:the_nether"
+    },
+    {
+      "op": "fill",
+      "from": [
+        9,
+        14,
+        3
+      ],
+      "to": [
+        15,
+        17,
+        12
+      ],
+      "block": "minecraft:air",
+      "dimension": "minecraft:the_nether"
+    },
+    {
+      "op": "fill",
+      "from": [
+        16,
+        13,
+        3
+      ],
+      "to": [
+        16,
+        17,
+        12
+      ],
+      "block": "minecraft:air",
+      "dimension": "minecraft:the_nether"
+    },
+    {
+      "op": "fill",
+      "from": [
+        17,
+        12,
+        3
+      ],
+      "to": [
+        21,
+        17,
+        12
+      ],
+      "block": "minecraft:air",
+      "dimension": "minecraft:the_nether"
+    },
+    {
+      "op": "fill",
+      "from": [
+        22,
+        9,
+        3
+      ],
+      "to": [
+        24,
+        17,
+        12
+      ],
+      "block": "minecraft:air",
+      "dimension": "minecraft:the_nether"
+    },
+    {
+      "op": "fill",
+      "from": [
+        25,
+        8,
+        3
+      ],
+      "to": [
+        32,
+        17,
+        12
+      ],
+      "block": "minecraft:air",
+      "dimension": "minecraft:the_nether"
+    },
+    {
+      "op": "fill",
+      "from": [
+        33,
+        7,
+        3
+      ],
+      "to": [
+        34,
+        17,
+        12
+      ],
+      "block": "minecraft:air",
+      "dimension": "minecraft:the_nether"
+    },
+    {
+      "op": "fill",
+      "from": [
+        35,
+        4,
+        3
+      ],
+      "to": [
+        43,
+        17,
+        12
+      ],
+      "block": "minecraft:air",
+      "dimension": "minecraft:the_nether"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "place",
+      "pos": [
+        1,
+        17,
+        7
+      ],
+      "block": "minecraft:lava",
+      "dimension": "minecraft:the_nether"
+    },
+    {
+      "tick": 480,
+      "op": "place",
+      "pos": [
+        1,
+        17,
+        7
+      ],
+      "block": "minecraft:air",
+      "dimension": "minecraft:the_nether"
+    }
+  ]
+}

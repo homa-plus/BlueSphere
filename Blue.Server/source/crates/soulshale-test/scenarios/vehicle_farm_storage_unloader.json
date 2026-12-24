@@ -1,0 +1,424 @@
+{
+  "description": "A storage unloader: a chest minecart, then a hopper minecart roll down three ascending rails, over a detector rail with a lamp, and stop against a block on two rails over hoppers that empty them into a double chest read by a comparator and a lamp. The carts', hoppers' and chest's contents are compared every 40 ticks (no item may be lost or duplicated).",
+  "tier": "fast",
+  "block_entities": true,
+  "feedback": true,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -56,
+      6
+    ]
+  ],
+  "ticks": 410,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        2
+      ],
+      "to": [
+        3,
+        -58,
+        2
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -57,
+        2
+      ],
+      "to": [
+        2,
+        -57,
+        2
+      ],
+      "block": "minecraft:rail[shape=east_west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        3,
+        -57,
+        2
+      ],
+      "block": "minecraft:rail[shape=ascending_west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -59,
+        2
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "set",
+      "pos": [
+        4,
+        -58,
+        2
+      ],
+      "block": "minecraft:rail[shape=ascending_west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        5,
+        -60,
+        2
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "set",
+      "pos": [
+        5,
+        -59,
+        2
+      ],
+      "block": "minecraft:rail[shape=ascending_west]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        6,
+        -60,
+        2
+      ],
+      "to": [
+        10,
+        -60,
+        2
+      ],
+      "block": "minecraft:rail[shape=east_west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -60,
+        2
+      ],
+      "block": "minecraft:detector_rail[shape=east_west,powered=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -60,
+        1
+      ],
+      "block": "minecraft:redstone_lamp[lit=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -61,
+        2
+      ],
+      "block": "minecraft:hopper[facing=south,enabled=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -60,
+        2
+      ],
+      "block": "minecraft:rail[shape=east_west]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        12,
+        -61,
+        2
+      ],
+      "block": "minecraft:hopper[facing=south,enabled=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        12,
+        -60,
+        2
+      ],
+      "block": "minecraft:rail[shape=east_west]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        13,
+        -60,
+        2
+      ],
+      "to": [
+        13,
+        -59,
+        2
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -61,
+        3
+      ],
+      "block": "minecraft:chest[facing=north,type=left]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        12,
+        -61,
+        3
+      ],
+      "block": "minecraft:chest[facing=north,type=right]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -61,
+        4
+      ],
+      "block": "minecraft:comparator[facing=north,mode=compare,powered=false]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -61,
+        5
+      ],
+      "block": "minecraft:redstone_lamp[lit=false]"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:chest_minecart 1.5 -57 2.5 {Motion:[0.2d,0d,0d],Tags:[\"chest\"],Items:[{Slot:0b,id:\"minecraft:cobblestone\",count:6},{Slot:3b,id:\"minecraft:oak_log\",count:5},{Slot:10b,id:\"minecraft:iron_ore\",count:4},{Slot:26b,id:\"minecraft:diamond_pickaxe\",count:1}]}"
+    },
+    {
+      "tick": 60,
+      "op": "command",
+      "command": "summon minecraft:hopper_minecart 1.5 -57 2.5 {Motion:[0.2d,0d,0d],Tags:[\"hopper\"],Items:[{Slot:0b,id:\"minecraft:sand\",count:5},{Slot:4b,id:\"minecraft:wheat\",count:3}]}"
+    },
+    {
+      "tick": 40,
+      "op": "command",
+      "command": "data get entity @e[tag=chest,limit=1] Items"
+    },
+    {
+      "tick": 40,
+      "op": "command",
+      "command": "data get entity @e[tag=hopper,limit=1] Items"
+    },
+    {
+      "tick": 40,
+      "op": "command",
+      "command": "data get block 11 -61 3 Items"
+    },
+    {
+      "tick": 40,
+      "op": "command",
+      "command": "data get block 12 -61 3 Items"
+    },
+    {
+      "tick": 80,
+      "op": "command",
+      "command": "data get entity @e[tag=chest,limit=1] Items"
+    },
+    {
+      "tick": 80,
+      "op": "command",
+      "command": "data get entity @e[tag=hopper,limit=1] Items"
+    },
+    {
+      "tick": 80,
+      "op": "command",
+      "command": "data get block 11 -61 3 Items"
+    },
+    {
+      "tick": 80,
+      "op": "command",
+      "command": "data get block 12 -61 3 Items"
+    },
+    {
+      "tick": 120,
+      "op": "command",
+      "command": "data get entity @e[tag=chest,limit=1] Items"
+    },
+    {
+      "tick": 120,
+      "op": "command",
+      "command": "data get entity @e[tag=hopper,limit=1] Items"
+    },
+    {
+      "tick": 120,
+      "op": "command",
+      "command": "data get block 11 -61 3 Items"
+    },
+    {
+      "tick": 120,
+      "op": "command",
+      "command": "data get block 12 -61 3 Items"
+    },
+    {
+      "tick": 160,
+      "op": "command",
+      "command": "data get entity @e[tag=chest,limit=1] Items"
+    },
+    {
+      "tick": 160,
+      "op": "command",
+      "command": "data get entity @e[tag=hopper,limit=1] Items"
+    },
+    {
+      "tick": 160,
+      "op": "command",
+      "command": "data get block 11 -61 3 Items"
+    },
+    {
+      "tick": 160,
+      "op": "command",
+      "command": "data get block 12 -61 3 Items"
+    },
+    {
+      "tick": 200,
+      "op": "command",
+      "command": "data get entity @e[tag=chest,limit=1] Items"
+    },
+    {
+      "tick": 200,
+      "op": "command",
+      "command": "data get entity @e[tag=hopper,limit=1] Items"
+    },
+    {
+      "tick": 200,
+      "op": "command",
+      "command": "data get block 11 -61 3 Items"
+    },
+    {
+      "tick": 200,
+      "op": "command",
+      "command": "data get block 12 -61 3 Items"
+    },
+    {
+      "tick": 240,
+      "op": "command",
+      "command": "data get entity @e[tag=chest,limit=1] Items"
+    },
+    {
+      "tick": 240,
+      "op": "command",
+      "command": "data get entity @e[tag=hopper,limit=1] Items"
+    },
+    {
+      "tick": 240,
+      "op": "command",
+      "command": "data get block 11 -61 3 Items"
+    },
+    {
+      "tick": 240,
+      "op": "command",
+      "command": "data get block 12 -61 3 Items"
+    },
+    {
+      "tick": 280,
+      "op": "command",
+      "command": "data get entity @e[tag=chest,limit=1] Items"
+    },
+    {
+      "tick": 280,
+      "op": "command",
+      "command": "data get entity @e[tag=hopper,limit=1] Items"
+    },
+    {
+      "tick": 280,
+      "op": "command",
+      "command": "data get block 11 -61 3 Items"
+    },
+    {
+      "tick": 280,
+      "op": "command",
+      "command": "data get block 12 -61 3 Items"
+    },
+    {
+      "tick": 320,
+      "op": "command",
+      "command": "data get entity @e[tag=chest,limit=1] Items"
+    },
+    {
+      "tick": 320,
+      "op": "command",
+      "command": "data get entity @e[tag=hopper,limit=1] Items"
+    },
+    {
+      "tick": 320,
+      "op": "command",
+      "command": "data get block 11 -61 3 Items"
+    },
+    {
+      "tick": 320,
+      "op": "command",
+      "command": "data get block 12 -61 3 Items"
+    },
+    {
+      "tick": 360,
+      "op": "command",
+      "command": "data get entity @e[tag=chest,limit=1] Items"
+    },
+    {
+      "tick": 360,
+      "op": "command",
+      "command": "data get entity @e[tag=hopper,limit=1] Items"
+    },
+    {
+      "tick": 360,
+      "op": "command",
+      "command": "data get block 11 -61 3 Items"
+    },
+    {
+      "tick": 360,
+      "op": "command",
+      "command": "data get block 12 -61 3 Items"
+    },
+    {
+      "tick": 400,
+      "op": "command",
+      "command": "data get entity @e[tag=chest,limit=1] Items"
+    },
+    {
+      "tick": 400,
+      "op": "command",
+      "command": "data get entity @e[tag=hopper,limit=1] Items"
+    },
+    {
+      "tick": 400,
+      "op": "command",
+      "command": "data get block 11 -61 3 Items"
+    },
+    {
+      "tick": 400,
+      "op": "command",
+      "command": "data get block 12 -61 3 Items"
+    }
+  ]
+}

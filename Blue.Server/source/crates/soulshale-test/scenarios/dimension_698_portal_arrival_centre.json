@@ -1,0 +1,20 @@
+{
+  "description": "A player leaves an overworld nether portal off the portal's centre plane (#698) into an existing Nether portal enclosed by netherrack: LivingEntity.getRelativePortalPosition drops the forward offset, so it arrives on the exit portal's centre plane (.5) and does not suffocate; PortalShape.findCollisionFreePosition keeps the free spot.",
+  "tier": "fast",
+  "dimensions": true,
+  "dimension": "minecraft:the_nether",
+  "rules": {"spawn_monsters": "false"},
+  "region": [[-2, 0, -2], [5, 10, 4]],
+  "views": [{"dimension": "minecraft:overworld", "region": [[0, -61, 6], [3, -55, 10]]}],
+  "ticks": 90,
+  "setup": [
+    {"op": "fill", "from": [0, -60, 8], "to": [3, -56, 8], "block": "minecraft:obsidian"},
+    {"op": "fill", "from": [1, -59, 8], "to": [2, -57, 8], "block": "minecraft:nether_portal[axis=x]"},
+    {"op": "fill", "dimension": "minecraft:the_nether", "from": [0, 4, 0], "to": [3, 8, 2], "block": "minecraft:netherrack"},
+    {"op": "fill", "dimension": "minecraft:the_nether", "from": [0, 4, 1], "to": [3, 8, 1], "block": "minecraft:obsidian"},
+    {"op": "fill", "dimension": "minecraft:the_nether", "from": [1, 5, 1], "to": [2, 7, 1], "block": "minecraft:nether_portal[axis=x]"}
+  ],
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [1.869, -59.0, 8.75], "rot": [0, 0]}
+  ]
+}

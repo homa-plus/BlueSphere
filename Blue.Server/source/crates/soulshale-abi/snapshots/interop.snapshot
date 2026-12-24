@@ -1,0 +1,85 @@
+abi 1.1
+type FunctionFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,call:*constFunctionCall,answer:*constByteSink,)->Status
+type ReplyFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,reply:*constCallReply)->Status
+const interop_status::BUSY: Status = 13
+const interop_status::UNCLEAR: Status = 14
+const interop_status::PENDING: Status = 15
+const function_access::UNSAID: u32 = 0
+const function_access::OPEN: u32 = 1
+const function_access::RESTRICTED: u32 = 2
+const function_flag::NESTED: u32 = 1
+const function_flag::CONCURRENT: u32 = 2
+const call_flag::LATER: u32 = 1
+const call_flag::NO_WAIT: u32 = 2
+const plugin_kind::NATIVE: u32 = 1
+const plugin_kind::SANDBOXED: u32 = 2
+const plugin_kind::HOSTED: u32 = 3
+const interop_limits::MAX_DATA: u32 = 1048576
+const interop_limits::MAX_APIS: u32 = 64
+const interop_limits::MAX_FUNCTIONS: u32 = 256
+const interop_limits::MAX_PENDING: u32 = 1024
+const interop_limits::MAX_PENDING_BYTES: u32 = 16777216
+const interop_limits::TIMEOUT_SECONDS: u32 = 30
+struct FunctionSpec size=32 align=8
+  size: u32 @0
+  access: u32 @4
+  flags: u32 @8
+  name: Str @16
+struct ApiSpec size=80 align=8
+  size: u32 @0
+  identity: u32 @4
+  name: Str @8
+  major: u32 @24
+  minor: u32 @28
+  later: u32 @32
+  functions: Items<FunctionSpec> @40
+  run: FunctionFn @56
+  drop: Option<DropFn> @64
+  user: *mutc_void @72
+struct FunctionCall size=56 align=8
+  size: u32 @0
+  flags: u32 @4
+  function: u32 @8
+  caller_kind: u32 @12
+  call: u64 @16
+  caller: Str @24
+  data: Bytes @40
+struct CallRequest size=40 align=8
+  size: u32 @0
+  identity: u32 @4
+  function: u64 @8
+  data: Bytes @16
+  flags: u32 @32
+struct ReplySpec size=72 align=8
+  size: u32 @0
+  owner: Owner @8
+  run: ReplyFn @48
+  drop: Option<DropFn> @56
+  user: *mutc_void @64
+struct CallReply size=48 align=8
+  size: u32 @0
+  status: Status @4
+  call: u64 @8
+  data: Bytes @16
+  error: Str @32
+struct FunctionInfo size=32 align=8
+  size: u32 @0
+  access: u32 @4
+  flags: u32 @8
+  name: Str @16
+struct ApiInfo size=64 align=8
+  size: u32 @0
+  kind: u32 @4
+  major: u32 @8
+  minor: u32 @12
+  name: Str @16
+  plugin: Str @32
+  functions: Items<FunctionInfo> @48
+struct Interop size=64 align=8
+  offer(plugin:PluginId,spec:In<ApiSpec>)->u64 [host] @8
+  withdraw(plugin:PluginId,api:u64) [host] @16
+  find(plugin:PluginId,api:Str,major:u32,minor:u32,function:Str)->u64 [host] @24
+  call(plugin:PluginId,ctx:Ctx,request:In<CallRequest>)->Bytes [host] @32
+  call_later(plugin:PluginId,request:In<CallRequest>,reply:In<ReplySpec>)->u64 [host] @40
+  answer(plugin:PluginId,call:u64,result:i32,data:Bytes) [host] @48
+  apis(plugin:PluginId)->Each<ApiInfo> [host] @56

@@ -1,0 +1,85 @@
+{
+  "description": "A player throws ice balls (IceBallItem: power 1.5, throw sound pitch from the level random): one hits a cow and hurts it by the ball's speed, one breaks on a wall (entity event 3, break sound).",
+  "tier": "fast",
+  "level_rng": true,
+  "player_state": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -56,
+      15
+    ]
+  ],
+  "ticks": 90,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        12,
+        -60,
+        10
+      ],
+      "to": [
+        12,
+        -57,
+        14
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        2.5,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        -90,
+        0
+      ]
+    },
+    {
+      "name": "cow",
+      "type": "minecraft:cow",
+      "pos": [
+        6.5,
+        -60.0,
+        8.5
+      ],
+      "seed": 2,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 65,
+      "op": "use_item",
+      "entity": "steve",
+      "item": "minecraft:ice_ball",
+      "count": 4
+    },
+    {
+      "tick": 72,
+      "op": "command",
+      "command": "tp @a[name=steve] 2.5 -60 12.5 -90 0"
+    },
+    {
+      "tick": 74,
+      "op": "use_item",
+      "entity": "steve",
+      "item": "minecraft:ice_ball",
+      "count": 3
+    }
+  ]
+}

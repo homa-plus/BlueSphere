@@ -1,0 +1,71 @@
+{
+  "description": "A survival player digs an oak log by hand, looks away into the air (the client aborts the dig) and back at the same log with the button still held: the client goes on digging its last target without a new start and finishes it with a stop, which breaks the log (ServerPlayerGameMode.handleBlockBreakAction counts from the old start).",
+  "tier": "fast",
+  "profile": "vanilla",
+  "region": [
+    [
+      4,
+      -62,
+      3
+    ],
+    [
+      12,
+      -56,
+      11
+    ]
+  ],
+  "ticks": 90,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -59,
+        7
+      ],
+      "block": "minecraft:oak_log"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "000000020000007fc50201",
+      "what": "PlayerActionPacket { action: StartDestroyBlock, pos: BlockPos { x: 8, y: -59, z: 7 }, direction: 2, sequence: 1 }"
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "020000020000007fc50000",
+      "what": "PlayerActionPacket { action: AbortDestroyBlock, pos: BlockPos { x: 8, y: -59, z: 7 }, direction: 0, sequence: 0 }"
+    },
+    {
+      "tick": 82,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "030000020000007fc50202",
+      "what": "PlayerActionPacket { action: StopDestroyBlock, pos: BlockPos { x: 8, y: -59, z: 7 }, direction: 2, sequence: 2 }"
+    }
+  ]
+}

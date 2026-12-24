@@ -1,0 +1,233 @@
+name: Windows plugins
+
+# Plugin worlds on a Windows server: PlotSquared creates plot worlds whose chunks its Java
+# generator fills, with the plugins of a typical server next to it, in several server runs in a
+# row (scripts/windows-plugins/plot-worlds.py), and a world of the layer's reentrancy test plugin
+# (a parallel generator that calls back into the server from its chunk steps, its populators
+# and WorldInitEvent inside a synchronized method) created from the console. A JVM call on a Windows thread that ends the
+# process (a stack the JVM cannot grow, a fault in its handler) fails the run, which keeps the
+# console, the logs and the analysed crash dump; a hang keeps the native stacks of all threads. Runs when a push to dev changes the JVM's
+# host, the server's threads or the pinned Open Bukkit Layer, every night on dev (started by
+# night.yml, so the run is listed under dev, not main) and on demand (also against a published
+# release).
+on:
+  push:
+    branches: [dev]
+    paths:
+      - crates/soulshale-plugin-host/src/**
+      - crates/soulshale-platform/src/**
+      - crates/soulshale/build.rs
+      - crates/soulshale-plugin-bridge/openbukkit.txt
+      - scripts/windows-plugins/**
+      - .github/workflows/windows-plugins.yml
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Server runs, each with four new plot worlds
+        default: "3"
+      release:
+        description: Release tag to check instead of building the ref (e.g. v0.1.0-beta.27+mc26.4.1)
+        default: ""
+
+permissions:
+  contents: read
+
+# A push to dev does not cancel the night's run (a manual one) and the other way round.
+concurrency:
+  group: windows-plugins-${{ github.ref }}-${{ github.event_name }}-${{ inputs.release }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  PLOTSQUARED: "7.6.1"
+
+jobs:
+  plotsquared:
+    name: PlotSquared jar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: PlotSquared.jar
+          key: plotsquared-${{ env.PLOTSQUARED }}-${{ hashFiles('scripts/windows-plugins/strip-publish.py') }}
+      # The jar's build dependencies (Gradle, its plugins, PlotSquared's libraries) for a build
+      # after a change of strip-publish.py: those come from third-party Maven repositories that
+      # time out or rate-limit at times.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: plotsquared-gradle-${{ env.PLOTSQUARED }}
+      # Built from the pinned source tag: the project publishes no jar for direct download. A
+      # download that fails is tried again a few minutes later; one that keeps failing fails the
+      # job (scripts/nightly-status.sh in the infrastructure repository reports it).
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 30 -o ps.tgz "https://codeload.github.com/IntellectualSites/PlotSquared/tar.gz/refs/tags/$PLOTSQUARED"
+          echo "557e8d48cde68b3bacf16c35e67a530d4cebe3bd6c1d0484bf9eedb06832657d  ps.tgz" | sha256sum -c -
+          mkdir ps && tar xzf ps.tgz -C ps --strip-components=1
+          python3 -I scripts/windows-plugins/strip-publish.py ps/build.gradle.kts
+          cd ps && git init -q && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm source
+          for wait in 60 240 0; do
+            JAVA_HOME=$JAVA_HOME_25_X64 ./gradlew --no-daemon -q -Pskip.signing -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 :plotsquared-bukkit:shadowJar && break
+            [ "$wait" = 0 ] && exit 1
+            echo "::warning::PlotSquared build failed (a dependency download?); again in $wait s"
+            sleep "$wait"
+          done
+          cp "Bukkit/build/libs/plotsquared-bukkit-$PLOTSQUARED.jar" ../PlotSquared.jar
+      # The layer's reentrancy test plugin, from the layer's newest source.
+      - name: Reentrancy test plugin
+        run: |
+          git clone -q --depth 1 https://github.com/hthoene/open-bukkit-layer.git obl
+          cd obl
+          export JAVA_HOME=$JAVA_HOME_25_X64
+          source scripts/env.sh
+          fetch_libraries
+          compile_java build/classes/reentrancy "$CLASSPATH_LIBS" examples/reentrancy/src
+          cp -R examples/reentrancy/resources/. build/classes/reentrancy/
+          "$JAR" --create --file ../Reentrancy.jar -C build/classes/reentrancy .
+      # The Vanilla data the build extracts from Mojang's server jars (#213), from the cache the CI
+      # workflow's vanilla-data job keeps, for the Windows build: extracting it there takes about
+      # nine minutes. Without an entry the Windows build extracts it itself.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: inputs.release == ''
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release == ''
+        with:
+          name: vanilla-data
+          path: ~/.cache/soulshale/vanilla-data
+          retention-days: 1
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plotsquared
+          path: |
+            PlotSquared.jar
+            Reentrancy.jar
+
+  windows:
+    name: Plot worlds on Windows
+    needs: plotsquared
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RUNS: ${{ inputs.runs || '3' }}
+      RELEASE: ${{ inputs.release }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
+        if: env.RELEASE == ''
+        with:
+          drive-size: 40GB
+      - name: Build folder on the Dev Drive
+        if: env.RELEASE == ''
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:DEV_DRIVE\target" | Out-Null
+          New-Item -ItemType Junction -Path target -Target "$env:DEV_DRIVE\target" | Out-Null
+      - if: env.RELEASE == ''
+        run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: env.RELEASE == ''
+        with:
+          key: windows-plugins
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
+      # The crates through sccache (GitHub cache), written while they compile, so also a cancelled
+      # run leaves them for the next: rust-cache keeps no build output here (target/ is a
+      # junction to the Dev Drive).
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        if: env.RELEASE == ''
+        with:
+          version: v0.19.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.RELEASE == ''
+        continue-on-error: true
+        with:
+          name: vanilla-data
+          path: D:\soulshale-cache\vanilla-data
+      - name: Server binary
+        env:
+          CARGO_PROFILE_RELEASE_FAST_DEBUG: line-tables-only
+          SCCACHE_GHA_ENABLED: "true"
+          RUSTC_WRAPPER: sccache
+          SOULSHALE_CACHE_DIR: D:\soulshale-cache
+        run: |
+          New-Item -ItemType Directory D:\srv | Out-Null
+          if ($env:RELEASE) {
+            gh release download $env:RELEASE -R ${{ github.repository }} -p "*windows-x86_64.zip" -D D:\dl
+            Expand-Archive D:\dl\*.zip D:\dl\x
+            Copy-Item (Get-ChildItem -Recurse D:\dl\x -Filter soulshale.exe).FullName D:\srv\soulshale.exe
+          } else {
+            cargo build --locked --profile release-fast -p soulshale
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Copy-Item target\release-fast\soulshale.exe, target\release-fast\soulshale.pdb D:\srv\
+          }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plotsquared
+          path: D:\srv\plugins
+      - name: Server folder and crash dumps
+        run: |
+          python -I scripts/windows-plugins/plugins.py D:\srv\plugins
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Set-Content D:\srv\eula.txt "eula=true"
+          Set-Content D:\srv\server.properties "online-mode=false"
+          # As on a 16-core machine: many compute threads call into the JVM.
+          Set-Content D:\srv\soulshale.toml "[performance.threads]`ncompute = 16"
+          New-Item -ItemType Directory D:\dumps | Out-Null
+          $k = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\soulshale.exe"
+          New-Item -Force $k | Out-Null
+          New-ItemProperty -Force $k -Name DumpFolder -PropertyType ExpandString -Value D:\dumps | Out-Null
+          New-ItemProperty -Force $k -Name DumpType -PropertyType DWord -Value 2 | Out-Null
+      - name: Plot worlds
+        run: |
+          python -I scripts/windows-plugins/plot-worlds.py D:\srv\soulshale.exe D:\srv --warm
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The class cache is written only while nobody is online: the test bot joins after it.
+          Add-Content D:\srv\soulshale.toml "`n[debug]`ntest-bots = 1"
+          $failed = 0
+          foreach ($run in 1..[int]$env:RUNS) {
+            python -I scripts/windows-plugins/plot-worlds.py D:\srv\soulshale.exe D:\srv "$run"
+            if ($LASTEXITCODE) { $failed++ }
+          }
+          if ($failed) {
+            Write-Output "::error::$failed of $env:RUNS server runs with plot worlds failed on Windows"
+            exit 1
+          }
+      - name: Crash analysis
+        if: failure()
+        run: |
+          Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddHours(-3)} -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -in 'Application Error','Windows Error Reporting' } |
+            Format-List TimeCreated, ProviderName, Id, Message
+          $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
+          foreach ($d in Get-ChildItem D:\dumps -Filter *.dmp -ErrorAction SilentlyContinue) {
+            & $cdb -z $d.FullName -y "D:\srv;srv*D:\sym*https://msdl.microsoft.com/download/symbols" -lines -c ".ecxr; kn 60; !analyze -v; q" |
+              Out-File -Append D:\dumps\analysis.txt
+          }
+          Get-Content D:\dumps\analysis.txt -TotalCount 300 -ErrorAction SilentlyContinue
+      - name: Collect
+        if: failure()
+        run: |
+          New-Item -ItemType Directory -Force D:\out | Out-Null
+          Copy-Item -Recurse -ErrorAction SilentlyContinue D:\srv\*.txt, D:\srv\logs, D:\srv\plugins\.crashed, D:\dumps\analysis.txt D:\out\
+          Get-ChildItem -Recurse D:\srv -Filter "hs_err*" | Copy-Item -Destination D:\out\
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: windows-plugins
+          path: D:\out

@@ -1,0 +1,151 @@
+{
+  "description": "checkDespawn of mobs that do not tick (#928): Vanilla calls it for every entity of the tick list, so mobs in chunks within the view distance (10) but outside the simulation distance (2) still despawn: a zombie and a bat more than 128 blocks from the player and a cod more than 64 blocks away are removed in the first tick; the zombie at 100 blocks, the persistent one and the near cod stay. Before, such mobs never despawned and filled the natural spawn caps.",
+  "tier": "fast",
+  "dimensions": true,
+  "view_distance": 10,
+  "scores": true,
+  "difficulty": "normal",
+  "time": 18001,
+  "region": [
+    [
+      -8,
+      -61,
+      -8
+    ],
+    [
+      7,
+      -55,
+      7
+    ]
+  ],
+  "ticks": 20,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        0.5,
+        -60.0,
+        0.5
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "scoreboard objectives add c dummy"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:zombie 20.5 -60 0.5 {NoAI:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:zombie 100.5 -60 0.5 {NoAI:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:zombie 140.5 -60 0.5 {NoAI:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:zombie 140.5 -60 8.5 {NoAI:1b,PersistenceRequired:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:bat 140.5 -58 -8.5 {NoAI:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:cod 100.5 -60 16.5 {NoAI:1b}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:cod 40.5 -60 16.5 {NoAI:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result score zombie c if entity @e[type=minecraft:zombie]"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result score bat c if entity @e[type=minecraft:bat]"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "execute store result score cod c if entity @e[type=minecraft:cod]"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "execute store result score zombie c if entity @e[type=minecraft:zombie]"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "execute store result score bat c if entity @e[type=minecraft:bat]"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "execute store result score cod c if entity @e[type=minecraft:cod]"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result score zombie c if entity @e[type=minecraft:zombie]"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result score bat c if entity @e[type=minecraft:bat]"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "execute store result score cod c if entity @e[type=minecraft:cod]"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "execute store result score zombie c if entity @e[type=minecraft:zombie]"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "execute store result score bat c if entity @e[type=minecraft:bat]"
+    },
+    {
+      "tick": 10,
+      "op": "command",
+      "command": "execute store result score cod c if entity @e[type=minecraft:cod]"
+    },
+    {
+      "tick": 20,
+      "op": "command",
+      "command": "execute store result score zombie c if entity @e[type=minecraft:zombie]"
+    },
+    {
+      "tick": 20,
+      "op": "command",
+      "command": "execute store result score bat c if entity @e[type=minecraft:bat]"
+    },
+    {
+      "tick": 20,
+      "op": "command",
+      "command": "execute store result score cod c if entity @e[type=minecraft:cod]"
+    }
+  ]
+}

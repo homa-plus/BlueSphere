@@ -1,0 +1,104 @@
+{
+  "description": "Random parity scenario (#132), seed 15024: a villager knocked against powder snow it does not stand in draws no snowflakes from the level random (PowderSnowBlock.entityInside acts on a living entity only with its feet in the snow).",
+  "tier": "fast",
+  "time": 6000,
+  "difficulty": "normal",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 4,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        0,
+        -58,
+        1
+      ],
+      "block": "minecraft:powder_snow"
+    }
+  ],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        270.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:minecart",
+          1
+        ],
+        [
+          1,
+          "minecraft:bucket",
+          1
+        ],
+        [
+          2,
+          "minecraft:dirt",
+          32
+        ],
+        [
+          22,
+          "minecraft:shield",
+          1
+        ],
+        [
+          23,
+          "minecraft:oak_log",
+          8
+        ],
+        [
+          35,
+          "minecraft:rail",
+          8
+        ]
+      ]
+    },
+    {
+      "name": "m2",
+      "type": "minecraft:villager",
+      "pos": [
+        1.5,
+        -60,
+        2.5
+      ],
+      "rot": [
+        270.0,
+        0.0
+      ],
+      "seed": 970701,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "p",
+      "packet": "attack",
+      "data": "00",
+      "what": "Attack { entity_id: 0 }",
+      "target": "m2"
+    }
+  ]
+}
