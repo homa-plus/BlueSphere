@@ -3,6 +3,7 @@
 use std::hash::BuildHasher;
 
 use soulshale_abi::WorldHandle;
+use soulshale_abi::inventories::SlotContent;
 use soulshale_plugin_host::api::write_behind::{
     Carried, Copies, Remains, Take, WriteBehind, WriteCall,
 };
@@ -92,6 +93,12 @@ pub(super) fn world_of(
     (global.parts().world.dimensions.generation(id)? == handle.generation).then_some(id)
 }
 
+/// Whether the data of a player is out of `entities`, whose own action runs.
+fn player_out(entities: &Entities) -> bool {
+    let mut ids = entities.store.ids();
+    ids.any(|id| entities.player_row(id).is_some() && entities.player(id).is_none())
+}
+
 impl Owned for PluginWorld<'_> {
     fn handle(&self) -> WorldHandle {
         handle_of(self.1, self.world_id()).unwrap_or(WorldHandle {
@@ -116,12 +123,33 @@ impl Owned for PluginWorld<'_> {
         crate::last_tick::rewrite(self, entity);
     }
 
+    fn apply_waiting(&mut self) {
+        // Two relaxed loads while no write waits.
+        if !self.0.level().plugin_phase_due() {
+            return;
+        }
+        let handle = self.handle();
+        let slot = soulshale_server_state::WorldId(u16::try_from(handle.index).unwrap_or(u16::MAX));
+        if let Some(slot) = self.1.plugin().worlds.get(slot, handle.generation) {
+            // The level of a command only: what needs more waits, in order, for the world's phase.
+            let whole = self.0.ports().is_ok();
+            // While a player acts its data is out of the level: its step's next apply point has it.
+            if whole || !player_out(self.0.entities()) {
+                slot.writes.apply(self, whole, None);
+            }
+        }
+    }
+
     fn stamp(&self, take: &Take) -> Option<u64> {
         stamp(self, &self.1.plugin().item_stacks, take)
     }
 
-    fn carried(&self, entity: soulshale_abi::Uuid) -> Option<Vec<Carried>> {
-        crate::copies::carried(self, entity)
+    fn carried(&self, take: &Take) -> Option<Vec<Carried>> {
+        crate::copies::taken(self, &self.1.plugin().item_stacks, take)
+    }
+
+    fn carried_by(&self, content: &SlotContent) -> Vec<Carried> {
+        crate::copies::content(&self.1.plugin().item_stacks, content)
     }
 
     fn remains(&self, entity: soulshale_abi::Uuid) -> Option<Remains> {
@@ -240,6 +268,10 @@ impl Owned for LevelView<'_> {
         self.on_whole(subject, f)
     }
 
+    fn apply_waiting(&mut self) {
+        self.on_level(&mut |level| level.apply_waiting());
+    }
+
     fn write_behind(&self) -> Option<&WriteBehind> {
         // Only a view of the world's own step: one that reads its entities.
         self.behind.filter(|_| self.entities().is_ok())
@@ -249,8 +281,12 @@ impl Owned for LevelView<'_> {
         stamp(self, self.stacks, take)
     }
 
-    fn carried(&self, entity: soulshale_abi::Uuid) -> Option<Vec<Carried>> {
-        crate::copies::carried(self, entity)
+    fn carried(&self, take: &Take) -> Option<Vec<Carried>> {
+        crate::copies::taken(self, self.stacks, take)
+    }
+
+    fn carried_by(&self, content: &SlotContent) -> Vec<Carried> {
+        crate::copies::content(self.stacks, content)
     }
 
     fn remains(&self, entity: soulshale_abi::Uuid) -> Option<Remains> {

@@ -108,6 +108,7 @@ impl SerialLock {
     /// [`SerialLock::lock`] for a call that cannot run on the holder: `None` when the lock never
     /// comes free while this thread waits, because its holder waits for this thread, directly
     /// or through other threads, and this thread's call is the one of the cycle to be refused.
+    /// Also when another thread holds it and this one must not wait ([`crate::no_wait`]).
     pub(crate) fn lock_or_refuse(
         &self,
         held: &mut impl crate::context::Held,
@@ -115,13 +116,16 @@ impl SerialLock {
         if let Some(guard) = self.lock_now() {
             return Some(guard);
         }
+        if crate::no_wait::active() {
+            return None;
+        }
         let mut waited = None;
         held.hold(&mut || waited = self.wait_or_refuse());
         waited
     }
 
     /// Locks it if this thread holds it already or it is free.
-    fn lock_now(&self) -> Option<SerialGuard<'_>> {
+    pub(crate) fn lock_now(&self) -> Option<SerialGuard<'_>> {
         let me = thread_token();
         // Only this thread takes the lock for itself, and one that is handed to it stays its
         // own until it unlocks, so equality cannot race.

@@ -1,4 +1,4 @@
-abi 1.0
+abi 1.1
 type FunctionFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,call:*constFunctionCall,answer:*constByteSink,)->Status
 type ReplyFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,reply:*constCallReply)->Status
 const interop_status::BUSY: Status = 13
@@ -10,6 +10,7 @@ const function_access::RESTRICTED: u32 = 2
 const function_flag::NESTED: u32 = 1
 const function_flag::CONCURRENT: u32 = 2
 const call_flag::LATER: u32 = 1
+const call_flag::NO_WAIT: u32 = 2
 const plugin_kind::NATIVE: u32 = 1
 const plugin_kind::SANDBOXED: u32 = 2
 const plugin_kind::HOSTED: u32 = 3
@@ -43,11 +44,12 @@ struct FunctionCall size=56 align=8
   call: u64 @16
   caller: Str @24
   data: Bytes @40
-struct CallRequest size=32 align=8
+struct CallRequest size=40 align=8
   size: u32 @0
   identity: u32 @4
   function: u64 @8
   data: Bytes @16
+  flags: u32 @32
 struct ReplySpec size=72 align=8
   size: u32 @0
   owner: Owner @8

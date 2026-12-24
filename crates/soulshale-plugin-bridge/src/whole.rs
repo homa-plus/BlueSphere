@@ -9,7 +9,9 @@ use soulshale_abi::{Status, status};
 use soulshale_command_exec::{CommandFrame, LevelPorts};
 use soulshale_game::hooks::{DamageWorld, HookWorld};
 use soulshale_game::level::Level;
-use soulshale_plugin_host::api::{Subject, World};
+#[cfg(doc)]
+use soulshale_plugin_host::api::write_behind::WriteBehind;
+use soulshale_plugin_host::api::{Owned, Subject, World};
 use soulshale_server_state::WorldId;
 
 use super::{Hooks, LevelView, PluginFrame, PluginLevel, PluginPorts, PluginWorld};
@@ -78,20 +80,26 @@ impl Hooks<'_> {
 }
 
 impl LevelView<'_> {
-    /// Runs `f` on the whole level of the view's command; false when the view is not one, or
-    /// while the saved data of the player `subject` waits to replace what it has: items taken
-    /// before that would come back with the data.
+    /// Runs `f` on the whole level of the view's command, after the writes that wait and that the
+    /// level can make; false when the view is not one, or while one still waits that moves what
+    /// the player `subject` carries ([`WriteBehind::moves_items`]).
     pub(super) fn on_whole(
         &mut self,
         subject: &Subject,
         f: &mut dyn FnMut(&mut dyn World),
     ) -> bool {
+        self.apply_waiting();
+        if self.behind.is_some_and(|b| b.moves_items(subject)) {
+            return false;
+        }
+        self.on_level(f)
+    }
+
+    /// Runs `f` on the level of the view's command; false when the view is not one.
+    pub(super) fn on_level(&mut self, f: &mut dyn FnMut(&mut dyn World)) -> bool {
         let Some(frame) = self.command else {
             return false;
         };
-        if self.behind.is_some_and(|behind| behind.reloads(subject)) {
-            return false;
-        }
         let (Ok(id), Some(DamageWorld::Level(level))) =
             (u16::try_from(self.id).map(WorldId), &mut self.damage)
         else {

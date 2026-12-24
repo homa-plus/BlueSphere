@@ -557,64 +557,58 @@ macro_rules! shim {
     (@owner [$g:ident EntitiesRead $w:ident $h:ident] [read ($s:ident)] $first:ident $out:ident data ($entity:ident,$key:ident) $ret:tt $types:tt) => {{
         let aspect = $crate::api::write_behind::Aspect::Data($entity.to_u128(), $key.to_owned());
         $crate::api::generate::each($out, |sink| {
-            match $crate::api::write_behind::overlay::data($first, $crate::api::Subject::Entity($entity), &aspect, sink) {
-                Some(result) => result,
-                None => $crate::api::read($first, $crate::api::Subject::Entity($entity), |world| {
-                    <dyn $crate::api::WorldRead as EntitiesRead>::data(world, $entity, $key, sink)
-                }),
-            }
+            $crate::api::read($first, $crate::api::Subject::Entity($entity), |world| {
+                match $crate::api::write_behind::overlay::data(world, $crate::api::Subject::Entity($entity), &aspect, sink) {
+                    Some(result) => result,
+                    None => <dyn $crate::api::WorldRead as EntitiesRead>::data(world, $entity, $key, sink),
+                }
+            })
         })
     }};
     (@owner [$g:ident BlocksRead $w:ident $h:ident] [read ($sw:ident, $sp:ident)] $first:ident $out:ident data ($world:ident,$pos:ident,$key:ident) $ret:tt $types:tt) => {{
         let aspect = $crate::api::write_behind::Aspect::BlockData(($pos.x, $pos.y, $pos.z), $key.to_owned());
         $crate::api::generate::each($out, |sink| {
-            match $crate::api::write_behind::overlay::data($first, $crate::api::Subject::Block($world, $pos), &aspect, sink) {
-                Some(result) => result,
-                None => $crate::api::read($first, $crate::api::Subject::Block($world, $pos), |world| {
-                    <dyn $crate::api::WorldRead as BlocksRead>::data(world, $world, $pos, $key, sink)
-                }),
-            }
+            $crate::api::read($first, $crate::api::Subject::Block($world, $pos), |world| {
+                match $crate::api::write_behind::overlay::data(world, $crate::api::Subject::Block($world, $pos), &aspect, sink) {
+                    Some(result) => result,
+                    None => <dyn $crate::api::WorldRead as BlocksRead>::data(world, $world, $pos, $key, sink),
+                }
+            })
         })
     }};
     (@owner [$g:ident InventoriesRead $w:ident $h:ident] [read ($s:ident)] $first:ident $out:ident slots ($holder:ident,$first_slot:ident,$slots:ident) [] $types:tt) => {
         $crate::api::read_inventory($first, $crate::api::Subject::from($holder), |world| {
-            <dyn $crate::api::WorldRead as InventoriesRead>::slots(world, $holder, $first_slot, &mut *$slots)
+            <dyn $crate::api::WorldRead as InventoriesRead>::slots(world, $holder, $first_slot, &mut *$slots)?;
+            $crate::api::write_behind::overlay::patch_slots(world, $holder, $first_slot, $slots)
         })
-        .and_then(|()| $crate::api::write_behind::overlay::patch_slots($first, $holder, $first_slot, $slots))
     };
     (@owner [$g:ident InventoriesRead $w:ident $h:ident] [read ($s:ident)] $first:ident $out:ident slot_contents ($holder:ident,$first_slot:ident,$slots:ident) [] $types:tt) => {
         $crate::api::read_inventory($first, $crate::api::Subject::from($holder), |world| {
-            <dyn $crate::api::WorldRead as InventoriesRead>::slot_contents(world, $holder, $first_slot, &mut *$slots)
+            <dyn $crate::api::WorldRead as InventoriesRead>::slot_contents(world, $holder, $first_slot, &mut *$slots)?;
+            $crate::api::write_behind::overlay::patch_contents(world, $holder, $first_slot, $slots)
         })
-        .and_then(|()| $crate::api::write_behind::overlay::patch_contents($first, $holder, $first_slot, $slots))
     };
     (@owner [$g:ident InventoriesRead $w:ident $h:ident] [read ($s:ident)] $first:ident $out:ident rolled_slot_contents ($holder:ident,$first_slot:ident,$slots:ident) [] $types:tt) => {
         $crate::api::read_inventory($first, $crate::api::Subject::from($holder), |world| {
-            <dyn $crate::api::WorldRead as InventoriesRead>::rolled_slot_contents(world, $holder, $first_slot, &mut *$slots)
+            <dyn $crate::api::WorldRead as InventoriesRead>::rolled_slot_contents(world, $holder, $first_slot, &mut *$slots)?;
+            $crate::api::write_behind::overlay::patch_contents(world, $holder, $first_slot, $slots)
         })
-        .and_then(|()| $crate::api::write_behind::overlay::patch_contents($first, $holder, $first_slot, $slots))
     };
     (@owner [$g:ident InventoriesRead $w:ident $h:ident] [read ($s:ident)] $first:ident $out:ident player_stamps ($player:ident,$stamps:ident) [] $types:tt) => {
         $crate::api::read_inventory($first, $crate::api::Subject::Entity($player), |world| {
-            <dyn $crate::api::WorldRead as InventoriesRead>::player_stamps(world, $player, &mut *$stamps)
+            <dyn $crate::api::WorldRead as InventoriesRead>::player_stamps(world, $player, &mut *$stamps)?;
+            $crate::api::write_behind::overlay::patch_stamps(world, $player, $stamps)
         })
-        .and_then(|()| $crate::api::write_behind::overlay::patch_stamps($first, $player, $stamps))
     };
     // The reads of an inventory, which a view lending only that inventory answers too.
     (@read InventoriesRead) => { $crate::api::read_inventory };
     (@read $r:ident) => { $crate::api::read };
-    // [`shim!`]'s `@read` with the context taken.
-    (@read_in InventoriesRead) => { $crate::api::read_inventory_in };
-    (@read_in $r:ident) => { $crate::api::read_in };
-    // The queued writes and the world answer inside one use of the context: taking it is the
-    // larger part of a small read.
+    // The writes that wait in the world that answers come first.
     (@overlaid $first:ident $out:ident ($seen:ident $($arg:ident),+) $r:ident ($($s:ident),+) $f:ident $args:tt $ret:tt) => {
-        $crate::api::with_context($first, |ctx| {
-            match $crate::api::write_behind::overlay::$seen(ctx, $($arg),+) {
+        $crate::api::generate::shim!(@read $r)($first, $crate::api::Subject::from(($($s),+)), |world| {
+            match $crate::api::write_behind::overlay::$seen(world, $($arg),+) {
                 Some(result) => result.and_then(|value| $crate::api::generate::Deliver::deliver(value, $out)),
-                None => $crate::api::generate::shim!(@read_in $r)(ctx, &$crate::api::Subject::from(($($s),+)), |world| {
-                    $crate::api::generate::shim!(@call [<dyn $crate::api::WorldRead as $r>::$f] (world) $out $args $ret)
-                }),
+                None => $crate::api::generate::shim!(@call [<dyn $crate::api::WorldRead as $r>::$f] (world) $out $args $ret),
             }
         })
     };

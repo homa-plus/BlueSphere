@@ -17,10 +17,10 @@ use super::*;
 #[path = "../../../../../examples/shop-menu/src/lib.rs"]
 mod shop_menu;
 
-const PLAYER: u128 = 0x5409;
+pub(super) const PLAYER: u128 = 0x5409;
 
 /// Links the plugin `id` into a server whose player `PLAYER` runs its commands.
-fn with_plugin(
+pub(super) fn with_plugin(
     test: &str,
     id: &str,
     entry: extern "C" fn() -> *const abi::PluginInfo,
@@ -43,7 +43,7 @@ fn with_plugin(
 }
 
 /// The player types a command, which runs in the next tick.
-fn types(server: &mut Server, inbound: &InboundSender, command: &str) {
+pub(super) fn types(server: &mut Server, inbound: &InboundSender, command: &str) {
     let command = command.to_owned();
     let packet = ServerboundPlay::ChatCommand(ChatCommand { command });
     assert!(inbound.try_send(Inbound { seq: 0, packet }));
