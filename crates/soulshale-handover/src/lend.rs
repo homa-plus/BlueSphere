@@ -1001,6 +1001,11 @@ impl<L: Lend> Slot<L> {
         f()
     }
 
+    /// Whether this thread holds the world ([`Slot::hold`]).
+    pub fn held(&self) -> bool {
+        held(&self.core).is_some()
+    }
+
     /// Marks this thread as the world's owner until the guard drops, for a thread that has
     /// the world but not in a [`Slot::hold`] (a world thread during its tick): calls of this
     /// thread on the slot are refused instead of waiting for themselves, and its synchronous

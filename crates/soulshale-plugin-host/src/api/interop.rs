@@ -38,7 +38,14 @@ impl InteropHost for HostCall<'_> {
 
     fn call(&self, ctx: Ctx, request: &CallRequest) -> Result<Vec<u8>> {
         let (caller, data) = self.caller(request)?;
-        self.inner.call_api(&caller, ctx, request.function, data)
+        // Since 1.1.
+        let flags = if (request.size as usize) >= size_of::<CallRequest>() {
+            request.flags
+        } else {
+            0
+        };
+        self.inner
+            .call_api(&caller, ctx, (request.function, flags), data)
     }
 
     fn call_later(&self, request: &CallRequest, reply: &ReplySpec) -> Result<u64> {
@@ -60,7 +67,7 @@ impl InteropHost for HostCall<'_> {
 impl HostCall<'_> {
     /// Who makes a request, and its bytes.
     fn caller<'r>(&self, request: &'r CallRequest) -> Result<(crate::interop::Who, &'r [u8])> {
-        if (request.size as usize) < size_of::<CallRequest>() {
+        if (request.size as usize) < std::mem::offset_of!(CallRequest, flags) {
             return Err(crate::api::Error::invalid(
                 "the request record is too small",
             ));

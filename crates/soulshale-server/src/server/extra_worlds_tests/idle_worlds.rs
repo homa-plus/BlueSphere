@@ -6,7 +6,7 @@ fn a_world_callback_in_sequential_mode_uses_a_waiting_world_at_once() {
     use soulshale_abi::{BlockPos, blocks::set_mode};
     use soulshale_handover::Refused;
     use soulshale_plugin_host::Handover;
-    use soulshale_plugin_host::api::{BlocksRead, BlocksWrite, ChunksWrite, Owned};
+    use soulshale_plugin_host::api::{BlocksRead, BlocksWrite, ChunksWrite, Owned, Subject};
 
     let (dir, mut server) = start("idle-world", "[extra-worlds.arena]\ngenerator = \"void\"\n");
     server.step_once();
@@ -24,6 +24,7 @@ fn a_world_callback_in_sequential_mode_uses_a_waiting_world_at_once() {
         .collect();
     let pos = BlockPos { x: 3, y: 80, z: 5 };
     let stone = u32::from(soulshale_data::block::ids::STONE.default_state().0);
+    let dirt = u32::from(soulshale_data::block::ids::DIRT.default_state().0);
     let Worlds::Sequential(worlds) = &mut server.worlds else {
         unreachable!("sequential test server")
     };
@@ -55,6 +56,19 @@ fn a_world_callback_in_sequential_mode_uses_a_waiting_world_at_once() {
                             assert_eq!(again, Err(Refused::Reentrant));
                         })
                         .unwrap();
+                    // A write that waits there is made before the next call reads the world.
+                    let writes = &crate::plugins::world_slot(&global, arena)
+                        .expect("a slot")
+                        .writes;
+                    writes.push(
+                        Subject::Any,
+                        None,
+                        Vec::new(),
+                        Box::new(move |w| {
+                            BlocksWrite::set(w, w.handle(), pos, dirt, set_mode::NO_PHYSICS)
+                                .map(drop)
+                        }),
+                    );
                     services
                         .with_world(index, false, &mut |w, _| {
                             read = Some(BlocksRead::get(w, w.handle(), pos).unwrap());
@@ -64,10 +78,10 @@ fn a_world_callback_in_sequential_mode_uses_a_waiting_world_at_once() {
         });
     }
     drop(owned);
-    assert_eq!(read, Some(stone));
+    assert_eq!(read, Some(dirt));
     let w = worlds[arena.index()].as_mut().expect("the arena is loaded");
     let world = PluginWorld(w, &*frame);
-    assert_eq!(BlocksRead::get(&world, world.handle(), pos).unwrap(), stone);
+    assert_eq!(BlocksRead::get(&world, world.handle(), pos).unwrap(), dirt);
     server.step_once();
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);

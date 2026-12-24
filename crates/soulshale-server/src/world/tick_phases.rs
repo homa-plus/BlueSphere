@@ -59,6 +59,8 @@ impl ServerWorld {
     fn network_in_rest(&mut self, ctx: &mut TickContext<'_>) {
         let positions = self.moved_from.take();
         self.handle_player_packets(ctx, false);
+        // The callbacks below get the whole world, which does not show them the writes that wait.
+        self.apply_plugin_writes(ctx);
         self.players_moved(ctx, positions);
         lap!(self, NetworkIn);
         let frame = Arc::clone(&self.frame);
@@ -197,6 +199,7 @@ impl ServerWorld {
                 .wants(soulshale_abi::events::event::PLAYERS_MOVED)
                 .then(|| self.player_positions());
             self.handle_player_packets(ctx, true);
+            self.apply_plugin_writes(ctx);
             self.players_moved(ctx, positions);
             self.apply_player_actions_once(ctx);
         }

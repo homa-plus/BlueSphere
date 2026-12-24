@@ -2,12 +2,13 @@
 //! itself, and nothing hangs. Circles over the threads of worlds: `interop_world_tests.rs`.
 
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Barrier};
+use std::sync::{Arc, Barrier, mpsc};
 
-use soulshale_abi::interop::interop_status;
+use soulshale_abi::interop::{call_flag, interop_status};
 use soulshale_abi::status;
 
 use super::*;
+use crate::api::events::EventsHost as _;
 
 const NAMES: [&str; 3] = ["first", "second", "third"];
 const ROUNDS: usize = if cfg!(miri) { 2 } else { 50 };
@@ -126,4 +127,92 @@ fn a_call_waits_for_a_provider_at_work() {
         inside.wait();
         assert_eq!(call(&host, &gui, NO_CTX, number), Ok(b"done".to_vec()));
     });
+}
+
+/// The main thread is in a serialized plugin (a layer that hosts others) and waits for a thread
+/// of that plugin where the host does not see it. The thread calls a concurrent plugin, whose
+/// function calls the layer's or publishes an event the layer hears: this waits for the main
+/// thread. With `NO_WAIT` it ends busy, else only once the main thread gives up. Whatever the
+/// answer says happened, happened once.
+#[test]
+fn a_thread_the_lock_holder_waits_for_is_refused_when_it_must_not_wait() {
+    for (publishes, flags) in [(false, 0), (false, NESTED), (true, 0)] {
+        for asks in [call_flag::NO_WAIT, 0] {
+            let host = running();
+            let layer = serialized(&host, "layer");
+            let bridge = plugin_named(&host, "bridge", None);
+            let ran = Arc::new(AtomicU32::new(0));
+            let inner = {
+                let ran = Arc::clone(&ran);
+                offer_run(&host, &layer, flags, move |_, _| {
+                    ran.fetch_add(1, Ordering::Relaxed);
+                    ok(b"")
+                })
+            };
+            let kind = on(&host, &layer).kind_of("bridge:sold").expect("a kind");
+            let heard = events::listen(&host, &layer, kind, 0);
+            let told = Arc::new(AtomicU32::new(u32::MAX));
+            let outer = {
+                let (own, told) = (weak(&host, &bridge), Arc::clone(&told));
+                offer_run(&host, &bridge, 0, move |ctx, seen| {
+                    told.store(seen.flags, Ordering::Relaxed);
+                    let (host, bridge) = own();
+                    // It passes no flag: it knows nothing of the thread that waits.
+                    let ended = if publishes {
+                        let published = on(&host, &bridge).publish(ctx, 0, kind, b"");
+                        published.map(drop).map_err(|e| e.code)
+                    } else {
+                        call(&host, &bridge, ctx, inner).map(drop)
+                    };
+                    (ended.err().unwrap_or(status::OK), Vec::new())
+                })
+            };
+            let ask = || {
+                let who = (&layer, 0);
+                call_with(&host, who, NO_CTX, (outer, asks), b"").map_err(|(code, _)| code)
+            };
+            let happened = || taken(&heard).len() + ran.swap(0, Ordering::Relaxed) as usize;
+            let (send, answers) = mpsc::channel();
+            std::thread::scope(|scope| {
+                layer.call("a command", || {
+                    scope.spawn(|| send.send(ask()).expect("it is awaited"));
+                    if asks == 0 {
+                        let wait = soulshale_platform::time::Duration::from_millis(50);
+                        assert!(
+                            answers.recv_timeout(wait).is_err(),
+                            "it waits for this thread"
+                        );
+                    } else {
+                        assert_eq!(answers.recv(), Ok(Err(interop_status::BUSY)));
+                    }
+                    assert_eq!(happened(), 0);
+                    status::OK
+                });
+                if asks == 0 {
+                    assert_eq!(answers.recv(), Ok(Ok(Vec::new())));
+                    assert_eq!(happened(), 1);
+                }
+            });
+            assert_eq!(told.load(Ordering::Relaxed), asks);
+            // Nobody holds the lock now, and nothing of the flag stays on the thread.
+            assert_eq!((ask(), happened()), (Ok(Vec::new()), 1));
+            assert!(!crate::no_wait::active());
+        }
+    }
+}
+
+/// A plugin built against interop 1.0 has no flags in its request.
+#[test]
+fn a_request_without_flags_waits() {
+    let host = running();
+    let (shop, gui) = (serialized(&host, "shop"), serialized(&host, "gui"));
+    let request = CallRequest {
+        size: u32::try_from(std::mem::offset_of!(CallRequest, flags)).expect("small"),
+        identity: 0,
+        function: offer_run(&host, &shop, 0, |_, seen| ok(&seen.flags.to_le_bytes())),
+        data: Bytes::new(b""),
+        flags: call_flag::NO_WAIT,
+    };
+    let told = on(&host, &gui).call(NO_CTX, &request).ok();
+    assert_eq!(told, Some(vec![0; 4]));
 }

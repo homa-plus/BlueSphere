@@ -13690,6 +13690,10 @@ struct SoulCallRequest {
      * The request, copied by `call_later`.
      */
     SoulBytes data;
+    /**
+     * Since 1.1. For `call`: `call_flag::NO_WAIT` or 0.
+     */
+    uint32_t flags;
 };
 
 /**
@@ -14059,7 +14063,9 @@ struct SoulEvents {
      * Fires a plugin event (`CustomEvent`) to the handlers of its kind on the calling
      * thread (not to the firing plugin's own); `ctx` (may be null) is the caller's
      * context, whose subjects the handlers may touch. Writes whether a handler cancelled
-     * it.
+     * it. In a call that must not wait
+     * (`NO_WAIT`) it may end with
+     * `BUSY`: nobody heard it.
      */
     SoulStatus (*fire)(SoulPluginId plugin, SoulContext *ctx, uint32_t kind, SoulBytes data, SoulBool *out);
     /**
@@ -18213,7 +18219,7 @@ struct SoulTranslations {
 /* Tier: common. */
 #define SOUL_INTEROP_NAME "soulshale.interop"
 #define SOUL_INTEROP_MAJOR 1
-#define SOUL_INTEROP_MINOR 0
+#define SOUL_INTEROP_MINOR 1
 struct SoulInterop {
     uint32_t size;
     uint16_t major;
@@ -18242,7 +18248,8 @@ struct SoulInterop {
     /**
      * Calls a function on this thread and writes its answer. `ctx` is the context of the
      * running callback (what it owns, the function may touch; the caller's lock of a
-     * `serialized` plugin stays held), or null outside every callback.
+     * `serialized` plugin stays held), or null outside every callback. Since 1.1 it does not
+     * wait for a plugin with `call_flag::NO_WAIT`.
      */
     SoulStatus (*call)(SoulPluginId plugin, SoulContext *ctx, const SoulCallRequest *request, const SoulByteSink *out);
     /**
@@ -20924,9 +20931,10 @@ struct SoulInterop {
 #define SOUL_FUNCTION_FLAG_CONCURRENT 2u
 
 /**
- * Flags of a call (`FunctionCall::flags`).
+ * Flags of a call (`FunctionCall::flags`, `CallRequest::flags`).
  */
 #define SOUL_CALL_FLAG_LATER 1u
+#define SOUL_CALL_FLAG_NO_WAIT 2u
 
 /**
  * The kinds of plugins.
