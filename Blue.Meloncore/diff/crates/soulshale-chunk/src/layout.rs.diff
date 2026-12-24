@@ -1,0 +1,46 @@
+diff --git a/crates/soulshale-chunk/src/layout.rs b/crates/soulshale-chunk/src/layout.rs
+index f6ce41f..d6a5121 100644
+--- a/crates/soulshale-chunk/src/layout.rs
++++ b/crates/soulshale-chunk/src/layout.rs
+@@ -121,7 +121,8 @@ impl Section {
+ pub const NIBBLES_ABSENT: u8 = 0;
+ /// `NibbleLayout::kind`: one level everywhere.
+ pub const NIBBLES_UNIFORM: u8 = 1;
+-/// `NibbleLayout::kind`: 2048 bytes, index `y << 8 | z << 4 | x`, even index in the low nibble.
++/// `NibbleLayout::kind`: rows of 128 bytes (one per y, index `z << 4 | x`, even index in the low
++/// nibble); `header` says which rows are stored ([`crate::LightData`]).
+ pub const NIBBLES_DATA: u8 = 2;
+ 
+ /// One light layer.
+@@ -132,7 +133,10 @@ pub struct NibbleLayout<'a> {
+     pub kind: u8,
+     /// Level of a uniform layer.
+     pub uniform: u8,
+-    /// 2048 bytes for a data layer, otherwise null.
++    /// Which rows `data` holds and the level of the others, for a data layer
++    /// (`from:5 | to:5 | mode:2 | below:1 | above:1`).
++    pub header: u16,
++    /// The stored rows of a data layer, otherwise null.
+     pub data: *const u8,
+     /// Ties the pointer to the borrowed layer.
+     pub _borrow: PhantomData<&'a ()>,
+@@ -141,14 +145,15 @@ pub struct NibbleLayout<'a> {
+ impl LightNibbles {
+     /// The layout descriptor of this layer.
+     pub fn layout(&self) -> NibbleLayout<'_> {
+-        let (kind, uniform, data) = match self {
+-            Self::Absent => (NIBBLES_ABSENT, 0, ptr::null()),
+-            Self::Uniform(level) => (NIBBLES_UNIFORM, *level, ptr::null()),
+-            Self::Data(data) => (NIBBLES_DATA, 0, data.as_ptr()),
++        let (kind, uniform, header, data) = match self {
++            Self::Absent => (NIBBLES_ABSENT, 0, 0, ptr::null()),
++            Self::Uniform(level) => (NIBBLES_UNIFORM, *level, 0, ptr::null()),
++            Self::Data(data) => (NIBBLES_DATA, 0, data.header(), data.stored().as_ptr()),
+         };
+         NibbleLayout {
+             kind,
+             uniform,
++            header,
+             data,
+             _borrow: PhantomData,
+         }
