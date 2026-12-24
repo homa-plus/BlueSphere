@@ -354,7 +354,8 @@ impl EventKind for AnvilDamage {
 }
 
 ///  Since 1.5. A player is about to take the book from a lectern
-///  (`LecternEvent`); cancellable.
+///  (`LecternEvent`); cancellable. Also in a menu a
+///  plugin opened.
 #[derive(Debug)]
 pub enum LecternTake {}
 
@@ -374,7 +375,8 @@ impl EventKind for LecternInsert {
 }
 
 ///  Since 1.5. A player turns a lectern's page
-///  (`LecternEvent`); cancellable.
+///  (`LecternEvent`); cancellable. Also in a menu a
+///  plugin opened.
 #[derive(Debug)]
 pub enum LecternPage {}
 

@@ -196,6 +196,13 @@ fn field(out: &mut String, f: &FieldLayout) {
                 "    pub fn {name}(&self) -> u32 {{\n        self.lent.number(self.raw.{name})\n    }}\n"
             );
         }
+        "*mutu32" => {
+            let _ = writeln!(
+                out,
+                "    pub fn set_{}(&mut self, value: u32) {{\n        self.lent.set_number(self.raw.{name}, value);\n    }}\n",
+                f.name
+            );
+        }
         "Str" => {
             let _ = writeln!(
                 out,
@@ -250,7 +257,7 @@ fn borrows(f: &FieldLayout) -> bool {
     let ty = f.ty.replace(' ', "");
     matches!(
         ty.as_str(),
-        "Str" | "Bytes" | "*constu32" | "*constTextOut" | "*constItemsOut"
+        "Str" | "Bytes" | "*constu32" | "*mutu32" | "*constTextOut" | "*constItemsOut"
     ) || ty.starts_with("Items<")
         || ty.starts_with("ItemsMut<")
 }
@@ -305,7 +312,7 @@ fn record(out: &mut String, s: &StructLayout, kinds: &[String]) {
 }
 
 /// The file of the records of an event area (the kind's high byte). Large areas are split so no
-/// file grows past the line limit: the later player events (from `PLAYER_CUSTOM_CLICK` on, and
+/// file grows past the line limit: the later player events (from `PLAYER_ADVANCEMENT_DONE` on, and
 /// those after the voice events, from `TAB_COMPLETE` on), the
 /// block mechanics (from `NOTE_PLAY` on) and reactions (from `BLOCK_PHYSICS` on), the containers (from `PREPARE_RESULT` on), the
 /// gameplay events (from `ENTITY_EXHAUSTION` on), the vehicle events and the areas after the
@@ -313,7 +320,7 @@ fn record(out: &mut String, s: &StructLayout, kinds: &[String]) {
 fn area_file(kind: i64) -> &'static str {
     match kind >> 8 {
         1 if kind >= 0x138 => "player_later",
-        1 if kind >= 0x122 => "player_actions",
+        1 if kind >= 0x120 => "player_actions",
         1 => "player",
         2 if kind >= 0x214 => "gameplay",
         2 | 3 => "entity",

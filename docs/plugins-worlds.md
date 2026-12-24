@@ -83,25 +83,46 @@ plugin's measurement with 0.1.0-beta.37; they depend on the hardware and on the 
 ([below](#reading-and-writing-whole-sections)).
 
 **Split a large edit over ticks.** Run a task on the world's owner that works until its time budget
-is used up and goes on in the next tick:
+is used up and goes on in the next tick. `tick_time_left` (since `soulshale.worlds` 1.22) tells how
+much of the tick is free:
 
 ```rust
-const BUDGET: Duration = Duration::from_millis(10); // of the 50 ms of a tick
+const MOST: Duration = Duration::from_millis(25);
 
 fn edit(world: World, mut chunks: Vec<ChunkEdit>) -> Result<()> {
     scheduler::run_on(Owner::World(world.0), 1, move |ctx| {
         let start = Instant::now();
-        while start.elapsed() < BUDGET {
-            let Some(chunk) = chunks.pop() else {
-                return Ok(());
-            };
+        let budget = (ctx.world(world.0).tick_time_left()? / 2).min(MOST);
+        // Always one step, also without time left.
+        while let Some(chunk) = chunks.pop() {
             chunk.write(ctx, world)?; // WorldMut::write_chunk
+            if start.elapsed() >= budget {
+                return edit(world, chunks);
+            }
         }
-        edit(world, chunks)
+        Ok(())
     })?;
     Ok(())
 }
 ```
+
+`tick_time_left` is advice:
+
+- **What it counts.** 80 % of the tick (its length follows `/tick rate`), less the time used, the
+  rest of the world's tick and the server's work after the worlds. Worlds that tick one after another
+  (`parallel-dimensions = false`) also leave time for the worlds still to come, and a global task for
+  all of them. What is still to come counts as the mean of the last 20 ticks, but at least as the
+  last one. Between ticks and while the empty server is paused, it is the time until the next tick is
+  due.
+- **0 does not mean to do nothing.** The server is late, catches up, sprints or has not ticked yet, or
+  another world ticks before this one. Do one small step per tick all the same, or the work never
+  ends.
+- **Take at most half.** The first plugin sees all the time, the next one only what is left.
+- **Keep an upper limit of about 25 ms.** The light, sending and saving of what you change follow in
+  later ticks, and the mean sees them late.
+- **Only slice work with it.** It depends on the machine, so game logic must not.
+- It answers in callbacks of the world and of the global owner, `WRONG_OWNER` everywhere else, and
+  never waits.
 
 Prepare the sections before, on a background task.
 
@@ -203,9 +224,40 @@ for capture in captures {
 }
 ```
 
+`ChunkCapture::read` (`soulshale.chunks` 1.7) reads whole sections of a capture instead, into the
+`ChunkSections` that `read_chunk` fills: blocks as palette and indices, biomes and block entities.
+That is much cheaper than NBT, works several times and on several threads at once, and keeps the
+capture:
+
+```rust
+let capture = ctx.world(world).capture_chunk(x, z)?; // the chunk as it is now
+// Later, on any thread, as often as needed:
+let mut buf = ChunkSections::new();
+capture.read(-4..=19, ChunkRead::new().block_entities(), &mut buf)?;
+```
+
+A chunk that was in memory when it was captured reads everywhere, also inside a callback. Any
+other is read from storage at the first `read`, which answers `WRONG_OWNER` inside a callback (a
+background task may wait for it), and is then as it was last saved at that moment. A capture keeps
+the blocks it shares in memory once the world changes them, up to 8 KiB per section, so free it
+when you are done. A plugin reads only its own captures, and those it still holds are freed when it
+is disabled.
+
+A capture is a copy, no items move. Writing it to a world creates the items in its containers (and
+the bees in its hives) a second time wherever the first ones still exist:
+
+- a player or a hopper took them out after the capture,
+- they were dropped, by an edit with `updates()` or because someone broke the container,
+- the container was picked up with its contents (a shulker box),
+- the original is still there, because the capture is written to another place, or the same capture
+  is written more than once.
+
+An undo should therefore only put contents back into containers that its own edit emptied or
+removed without dropping them.
+
 `World::capture_chunks` captures up to 4096 chunks per call in one task on the world's owner;
-`ctx.world(world).capture_chunk(x, z)` captures one inside a callback. A capture dropped
-unread is freed. Chunks that were never generated end with `NOT_FOUND`. The region files of a
+`ctx.world(world).capture_chunk(x, z)` captures one inside a callback. A capture that
+is dropped is freed. Chunks that were never generated end with `NOT_FOUND`. The region files of a
 world lie in its folder (`World::info`), which tells which regions exist.
 
 `event::ChunksSaved` reports, once per tick and world, the chunks that were handed to storage

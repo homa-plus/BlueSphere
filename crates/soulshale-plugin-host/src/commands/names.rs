@@ -6,8 +6,9 @@
 //! - A free name goes to the plugin that asks first.
 //! - A name of the server goes to the plugin, and the server's command stays as
 //!   `minecraft:<name>`, as in Paper's command map; also when it has that name already
-//!   (`commands.bukkit-commands` adds one for every Vanilla command). The server keeps its name
-//!   where a plugin has `minecraft:<name>`, and those of [`KEPT`].
+//!   (`commands.bukkit-commands` adds one for every Vanilla command). No name is
+//!   exempt, `stop` and `op` neither: a native plugin is trusted code. The server keeps its name
+//!   only where a plugin has `minecraft:<name>`.
 //! - The Java layer takes no name the server also has as `minecraft:<name>`: it runs the Java
 //!   plugins' commands itself.
 //! - A plugin that runs inside another one takes no name of the server: its command becomes
@@ -28,25 +29,6 @@ const SERVER: &str = "minecraft";
 /// The plugin that brings the Java plugins and their commands. Its trees for the names the
 /// server keeps (`/help`, `/version`) are no loss: it runs such a line itself.
 const PAPER_LAYER: &str = "openbukkit";
-
-/// The commands that run and guard the server. While it also has them as `minecraft:<name>`, no
-/// plugin takes them: a `stop` or `ban` from a console or a hosting panel is the server's.
-const KEPT: [&str; 14] = [
-    "ban",
-    "ban-ip",
-    "banlist",
-    "deop",
-    "kick",
-    "op",
-    "pardon",
-    "pardon-ip",
-    "reload",
-    "save-all",
-    "save-off",
-    "save-on",
-    "stop",
-    "whitelist",
-];
 
 /// What became of the name a tree asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,7 +115,7 @@ fn assign(server: &[String], trees: &[Tree], asker: impl Fn(u32) -> Asker) -> Ve
                     None => {
                         names.insert(Cow::Owned(moved), None);
                     }
-                    Some(None) if matches!(asker, Asker::Plugin) && !KEPT.contains(&name) => {}
+                    Some(None) if matches!(asker, Asker::Plugin) => {}
                     Some(_) => return Place::Taken(None),
                 }
             }

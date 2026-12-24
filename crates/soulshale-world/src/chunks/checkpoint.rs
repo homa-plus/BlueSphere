@@ -6,7 +6,7 @@ use super::*;
 impl Chunks {
     /// A consistent copy of a full chunk as it is now, for a checkpoint of a session recording
     /// (#392): shares the chunk (no copy on this thread) and leaves its save state alone;
-    /// [`CheckpointChunk::into_chunk`] completes it on another thread. `None` if the chunk is
+    /// [`CheckpointChunk::to_chunk`] completes it on another thread. `None` if the chunk is
     /// not full or a job works on it.
     pub fn checkpoint(&self, pos: ChunkPos) -> Option<CheckpointChunk> {
         let holder = self.holders.get(&pos)?;

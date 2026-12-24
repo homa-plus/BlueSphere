@@ -111,13 +111,13 @@ pub use stored_status::{StoredStatus, StoredStatuses};
 pub use system::GroupStats;
 
 use soulshale_platform::thread::mailbox;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::slots::{
-    ChunkCodec, ChunkGenerator, ChunkStore, Completion, CompletionTarget, Decoded, DimensionId,
-    LightEngine, StoreResult, WorldInfo,
+    BlockEntityData, ChunkCodec, ChunkGenerator, ChunkStore, Completion, CompletionTarget, Decoded,
+    DimensionId, LightEngine, StoreResult, WorldInfo,
 };
 use soulshale_chunk::{BlockStateId, ChunkStatus, ColdPacking, ProtoChunk, SectionSummary};
 
@@ -366,7 +366,7 @@ impl Holder {
 }
 
 /// Makes the block entity list of a captured chunk, off the world thread.
-pub type BlockEntityList = Box<dyn FnOnce() -> Vec<soulshale_chunk::slots::BlockEntityData> + Send>;
+pub type BlockEntityList = Box<dyn FnOnce() -> Vec<BlockEntityData> + Send>;
 
 /// A full chunk taken by [`Chunks::checkpoint`]: the shared chunk and what a save writes into it.
 pub struct CheckpointChunk {
@@ -376,7 +376,7 @@ pub struct CheckpointChunk {
     inhabited_time: i64,
     last_update: i64,
     /// The live block entities; `None`: those stored in the chunk.
-    block_entities: Option<BlockEntityList>,
+    block_entities: Option<LazyLock<Vec<BlockEntityData>, BlockEntityList>>,
 }
 
 impl fmt::Debug for CheckpointChunk {
@@ -390,34 +390,48 @@ impl fmt::Debug for CheckpointChunk {
 impl CheckpointChunk {
     /// The chunk as a save writes it (packed blocks, scheduled ticks relative to the
     /// checkpoint); copies the shared chunk, so call it off the world thread.
-    pub fn into_chunk(self) -> Arc<ProtoChunk> {
-        let mut shared = self.chunk;
-        let block_entities = self.block_entities;
+    pub fn to_chunk(&self) -> Arc<ProtoChunk> {
+        let mut shared = Arc::clone(&self.chunk);
         let chunk = Arc::make_mut(&mut shared);
         if chunk.chunk.is_dense() {
             chunk.chunk.pack_blocks();
         }
-        chunk.block_ticks = self.block_ticks;
-        chunk.fluid_ticks = self.fluid_ticks;
+        chunk.block_ticks.clone_from(&self.block_ticks);
+        chunk.fluid_ticks.clone_from(&self.fluid_ticks);
         chunk.inhabited_time = self.inhabited_time;
         chunk.last_update = self.last_update;
-        if let Some(list) = block_entities {
-            chunk.block_entities = list();
+        if let Some(list) = &self.block_entities {
+            chunk.block_entities.clone_from(list);
         }
         shared
+    }
+
+    /// The shared chunk, without a copy: its blocks, biomes and light are those of the
+    /// checkpoint; for its block entities see [`CheckpointChunk::block_entities`].
+    pub fn chunk(&self) -> &ProtoChunk {
+        &self.chunk
+    }
+
+    /// The block entities of the checkpoint; the first call saves the live ones, so call it
+    /// off the world thread when it need not be there.
+    pub fn block_entities(&self) -> &[BlockEntityData] {
+        match &self.block_entities {
+            Some(list) => list,
+            None => &self.chunk.block_entities,
+        }
     }
 
     /// Replaces the stored block entities, which are as of the last write-back, by the live
     /// ones of the same moment.
     pub fn set_block_entities(&mut self, list: BlockEntityList) {
-        self.block_entities = Some(list);
+        self.block_entities = Some(LazyLock::new(list));
     }
 }
 
 /// A chunk captured for a reader on another thread ([`Chunks::capture_for_reader`]).
 pub enum ChunkCapture {
     /// A full chunk in memory as it is now, or an unloaded one whose save is not in the store
-    /// yet; [`CheckpointChunk::into_chunk`] completes it.
+    /// yet; [`CheckpointChunk::to_chunk`] completes it.
     Live(CheckpointChunk),
     /// Any other chunk: its record, read from the store where the capture
     /// is completed.

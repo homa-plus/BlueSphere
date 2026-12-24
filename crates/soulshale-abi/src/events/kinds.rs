@@ -684,13 +684,15 @@ decl! {
             /// ([`AnvilDamageEvent`](crate::events::AnvilDamageEvent)); cancellable.
             ANVIL_DAMAGE = 0x624,
             /// Since 1.5. A player is about to take the book from a lectern
-            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
+            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable. Also in a menu a
+            /// plugin opened.
             LECTERN_TAKE = 0x625,
             /// Since 1.5. A player is about to put a book on a lectern
             /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
             LECTERN_INSERT = 0x626,
             /// Since 1.5. A player turns a lectern's page
-            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
+            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable. Also in a menu a
+            /// plugin opened.
             LECTERN_PAGE = 0x627,
             /// Since 1.39. A merchant menu computed its result
             /// ([`ResultPrepareEvent`](crate::events::ResultPrepareEvent), `menu_type`
@@ -835,7 +837,9 @@ decl! {
             /// Since 1.30. A permission of a player changed through `commands.grant`,
             /// `commands.revoke` or a grant that ran out
             /// ([`PermissionsEvent`](crate::events::PermissionsEvent)); the player got its
-            /// command tree again. Runs on the global owner.
+            /// command tree again. Since 1.69 also when the permission provider announces that
+            /// any of them may have changed (`commands.permissions_changed`): the node is empty.
+            /// Runs on the global owner.
             PERMISSIONS_CHANGED = 0x13D,
             /// Since 1.32. A player picks a block (middle click)
             /// ([`PickItemEvent`](crate::events::PickItemEvent)); cancellable.
@@ -948,6 +952,17 @@ decl! {
             /// `<plugin id>:<name>`: only events that plugin fired reach the handler, not those
             /// another one fired under its name. No effect on other kinds.
             GENUINE = 256,
+            /// Since 1.67. The handler starts at rest, as if [`Events::set_armed`] had rested it
+            /// before the first event: the server builds no event for it until it is armed.
+            ///
+            /// [`Events::set_armed`]: crate::events::Events::set_armed
+            RESTED = 512,
+            /// Since 1.69. With [`BATCH_STOPS`]: a [`PhysicsBatchEvent`] of the neighbours of a
+            /// changed block may end with the event about that block itself, whose `source` is its
+            /// `pos` and whose source state is its `state` (as in a [`PhysicsEvent`]). Before the
+            /// handler delivers that entry it writes 1 to `own`: a change made there then runs its
+            /// updates at once, as in the single event.
+            BATCH_OWN = 1024,
         }
     }
     structs {

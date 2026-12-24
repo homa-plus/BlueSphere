@@ -519,6 +519,8 @@ pub(crate) struct Inner {
     pub(crate) permission_defaults: CheckedRwLock<HashMap<String, permissions::NodeDefault>>,
     /// The plugins' grants (`commands.grant`), answered before the provider.
     pub(crate) grants: permissions::Grants,
+    /// What the permission provider announced since the last tick.
+    pub(crate) announced_permissions: permissions::Announced,
     /// The loaded packages with a data pack ([`PluginHost::data_packs`]).
     pub(crate) data_packs: CheckedMutex<Vec<(String, PathBuf)>>,
     /// Cookie requests (`client.request_cookie`) the clients have not answered yet.
@@ -719,6 +721,7 @@ impl PluginHost {
             permission: CheckedRwLock::new("host.permission", None),
             permission_defaults: CheckedRwLock::new("host.permission_defaults", HashMap::new()),
             grants: permissions::Grants::default(),
+            announced_permissions: permissions::Announced::default(),
             cookie_requests: CheckedMutex::new("host.cookie_requests", Vec::new()),
             data_packs: CheckedMutex::new("host.data_packs", Vec::new()),
             services: CheckedRwLock::new("host.services", Vec::new()),
@@ -854,11 +857,7 @@ impl PluginHost {
     /// The loaded packages that are data packs too (`pack.mcmeta` at their root): plugin id
     /// and package (directory or `.soul` file). The server enables them as `plugin/<id>`.
     pub fn data_packs(&self) -> Vec<(String, PathBuf)> {
-        self.inner
-            .data_packs
-            .lock()
-            .map(|p| p.clone())
-            .unwrap_or_default()
+        self.inner.data_packs.lock().map_or_default(|p| p.clone())
     }
 
     /// Lists a package that did not load as disabled, unless it is listed already (its `load`
@@ -998,6 +997,16 @@ impl PluginHost {
             .filter(|p| p.enabled.load(Ordering::Acquire))
             .map(|p| p.id().to_owned())
             .collect()
+    }
+
+    /// Whether the plugin `id` runs and hosts plugins (`set_hosted_plugins`).
+    pub fn hosts_plugins(&self, id: &str) -> bool {
+        let Some(plugin) = self.inner.native(id).filter(|p| p.runs()) else {
+            return false;
+        };
+        let hosted = self.inner.hosted.read();
+        let hosted = hosted.unwrap_or_else(PoisonError::into_inner);
+        hosted.iter().any(|(host, _)| *host == plugin.local)
     }
 
     /// Whether an enabled plugin holds an empty server awake right now
@@ -1147,6 +1156,7 @@ impl PluginHost {
             plugin.call_disable(worlds);
             plugin.enabled.store(false, Ordering::Release);
             hang_report::remove_plugin(plugin.abi_id);
+            api::chunks::drop_captures(plugin.abi_id);
         }
         self.inner.tasks.report_slow(true);
         self.inner.clear_later_calls();
@@ -1197,6 +1207,22 @@ impl PluginHost {
         let info = entry::open(&copy, &package.manifest, self.inner.settings.data_version)?;
         self.keep_package(&package);
         self.replace(&old, &package, info)
+    }
+
+    /// Enables a plugin loaded with [`Self::load_linked`] on a running server, as the end of
+    /// [`Self::turn_on`] does.
+    #[doc(hidden)]
+    pub fn enable_linked(&self, id: &str, worlds: &mut dyn GlobalWorlds) -> Switched {
+        let Some(plugin) = self.inner.native(id) else {
+            return Switched::Failed("no such plugin".to_owned());
+        };
+        let package = loader::Package {
+            path: self.inner.dir.clone(),
+            manifest: plugin.manifest.clone(),
+            library: PathBuf::new(),
+            sha256: String::new(),
+        };
+        self.finish_start(Ok(plugin), &package, worlds)
     }
 
     /// [`Self::reload`] of a plugin that is linked into this program ([`Self::load_linked`]):

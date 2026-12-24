@@ -591,14 +591,11 @@ impl Snapshot {
     pub fn load(dir: &Path) -> Self {
         let json = |f: &str| read_json(&dir.join(f)).unwrap_or(Value::Null);
         let by_name = |f: &str| -> BTreeMap<String, Value> {
-            json(f)
-                .as_array()
-                .map(|a| {
-                    a.iter()
-                        .map(|v| (v["name"].as_str().unwrap_or_default().to_owned(), v.clone()))
-                        .collect()
-                })
-                .unwrap_or_default()
+            json(f).as_array().map_or_default(|a| {
+                a.iter()
+                    .map(|v| (v["name"].as_str().unwrap_or_default().to_owned(), v.clone()))
+                    .collect()
+            })
         };
         let len = |f: &str| json(f).as_array().map_or(0, Vec::len);
         Self {
@@ -657,13 +654,11 @@ impl Snapshot {
         };
         for (reg, r) in old {
             let entries = |v: Option<&Value>| -> Vec<String> {
-                v.and_then(|v| v["entries"].as_array())
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|e| e.as_str().map(str::to_owned))
-                            .collect()
-                    })
-                    .unwrap_or_default()
+                v.and_then(|v| v["entries"].as_array()).map_or_default(|a| {
+                    a.iter()
+                        .filter_map(|e| e.as_str().map(str::to_owned))
+                        .collect()
+                })
             };
             let kept = entries(new.registries.get(reg));
             for e in entries(Some(r)) {
@@ -767,13 +762,11 @@ fn union<'a>(
 
 fn list_diff(r: &mut String, what: &str, old: Option<&Value>, new: Option<&Value>) {
     let names = |v: Option<&Value>| -> Vec<String> {
-        v.and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| x.as_str().map(str::to_owned))
-                    .collect()
-            })
-            .unwrap_or_default()
+        v.and_then(Value::as_array).map_or_default(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_owned))
+                .collect()
+        })
     };
     let (o, n) = (names(old), names(new));
     let added: Vec<&String> = n.iter().filter(|x| !o.contains(x)).collect();

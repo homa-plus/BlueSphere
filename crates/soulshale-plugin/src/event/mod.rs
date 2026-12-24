@@ -28,6 +28,7 @@ use std::marker::PhantomData;
 use soulshale_abi::{self as abi, EventHeader};
 
 mod chat;
+mod click;
 mod packs;
 #[rustfmt::skip]
 pub mod action;
@@ -131,6 +132,17 @@ impl Lent {
             len: usize::from(!number.is_null()),
         };
         self.items(one).first().copied().unwrap_or_default()
+    }
+
+    /// Writes a number the lent record points to; nothing without one.
+    pub(crate) fn set_number(&mut self, number: *mut u32, value: u32) {
+        let one = abi::ItemsMut {
+            ptr: number,
+            len: usize::from(!number.is_null()),
+        };
+        if let Some(number) = self.items_mut(one).first_mut() {
+            *number = value;
+        }
     }
 
     /// Bytes of the lent record.

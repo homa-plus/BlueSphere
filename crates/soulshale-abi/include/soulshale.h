@@ -399,6 +399,9 @@ typedef struct SoulGroupsSpec SoulGroupsSpec;
 typedef struct SoulGroupsListener SoulGroupsListener;
 typedef struct SoulProtectionQuery SoulProtectionQuery;
 typedef struct SoulProtectionSpec SoulProtectionSpec;
+typedef struct SoulProtectionAreaQuery SoulProtectionAreaQuery;
+typedef struct SoulProtectionAreaAnswer SoulProtectionAreaAnswer;
+typedef struct SoulProtectionAreaSpec SoulProtectionAreaSpec;
 typedef struct SoulServiceProvider SoulServiceProvider;
 typedef struct SoulAudioSpec SoulAudioSpec;
 typedef struct SoulAudioChannelSpec SoulAudioChannelSpec;
@@ -1172,6 +1175,12 @@ typedef void (*SoulGroupsChangedFn)(void *user, const SoulUuid *player, SoulStr 
  * Answers a protection query: writes one of `protection_answer` to `out`.
  */
 typedef SoulStatus (*SoulProtectionFn)(void *user, const SoulProtectionQuery *query, uint32_t *out);
+
+/**
+ * Since 1.2. Answers a protection query about a box: fills `answer`, whose `answer`
+ * is `protection_answer::ABSTAIN` and whose masks are all 0 at the start.
+ */
+typedef SoulStatus (*SoulProtectionAreaFn)(void *user, const SoulProtectionAreaQuery *query, SoulProtectionAreaAnswer *answer);
 
 /**
  * Opens a channel (`spec`) and writes the provider's handle of it to `out`.
@@ -2402,6 +2411,16 @@ struct SoulInteractEvent {
      * Since 1.11. Whether `cursor` is set (only `USE_ON_BLOCK`).
      */
     SoulBool has_cursor;
+    /**
+     * Since 1.67. `USE_ON_BLOCK`, `LEFT_CLICK_BLOCK`: what of the click is refused, a
+     * set of `click_part`; changeable. Later handlers see what earlier ones refused.
+     * The client is corrected for what is refused. A cancelled event refuses all of
+     * it, whatever is set here. `ITEM` is set before the first handler while the item
+     * is on cooldown, `BLOCK` when a spectator clicks a block without a menu: taking
+     * these back changes nothing. 64 bits wide, so that a server without it is known by
+     * the record's size.
+     */
+    uint64_t refused;
 };
 
 /**
@@ -3346,7 +3365,8 @@ struct SoulPermissionsEvent {
      */
     SoulUuid player;
     /**
-     * The node that changed.
+     * The node that changed. Since 1.69 empty when any node may have changed
+     * (`permission_change::ANNOUNCED`).
      */
     SoulStr node;
     /**
@@ -5248,7 +5268,8 @@ struct SoulPhysicsBatchEvent {
      */
     SoulWorldHandle world;
     /**
-     * The state of the block that changed (the `source_state` of every entry).
+     * The state of the block that changed (the `source_state` of every entry, but of the
+     * event about that block itself).
      */
     SoulBlockState source_state;
     /**
@@ -5270,6 +5291,12 @@ struct SoulPhysicsBatchEvent {
      * 0.
      */
     uint32_t reserved;
+    /**
+     * Since 1.69. Null unless the last entry is the event about the changed block itself
+     * (`subscribe_flag::BATCH_OWN`): the
+     * handler writes 1 there before it delivers that entry; valid only during the call.
+     */
+    uint32_t *own;
 };
 
 /**
@@ -5285,7 +5312,8 @@ struct SoulPhysicsEntry {
      */
     SoulBlockState state;
     /**
-     * The block that changed next to it; before 1.62 always `pos`.
+     * The block that changed next to it; before 1.62 always `pos`. Since 1.69 `pos` for the
+     * event about the changed block itself.
      */
     SoulBlockPos source;
     /**
@@ -6893,7 +6921,7 @@ struct SoulLecternEvent {
      */
     SoulUuid player;
     /**
-     * The lectern.
+     * The lectern; in a menu a plugin opened over its own container, the player's block.
      */
     SoulBlockPos pos;
     /**
@@ -10713,7 +10741,9 @@ struct SoulMenuSpec {
      * The menu type: `minecraft:generic_9x1` to `generic_9x6`, `generic_3x3`,
      * `crafter_3x3`, `hopper`, `shulker_box`; since 1.2 also the workstations
      * `anvil`, `crafting`, `grindstone`, `stonecutter`, `smithing`, `loom` and
-     * `cartography_table`, which work as at their block (without a `container`).
+     * `cartography_table`, which work as at their block. With a `container` they and
+     * `enchantment` and `beacon` are only a screen over its slots: no results, prices
+     * or buttons.
      */
     SoulStr menu_type;
     /**
@@ -10725,8 +10755,8 @@ struct SoulMenuSpec {
      */
     SoulItems_SlotItem items;
     /**
-     * Since 1.1. A container of `create_container` whose slots the menu shows and
-     * changes, shared with every other menu over it; 0: the menu's own `items`.
+     * Since 1.1. A container of `create_container` whose first slots (at least as many
+     * as the menu has) the menu shows and changes, shared with every other menu over it; 0: the menu's own `items`.
      */
     uint64_t container;
     /**
@@ -13143,6 +13173,83 @@ struct SoulProtectionSpec {
 };
 
 /**
+ * Since 1.2. A protection query about a box (`may_area`).
+ */
+struct SoulProtectionAreaQuery {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * `protection_action::PLACE`, `protection_action::BREAK` or, only from
+     * callers of `may_area`, `protection_action::EDIT`.
+     */
+    uint32_t action;
+    /**
+     * The player who acts; all zero for none.
+     */
+    SoulUuid player;
+    /**
+     * The world.
+     */
+    SoulWorldHandle world;
+    /**
+     * The box, both corners inclusive.
+     */
+    SoulBlockBox area;
+};
+
+/**
+ * Since 1.2. A provider's answer about a box.
+ */
+struct SoulProtectionAreaAnswer {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Out: one of `protection_answer` for the whole box.
+     */
+    uint32_t answer;
+    /**
+     * Out, read for `protection_answer::MIXED`: the blocks the provider allows, one
+     * bit per block, lowest bit of the first word first, in the order of block arrays
+     * over a `BlockBox`: block `((y - min.y) * size_z + (z - min.z)) * size_x +
+     * (x - min.x)`. A block with neither its bit here nor in `deny` is one the
+     * provider abstains for; one with both is denied. Empty when the caller wants no
+     * mask.
+     */
+    SoulItemsMut_u64 allow;
+    /**
+     * Out: the blocks the provider denies, like `allow` and as long.
+     */
+    SoulItemsMut_u64 deny;
+};
+
+/**
+ * Since 1.2. Area answers of a plugin that is a protection provider
+ * (`protection_area_register`).
+ */
+struct SoulProtectionAreaSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Passed to `check`.
+     */
+    void *user;
+    /**
+     * Frees `user` when the area answers go away; null: nothing to free.
+     */
+    SoulDropFn drop;
+    /**
+     * Answers a query about a box.
+     */
+    SoulProtectionAreaFn check;
+};
+
+/**
  * A registered provider (`providers`).
  */
 struct SoulServiceProvider {
@@ -13886,7 +13993,7 @@ struct SoulEvents {
 /* Tier: core. */
 #define SOUL_COMMANDS_NAME "soulshale.commands"
 #define SOUL_COMMANDS_MAJOR 1
-#define SOUL_COMMANDS_MINOR 11
+#define SOUL_COMMANDS_MINOR 12
 struct SoulCommands {
     uint32_t size;
     uint16_t major;
@@ -13894,9 +14001,8 @@ struct SoulCommands {
     /**
      * Adds a command tree, also after `load`: the server adds the trees registered during
      * a tick at its next tick and sends every player its command tree again. A top-level
-     * name of a server command replaces it (the server's stays as `minecraft:<name>`),
-     * except for those that run the server, such as `stop` and `op`, while it has them as
-     * `minecraft:<name>` too; one of an earlier plugin stays with that plugin. Neither is an
+     * name of a server command replaces it, also `stop` and `op` (the server's stays as
+     * `minecraft:<name>`); one of an earlier plugin stays with that plugin. Neither is an
      * error: `Commands::taken_commands` lists the names the plugin did not get.
      * `Commands::remove` removes a tree; adding one of the name again afterwards replaces
      * it.
@@ -14026,6 +14132,17 @@ struct SoulCommands {
      * free goes to the first plugin that waits for it.
      */
     SoulStatus (*taken_commands)(SoulPluginId plugin, const SoulListSink_TakenCommand *out);
+    /**
+     * Since 1.12. The permission provider says that its answers may have changed, for one
+     * player or (none) for everybody, e.g. after a group changed. Call it after the change,
+     * from any thread. The announcements up to the next tick count as one: each player
+     * concerned gets one `PERMISSIONS_CHANGED` with an empty node and, with `commands`
+     * non-zero in any of them, its command tree once (many players over several ticks).
+     * Without `commands` the plugin sends the trees itself (`Commands::update`).
+     * Nothing happens for a player who is offline. `status::DENIED` for a plugin that is
+     * not the registered permission provider.
+     */
+    SoulStatus (*permissions_changed)(SoulPluginId plugin, const SoulUuid *player, SoulBool commands);
 };
 
 /**
@@ -15231,7 +15348,7 @@ struct SoulAi {
 /* Tier: core. */
 #define SOUL_WORLDS_NAME "soulshale.worlds"
 #define SOUL_WORLDS_MAJOR 1
-#define SOUL_WORLDS_MINOR 21
+#define SOUL_WORLDS_MINOR 22
 struct SoulWorlds {
     uint32_t size;
     uint16_t major;
@@ -15549,6 +15666,28 @@ struct SoulWorlds {
      * With save, all writes must succeed first. Failure leaves the world loaded.
      */
     SoulStatus (*unload_now)(SoulContext *ctx, SoulWorldHandle world, SoulBool save);
+    /**
+     * Since 1.22. The nanoseconds this callback should use at most from now on, so that the
+     * tick of `world` does not get too long: a plugin that slices long work asks before each
+     * slice. Advice, and only for that: it depends on the machine, so game logic must not.
+     *
+     * In a tick it is 80 % of the tick's length (`/tick rate`), less the time used, the
+     * rest of the world's tick and the server's work after the worlds; less the other
+     * worlds as well where they tick one after another, and less all of them in a global
+     * task, which runs before them. What is still to come counts as the mean of the last 20
+     * ticks, but at least as the last one. Between ticks, and while the empty server is
+     * paused, it is the time until the next tick is due. 0 when the server is late, sprints
+     * or has not ticked yet, and for a world that waits while another one ticks.
+     *
+     * 0 does not mean to do nothing: do one small step per tick, or the work never ends.
+     * The first plugin sees all the time, the next one what is left: take at most half, and
+     * no more than about 25 ms, because light, sending and saving follow in later ticks.
+     *
+     * For callbacks of the world and of the global owner. `status::WRONG_OWNER` at once
+     * on every other thread and for another world than the callback's,
+     * `status::NOT_FOUND` for a world that is not loaded.
+     */
+    SoulStatus (*tick_time_left)(SoulContext *ctx, SoulWorldHandle world, uint64_t *out);
 };
 
 /**
@@ -15808,7 +15947,7 @@ struct SoulBlocks {
 /* Tier: common. */
 #define SOUL_CHUNKS_NAME "soulshale.chunks"
 #define SOUL_CHUNKS_MAJOR 1
-#define SOUL_CHUNKS_MINOR 6
+#define SOUL_CHUNKS_MINOR 7
 struct SoulChunks {
     uint32_t size;
     uint16_t major;
@@ -15965,6 +16104,25 @@ struct SoulChunks {
      */
     /* Tier: extension. */
     SoulStatus (*packet_data)(SoulContext *ctx, SoulWorldHandle world, int32_t x, int32_t z, const SoulByteSink *out);
+    /**
+     * Since 1.7. Reads whole sections of a capture as `read` reads a loaded chunk
+     * (blocks, biomes and, with `block_entities_out`, the block entities as of the
+     * capture) and keeps the capture: it can be read several times, also by several
+     * threads at once. `data.x` and `data.z` are set to the captured chunk's position;
+     * `data.flags` must be 0, no other flag has a meaning here.
+     *
+     * A capture of a chunk that was in memory reads on any thread, also in a callback.
+     * Any other is read from storage at its first `capture_read` and kept until the
+     * capture is freed; that first read may wait and is `status::WRONG_OWNER` in a
+     * callback, background tasks excepted.
+     *
+     * `status::NOT_FOUND` for an unknown handle, one of another plugin and a chunk that
+     * was never generated to the end; `status::INVALID_ARGUMENT` for a flag or a section
+     * outside the world's height. Free the capture with `release_capture` or
+     * `capture_nbt`; those a plugin still holds are freed when it is disabled.
+     */
+    /* Tier: extension. */
+    SoulStatus (*capture_read)(SoulPluginId plugin, uint64_t capture, SoulChunkData *data);
 };
 
 /**
@@ -17524,7 +17682,7 @@ struct SoulTrim {
 /* Tier: common. */
 #define SOUL_SERVICES_NAME "soulshale.services"
 #define SOUL_SERVICES_MAJOR 1
-#define SOUL_SERVICES_MINOR 1
+#define SOUL_SERVICES_MINOR 2
 struct SoulServices {
     uint32_t size;
     uint16_t major;
@@ -17628,6 +17786,42 @@ struct SoulServices {
      * The providers of a contract (one of `contract`), the one that answers first.
      */
     SoulStatus (*providers)(SoulPluginId plugin, uint32_t contract, const SoulListSink_ServiceProvider *out);
+    /**
+     * Since 1.2. Adds answers for whole boxes to the plugin's protection provider;
+     * replaces its earlier ones. `may_area` then asks them instead of the provider's
+     * per-block check, at the provider's priority, for `protection_action::PLACE` and
+     * `protection_action::BREAK`, from any thread and several at once. They may be
+     * stricter than the per-block check (see `may_area`), never more lenient: they deny
+     * every block it denies and allow only blocks it allows. They go away with the
+     * provider, also when `protection_register` replaces it. `status::DENIED` without a
+     * provider of the plugin.
+     */
+    SoulStatus (*protection_area_register)(SoulPluginId plugin, const SoulProtectionAreaSpec *spec);
+    /**
+     * Since 1.2. Whether the query's action is allowed in the whole box
+     * (`protection_answer::ALLOW`), nowhere in it (`protection_answer::DENY`) or in
+     * parts (`protection_answer::MIXED`, without a mask also when it is not known).
+     * Per block the providers are asked by the rule of `may`; `protection_action::EDIT` is
+     * allowed where both `BREAK` and `PLACE` are. A question like `may`: nothing is
+     * enforced.
+     *
+     * The question comes from tools that change many blocks at once for a player (a world
+     * editor), and a provider may be stricter here than in `may`: it can let a player
+     * build by hand and still refuse editing tools.
+     *
+     * `denied` is empty, or a mask of one bit per block (rounded up to whole words) that
+     * gets the denied blocks, ordered like `ProtectionAreaAnswer::allow`:
+     * `status::LIMIT` over more than `protection_limits::MAX_MASK_VOLUME` blocks,
+     * `status::INVALID_ARGUMENT` for another length, and for a box whose corners are
+     * not in order.
+     *
+     * A provider that fails or gives an unknown answer denies the blocks no provider
+     * before it decided. One without area answers is asked per block: with a mask up to
+     * `MAX_MASK_VOLUME` times per action (262,144 calls for `EDIT`), without one up to
+     * `protection_limits::MAX_CHECKED_VOLUME` times. So ask for masks from a background
+     * thread, never on a tick.
+     */
+    SoulStatus (*may_area)(SoulPluginId plugin, const SoulProtectionAreaQuery *query, SoulItemsMut_u64 denied, uint32_t *out);
 };
 
 /**
@@ -18346,6 +18540,8 @@ struct SoulInterop {
 #define SOUL_SUBSCRIBE_FLAG_NOT_SOLE 64u
 #define SOUL_SUBSCRIBE_FLAG_BATCH_STOPS 128u
 #define SOUL_SUBSCRIBE_FLAG_GENUINE 256u
+#define SOUL_SUBSCRIBE_FLAG_RESTED 512u
+#define SOUL_SUBSCRIBE_FLAG_BATCH_OWN 1024u
 
 /**
  * What a player does with an item frame (`ItemFrameChangeEvent::action`). Since 1.30.
@@ -18360,6 +18556,7 @@ struct SoulInterop {
 #define SOUL_PERMISSION_CHANGE_GRANTED 0u
 #define SOUL_PERMISSION_CHANGE_REVOKED 1u
 #define SOUL_PERMISSION_CHANGE_EXPIRED 2u
+#define SOUL_PERMISSION_CHANGE_ANNOUNCED 3u
 
 /**
  * What a player does with a bucket (`BucketEvent::action`). Since 1.3.
@@ -18385,6 +18582,13 @@ struct SoulInterop {
 #define SOUL_INTERACT_LEFT_CLICK_BLOCK 2u
 #define SOUL_INTERACT_LEFT_CLICK_AIR 3u
 #define SOUL_INTERACT_PHYSICAL 4u
+
+/**
+ * What of a click is refused (`InteractEvent::refused`). Since 1.67.
+ */
+#define SOUL_CLICK_PART_BLOCK 1u
+#define SOUL_CLICK_PART_ITEM 2u
+#define SOUL_CLICK_PART_PASS 4u
 
 /**
  * Why a player is teleported (`PlayerTeleportEvent::cause`).
@@ -20357,6 +20561,7 @@ struct SoulInterop {
 #define SOUL_PROTECTION_ACTION_INTERACT 3u
 #define SOUL_PROTECTION_ACTION_DAMAGE 4u
 #define SOUL_PROTECTION_ACTION_ENTER 5u
+#define SOUL_PROTECTION_ACTION_EDIT 6u
 
 /**
  * A protection provider's answer.
@@ -20364,6 +20569,13 @@ struct SoulInterop {
 #define SOUL_PROTECTION_ANSWER_ABSTAIN 0u
 #define SOUL_PROTECTION_ANSWER_ALLOW 1u
 #define SOUL_PROTECTION_ANSWER_DENY 2u
+#define SOUL_PROTECTION_ANSWER_MIXED 3u
+
+/**
+ * Since 1.2. Limits of `may_area`.
+ */
+#define SOUL_PROTECTION_LIMITS_MAX_MASK_VOLUME 131072u
+#define SOUL_PROTECTION_LIMITS_MAX_CHECKED_VOLUME 4096u
 
 /**
  * Kinds of channels (`AudioChannelSpec::kind`).

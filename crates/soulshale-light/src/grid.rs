@@ -513,10 +513,11 @@ impl<'a> Grid<'a> {
 
     /// Finds the sky sources of all present chunks (kept with chunk `i` as `kept(i)` says) and
     /// queues those of the chunks `seed(i)` selects, where light can leave them (Vanilla's
-    /// `propagateLightSources`).
+    /// `propagateLightSources`). `changed`: see [`crate::BfsLightEngine::relight_changed_area`].
     pub(crate) fn fill_sky_sources(
         &mut self,
         has_sky: bool,
+        changed: bool,
         seed: impl Fn(usize) -> bool,
         kept: impl Fn(usize) -> Kept,
     ) {
@@ -531,8 +532,14 @@ impl<'a> Grid<'a> {
             // the chunk keeps light there.
             let below = if self.store[i][0] { 0 } else { self.bottom };
             let mut range = [u16::MAX, 0];
-            for (low, &source) in self.lows[i << 8..][..256].iter_mut().zip(&sources) {
-                *low = if source == 0 {
+            let lows = self.lows[i << 8..][..256].iter_mut().zip(&sources);
+            for (column, (low, &source)) in lows.enumerate() {
+                let closed = |column: usize| {
+                    let (x, z) = ((column & 15) as u32, (column >> 4) as u32);
+                    self.facts
+                        .edge_occluded(chunk.section_blocks(0).block(x, 0, z), 0)
+                };
+                *low = if source == 0 && !(changed && closed(column)) {
                     below
                 } else {
                     source + self.bottom

@@ -201,7 +201,7 @@ impl ServerWorld {
                 keep_all: false,
                 ..
             }
-        ) && !global.world.level.java_plugins()
+        ) && !crate::plugins::java_plugins(global)
         {
             let keep = self.level.values.rules.bool(Rule::KEEP_INVENTORY);
             player.clear_unkept_inventory(keep);

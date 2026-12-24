@@ -55,6 +55,7 @@ impl Inner {
             player_data: _,
             data_packs: _,
             // No plugin's own.
+            announced_permissions: _,
             index: _,
             dir: _,
             settings: _,
@@ -82,6 +83,7 @@ impl Inner {
             // it or registers what the server drops then.
             plugin.tag.stop();
             hang_report::remove_plugin(plugin.abi_id);
+            crate::api::chunks::drop_captures(plugin.abi_id);
             plugin.keeps_awake.store(false, Ordering::Relaxed);
             if let Some(server) = self.server() {
                 server.plugin_disabled(plugin.id(), plugin.abi_id);

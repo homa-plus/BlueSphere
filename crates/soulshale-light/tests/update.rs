@@ -131,14 +131,25 @@ fn reference(engine: &BfsLightEngine, chunks: &mut [Arc<ProtoChunk>]) {
     }
 }
 
-fn compare(seed: u64, ours: &[Arc<ProtoChunk>], theirs: &[Arc<ProtoChunk>]) {
+/// [`reference`] of a world whose bottom blocks were all closed when it was first lit: every
+/// column open to the bottom since then was opened by a change.
+fn changed_reference(engine: &BfsLightEngine, chunks: &mut [Arc<ProtoChunk>]) {
+    for cz in -1..=1 {
+        for cx in -1..=1 {
+            engine.relight_changed_area(ChunkPos::new(cx, cz), &mut Neighbours::new(chunks));
+        }
+    }
+}
+
+/// Compares the light layers from `lowest` (0: the one below the world) to the top of the world.
+fn compare(lowest: usize, seed: u64, ours: &[Arc<ProtoChunk>], theirs: &[Arc<ProtoChunk>]) {
     for (a, b) in ours.iter().zip(theirs) {
         assert_eq!(a.pos, b.pos);
         if a.pos.x.abs() > 2 || a.pos.z.abs() > 2 {
             continue;
         }
         let (la, lb) = (a.chunk.light(), b.chunk.light());
-        for layer in 1..la.len() - 1 {
+        for layer in lowest..la.len() - 1 {
             for (kind, x, y) in [
                 ("sky", &la.sky()[layer], &lb.sky()[layer]),
                 ("block", &la.block()[layer], &lb.block()[layer]),
@@ -161,9 +172,11 @@ fn compare(seed: u64, ours: &[Arc<ProtoChunk>], theirs: &[Arc<ProtoChunk>]) {
                         a.pos.x * 16 + cx.cast_signed(),
                         (jcast::len(layer) - 1) * 16 + cy.cast_signed(),
                         a.pos.z * 16 + cz.cast_signed(),
-                        BlockState(a.chunk.sections()[layer - 1].block(cx, cy, cz))
-                            .block()
-                            .name(),
+                        layer.checked_sub(1).map(|section| {
+                            BlockState(a.chunk.sections()[section].block(cx, cy, cz))
+                                .block()
+                                .name()
+                        }),
                     );
                 }
                 // Same levels: both must also have chosen the same form.
@@ -266,7 +279,7 @@ fn update_equals_recomputation() {
                     .expect("chunk");
                 *Arc::make_mut(chunk).chunk.light_mut() = light;
             }
-            compare(seed, &ours, &theirs);
+            compare(1, seed, &ours, &theirs);
         }
     }
     let batches: u32 = update_time.iter().map(|(_, count)| count).sum();
@@ -285,7 +298,8 @@ fn update_equals_recomputation() {
 }
 
 /// Large edits whose light follows in parts, each part while the light of the others still waits:
-/// the light is that of the blocks once all parts are done, whatever their order and size.
+/// the light is that of the blocks once all parts are done, whatever their order and size. Some
+/// edits remove the ground down to the bottom of the world and put other blocks there.
 #[test]
 fn large_edits_lit_in_parts_equal_recomputation() {
     common::install();
@@ -301,14 +315,13 @@ fn large_edits_lit_in_parts_equal_recomputation() {
         .unwrap_or(16);
     for seed in 1..=rounds {
         let mut random = Random(seed.wrapping_mul(0xD6E8_FEB8_6659_FD93) | 1);
-        // With sky light the ground stays closed: whether a column is open below the world
-        // depends on what changed in it before (`Update::sky_columns`).
-        let (sky, floor) = [(true, 1), (true, 1), (false, 0)][(seed % 3) as usize];
         let engine = BfsLightEngine::new(&WorldInfo {
-            has_sky_light: sky,
+            has_sky_light: seed % 3 != 2,
             ..info.clone()
         });
         let mut ours = world(&mut random, &info, &palette);
+        // The ground starts closed: whether a column is open below the world depends on what
+        // changed in it before (`Update::sky_columns`).
         for chunk in &mut ours {
             for cell in 0..256 {
                 let chunk = &mut Arc::make_mut(chunk).chunk;
@@ -318,23 +331,29 @@ fn large_edits_lit_in_parts_equal_recomputation() {
         reference(&engine, &mut ours);
         for _ in 0..3 {
             let mut waiting: Vec<(ChunkPos, Vec<BlockPos>)> = Vec::new();
-            for _ in 0..=random.below(4) {
+            let floor_gone = random.below(3) == 0;
+            for edit in 0..=random.below(4).max(i32::from(floor_gone)) {
                 // A box of one block, or of mixed ones; now and then up to the borders.
                 let mut corner = |low: i32, high: i32| {
                     let (a, b) = (random.below(high - low), random.below(high - low));
                     (low + a.min(b), low + a.max(b))
                 };
                 let (x, z) = (corner(-20, 36), corner(-20, 36));
-                let y = corner(-10, HEIGHT + 10);
-                let one = palette[random.below(jcast::len(palette.len())) as usize];
-                let mixed = random.below(3) == 0;
+                let mut y = corner(-10, HEIGHT + 10);
+                let mut one = palette[random.below(jcast::len(palette.len())) as usize];
+                let mut mixed = random.below(3) == 0;
+                match edit {
+                    0 if floor_gone => (y, one, mixed) = ((0, HEIGHT), BlockState::AIR.0, false),
+                    1 if floor_gone => (y, mixed) = ((0, 0), true),
+                    _ => {}
+                }
                 for chunk in &mut ours {
                     let pos = chunk.pos;
                     if pos.x.abs() > 1 || pos.z.abs() > 1 {
                         continue;
                     }
                     let mut changes = Vec::new();
-                    for y in y.0.max(floor)..=y.1.min(HEIGHT - 1) {
+                    for y in y.0.max(0)..=y.1.min(HEIGHT - 1) {
                         for z in z.0.max(pos.z * 16)..=z.1.min(pos.z * 16 + 15) {
                             for x in x.0.max(pos.x * 16)..=x.1.min(pos.x * 16 + 15) {
                                 let block = if mixed {
@@ -354,7 +373,7 @@ fn large_edits_lit_in_parts_equal_recomputation() {
                 }
             }
             let mut theirs = ours.clone();
-            reference(&engine, &mut theirs);
+            changed_reference(&engine, &mut theirs);
             while !waiting.is_empty() {
                 let mut part = Vec::new();
                 for _ in 0..=random.below(3) {
@@ -380,7 +399,7 @@ fn large_edits_lit_in_parts_equal_recomputation() {
                     *Arc::make_mut(chunk).chunk.light_mut() = light;
                 }
             }
-            compare(seed, &ours, &theirs);
+            compare(0, seed, &ours, &theirs);
         }
     }
 }

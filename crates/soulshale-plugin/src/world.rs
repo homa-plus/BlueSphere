@@ -263,6 +263,15 @@ impl<'c> WorldMut<'c> {
         World(self.world)
     }
 
+    /// How long this callback should go on at most, so that the world's tick does not get too
+    /// long (`soulshale.worlds` 1.22): for slicing long work, never for game logic. Advice: take
+    /// at most half of it and no more than about 25 ms, and do one small step per tick also at
+    /// zero. In callbacks of this world and of the global owner; elsewhere it fails with
+    /// [`ErrorCode::WrongOwner`](crate::ErrorCode::WrongOwner).
+    pub fn tick_time_left(&self) -> Result<std::time::Duration> {
+        raw::worlds::tick_time_left(self.ctx, self.world).map(std::time::Duration::from_nanos)
+    }
+
     /// The block state at a position ([`BlockState::NONE`] outside loaded chunks).
     pub fn block(&self, pos: BlockPos) -> Result<BlockState> {
         raw::blocks::get(self.ctx, self.world, pos).map(BlockState)
@@ -528,7 +537,7 @@ impl<'c> WorldMut<'c> {
         raw::chunks::set_force_loaded(self.ctx, self.world, x, z, loaded)
     }
 
-    /// Captures a chunk for reading on another thread ([`ChunkCapture::nbt`]): a loaded one
+    /// Captures a chunk for reading on another thread ([`ChunkCapture::read`]): a loaded one
     /// as it is now with its current block entities (the blocks are a shared copy, only the
     /// block entities are copied here), any other as it was last saved.
     pub fn capture_chunk(&self, x: i32, z: i32) -> Result<ChunkCapture> {
@@ -573,12 +582,19 @@ impl World {
     }
 }
 
-/// A captured chunk ([`WorldMut::capture_chunk`], [`World::capture_chunks`]): complete it on
-/// any thread with [`ChunkCapture::nbt`]; dropped unread, it is freed.
+/// A captured chunk ([`WorldMut::capture_chunk`], [`World::capture_chunks`]): read its sections
+/// on any thread, as often as needed, with [`ChunkCapture::read`], or complete it with
+/// [`ChunkCapture::nbt`]; dropped, it is freed, at the latest when the plugin is disabled.
 #[derive(Debug)]
 pub struct ChunkCapture(u64);
 
 impl ChunkCapture {
+    /// The capture's handle for [`raw::chunks::capture_read`]; [`ChunkCapture::read`] is the safe
+    /// call. It is valid while `self` lives.
+    pub fn handle(&self) -> u64 {
+        self.0
+    }
+
     /// The chunk as Vanilla's chunk NBT, as a region file holds it (blocks, biomes, block
     /// entities, heightmaps, light; a named root with an empty name, uncompressed). May wait
     /// for storage, so call it off the tick (in parallel is fine). An error with

@@ -75,6 +75,10 @@ version shows its section.
 - New safe calls in the Rust SDK: changing the blocks and entities a structure places
   (`transform_blocks`, `transform_entities`), several properties of an entity at once (`get_many`),
   `drop_slot`, `spawn_prepared`, and `dimension` and `folder` of a world.
+- Plugins that spread large work over ticks can ask how much of the running tick is free
+  (`WorldMut::tick_time_left`, plugin ABI `soulshale.worlds` 1.22) instead of using a fixed time, so a
+  busy server keeps its tick rate meanwhile. More in
+  [Large edits](docs/plugins-worlds.md#large-edits).
 - **Plugins see which lightning bolt hit a player or mob.** The damage event names the bolt (`direct`
   in native and WASM plugins; Java plugins get `EntityDamageByEntityEvent` with the
   `LightningStrike`, and so who caused it). Before, only dropped items had it. The same goes for the
@@ -91,6 +95,17 @@ version shows its section.
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
   (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
   in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).
+- Plugins can refuse the block a player right-clicks without refusing the item in the hand, and the
+  other way round: a door stays shut but the player may still eat, or the door opens but no block is
+  placed (`InteractEvent.refused`, plugin ABI `soulshale.events` 1.67; `refuse_block` and `refuse_item`
+  in the Rust SDK). The next Open Bukkit Layer uses it for `setUseInteractedBlock` and
+  `setUseItemInHand`, which so far refused the whole click.
+- When a plugin refuses a click, the player's client stops the eating or drawing it had begun, closes
+  the editor of a command block and shows the right hunger after a click on a cake.
+- A plugin can register an event handler at rest (`rested()` in the Rust SDK, `RESTED` in plugin ABI
+  `soulshale.events` 1.67), so that it costs nothing until it is needed.
+- `PlayerBucketEmptyEvent` only fires when the bucket can be emptied there, and plugins that handle a
+  click see where the player looks at that moment.
 - A menu a plugin opens over another player's inventory or ender chest stays open when that player
   dies and respawns, also in another world, as on Paper. Items put into the inventory on the death
   screen are kept.
@@ -129,8 +144,11 @@ version shows its section.
   [When a name is taken](docs/plugins-commands.md#when-a-name-is-taken).
 - A native plugin that brings a command with the name of a Vanilla command, such as `/tp`, gets the
   name, as on Paper. The server's command stays as `/minecraft:tp`, and functions of data packs keep
-  running it. Before, the plugin's command had no name while `commands.bukkit-commands` was on. That
-  is still so for the commands that run the server, such as `/stop`, `/op` and `/ban`.
+  running it. Before, the plugin's command had no name while `commands.bukkit-commands` was on. This
+  includes `/stop`, `/op` and `/ban`: if a plugin takes `/stop`, let your panel send `minecraft:stop`
+  ([Names plugins take](docs/commands.md#names-plugins-take)).
+- Stopping the Java process of the server jar (SIGTERM, Ctrl-C) stops the server also when a plugin
+  has `/stop` or `commands.blocked` lists it.
 - A native plugin that fails to start no longer keeps the names of its commands from other plugins.
 - `soulshale plugin reload <id>` (development) leaves nothing of the old build behind: its recipes,
   granted permissions, chunk tickets, boss bars and structure templates go before the new build
@@ -193,6 +211,10 @@ version shows its section.
 - Plugins can tell whether a permission was allowed or denied to a player on purpose or is just not
   set (`Player::permission_state`, plugin ABI `soulshale.commands` 1.10). More in
   [Permissions](docs/plugins-commands.md#permissions).
+- A permission plugin can tell the server that permissions changed, for one player or for everybody
+  (`permissions_changed`, plugin ABI `soulshale.commands` 1.12). The players get their commands
+  again, and plugins that remember permissions hear of it (`event::PermissionsChanged` with an empty
+  node). More in [Permissions](docs/plugins-commands.md#permissions).
 - Plugins can place trees and structures, search for structures and biomes, and move players and
   entities at block -30,000,000 too. It belongs to the world, but these calls refused it.
 - Plugins can rotate and mirror single block states or whole palettes the way structures are placed
@@ -369,15 +391,26 @@ version shows its section.
   and other block entities, also of those placed a moment ago. Before, they were as of the last save.
   A chunk that has just unloaded is captured with its last changes too. This also applies to Java
   plugins that read chunks through `ChunkMap.read`, for example map plugins.
+- Native plugins read the blocks, biomes and block entities of a captured chunk directly, as often as
+  they like and on any thread (`ChunkCapture::read`, plugin ABI `soulshale.chunks` 1.7). That
+  is much faster than its NBT, for example for map plugins and undo. Captures a plugin did not free
+  no longer stay in memory after it is disabled. More in
+  [Reading chunks on other threads](docs/plugins-worlds.md#reading-chunks-on-other-threads).
+- World editing plugins can ask protection plugins about a whole area at once, off the tick, and learn
+  which blocks in it are protected (`services::may_area`, plugin ABI `soulshale.services` 1.2). A
+  protection plugin answers it quickly with `services::register_area_protection`. One that does not,
+  for example WorldGuard through the Open Bukkit Layer, is asked block by block as before. More in
+  [Protection of areas](docs/plugins-providers.md#protection-of-areas).
 - Plugins place large structure templates in parts, so the world no longer has to wait for the whole
   template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
   same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
 - Plugins of every kind can offer functions to each other: a native, a WebAssembly and a Java plugin
-  can work together, and each of them can be turned off or reloaded meanwhile. This version brings
-  the server's part (plugin ABI `soulshale.interop` 1.0); the plugin SDKs and the layers follow.
-  A WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
+  can work together, and each of them can be turned off or reloaded meanwhile (plugin ABI
+  `soulshale.interop` 1.0). The Rust SDK has it in `calls`, with the same source for native and
+  WebAssembly plugins. The author says for every function whether it is open or restricted. A
+  WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
   console names the command that gives it. More in
-  [Functions other plugins call](docs/plugins-providers.md#functions-other-plugins-call).
+  [Functions other plugins call](docs/plugins-calls.md).
 - Plugins read and change health, food, inventory and other data of every player in more moments, as on
   Paper: when a chest minecart or chest boat opens or closes, when a block drops its items and
   experience, when a player drops an item or takes experience, when a menu closes because its block is
@@ -407,6 +440,13 @@ version shows its section.
   takes nothing (`PrepareItemEnchantEvent`, `EnchantItemEvent`, `PlayerPurchaseEvent` and the others
   for Bukkit plugins, as on Paper). `EnchantPrepare` also fires for an item that cannot be enchanted
   again, already cancelled.
+- Lectern menus a plugin opens over its own container ask before the book is taken or the page is
+  turned (`LecternTake`, `LecternPage`); cancelled, the book stays.
+- Plugins can show the screen of any workstation or a beacon over their own container
+  (`open_menu` with a `container`): the slots only keep what is put in. Before, no menu opened. Bukkit
+  plugins get this with the next Open Bukkit Layer, for example with
+  `createInventory(null, InventoryType.ENCHANTING)`. Items a player puts in stay in the plugin's
+  inventory; Paper loses them in some of these menus.
 - An enchanting table that a plugin fills shows the offers of the player's own enchantment seed, and
   `EnchantmentView.setEnchantmentSeed` works. The bookshelves, sounds and grindstone experience of a
   plugin's workstation are those of the player's place instead of the block 0 0 0.
@@ -479,6 +519,13 @@ version shows its section.
 - A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone
   when the connection of one player cannot be taken over. Only that player has to join again, and
   the console says who it was and why.
+- A plugin turned on with `/soulshale plugins enable` works in every world when no other plugin ran
+  at the start. Before, it got no events of the worlds and could not keep chunks loaded until the
+  next restart.
+- A server no longer goes to sleep with a plugin that must keep running when that plugin was turned
+  on after the start. When the last such plugin is turned off, the server can sleep again.
+- Java plugins added with `/soulshale plugins reload` to a server that started without any see a
+  respawn and a change of worlds as on Paper right away, not only after a restart.
 - `/plugins` shows operators of level 3 and above why a plugin failed. Everyone else sees that it
   failed.
 - Frostbites no longer spawn on Peaceful, and those already there disappear, as in Vanilla.

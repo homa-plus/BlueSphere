@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender, TryRecvError};
 use soulshale_abi::{Status, status};
 use soulshale_game::menu::remote::Ticked;
 use soulshale_handover::{Owned, PollingWait, Wait, Waker};
+use soulshale_platform::thread::mailbox;
 use soulshale_plugin_host::{GlobalWorlds, WorldCreator};
 
 mod fake_players;
@@ -15,7 +16,7 @@ pub(in crate::server) mod input;
 mod joint_input;
 mod persistence;
 
-use super::{Server, ServerMsg, WorldMsg, Worlds};
+use super::{Route, Server, ServerMsg, WorldMsg, Worlds};
 use crate::global::Global;
 use crate::plugins::PluginWorld;
 use crate::world::idle::{IdleWorlds, with_registered};
@@ -173,6 +174,34 @@ impl<'a> LentWorlds<'a> {
         }
     }
 
+    /// Attaches the plugins to the worlds here that have none: they were built while no plugin
+    /// ran. This thread owns them from then on like the others, and threads that wait for one
+    /// wake its owner.
+    pub(super) fn attach_plugins(&mut self) {
+        let global = Arc::clone(&self.global);
+        let mut owned = Vec::new();
+        let mut attached = Vec::new();
+        for world in self.worlds_here() {
+            if !world.level().has_hooks() {
+                let id = world.id();
+                crate::plugins::attach_level(&global, world.level_mut(), id);
+                owned.extend(crate::plugins::own_worlds(
+                    &global,
+                    std::iter::once(&*world),
+                ));
+                attached.push(id);
+            }
+        }
+        self.owned.extend(owned);
+        let routes = self.server.routes.read();
+        let routes = routes.unwrap_or_else(std::sync::PoisonError::into_inner);
+        for id in attached {
+            if let Some(Some(route)) = routes.get(id.index()) {
+                wake_owner(&global, id, route, &self.server.sender);
+            }
+        }
+    }
+
     /// The next world a thread lends, `None` once all have: meanwhile the worlds here are
     /// lent to the threads that wait for them, one of which may be a world thread still busy
     /// with a task before it gets to the lend.
@@ -251,6 +280,7 @@ impl Server {
         self.tick_count += 1;
         let tick = &self.global.server_tick;
         tick.store(self.tick_count, std::sync::atomic::Ordering::Relaxed);
+        self.global.ticking.tick_left.tick_began(self.tick_count);
     }
 
     /// The hand-over steps of the players that leave their world ([`LentWorlds::travel`]):
@@ -335,6 +365,12 @@ impl GlobalWorlds for LentWorlds<'_> {
         if !self.lent_all {
             self.lent_all = true;
             self.borrow_threads(None);
+            // Before the `enable` of a plugin turned on while no other ran.
+            if self.worlds_here().iter().any(|w| !w.level().has_hooks())
+                && !self.global.plugin.plugins.plugins().is_empty()
+            {
+                self.attach_plugins();
+            }
         }
     }
 
@@ -883,5 +919,29 @@ impl LentWorlds<'_> {
             })
         });
         self.server.remote_menus = menus;
+    }
+}
+
+/// Lets threads that wait for the world `id` wake its owner, which `route` leads to
+/// ([`crate::plugins::wake_owner_with`]).
+pub(super) fn wake_owner(
+    global: &Arc<Global>,
+    id: WorldId,
+    route: &Route,
+    sender: &mailbox::Sender<ServerMsg>,
+) {
+    match route {
+        Route::World(tasks) => {
+            let tasks = tasks.clone();
+            crate::plugins::wake_owner_with(global, id, move |t| {
+                drop(tasks.send(WorldMsg::Task(t)));
+            });
+        }
+        Route::Server => {
+            let tasks = sender.clone();
+            crate::plugins::wake_owner_with(global, id, move |t| {
+                drop(tasks.send(ServerMsg::WorldTask(id, t)));
+            });
+        }
     }
 }

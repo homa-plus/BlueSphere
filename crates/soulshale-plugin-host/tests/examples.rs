@@ -13,6 +13,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
 
 #[path = "examples/translations.rs"]
 mod translations;
@@ -20,9 +21,10 @@ mod translations;
 mod trim;
 
 use soulshale_abi::events::respawn_reason;
+
 use soulshale_plugin_host::{
-    ConfiguringPlayer, EventWorlds, Location, NewText, NoWorlds, OfferedPack, PacketInterest,
-    PacketProtocol, PluginHost, Protocol, RespawnPlace, Settings, loader,
+    Arg, ArgValue, ConfiguringPlayer, EventWorlds, Location, NewText, NoWorlds, OfferedPack,
+    PacketInterest, PacketProtocol, PluginHost, Protocol, RespawnPlace, Sender, Settings, loader,
 };
 
 /// A protocol with a few play packets, for the packet listeners of the examples.
@@ -41,7 +43,7 @@ impl PacketProtocol for TestProtocol {
 }
 
 /// The Rust examples: (folder, package, library).
-const EXAMPLES: [&str; 10] = [
+const EXAMPLES: [&str; 12] = [
     "hello",
     "commands",
     "protect",
@@ -52,6 +54,8 @@ const EXAMPLES: [&str; 10] = [
     "packets",
     "anticheat",
     "service",
+    "shop-api",
+    "shop-client",
 ];
 
 fn root() -> PathBuf {
@@ -222,6 +226,65 @@ fn trees_stop_at_a_border(host: &PluginHost) {
     assert_eq!(e.text_out, Some(NewText::Plain("17,70,0;18,70,0".into())));
 }
 
+/// What the plugins of this test binary log.
+static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+struct KeepLog;
+
+impl log::Log for KeepLog {
+    fn enabled(&self, _: &log::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        LOG.lock().unwrap().push(record.args().to_string());
+    }
+
+    fn flush(&self) {}
+}
+
+fn logged(text: &str) -> bool {
+    LOG.lock().unwrap().iter().any(|line| line.contains(text))
+}
+
+/// `shop-client` calls the functions of `shop-api`: at once, with a change, and
+/// with a later answer. A change by somebody else tells it with an event.
+fn plugins_call_each_other(host: &PluginHost) {
+    let run = |name: &str, args: &[(&str, ArgValue)]| {
+        let trees = host.command_trees();
+        let tree = trees.iter().find(|t| t.root.name == name).expect(name);
+        let mut node = &tree.root;
+        let args: Vec<Arg> = args
+            .iter()
+            .map(|(name, value)| {
+                node = node.children.iter().find(|n| n.name == *name).expect(name);
+                Arg {
+                    name: (*name).to_owned(),
+                    value: value.clone(),
+                }
+            })
+            .collect();
+        let command = node.executes.expect("it can be run");
+        host.execute_command(command, &Sender::default(), name, &args, None)
+    };
+    let item = |item: &str| ("item", ArgValue::Text(item.to_owned()));
+    assert_eq!(run("price", &[item("diamond")]), Some(1));
+    assert_eq!(run("price", &[item("gold")]), Some(0), "no price yet");
+    let set = [item("gold"), ("price", ArgValue::Double(3.5))];
+    assert_eq!(run("price", &set), Some(1));
+    assert_eq!(run("price", &[item("gold")]), Some(1));
+    let set = [item("coal"), ("price", ArgValue::Double(0.5))];
+    assert_eq!(run("setprice", &set), Some(1));
+    assert!(logged("coal costs 0.5 now"), "the event arrives");
+    assert_eq!(run("pricelog", &[]), Some(1));
+    let line = "gold: 3.5, set by shop-client";
+    assert!(!logged(line), "the answer comes later");
+    for tick in 1..=3 {
+        host.run_global_tasks(tick, &mut NoWorlds);
+    }
+    assert!(logged(line), "the answer came: {:?}", LOG.lock().unwrap());
+}
+
 #[test]
 fn examples_and_conformance_load_through_the_abi() {
     let mut packages: Vec<String> = EXAMPLES
@@ -252,6 +315,8 @@ fn examples_and_conformance_load_through_the_abi() {
         ));
     }
     let results = dir.join("conformance.txt");
+    let _ = log::set_logger(&KeepLog);
+    log::set_max_level(log::LevelFilter::Info);
     // SAFETY: no other thread of this test binary reads or writes the environment.
     unsafe { std::env::set_var("SOULSHALE_CONFORMANCE_OUT", &results) };
 
@@ -326,6 +391,7 @@ fn examples_and_conformance_load_through_the_abi() {
 
     respawns_move(&host);
     trees_stop_at_a_border(&host);
+    plugins_call_each_other(&host);
 
     let results = std::fs::read_to_string(&results).expect("the conformance plugin ran");
     for line in ["late events.subscribe 0", "late events.handler 0"] {

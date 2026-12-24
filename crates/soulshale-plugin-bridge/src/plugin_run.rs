@@ -107,7 +107,7 @@ pub fn add_late_plugin_commands(global: &dyn PluginFrame) {
         *tree = Arc::new(next);
     }
     for player in global.parts().roster.players.snapshot() {
-        soulshale_command_exec::permissions_changed(&global.parts(), global, player.uuid.0);
+        soulshale_command_exec::listed_permissions_changed(&global.parts(), global, &player);
     }
 }
 

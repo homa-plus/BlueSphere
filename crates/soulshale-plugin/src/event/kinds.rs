@@ -1268,7 +1268,9 @@ impl EventKind for CookieResponse {
 ///  Since 1.30. A permission of a player changed through `commands.grant`,
 ///  `commands.revoke` or a grant that ran out
 ///  (`PermissionsEvent`); the player got its
-///  command tree again. Runs on the global owner.
+///  command tree again. Since 1.69 also when the permission provider announces that
+///  any of them may have changed (`commands.permissions_changed`): the node is empty.
+///  Runs on the global owner.
 #[derive(Debug)]
 pub enum PermissionsChanged {}
 

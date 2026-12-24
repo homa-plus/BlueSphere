@@ -628,49 +628,7 @@ impl ContainerView<'_> {
     /// `LecternMenu.clickMenuButton`.
     pub(super) fn lectern_button(&mut self, id: i32, drops: &mut Vec<Drop>) -> bool {
         if self.menu.storage == Storage::Local {
-            let Some(shared) = self.menu.shared.clone() else {
-                return false;
-            };
-            let Some(page) = self.menu.data.first_mut() else {
-                return false;
-            };
-            let mut items = shared.lock();
-            if items.version != self.menu.shared_version {
-                return false;
-            }
-            let Some(book) = items.items.first_mut().filter(|s| !s.is_empty()) else {
-                return false;
-            };
-            match id {
-                1 | 2 | 100.. => {
-                    let next = match id {
-                        1 => page.saturating_sub(1),
-                        2 => page.saturating_add(1),
-                        _ => id - 100,
-                    };
-                    *page = next.clamp(0, (crate::block::lectern::page_count(book) - 1).max(0));
-                }
-                3 if self.menu.may_build => {
-                    if let Some(hooks) = self.level.hooks() {
-                        hooks.shared_inventory_changed();
-                    }
-                    let mut taken = std::mem::take(book);
-                    if let Some(owners) = &mut items.contributions {
-                        owners[0].clear();
-                    }
-                    items.version += 1;
-                    drop(items);
-                    super::container::plugin::pull(self.menu);
-                    if !self.inv.add(None, &mut taken, false) || !taken.is_empty() {
-                        drops.push(Drop {
-                            stack: taken,
-                            thrown: false,
-                        });
-                    }
-                }
-                _ => return false,
-            }
-            return true;
+            return self.shared_lectern_button(id, drops);
         }
         let Storage::Block(pos) = self.menu.storage else {
             return false;
@@ -722,6 +680,59 @@ impl ContainerView<'_> {
         }
     }
 
+    /// [`Self::lectern_button`] of a menu over a plugin container. The handlers run without its
+    /// lock: the book is the one it holds after them.
+    fn shared_lectern_button(&mut self, id: i32, drops: &mut Vec<Drop>) -> bool {
+        let Some(shared) = self.menu.shared.clone() else {
+            return false;
+        };
+        if shared.version() != self.menu.shared_version || self.item(0).is_empty() {
+            return false;
+        }
+        let page = self.menu.data.first().copied().unwrap_or(0);
+        let (kind, new) = match id {
+            1 => (Some(EventKind::LecternPage), page.saturating_sub(1)),
+            2 => (Some(EventKind::LecternPage), page.saturating_add(1)),
+            3 if self.menu.may_build => (Some(EventKind::LecternTake), page),
+            100.. => (None, id - 100),
+            _ => return false,
+        };
+        let mut turned = Some(new);
+        if let Some(kind) = kind {
+            let before = self.menu.local.clone();
+            turned = self.lectern_event(kind, self.menu.pos, page, new);
+            super::container::plugin::settle(self.menu, &before);
+        }
+        let Some(new) = turned else {
+            return false;
+        };
+        if id != 3 {
+            let last = crate::block::lectern::page_count(self.item(0)) - 1;
+            if let Some(page) = self.menu.data.first_mut() {
+                *page = new.clamp(0, last.max(0));
+            }
+            return true;
+        }
+        // None when the handlers took it.
+        let mut taken = super::container::plugin::locked(self, true, |view| {
+            view.menu
+                .local
+                .first_mut()
+                .map(std::mem::take)
+                .unwrap_or_default()
+        });
+        if taken.is_empty() {
+            return true;
+        }
+        if !self.inv.add(None, &mut taken, false) || !taken.is_empty() {
+            drops.push(Drop {
+                stack: taken,
+                thrown: false,
+            });
+        }
+        true
+    }
+
     /// A lectern event (`kind`) of this menu's player at the lectern `pos` on `page`, turning
     /// to `new_page`: the new page, `None` when cancelled or when the handlers, which may change
     /// the lectern and the inventory at once, left another block entity there.
@@ -735,8 +746,9 @@ impl ContainerView<'_> {
         let Some(hooks) = self.level.hooks_for(kind) else {
             return Some(new_page);
         };
-        let book = match self.level.block_entity(pos) {
-            Some(BlockEntity::Lectern(l)) => l.book.clone(),
+        let book = match (self.menu.storage, self.level.block_entity(pos)) {
+            (Storage::Local, _) => self.item(0).clone(),
+            (_, Some(BlockEntity::Lectern(l))) => l.book.clone(),
             _ => ItemStack::EMPTY,
         };
         let before = self.level.block_entity_identity(pos);
@@ -749,6 +761,8 @@ impl ContainerView<'_> {
             &book,
             (page, new_page),
         )?;
-        (self.level.block_entity_identity(pos) == before).then_some(new)
+        let same =
+            self.menu.storage == Storage::Local || self.level.block_entity_identity(pos) == before;
+        same.then_some(new)
     }
 }

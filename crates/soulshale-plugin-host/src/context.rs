@@ -304,7 +304,7 @@ pub(crate) struct Caller {
 }
 
 impl Caller {
-    fn of(plugin: &Plugin, callback: u64) -> Caller {
+    pub(crate) fn of(plugin: &Plugin, callback: u64) -> Caller {
         Caller {
             plugin: plugin.abi_id,
             callback,

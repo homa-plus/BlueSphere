@@ -18,8 +18,8 @@ use soulshale_abi::network as net;
 use soulshale_abi::players::ClickCallbackSpec;
 use soulshale_abi::scheduler::TaskSpec;
 use soulshale_abi::services::{
-    EconomyResult, EconomySpec, GroupsListener, GroupsSpec, PlaceholderSpec, ProtectionQuery,
-    ProtectionSpec, service_priority,
+    EconomyResult, EconomySpec, GroupsListener, GroupsSpec, PlaceholderSpec, ProtectionAreaAnswer,
+    ProtectionAreaQuery, ProtectionAreaSpec, ProtectionQuery, ProtectionSpec, service_priority,
 };
 use soulshale_abi::{
     self as abi, BlockPos, Bool, ByteSink, Bytes, Ctx, Items, ListSink, Status, Str, TextOut, Uuid,
@@ -170,6 +170,14 @@ extern "C" fn group_value(
 }
 
 extern "C" fn group_changed(_: *mut c_void, _: *const Uuid, _: Str) {}
+
+extern "C" fn area_protection(
+    _: *mut c_void,
+    _: *const ProtectionAreaQuery,
+    _: *mut ProtectionAreaAnswer,
+) -> Status {
+    status::OK
+}
 
 extern "C" fn protection(_: *mut c_void, _: *const ProtectionQuery, _: *mut u32) -> Status {
     status::OK
@@ -392,6 +400,13 @@ fn register(host: &PluginHost, plugin: &Arc<Plugin>) -> Registered {
         check: protection,
     })
     .expect("a protection");
+    on.protection_area_register(&ProtectionAreaSpec {
+        size: size_of::<ProtectionAreaSpec>(),
+        user: r.user("protection of areas"),
+        drop,
+        check: area_protection,
+    })
+    .expect("a protection of areas");
     on.provider_register(&AudioSpec {
         size: size_of::<AudioSpec>(),
         priority,

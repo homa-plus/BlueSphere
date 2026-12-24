@@ -350,15 +350,12 @@ impl Gen<'_> {
 
 /// The parameter names an owner annotation names as its subject (`write(world, pos)`).
 fn subjects(owner: &str) -> Vec<String> {
-    owner
-        .split_once('(')
-        .map(|(_, rest)| {
-            rest.trim_end_matches(')')
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .collect()
-        })
-        .unwrap_or_default()
+    owner.split_once('(').map_or_default(|(_, rest)| {
+        rest.trim_end_matches(')')
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .collect()
+    })
 }
 
 /// The owner kind of an annotation (`CONF_OWNER_*`).

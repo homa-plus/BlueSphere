@@ -35,6 +35,18 @@ impl WorldsHost for HostCall<'_> {
             .map_err(Error::from)
     }
 
+    fn tick_time_left(&self, ctx: &mut CallCtx<'_, '_>, world: WorldHandle) -> Result<u64> {
+        let own = ctx.world.as_deref().map(super::Owned::handle);
+        let other = own.is_some_and(|w| (w.index, w.generation) != (world.index, world.generation));
+        if ctx.thread || crate::scheduler::in_background() || other {
+            return Err(Error::wrong_owner());
+        }
+        let server = self.inner.server().ok_or_else(Error::wrong_phase)?;
+        server
+            .tick_time_left(world, own.is_some())
+            .map_err(Error::from)
+    }
+
     fn open(&self, ctx: &mut CallCtx<'_, '_>, spec: &WorldCreate) -> Result<WorldHandle> {
         if (spec.size as usize) < std::mem::offset_of!(WorldCreate, dimension_type)
             || spec.environment > environment::THE_END

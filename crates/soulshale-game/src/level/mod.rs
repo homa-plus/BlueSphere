@@ -89,7 +89,7 @@ use crate::state::Entities;
 
 pub use crate::state::level::values::WorldValues;
 pub use crate::state::level::{EntitySession, OwnSpawn};
-pub use block_entity::{BlockEntities, BlockEntity};
+pub use block_entity::{BlockEntities, BlockEntity, stored_block_entity};
 pub use neighbors::NeighborUpdater;
 
 mod settings;
@@ -270,6 +270,12 @@ impl Level {
         self.safe_point_due = hooks.safe_point_flag();
         self.phase_due = hooks.phase_flag();
         self.hooks = Some(hooks);
+        self.updater.batch_hooks.0 = None;
+    }
+
+    /// Whether plugins are attached to this level ([`Level::set_hooks`]).
+    pub fn has_hooks(&self) -> bool {
+        self.hooks.is_some()
     }
 
     /// An apply point of plugin writes (`docs/architecture/plugin-world-access.md`): called
