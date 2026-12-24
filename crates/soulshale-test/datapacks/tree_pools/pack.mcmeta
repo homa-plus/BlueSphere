@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Soulshale parity test: template pools with trees",
+    "min_format": 121,
+    "max_format": 121
+  }
+}

@@ -59,6 +59,16 @@ pub(crate) struct Watchdog {
     limit: Duration,
 }
 
+/// Ends the watchdog thread when dropped.
+struct End<'w>(&'w Watchdog);
+
+impl Drop for End<'_> {
+    fn drop(&mut self) {
+        *self.0.done.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.0.wake.notify_all();
+    }
+}
+
 impl Watchdog {
     /// Runs `f` with a watchdog over `slots` scenario workers that aborts the process when a
     /// scenario runs longer than `limit`; without a limit `f` runs alone.
@@ -78,9 +88,10 @@ impl Watchdog {
         };
         std::thread::scope(|scope| {
             let watch = scope.spawn(|| watchdog.watch());
+            // Also when a scenario panics: the scope waits for the watchdog thread.
+            let end = End(&watchdog);
             let r = f(Some(&watchdog));
-            *watchdog.done.lock().unwrap_or_else(PoisonError::into_inner) = true;
-            watchdog.wake.notify_all();
+            drop(end);
             watch
                 .join()
                 .unwrap_or_else(|p| std::panic::resume_unwind(p));
@@ -226,5 +237,20 @@ fn dump_stacks() {
     };
     if let Err(e) = ran {
         let _ = writeln!(std::io::stderr(), "scenario watchdog: no stacks: gdb: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panic_ends_the_watchdog() {
+        let caught = std::panic::catch_unwind(|| {
+            Watchdog::guard(Some(Duration::from_mins(2)), 1, |_| {
+                std::panic::panic_any("scenario")
+            });
+        });
+        assert!(caught.is_err());
     }
 }
