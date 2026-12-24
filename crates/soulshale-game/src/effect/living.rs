@@ -163,7 +163,9 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
                         .map(|(_, u, _)| *u)
                 })
             };
-            (uuid_of(source.cause), uuid_of(source.event_direct()))
+            let direct = uuid_of(source.event_direct());
+            let kind = soulshale_data::entity::ids::PLAYER;
+            (uuid_of(source.cause), direct.map(|uuid| (uuid, kind)))
         } else {
             (None, None)
         };

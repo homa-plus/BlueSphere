@@ -1376,7 +1376,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         t.spawned(id, crate::hooks::codes::spawn_reason::TRIGGERED, 0);
     };
     // The visual-only bolt comes first (its random takes the next entity seed).
-    Game::spawn_in(&t.level.seeds, t.ents, &network_ids, pos, true);
+    Game::trap_strike(t.level, t.ents, pos);
     let me = t.id;
     spawn_skeleton(t, me);
     for _ in 0..3 {

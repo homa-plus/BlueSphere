@@ -14,6 +14,8 @@ pub(crate) struct PendingBlast {
     pub(crate) radius: f32,
     pub(crate) center: Vec3,
     pub(crate) fire: bool,
+    /// The block that exploded, as it was.
+    pub(crate) block: Option<(BlockPos, BlockState)>,
     /// The source leaves the level once this explosion is over ([`Level::despawn_exploded`]).
     ///
     /// [`Level::despawn_exploded`]: crate::state::Level::despawn_exploded

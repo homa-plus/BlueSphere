@@ -22,6 +22,12 @@ fn pos([x, y, z]: [i32; 3]) -> BlockPos {
     BlockPos { x, y, z }
 }
 
+/// The block that contains a point.
+#[allow(clippy::cast_possible_truncation, reason = "block coordinates")]
+fn block_at(p: [f64; 3]) -> BlockPos {
+    pos(p.map(|v| v.floor() as i32))
+}
+
 fn v3([x, y, z]: [f64; 3]) -> Vec3 {
     Vec3 { x, y, z }
 }
@@ -751,7 +757,8 @@ fn block_more(
                 ev::SculkBloomEvent {
                     world,
                     pos: at,
-                    charge: int(e.value)
+                    charge: int(e.value),
+                    start: block_at(e.to.pos),
                 }
             );
             e.value = i64::from(r.charge.max(0));

@@ -267,6 +267,9 @@ fn maybe_transfer_fluid(level: &mut Level, state: BlockState, pos: BlockPos, val
     };
     if source_state.is(ids::MUD) && drip == Drip::Water {
         let clay = ids::CLAY.default_state();
+        if !super::hook_events::allows(level, crate::hooks::EventKind::BlockForm, source, clay) {
+            return;
+        }
         super::contact::push_entities_up_states(level, source, source_state, clay);
         level.set_block_and_update(source, clay);
         level.game_event_block(

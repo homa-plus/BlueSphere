@@ -498,6 +498,7 @@ impl PluginHost {
                             .block
                             .and_then(|(_, state)| state)
                             .map_or(abi::block_state::NONE, u32::from),
+                        direct_kind: by.direct_kind.map_or(abi::key::NONE, Conv::key),
                     }
                 );
                 amount.set(r.amount);
@@ -609,6 +610,8 @@ pub struct DamagedBy {
     pub attacker: Option<u128>,
     /// The entity that hit.
     pub direct: Option<u128>,
+    /// The type of `direct`.
+    pub direct_kind: Option<&'static str>,
     /// The block that hurts and its state, `None` when unknown.
     pub block: Option<([i32; 3], Option<u16>)>,
 }

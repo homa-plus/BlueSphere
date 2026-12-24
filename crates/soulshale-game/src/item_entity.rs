@@ -6,6 +6,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+mod harm;
+
 use soulshale_base::math::floor;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -24,6 +26,7 @@ pub const NEVER_PICK_UP: i16 = 32767;
 pub const UNLIMITED_LIFETIME: i16 = -32768;
 
 pub use crate::state::item_entity::ItemData;
+pub use harm::{DamageVeto, damage_veto, hurt_by};
 
 /// One successful player pickup, including the stack for the thrower's advancement.
 #[derive(Debug)]
@@ -153,6 +156,8 @@ pub struct FireWorld<'a> {
     /// Paper's `EntityInsideBlockEvent` of the item at its current place and motion, where a
     /// plugin listens ([`crate::gameplay_actions::item_inside_veto`]).
     pub veto: Option<&'a InsideVeto<'a>>,
+    /// The plugins' damage event of the item, where one listens ([`damage_veto`]).
+    pub harm: Option<&'a DamageVeto<'a>>,
 }
 
 /// Whether plugins let the item at `pos` moving by `motion` into `cell` ([`FireWorld::veto`]).
@@ -270,11 +275,25 @@ fn water_splash(data: &mut ItemData, pos: Vec3, v: Vec3) -> Splash {
 }
 
 /// `ItemEntity.hurtServer`: damage the stack does not resist (`canBeHurtBy`) wears the health
-/// down.
-fn hurt(data: &mut ItemData, types: &DamageTypes, kind: DamageKind, damage: f32, burn: &mut Burn) {
-    if burn.invulnerable || burn.destroyed || !item::can_be_hurt_by(&data.stack, types, kind) {
+/// down, as far as plugins let it ([`FireWorld::harm`]). `at` is the item's place and motion.
+fn hurt(
+    data: &mut ItemData,
+    world: &FireWorld<'_>,
+    at: (Vec3, Vec3),
+    (kind, damage, block): (DamageKind, f32, Option<BlockPos>),
+    burn: &mut Burn,
+) {
+    let resists = !item::can_be_hurt_by(&data.stack, world.types, kind);
+    if burn.invulnerable || burn.destroyed || resists {
         return;
     }
+    let damage = match world.harm {
+        None => damage,
+        Some(harm) => match harm(at, kind, damage, block) {
+            Some(damage) if damage > 0.0 => damage,
+            _ => return,
+        },
+    };
     let health = (f32::from(data.health) - damage) as i16;
     data.health = health;
     burn.hurts = burn.hurts.saturating_add(1);
@@ -288,7 +307,13 @@ fn fire_immune(data: &ItemData, types: &DamageTypes) -> bool {
 
 /// The fire part of `Entity.baseTick` for an item, before it moves: a burning item takes one
 /// fire damage every second outside lava (`isInLava`).
-fn base_tick_fire(data: &mut ItemData, in_lava: bool, world: &FireWorld<'_>, burn: &mut Burn) {
+fn base_tick_fire(
+    data: &mut ItemData,
+    in_lava: bool,
+    world: &FireWorld<'_>,
+    at: (Vec3, Vec3),
+    burn: &mut Burn,
+) {
     if data.fire_ticks <= 0 {
         return;
     }
@@ -297,7 +322,7 @@ fn base_tick_fire(data: &mut ItemData, in_lava: bool, world: &FireWorld<'_>, bur
         return;
     }
     if data.fire_ticks % 20 == 0 && !in_lava {
-        hurt(data, world.types, world.types.on_fire, 1.0, burn);
+        hurt(data, world, at, (world.types.on_fire, 1.0, None), burn);
     }
     data.fire_ticks -= 1;
 }
@@ -319,7 +344,7 @@ fn inside_blocks_fire(
         width: 0.25,
         height: 0.25,
     };
-    let mut cacti = 0_u8;
+    let mut cacti = Vec::new();
     let mut reacting = 0;
     let motion = *v;
     let veto = world
@@ -335,7 +360,7 @@ fn inside_blocks_fire(
             .map(|v| v as &dyn Fn(&crate::survival::inside::Cell) -> bool),
         |cell| {
             if cell.state.block() == soulshale_data::block::ids::CACTUS {
-                cacti = cacti.saturating_add(1);
+                cacti.push(cell.pos);
             } else if cell.state.block() == soulshale_data::block::ids::BUBBLE_COLUMN {
                 if cell.in_block && cell.precise {
                     bubble_column(data, cell, world, burn, v);
@@ -361,8 +386,9 @@ fn inside_blocks_fire(
         },
     );
     // `CactusBlock.entityInside`: one point of damage per cactus touched.
-    for _ in 0..cacti {
-        hurt(data, world.types, world.types.cactus, 1.0, burn);
+    for cactus in cacti {
+        let source = (world.types.cactus, 1.0, Some(cactus));
+        hurt(data, world, (pos, motion), source, burn);
     }
     if inside.cobweb {
         // `WebBlock.entityInside`.
@@ -394,7 +420,8 @@ fn inside_blocks_fire(
                 }
             }
             for _ in 0..step.fire_blocks.max(1) {
-                hurt(data, world.types, world.types.in_fire, damage, burn);
+                let source = (world.types.in_fire, damage, step.fire_pos);
+                hurt(data, world, (pos, motion), source, burn);
             }
         }
         if step.lava_blocks > 0 && !immune {
@@ -402,7 +429,8 @@ fn inside_blocks_fire(
             data.fire_ticks = data.fire_ticks.max(300);
             for _ in 0..step.lava_blocks {
                 let before = burn.hurts;
-                hurt(data, world.types, world.types.lava, 4.0, burn);
+                let source = (world.types.lava, 4.0, step.lava_pos);
+                hurt(data, world, (pos, motion), source, burn);
                 // `shouldPlayLavaHurtSound`: every tenth tick, and when the item is destroyed.
                 if burn.hurts > before && (data.health <= 0 || data.tick_count.is_multiple_of(10)) {
                     burn.lava_sounds.push(2.0 + data.next_float() * 0.4);
@@ -1128,7 +1156,8 @@ pub fn tick(
     let (_, splash) =
         update_fluid_interaction(data, touched, first_tick, input.fast_lava, old, &mut v);
     burn.splash_before = splash;
-    base_tick_fire(data, !first_tick && contact.in_lava(), fire, burn);
+    let in_lava = !first_tick && contact.in_lava();
+    base_tick_fire(data, in_lava, fire, (old, v), burn);
     if burn.destroyed {
         return out;
     }

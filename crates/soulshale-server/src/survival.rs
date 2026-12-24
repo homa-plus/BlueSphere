@@ -668,10 +668,6 @@ impl WorldSurvival {
         source: soulshale_game::survival::DamageSource,
         amount: f32,
     ) -> bool {
-        let uuid_of = |id: Option<EntityId>| {
-            id.and_then(|i| world.entities.store.get(i))
-                .map(|e| e.uuid())
-        };
         // The causing and direct entities for the plugins' damage and death events.
         let attackers = if global
             .plugin
@@ -682,7 +678,11 @@ impl WorldSurvival {
                 .plugins
                 .wants(soulshale_abi::events::event::PLAYER_DEATH)
         {
-            (uuid_of(source.cause), uuid_of(source.event_direct()))
+            let direct = source.event_direct();
+            (
+                world.entities.damager(source.cause),
+                direct.and_then(|e| world.entities.damager_ident(e)),
+            )
         } else {
             (None, None)
         };
