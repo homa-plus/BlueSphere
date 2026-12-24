@@ -1,5 +1,5 @@
-//! A synchronous plugin call owns one world. Its cut may only include the records
-//! of that world, and only while it is independent of every other owner.
+//! Groups of a part of the open records. A synchronous plugin call owns one world: its cut may
+//! only include the records of that world, and only while it is independent of every other owner.
 use super::{
     Arc, FxHashMap, Group, Journal, Key, Log, Ordering, Published, fs, invalid, io, lock, path,
 };
@@ -64,16 +64,48 @@ impl Journal {
         Ok(())
     }
 
-    /// Copy the local records alone into a sealed log. Unrelated owners can still
-    /// be ticking, and their partial snapshots must stay in the open group.
+    /// Publishes the records of one world alone. Unrelated owners can still be ticking, and
+    /// their partial snapshots must stay in the open group.
     pub(crate) fn publish_local(
         &self,
         world: u16,
         dimension: &str,
         allow_empty: bool,
     ) -> io::Result<()> {
+        self.publish_part(
+            allow_empty,
+            |group, key| group.of_dimension(key, dimension),
+            || self.independent(world),
+        )
+    }
+
+    /// Publishes the staged player records alone (automatic saving is off): the worlds'
+    /// records stay in the open group, and no region file changes.
+    pub(crate) fn publish_players(&self) -> io::Result<()> {
+        let player = |_: &Group, key: &Key| matches!(key, Key::Player(_));
+        self.publish_part(true, player, || Ok(()))?;
+        // Those of an earlier group whose file could not be written.
         let _guard = lock(&self.publishing);
-        self.independent(world)?;
+        let mut sealed = lock(&self.sealed);
+        if sealed.as_ref().is_some_and(|group| group.any(player))
+            && let Published::Waiting(e) = self.install(&path(&self.level), &mut sealed)?
+            && sealed.as_ref().is_some_and(|group| group.any(player))
+        {
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    /// Copies the records `include` picks into a sealed log of their own and installs it; the
+    /// others stay in the open group. `check` runs before and right before it is published.
+    fn publish_part(
+        &self,
+        allow_empty: bool,
+        include: impl Fn(&Group, &Key) -> bool,
+        check: impl Fn() -> io::Result<()>,
+    ) -> io::Result<()> {
+        let _guard = lock(&self.publishing);
+        check()?;
         let p = path(&self.level);
         let mut sealed = lock(&self.sealed);
         self.publishable(&p, sealed.as_ref())?;
@@ -81,33 +113,29 @@ impl Journal {
         let Some(log) = &open.log else {
             return if allow_empty { Ok(()) } else { Err(invalid()) };
         };
+        let own: Vec<Key> = log
+            .entries
+            .keys()
+            .filter(|key| include(&open, key))
+            .cloned()
+            .collect();
+        if own.is_empty() {
+            return if allow_empty { Ok(()) } else { Err(invalid()) };
+        }
         let tmp = p.with_extension("local.tmp");
         if tmp.try_exists()? {
             fs::remove_file(&tmp)?;
         }
         let mut local = Log::create(&tmp)?;
-        for (k, b) in &log.entries {
-            let include = match k {
-                Key::Player(id) => open.owners.get(id).is_some_and(|s| s == dimension),
-                Key::Region(dir, ..) => open
-                    .stores
-                    .get(dir)
-                    .is_some_and(|s| s.dimension == dimension),
-            };
-            if include {
-                local.put(k.clone(), b.meta, &b.read()?)?;
-            }
-        }
-        if local.entries.is_empty() {
-            drop(local);
-            fs::remove_file(&tmp)?;
-            return if allow_empty { Ok(()) } else { Err(invalid()) };
-        }
         let mut group = Group::default();
-        for k in local.entries.keys() {
-            match k {
+        for key in &own {
+            let b = log.entries.get(key).ok_or_else(invalid)?;
+            local.put(key.clone(), b.meta, &b.read()?)?;
+            match key {
                 Key::Player(id) => {
-                    group.owners.insert(*id, dimension.to_owned());
+                    if let Some(owner) = open.owners.get(id) {
+                        group.owners.insert(*id, owner.clone());
+                    }
                 }
                 Key::Region(dir, ..) => {
                     let stage = open.stores.get(dir).ok_or_else(invalid)?;
@@ -119,25 +147,11 @@ impl Journal {
         if let Some(left) = sealed.as_ref() {
             group.take_over(left)?;
         }
-        let local = group.log.as_ref().ok_or_else(invalid)?;
-        local.seal()?;
-        self.independent(world)?;
+        group.log.as_ref().ok_or_else(invalid)?.seal()?;
+        check()?;
         fs::rename(&tmp, &p)?;
-        for k in local.entries.keys() {
-            // Not the records taken over: the open group may hold a newer version of them.
-            let own = match k {
-                Key::Player(id) => open.owners.get(id).is_some_and(|s| s == dimension),
-                Key::Region(dir, ..) => open
-                    .stores
-                    .get(dir)
-                    .is_some_and(|s| s.dimension == dimension),
-            };
-            if own && let Some(log) = &mut open.log {
-                log.entries.remove(k);
-            }
-        }
-        open.owners.retain(|_, owner| owner != dimension);
-        open.stores.retain(|_, stage| stage.dimension != dimension);
+        // Not the records taken over: the open group may hold a newer version of them.
+        open.forget(&own);
         *sealed = Some(group);
         drop(open);
         let published = self.install(&p, &mut sealed)?;
@@ -150,7 +164,7 @@ impl Journal {
         }
         drop(open);
         match published {
-            Published::Waiting(e) if sealed.as_ref().is_some_and(|g| g.holds(dimension)) => Err(e),
+            Published::Waiting(e) if sealed.as_ref().is_some_and(|g| g.any(&include)) => Err(e),
             _ => Ok(()),
         }
     }

@@ -19,7 +19,7 @@ use soulshale_base::ChunkPos;
 use soulshale_chunk::store::{DimensionId, RecordKey};
 use soulshale_platform::fs::faults::fail_writes;
 use soulshale_storage::blocking;
-use soulshale_storage::player_data::{JsonFile, PlayerDataStore};
+use soulshale_storage::player_data::{JsonFile, PlayerDataStore, PlayerFiles};
 use soulshale_storage::writer::FileWriter;
 use soulshale_storage::{
     Compression, IoPool, RegionStore, StorageEvent, StorageHealth, StoreSettings, WorldFormat,
@@ -134,6 +134,34 @@ fn full_disk_loses_nothing_and_recovers() {
         writer.flush();
     }
     assert_eq!(events.lock().unwrap().len(), 4);
+
+    // The same with the journal, for a player written without the worlds (`/save-off`).
+    let level = dir.join("journaled");
+    let mut writer = FileWriter::start_with(health.clone()).unwrap();
+    writer.enable_journal(&dir, &level);
+    let journal = writer.journal().unwrap().clone();
+    let files = PlayerFiles::journaled(&level, journal.clone());
+    let players = PlayerDataStore::new(Arc::new(files)).with_writer(writer.clone());
+    fail_writes(Some(io::ErrorKind::StorageFull));
+    players.update(uuid, |data| data.game_mode = 3);
+    writer.publish_players();
+    writer.flush();
+    assert!(!players.on_disk(uuid));
+    assert_eq!(players.load(uuid).unwrap().unwrap().game_mode, 3);
+    fail_writes(None);
+    // The server asks every tick.
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while !players.on_disk(uuid) && std::time::Instant::now() < deadline {
+        if journal.take_request() {
+            writer.publish_players();
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(players.on_disk(uuid));
+    let fresh = PlayerDataStore::files(&level);
+    assert_eq!(fresh.load(uuid).unwrap().unwrap().game_mode, 3);
+    writer.flush();
+    assert_eq!(health.unwritten(), 0);
     pool.shutdown();
     soulshale_platform::fs::remove_dir_all(dir).unwrap();
 }
