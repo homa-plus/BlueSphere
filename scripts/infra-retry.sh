@@ -7,14 +7,17 @@
 # cache missing ("No such file or directory"), the failure is reported as an infrastructure
 # failure, and once the deletion has ended the command runs once more: only that second result
 # counts, so nothing is checked less. The same holds when the machine ran out of memory: a compile
-# the kernel kept killing after scripts/rustc-retry.sh repeated it ("rustc-retry: gave up").
+# the kernel kept killing after scripts/rustc-retry.sh repeated it ("rustc-retry: gave up"). A
+# tool the machine lacks ("cargo: command not found") is one too, and is not run again.
 #
 #   infra-retry.sh <cmd> [args...]
 #
 # Exit status: the command's when it passed or failed on its own; 75 when it failed through the
-# infrastructure; 76 when the checkout itself lost files (then nothing can be repeated in it).
+# infrastructure; 76 when the checkout itself lost files (then nothing can be repeated in it); 77
+# when it ran out of memory with MEM_GUARD_RETRIES=0, which says that whoever runs the check starts
+# it again with more memory: the checks then end at once.
 set -uo pipefail
-[ $# -gt 0 ] || { sed -n '2,14s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,15s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
 checkout=$(pwd -P)
 target=${CARGO_TARGET_DIR:-$checkout/target}
@@ -85,8 +88,17 @@ run() {
 
 run "$@"
 [ "$rc" = 0 ] && exit 0
+tool=$(grep -oE ': (cargo|rustc|rustup|git|python3|java|javac|node|npm|go|cc|clang): command not found$' "$log" | head -n 1)
+if [ -n "$tool" ]; then
+    echo "!! INFRASTRUCTURE FAILURE, not a check failure: this machine lacks a tool${tool%: *} ($*)"
+    exit 75
+fi
 why=$(reason "$snap" first)
 [ -z "$why" ] && exit "$rc"
+if [ "${MEM_GUARD_RETRIES:-}" = 0 ] && [[ $why == *"out of memory"* ]]; then
+    echo "!! INFRASTRUCTURE FAILURE, not a check failure: $why ($*)"
+    exit 77
+fi
 case $why in
 checkout:*)
     echo "!! INFRASTRUCTURE FAILURE, not a check failure: ${why#checkout: } ($*)"
