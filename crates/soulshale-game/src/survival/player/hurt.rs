@@ -61,7 +61,7 @@ pub fn hurt(
     )
 }
 
-/// [`hurt`] by a source without entities, whose damage event names the entity `damager`
+/// [`hurt`] by a source without entities, whose damage event names the entity `damager`, a UUID and type
 /// (`DamageSource::event_damager`).
 pub fn hurt_shown_by(
     entity: &mut EntityMut<'_>,
@@ -69,7 +69,7 @@ pub fn hurt_shown_by(
     env: &mut Env<'_>,
     source: DamageSource,
     amount: f32,
-    damager: u128,
+    damager: (u128, soulshale_data::entity::EntityTypeId),
 ) -> bool {
     hurt_with(
         entity,
@@ -78,7 +78,7 @@ pub fn hurt_shown_by(
         source,
         amount,
         HitFacts::default(),
-        (None, Some(damager).filter(|&d| d != 0)),
+        (None, Some(damager).filter(|&(uuid, _)| uuid != 0)),
         SourceNames::default(),
     )
 }
@@ -100,7 +100,10 @@ pub fn hurt_with(
     source: DamageSource,
     amount: f32,
     hit: HitFacts<'_>,
-    attackers: (Option<u128>, Option<u128>),
+    attackers: (
+        Option<u128>,
+        Option<(u128, soulshale_data::entity::EntityTypeId)>,
+    ),
     names: SourceNames,
 ) -> bool {
     let mut hurt = PlayerHurt::new(entity.as_ref().uuid(), source, amount, attackers, names);
@@ -127,7 +130,10 @@ pub fn hurt_with(
 pub struct PlayerHurt {
     pub(super) uuid: u128,
     pub(super) source: DamageSource,
-    pub(super) attackers: (Option<u128>, Option<u128>),
+    pub(super) attackers: (
+        Option<u128>,
+        Option<(u128, soulshale_data::entity::EntityTypeId)>,
+    ),
     pub(super) names: SourceNames,
     pub(super) stage: HurtStage,
     /// A death without a hurt ([`PlayerHurt::die`]): no hurt's end.
@@ -178,7 +184,10 @@ impl PlayerHurt {
         uuid: u128,
         source: DamageSource,
         amount: f32,
-        attackers: (Option<u128>, Option<u128>),
+        attackers: (
+            Option<u128>,
+            Option<(u128, soulshale_data::entity::EntityTypeId)>,
+        ),
         names: SourceNames,
     ) -> Self {
         PlayerHurt {

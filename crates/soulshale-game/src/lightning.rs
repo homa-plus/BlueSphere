@@ -59,11 +59,7 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
         f64::from(pos.y),
         f64::from(pos.z) + 0.5,
     );
-    let cause = if trap {
-        crate::hooks::codes::lightning_cause::TRAP
-    } else {
-        crate::hooks::codes::lightning_cause::WEATHER
-    };
+    let cause = crate::hooks::codes::lightning_cause::WEATHER;
     if trap {
         // `SkeletonHorse` (`setTrap(true)`, `setAge(0)`) at the block corner, without
         // `finalizeSpawn`: its `SkeletonTrapGoal` springs when a player comes near.
@@ -100,13 +96,7 @@ pub fn strike_at(level: &mut Level, pos: Vec3, bolt: Bolt) -> Result<EntityId, u
         return Ok(id);
     };
     let uuid = level.entities.store.get(id).map_or(0, |e| e.uuid());
-    let mut event = crate::hooks::Event {
-        to: crate::hooks::Place::at(pos),
-        flags: u32::from(bolt.visual_only),
-        cause: bolt.cause,
-        entity: uuid,
-        ..crate::hooks::Event::new(crate::hooks::EventKind::LightningStrike)
-    };
+    let mut event = strike_event(uuid, pos, bolt.visual_only, bolt.cause);
     level.entities.unadded.push(id);
     hooks.event_level(
         &mut crate::hooks::LentLevel::with_entities(level),
@@ -142,17 +132,34 @@ fn make(level: &mut Level, pos: Vec3, visual_only: bool, uuid: Option<u128>) -> 
     )
 }
 
-/// [`spawn`] into the entities of a level (from inside an entity's tick).
-pub fn spawn_in(
-    seeds: &crate::seeds::Seeds,
-    ents: &mut Entities,
-    network_ids: &soulshale_world::entity::NetworkIds,
-    pos: Vec3,
-    visual_only: bool,
-) -> EntityId {
-    let id = make_in(seeds, ents, network_ids, (pos, visual_only), None);
+/// The visual bolt of a skeleton trap that springs, inside the horse's tick: [`strike_at`] with
+/// the entities apart from their level. `None` when plugins refuse it.
+pub fn trap_strike(level: &Level, ents: &mut Entities, pos: Vec3) -> Option<EntityId> {
+    let id = make_in(&level.seeds, ents, level.network_ids(), (pos, true), None);
+    if let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::LightningStrike) {
+        let uuid = ents.store.get(id).map_or(0, |e| e.uuid());
+        let mut event = strike_event(uuid, pos, true, crate::hooks::codes::lightning_cause::TRAP);
+        ents.unadded.push(id);
+        hooks.event_entities(Some(level), ents, &mut event);
+        ents.unadded.pop();
+        if event.cancelled {
+            ents.despawn_unspawned(id);
+        }
+        ents.store.get(id)?;
+    }
     crate::gameplay_actions::added_to_world(ents, id);
-    id
+    Some(id)
+}
+
+/// The `LIGHTNING_STRIKE` of the bolt `uuid` at `pos`.
+fn strike_event(uuid: u128, pos: Vec3, visual_only: bool, cause: u32) -> crate::hooks::Event {
+    crate::hooks::Event {
+        to: crate::hooks::Place::at(pos),
+        flags: u32::from(visual_only),
+        cause,
+        entity: uuid,
+        ..crate::hooks::Event::new(crate::hooks::EventKind::LightningStrike)
+    }
 }
 
 fn make_in(
@@ -600,50 +607,9 @@ pub fn thunder_hit(
         } else {
             d.fire_ticks += 1;
         }
-        // `hurtServer(lightningBolt, 5)`: `Invulnerable` and `damage_resistant` keep it off.
-        if invulnerable
-            || !crate::item::can_be_hurt_by(&d.stack, env.types, env.types.lightning_bolt)
-        {
-            return;
-        }
-        let Some(amount) =
-            crate::mob::combat::plugin_damage(Some(level), ents, env, target, &source, 5.0)
-        else {
-            return;
-        };
-        let Some(d) = ents.item_mut(target) else {
-            return;
-        };
-        d.health = item_health_after(d.health, amount);
-        let destroyed = d.health <= 0;
-        let contents = if destroyed {
-            crate::item_entity::take_destroyed_contents(&mut d.stack)
-        } else {
-            Vec::new()
-        };
-        let Some(pos) = ents.store.get(target).map(|e| e.pos()) else {
-            return;
-        };
-        crate::output::game_event(env.out, events().entity_damage, pos, None);
-        if destroyed {
-            // `Item.onDestroyed`: a bundle's or a shulker box's contents drop.
-            for stack in contents {
-                let (uuid, y_rot, velocity, random) = crate::seeds::new_item_entity(env.seeds);
-                env.out.push(crate::output::Effect::DropItem {
-                    dropper: None,
-                    random,
-                    uuid,
-                    pos,
-                    velocity,
-                    y_rot,
-                    pickup_delay: 0,
-                    stack,
-                });
-            }
-            // `discard` of a destroyed item: Paper reports its death.
-            cx.discard_causes
-                .insert(target, crate::gameplay_actions::remove_cause::DEATH);
-            cx.discarded.push(target);
+        // `hurtServer(lightningBolt, 5)`: `Invulnerable` keeps it off.
+        if !invulnerable {
+            crate::item_entity::hurt_by(level, ents, env, cx, target, &source, 5.0);
         }
         return;
     }
@@ -792,13 +758,4 @@ fn pig_struck(
         },
     );
     new.is_some()
-}
-
-/// `ItemEntity.hurtServer`: `health = (int) (health - amount)`.
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "Vanilla's (int) cast; `as` saturates"
-)]
-fn item_health_after(health: i16, amount: f32) -> i16 {
-    (f32::from(health) - amount) as i16
 }

@@ -8,9 +8,10 @@ use soulshale_data::block::ids;
 use soulshale_world::entity::EntityId;
 
 use crate::block::{break_hooks, drops, tnt};
-use crate::hooks::codes::explode_flag;
+use crate::hooks::codes::{explode_flag, explosion_effect};
 use crate::hooks::{Event, EventKind, LentLevel, MAX_EXPLOSION_RADIUS, Place};
 use crate::item::ItemStack;
+use crate::level::explosion::BlastBlocks;
 use crate::mob::{Tick, WorldAction};
 use crate::rules::Rule;
 use crate::state::Level;
@@ -60,8 +61,9 @@ pub(super) fn check_walls(t: &mut Tick<'_, '_>, b: Aabb) -> bool {
 }
 
 /// [`WorldAction::DragonWalls`]: takes the blocks one part of the dragon touches out of the
-/// level, unless plugins keep them (`ENTITY_EXPLODE` with a radius of 0). They drop nothing but
-/// what is in them; with a radius a plugin sets, each drops with a chance of 1 / radius.
+/// level, unless plugins keep them (`ENTITY_EXPLODE` with a radius of 0, then
+/// `EXPLOSION_BLOCKS`). They drop nothing but what is in them; with a radius or drop chance a
+/// plugin sets, each drops with a chance of 1 / radius.
 pub(crate) fn break_walls(
     level: &mut Level,
     dragon: EntityId,
@@ -106,6 +108,31 @@ pub(crate) fn break_walls(
             #[allow(clippy::cast_possible_truncation, reason = "an explosion radius")]
             let set = ev.amount.clamp(0.0, MAX_EXPLOSION_RADIUS) as f32;
             radius = set;
+        }
+    }
+    if !blocks.is_empty()
+        && let Some(hooks) = level.hooks_for(EventKind::ExplosionBlocks)
+    {
+        let Some(center) = level.entities.store.get(dragon).map(|e| e.pos()) else {
+            return;
+        };
+        let ask = BlastBlocks {
+            source: Some(dragon),
+            block: None,
+            center,
+            effect: explosion_effect::DESTROY,
+            drop_chance: if radius > 0.0 {
+                (1.0 / radius).min(1.0)
+            } else {
+                0.0
+            },
+        };
+        let Some((left, chance)) = ask.fire(level, &*hooks, blocks.clone()) else {
+            return;
+        };
+        blocks.retain(|p| left.contains(p));
+        if chance.to_bits() != ask.drop_chance.to_bits() {
+            radius = if chance > 0.0 { 1.0 / chance } else { 0.0 };
         }
     }
     let mut destroyed = false;

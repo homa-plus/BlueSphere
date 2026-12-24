@@ -40,9 +40,19 @@ pub(super) trait Grow: BlockLevel + Sized {
     /// Whether plugins let the block at `pos` become `new` (`BLOCK_GROW`).
     fn may_grow(&mut self, pos: BlockPos, new: BlockState) -> bool;
 
-    /// `setBlock(pos, new, flags)` of a block that spreads from `source` unless a plugin cancels
-    /// it (`BLOCK_SPREAD`).
-    fn spread(&mut self, source: BlockPos, pos: BlockPos, new: BlockState, flags: u32) -> bool;
+    /// [`Self::set_block`] of a block that grows unless a plugin cancels it.
+    fn grow(&mut self, pos: BlockPos, new: BlockState, flags: u32) -> bool {
+        self.may_grow(pos, new) && self.set_block(pos, new, flags)
+    }
+
+    /// Whether plugins let the block at `source` spread to `pos`, which becomes `new`
+    /// (`BLOCK_SPREAD`).
+    fn may_spread(&mut self, source: BlockPos, pos: BlockPos, new: BlockState) -> bool;
+
+    /// [`Self::set_block`] of a block that spreads from `source` unless a plugin cancels it.
+    fn spread(&mut self, source: BlockPos, pos: BlockPos, new: BlockState, flags: u32) -> bool {
+        self.may_spread(source, pos, new) && self.set_block(pos, new, flags)
+    }
 
     /// The tree, huge mushroom or huge fungus `feature` is about to grow.
     fn grows(&mut self, _feature: &'static str) {}
@@ -92,8 +102,8 @@ impl Grow for Level {
         he::allows(self, EventKind::BlockGrow, pos, new)
     }
 
-    fn spread(&mut self, source: BlockPos, pos: BlockPos, new: BlockState, flags: u32) -> bool {
-        he::spread(self, source, pos, new, flags)
+    fn may_spread(&mut self, source: BlockPos, pos: BlockPos, new: BlockState) -> bool {
+        he::may_spread(self, source, pos, new)
     }
 
     fn place_with(
@@ -272,8 +282,8 @@ impl Grow for Plan<'_> {
         self.may_change(EventKind::BlockGrow, pos, pos, new)
     }
 
-    fn spread(&mut self, source: BlockPos, pos: BlockPos, new: BlockState, flags: u32) -> bool {
-        self.may_change(EventKind::BlockSpread, source, pos, new) && self.set_block(pos, new, flags)
+    fn may_spread(&mut self, source: BlockPos, pos: BlockPos, new: BlockState) -> bool {
+        self.may_change(EventKind::BlockSpread, source, pos, new)
     }
 
     fn place_with(

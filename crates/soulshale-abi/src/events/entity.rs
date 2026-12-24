@@ -161,6 +161,15 @@ decl! {
             /// A block ([`CombustEvent::pos`]): fire, lava, campfires, magma-like blocks.
             BLOCK = 2,
         }
+        /// Since 1.73. What an explosion does to its blocks ([`ExplosionBlocksEvent::effect`]).
+        pub mod explosion_effect: u32 {
+            /// It destroys them; all drop.
+            DESTROY = 0,
+            /// It destroys them; each drops with a chance.
+            DESTROY_WITH_DECAY = 1,
+            /// It triggers doors, buttons, levers, bells and candles, as a wind charge does.
+            TRIGGER = 2,
+        }
     }
     structs {
         /// `ENTITY_DAMAGE`.
@@ -215,6 +224,9 @@ decl! {
             /// Since 1.70. Its state; what it was for a bed or respawn anchor, which is gone.
             /// [`block_state::NONE`] without a block or when unknown.
             pub source_state: BlockState,
+            /// Since 1.73. The type of `direct`, which can be gone, as an end crystal is;
+            /// [`key::NONE`] for none.
+            pub direct_kind: Key,
         }
         /// `ENTITY_DEATH`.
         pub struct EntityDeathEvent {
@@ -341,6 +353,34 @@ decl! {
             /// One byte per entry of `blocks`, 1 at the start: a handler sets an entry to 0 to
             /// keep that block.
             pub destroy: ItemsMut<u8>,
+        }
+        /// `EXPLOSION_BLOCKS`. Since 1.73.
+        pub struct ExplosionBlocksEvent {
+            /// Header; cancellable: every block stays and no fire starts.
+            pub header: EventHeader,
+            /// The world.
+            pub world: WorldHandle,
+            /// Its source entity, [`Uuid::NIL`] for none. It can be gone, as an end crystal is.
+            pub source: Uuid,
+            /// The type of the source entity; [`key::NONE`] for none.
+            pub source_kind: Key,
+            /// Without a source entity the block that exploded (a bed or respawn anchor), else the
+            /// block at the centre.
+            pub source_pos: BlockPos,
+            /// The state of the bed or respawn anchor that exploded, else [`block_state::NONE`].
+            pub source_state: BlockState,
+            /// The centre; for an ender dragon its position.
+            pub center: Vec3,
+            /// One of [`explosion_effect`].
+            pub effect: u32,
+            /// The chance of each block to drop its loot, 0 to 1; changeable. For an ender dragon
+            /// 0: then only what is in the blocks drops.
+            pub drop_chance: f32,
+            /// The blocks (not air) it reaches.
+            pub blocks: Items<BlockPos>,
+            /// Per block: 1 leaves it to the explosion; a handler sets 0 to keep the block out of
+            /// it. With every entry 0 no fire starts either.
+            pub destroy: ItemsMut<Bool>,
         }
         /// `ENTITY_PICKUP_ITEM`.
         pub struct PickupEvent {

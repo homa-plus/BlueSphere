@@ -1123,6 +1123,19 @@ impl WorldMobs {
                     }
                 };
                 source.position.get_or_insert(hurt.center);
+                if ents.item(hurt.target).is_some() {
+                    let (target, amount) = (hurt.target, hurt.amount);
+                    soulshale_game::item_entity::hurt_by(
+                        level,
+                        &mut ents,
+                        &mut env,
+                        &mut self.cx,
+                        target,
+                        &source,
+                        amount,
+                    );
+                    continue;
+                }
                 if ents.boat(hurt.target).is_some() || ents.minecart(hurt.target).is_some() {
                     // `VehicleEntity.ignoreExplosion`: mob explosions without mob griefing.
                     let mob_source = hurt.indirect.is_some_and(|c| ents.mob(c).is_some());

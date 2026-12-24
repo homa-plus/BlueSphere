@@ -111,6 +111,11 @@ pub trait PlayerRecordStore: Send + Sync {
     fn write_json(&self, kind: JsonFile, uuid: u128, text: &str) -> io::Result<()>;
     /// The players with a data record (for plugins listing offline players).
     fn known(&self) -> io::Result<Vec<u128>>;
+    /// Whether the player's last [`write_data`](Self::write_data) is where it survives the end
+    /// of the process. Answers at once. Default: yes, as soon as the write returned.
+    fn on_disk(&self, _uuid: u128) -> bool {
+        true
+    }
     /// The server stops: called once after the last write is done. Default: nothing.
     fn close(&self) {}
 }
@@ -192,7 +197,15 @@ pub struct PlayerDataStore {
     reload: Arc<Mutex<ReloadPoints>>,
 }
 
-type ReloadPoints = FxHashMap<u128, Option<Arc<PlayerData>>>;
+type ReloadPoints = FxHashMap<u128, ReloadPoint>;
+
+/// What a reload of an online player reads instead of its file.
+#[derive(Clone, Debug)]
+struct ReloadPoint {
+    data: Option<Arc<PlayerData>>,
+    /// A save that no write has taken yet ([`PlayerDataStore::stage_reload`]).
+    waits: bool,
+}
 
 /// A record by player: its data (`None`) or a JSON record.
 type RecordId = (u128, Option<JsonFile>);
@@ -390,7 +403,7 @@ impl PlayerDataStore {
             .get(&uuid)
             .cloned();
         match saved {
-            Some(data) => Ok(data.as_deref().cloned()),
+            Some(point) => Ok(point.data.as_deref().cloned()),
             None => self.load(uuid),
         }
     }
@@ -404,7 +417,13 @@ impl PlayerDataStore {
         self.reload
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(uuid, Some(Arc::new(data)));
+            .insert(
+                uuid,
+                ReloadPoint {
+                    data: Some(Arc::new(data)),
+                    waits: true,
+                },
+            );
         Ok(())
     }
 
@@ -548,7 +567,11 @@ impl PlayerDataStore {
                 if recovery {
                     points
                         .entry(uuid)
-                        .or_insert_with(|| saved.clone().map(Arc::new));
+                        .or_insert_with(|| ReloadPoint {
+                            data: saved.clone().map(Arc::new),
+                            waits: false,
+                        })
+                        .waits = false;
                 } else {
                     points.remove(&uuid);
                 }
@@ -713,9 +736,7 @@ impl PlayerDataStore {
 
     /// A player left (after its last save was queued).
     pub fn left(&self, uuid: u128) {
-        if let Some(j) = self.writer.as_ref().and_then(|w| w.journal()) {
-            j.request();
-        }
+        self.request_commit();
         self.lock_online().remove(&uuid);
         self.player_saved(uuid);
         self.unreadable
@@ -734,6 +755,28 @@ impl PlayerDataStore {
             }));
         }
         Ok(self.load(uuid)?.as_ref().map(PlayTimes::saved))
+    }
+
+    /// Asks for the queued saves to be written with the next tick, not only at the next
+    /// commit interval.
+    pub fn request_commit(&self) {
+        if let Some(j) = self.writer.as_ref().and_then(|w| w.journal()) {
+            j.request();
+        }
+    }
+
+    /// Whether the last save of a player's data is in its file, so it survives a kill of the
+    /// server. Never waits.
+    pub fn on_disk(&self, uuid: u128) -> bool {
+        fn free<T>(of: &Mutex<T>, no: impl FnOnce(&T) -> bool) -> bool {
+            no(&of.lock().unwrap_or_else(PoisonError::into_inner))
+        }
+        // In the order a save moves on, so it is seen at one of them.
+        free(&self.reload, |r| r.get(&uuid).is_none_or(|p| !p.waits))
+            && free(&self.pending, |p| !p.contains_key(&uuid))
+            && free(&self.unmerged, |u| !u.contains(&uuid))
+            && free(&self.unsaved, |u| !u.contains_key(&(uuid, None)))
+            && self.records.on_disk(uuid)
     }
 
     /// The players with saved data.
@@ -785,9 +828,7 @@ impl PlayerDataStore {
             }
             *data = PlayerData::from_nbt(merged);
         });
-        if let Some(j) = self.writer.as_ref().and_then(|w| w.journal()) {
-            j.request();
-        }
+        self.request_commit();
         drop(joining);
         true
     }

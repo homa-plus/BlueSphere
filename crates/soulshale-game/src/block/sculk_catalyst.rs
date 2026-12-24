@@ -207,11 +207,14 @@ pub fn on_mob_death(level: &mut Level, position: Vec3, experience: i32) -> bool 
     // `SCULK_BLOOM` (Bukkit's `SculkBloomEvent`): cancelled, no charge spreads; a plugin may
     // change the charge.
     let mut experience = experience;
+    // `BlockPos.containing(sourcePosition.relative(UP, 0.5))`.
+    let start = containing(Vec3::new(position.x, position.y + 0.5, position.z));
     if experience > 0
         && let Some(ev) =
             super::hook_events::fire(level, crate::hooks::EventKind::SculkBloom, |base| {
                 crate::hooks::Event {
                     pos,
+                    to: crate::hooks::Place::at(crate::game_events::center(start)),
                     value: i64::from(experience),
                     ..base
                 }
@@ -226,8 +229,6 @@ pub fn on_mob_death(level: &mut Level, position: Vec3, experience: i32) -> bool 
     if experience > 0
         && let Some(BlockEntity::SculkCatalyst(c)) = level.block_entity_mut(pos)
     {
-        // `BlockPos.containing(sourcePosition.relative(UP, 0.5))`.
-        let start = containing(Vec3::new(position.x, position.y + 0.5, position.z));
         c.add_cursors(start, experience);
     }
     bloom(level, pos);

@@ -195,6 +195,7 @@ decl! {
             /// subscribed.
             VOICE_SPEAK = 0x137,
             /// An entity is about to take damage ([`EntityDamageEvent`](crate::events::EntityDamageEvent)); cancellable.
+            /// Since 1.73 also a lying item that fire, lava, a cactus or an explosion hurts.
             ENTITY_DAMAGE = 0x201,
             /// A mob died ([`EntityDeathEvent`](crate::events::EntityDeathEvent)).
             ENTITY_DEATH = 0x202,
@@ -207,6 +208,7 @@ decl! {
             /// A mob is about to change its target ([`EntityTargetEvent`](crate::events::EntityTargetEvent)); cancellable.
             ENTITY_TARGET = 0x205,
             /// An explosion is about to happen ([`ExplodeEvent`](crate::events::ExplodeEvent)); cancellable.
+            /// Before it hurts anything; the event after the damage is `EXPLOSION_BLOCKS`.
             /// Since 1.67 also for the blocks an ender dragon is about to fly through (`mobGriefing`), with the
             /// dragon as the source and a radius of 0: up to three times per tick while it touches
             /// blocks, once per part of its body. Cancelled, the blocks stay and its flight goes on.
@@ -377,6 +379,13 @@ decl! {
             /// ([`LoadCrossbowEvent`](crate::events::LoadCrossbowEvent)); cancellable: it stays
             /// empty and nothing is used up. Asked again every tick while it stays drawn.
             ENTITY_LOAD_CROSSBOW = 0x22D,
+            /// Since 1.73. An explosion is about to destroy or trigger blocks, after it hurt and
+            /// pushed what it hit ([`ExplosionBlocksEvent`](crate::events::ExplosionBlocksEvent)).
+            /// Not for an explosion that leaves the blocks alone. A handler can take single blocks
+            /// out or change how likely they drop. Cancellable: every block stays and no fire
+            /// starts. Also for the blocks an ender dragon is about to fly through, after
+            /// `ENTITY_EXPLODE`.
+            EXPLOSION_BLOCKS = 0x22E,
             /// A projectile is launched ([`ProjectileLaunchEvent`](crate::events::ProjectileLaunchEvent)); cancellable: it is removed.
             PROJECTILE_LAUNCH = 0x301,
             /// A projectile hits something ([`ProjectileHitEvent`](crate::events::ProjectileHitEvent)); cancellable.

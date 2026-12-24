@@ -115,6 +115,7 @@ impl Session {
             ClientboundPlay::BlockChangedAck(a) => {
                 self.predictions_ack(a.sequence);
                 self.offhand_ack(a.sequence);
+                self.block_uses_ack(a.sequence);
             }
             ClientboundPlay::PlayerLookAt(l) => self.java_look_at(&l),
             ClientboundPlay::Disconnect(d) => {

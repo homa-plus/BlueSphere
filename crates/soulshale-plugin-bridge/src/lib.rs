@@ -1220,6 +1220,9 @@ impl GameHooks for Hooks<'_> {
             &soulshale_plugin_host::DamagedBy {
                 attacker: by.attacker,
                 direct: by.direct,
+                direct_kind: by
+                    .direct_kind
+                    .map(soulshale_data::entity::EntityTypeId::name),
                 block: by
                     .block
                     .map(|(pos, state)| ([pos.x, pos.y, pos.z], state.map(|s| s.0))),

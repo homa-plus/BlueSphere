@@ -100,8 +100,8 @@ pub(crate) fn damage(
         uuid,
         kind,
         (
-            uuid_of(ents, source.cause),
-            uuid_of(ents, source.event_direct()),
+            ents.damager(source.cause).unwrap_or(0),
+            ents.damager(source.event_direct()).unwrap_or(0),
         ),
         &env.types.get(source.kind).id,
         amount,
@@ -124,8 +124,8 @@ pub(crate) fn destroy(
         return true;
     };
     let by = (
-        uuid_of(ents, source.cause),
-        uuid_of(ents, source.event_direct()),
+        ents.damager(source.cause).unwrap_or(0),
+        ents.damager(source.event_direct()).unwrap_or(0),
     );
     events::vehicle_destroy(
         env.hooks,

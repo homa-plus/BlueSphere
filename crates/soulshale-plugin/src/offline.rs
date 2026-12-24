@@ -147,9 +147,19 @@ impl OfflinePlayer {
 
     /// Its saved data (`players/data/<uuid>.dat`) as uncompressed NBT with a named root
     /// compound, in this version's format; for an online player the last save. `None` for
-    /// none.
+    /// none. The save may still be on its way to the file: whether it survives a kill of the
+    /// server tells [`OfflinePlayer::data_on_disk`].
     pub fn saved_data(self) -> Result<Option<Vec<u8>>> {
         not_found_none(raw::players::saved_data(self.uuid))
+    }
+
+    /// Whether its last save (its quit, `save_live`, [`OfflinePlayer::save_data`], an
+    /// autosave) is on disk, so it survives a kill of the server. Answers at once. Before a
+    /// plugin confirms something that must not be undone (a payment), it reads
+    /// [`OfflinePlayer::saved_data`], sees the change in it, and asks this until it is `true`:
+    /// that state or a newer one is on disk then.
+    pub fn data_on_disk(self) -> Result<bool> {
+        raw::players::data_on_disk(self.uuid)
     }
 
     /// Replaces the top-level keys of its saved data with those of `nbt` (uncompressed, a

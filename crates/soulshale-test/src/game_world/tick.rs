@@ -193,6 +193,7 @@ impl GameWorld {
                     raining_at: &raining,
                     reacts: &|s| level.has_entity_inside(s),
                     veto: None,
+                    harm: None,
                 },
             )
         };
