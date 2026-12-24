@@ -226,6 +226,19 @@ fn a_child_config_is_a_file_of_its_folder() {
     assert_eq!(saved.trim(), "greeting = \"hello\"");
     assert_eq!(files(&hosted.dir.join("notes")), ["config.toml"]);
 
+    // Neither a typo in a line nor a value of another type shows what the file holds.
+    assert!(fs::write(&config, "api-key = hunter2\n").is_ok());
+    let error = format!("{:?}", guest.config_load("").expect_err("no TOML"));
+    assert!(error.contains("line 1, column 11"), "{error}");
+    assert!(!error.contains("hunter2"), "{error}");
+    assert!(fs::write(&config, "port = \"hunter2\"\n").is_ok());
+    assert!(guest.config_load("").is_ok());
+    let error = guest
+        .config_value("port", |v| crate::api::data::float_value("port", v))
+        .expect_err("no number");
+    let error = format!("{error:?}");
+    assert!(!error.contains("hunter2"), "{error}");
+
     // A link in its place leads nowhere, whether its target exists or not.
     let outside = hosted.dir.join("outside.toml");
     let link = |to: &str| {

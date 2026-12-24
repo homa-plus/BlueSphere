@@ -86,7 +86,7 @@ fn redact_toml(text: &str, secrets: &[&str]) -> String {
             }
         }
     }
-    let Ok(mut table) = text.parse::<Table>() else {
+    let Ok(mut table) = soulshale_config::parse_toml(text) else {
         return redact_lines(text, secrets);
     };
     redact_table(&mut table, secrets);

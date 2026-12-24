@@ -135,12 +135,11 @@ impl Entry {
 
 /// The valid entries of the file; a warning for each invalid one.
 fn parse(text: &str, warnings: &mut Vec<String>) -> Vec<Entry> {
-    let table: toml::Table = match text.parse() {
+    let table = match soulshale_toml::parse(text) {
         Ok(t) => t,
         Err(e) => {
             warnings.push(format!(
-                "{FILE} is no valid TOML, only the built-in stand-ins apply: {}",
-                e.to_string().trim()
+                "{FILE} is no valid TOML, only the built-in stand-ins apply: {e}"
             ));
             return Vec::new();
         }
@@ -249,11 +248,9 @@ fn entry(source: &str, value: &toml::Value) -> Result<Parsed, String> {
         }
         _ => return Err("the stand-in must be a block name or a table".into()),
     };
-    let block = |name: &str| {
-        BlockId::by_name(&soulshale_data::ident::qualify(name))
-            .ok_or_else(|| format!("the server knows no block `{name}`"))
-    };
-    let (source, target) = (block(source)?, block(target)?);
+    let block = |name: &str| BlockId::by_name(&soulshale_data::ident::qualify(name));
+    let source = block(source).ok_or("the server knows no block of this name")?;
+    let target = block(target).ok_or("the stand-in is no block the server knows")?;
     let mut properties = Vec::new();
     if let Some(mapping) = mapping {
         let mapping = mapping
@@ -267,7 +264,10 @@ fn entry(source: &str, value: &toml::Value) -> Result<Parsed, String> {
                 return Err(format!("{} has no property `{from}`", source.name()));
             }
             if !has_property(target, to) {
-                return Err(format!("{} has no property `{to}`", target.name()));
+                return Err(format!(
+                    "{} has no property of the name given for `{from}`",
+                    target.name()
+                ));
             }
             properties.push((from.clone(), to.to_owned()));
         }

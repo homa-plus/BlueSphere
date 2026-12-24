@@ -162,9 +162,8 @@ impl Layer {
     /// A version that is not `<number>.<number>...` (a build of its own) is never replaced.
     pub fn outdated(&self, plugins: &Path) -> Option<(String, Archive)> {
         let archive = self.pinned(loader::TARGET)?;
-        let installed = fs::read_to_string(self.dir(plugins).join("plugin.toml"))
-            .ok()?
-            .parse::<soulshale_config::toml::Table>()
+        let text = fs::read_to_string(self.dir(plugins).join("plugin.toml")).ok()?;
+        let installed = soulshale_config::parse_toml(&text)
             .ok()?
             .get("version")?
             .as_str()?

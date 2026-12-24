@@ -133,9 +133,7 @@ fn action(value: Value, key: &str, stop: bool) -> Result<Action, String> {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
             {
-                return Err(format!(
-                    "{key}.docker must be a container name or id, got {container:?}"
-                ));
+                return Err(format!("{key}.docker must be a container name or id"));
             }
             Action::Docker {
                 container,
@@ -145,9 +143,7 @@ fn action(value: Value, key: &str, stop: bool) -> Result<Action, String> {
         ["http"] => {
             let url = required(&mut t, "http")?;
             if !(url.starts_with("http://") || url.starts_with("https://")) {
-                return Err(format!(
-                    "{key}.http must be an http:// or https:// URL, got {url:?}"
-                ));
+                return Err(format!("{key}.http must be an http:// or https:// URL"));
             }
             let method = match string(&mut t, "method", "POST")?
                 .to_ascii_uppercase()
@@ -156,11 +152,7 @@ fn action(value: Value, key: &str, stop: bool) -> Result<Action, String> {
                 "GET" => Method::Get,
                 "POST" => Method::Post,
                 "PUT" => Method::Put,
-                other => {
-                    return Err(format!(
-                        "{key}.method must be GET, POST or PUT, got {other:?}"
-                    ));
-                }
+                _ => return Err(format!("{key}.method must be GET, POST or PUT")),
             };
             Action::Http {
                 url,

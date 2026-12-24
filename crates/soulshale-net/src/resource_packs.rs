@@ -90,12 +90,11 @@ fn parse(
     prompt: Option<&Component>,
     warnings: &mut Vec<String>,
 ) -> Vec<Entry> {
-    let table: toml::Table = match text.parse() {
+    let table = match soulshale_toml::parse(text) {
         Ok(table) => table,
         Err(e) => {
             warnings.push(format!(
-                "{FILE} is no valid TOML, every player gets the normal resource pack: {}",
-                e.to_string().trim()
+                "{FILE} is no valid TOML, every player gets the normal resource pack: {e}"
             ));
             return Vec::new();
         }
@@ -185,12 +184,10 @@ fn entry(value: &toml::Value) -> Result<Option<(String, String)>, String> {
         || url.contains(|c: char| c.is_whitespace() || c.is_control())
         || url.len() > MAX_URL
     {
-        return Err(format!(
-            "`{url}` is no web address starting with https:// or http://"
-        ));
+        return Err("`url` is no web address starting with https:// or http://".into());
     }
     if !sha1.is_empty() && (sha1.len() != 40 || !sha1.bytes().all(|b| b.is_ascii_hexdigit())) {
-        return Err(format!("`{sha1}` is no SHA-1 (40 characters, 0-9 and a-f)"));
+        return Err("`sha1` is no SHA-1 (40 characters, 0-9 and a-f)".into());
     }
     Ok(Some((url.to_owned(), sha1.to_owned())))
 }

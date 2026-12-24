@@ -10,7 +10,8 @@
 //! ([`crate::platform_check`]), and the crate table of the architecture guide against the
 //! workspace ([`crate::crate_map`]), that no crate adds `minecraft:` by hand
 //! ([`crate::ident_check`]) or names a Vanilla registry entry by a string literal
-//! ([`crate::names_check`]), the layer order of crates and game modules
+//! ([`crate::names_check`]), that no TOML error prints a file's content
+//! ([`crate::toml_check`]), the layer order of crates and game modules
 //! ([`crate::layer_check`]), the facade of the game crate ([`crate::facade_check`]), and that no
 //! long stretch of code stands in the sources twice ([`crate::duplicates`]). A test
 //! harness binary (`crates/soulshale-test/src/bin/`) whose `main` ends in an unconditional
@@ -90,6 +91,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         crate::crate_map::check(root),
         crate::ident_check::check(root),
         crate::names_check::check(root),
+        crate::toml_check::check(root),
         crate::layer_check::check(root),
         crate::facade_check::check(root),
         crate::duplicates::check(root),

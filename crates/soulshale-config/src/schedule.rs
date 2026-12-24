@@ -14,6 +14,8 @@
 //! A task's `when` ([`When`]) is read here; when it runs next is the server's business (it
 //! needs the time zone).
 
+use soulshale_toml::kind;
+
 /// Default seconds left at which a scheduled restart's countdown speaks.
 pub const DEFAULT_COUNTDOWN: [u32; 14] = [600, 300, 60, 30, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 
@@ -116,7 +118,12 @@ impl Schedule {
         let table = match value {
             None => return Ok(schedule),
             Some(toml::Value::Table(table)) => table,
-            Some(other) => return Err(format!("schedule: expected a table, found {other}")),
+            Some(other) => {
+                return Err(format!(
+                    "schedule: expected a table, found {}",
+                    kind(&other)
+                ));
+            }
         };
         for (key, value) in table {
             match key.as_str() {
@@ -160,14 +167,17 @@ impl Schedule {
 fn string(value: &toml::Value, key: &str) -> Result<String, String> {
     match value {
         toml::Value::String(s) => Ok(s.clone()),
-        other => Err(format!("{key}: expected a string, found {other}")),
+        other => Err(format!("{key}: expected a string, found {}", kind(other))),
     }
 }
 
 fn boolean(value: &toml::Value, key: &str) -> Result<bool, String> {
     match value {
         toml::Value::Boolean(b) => Ok(*b),
-        other => Err(format!("{key}: expected true or false, found {other}")),
+        other => Err(format!(
+            "{key}: expected true or false, found {}",
+            kind(other)
+        )),
     }
 }
 
@@ -184,9 +194,9 @@ fn countdown(value: &toml::Value, key: &str) -> Result<Vec<u32>, String> {
             toml::Value::Integer(i) => u32::try_from(*i)
                 .ok()
                 .filter(|s| (1..=86_400).contains(s))
-                .ok_or_else(|| format!("{key}: {i} is not between 1 and 86400 seconds")),
+                .ok_or_else(|| format!("{key}: every step must be 1 to 86400 seconds")),
             toml::Value::String(s) => parse_duration(s).map_err(|e| format!("{key}: {e}")),
-            other => Err(format!("{key}: expected a duration, found {other}")),
+            other => Err(format!("{key}: expected a duration, found {}", kind(other))),
         })
         .collect::<Result<Vec<_>, _>>()?;
     steps.sort_unstable_by(|a, b| b.cmp(a));
@@ -205,14 +215,14 @@ pub fn parse_duration(text: &str) -> Result<u32, String> {
         "" | "s" => 1,
         "m" | "min" => 60,
         "h" => 3600,
-        _ => return Err(format!("{text:?} is no duration (like 30s, 10m, 1h)")),
+        _ => return Err("expected a duration like 30s, 10m or 1h".to_owned()),
     };
     number
         .parse::<u32>()
         .ok()
         .and_then(|n| n.checked_mul(factor))
         .filter(|s| (1..=86_400).contains(s))
-        .ok_or_else(|| format!("{text:?} is no duration between 1s and 24h"))
+        .ok_or_else(|| "expected a duration between 1s and 24h".to_owned())
 }
 
 impl Task {
@@ -255,9 +265,9 @@ impl Task {
                 }
                 Action::Command { command }
             }
-            other => {
+            _ => {
                 return Err(format!(
-                    "{}: {other:?} is none of restart, backup, announce, command",
+                    "{}: it is none of restart, backup, announce, command",
                     key("type")
                 ));
             }
@@ -427,9 +437,7 @@ impl When {
             "m" | "min" | "mins" | "minute" | "minutes" => 1,
             "h" | "hour" | "hours" => 60,
             _ => {
-                return Err(format!(
-                    "\"every {rest}\": write like every 30m or every 2h"
-                ));
+                return Err("\"every\": write like every 30m or every 2h".to_owned());
             }
         };
         let minutes = number
@@ -437,7 +445,7 @@ impl When {
             .ok()
             .and_then(|n| n.checked_mul(factor))
             .filter(|m| (1..=u32::from(MINUTES_PER_DAY)).contains(m))
-            .ok_or_else(|| format!("\"every {rest}\": the interval must be 1m to 24h"))?;
+            .ok_or_else(|| "\"every\": the interval must be 1m to 24h".to_owned())?;
         let mut when = When::empty();
         for m in (0..u32::from(MINUTES_PER_DAY)).step_by(minutes as usize) {
             when.set_minute(u16::try_from(m).unwrap_or(0));
@@ -468,10 +476,11 @@ impl When {
             any = true;
         }
         if !any {
-            return Err(format!(
-                "{text:?} names no time: write like \"daily 04:00\", \"mon-fri 06:30\", \
-                 \"every 30m\" or \"cron 0 4 * * *\""
-            ));
+            return Err(
+                "it names no time: write like \"daily 04:00\", \"mon-fri 06:30\", \"every 30m\" \
+                 or \"cron 0 4 * * *\""
+                    .to_owned(),
+            );
         }
         Ok(when)
     }
@@ -480,9 +489,10 @@ impl When {
     fn cron(rest: &str) -> Result<When, String> {
         let fields: Vec<&str> = rest.split_whitespace().collect();
         let [minute, hour, day, month, weekday] = fields[..] else {
-            return Err(format!(
-                "\"cron {rest}\": a cron expression has five fields: minute hour day month weekday"
-            ));
+            return Err(
+                "\"cron\": a cron expression has five fields: minute hour day month weekday"
+                    .to_owned(),
+            );
         };
         let minutes = cron_field(minute, 0, 59, &[], "minute")?;
         let hours = cron_field(hour, 0, 23, &[], "hour")?;
@@ -517,7 +527,7 @@ fn parse_clock(text: &str) -> Result<u16, String> {
         let (h, m) = (h.parse::<u16>().ok()?, m.parse::<u16>().ok()?);
         (h < 24 && m < 60 && text.len() <= 5).then_some(h * 60 + m)
     });
-    parsed.ok_or_else(|| format!("{text:?} is no time of day (HH:MM, 00:00 to 23:59)"))
+    parsed.ok_or_else(|| "it has a part that is no time of day (HH:MM, 00:00 to 23:59)".to_owned())
 }
 
 /// The weekday of a name (`mon`, `monday`): 0 Sunday to 6 Saturday.
@@ -536,7 +546,8 @@ fn weekdays(text: &str) -> Result<u8, String> {
     let mut bits = 0u8;
     for part in text.split(',').filter(|p| !p.is_empty()) {
         let bad = || {
-            format!("{part:?} is no day: use daily, weekdays, weekends or days like mon,wed-fri")
+            "it has a part that is no day: use daily, weekdays, weekends or days like mon,wed-fri"
+                .to_owned()
         };
         match part.split_once('-') {
             Some((from, to)) => {
@@ -554,7 +565,7 @@ fn weekdays(text: &str) -> Result<u8, String> {
         }
     }
     if bits == 0 {
-        return Err(format!("{text:?} names no day"));
+        return Err("it names no day".to_owned());
     }
     Ok(bits)
 }
@@ -570,16 +581,17 @@ fn cron_field(text: &str, min: u8, max: u8, names: &[&str], what: &str) -> Resul
             .map(|i| i + min)
             .or_else(|| v.parse::<u8>().ok())
             .filter(|n| (min..=max).contains(n));
-        n.ok_or_else(|| format!("cron {what} {v:?} is not between {min} and {max}"))
+        n.ok_or_else(|| format!("the cron {what} is not between {min} and {max}"))
     };
     let mut bits = 0u64;
     for part in text.split(',') {
         let (range, step) = match part.split_once('/') {
             Some((range, step)) => {
-                let step =
-                    step.parse::<u8>().ok().filter(|s| *s > 0).ok_or_else(|| {
-                        format!("cron {what} step {step:?} is no positive number")
-                    })?;
+                let step = step
+                    .parse::<u8>()
+                    .ok()
+                    .filter(|s| *s > 0)
+                    .ok_or_else(|| format!("the cron {what} step is no positive number"))?;
                 (range, step)
             }
             None => (part, 1),
@@ -596,7 +608,7 @@ fn cron_field(text: &str, min: u8, max: u8, names: &[&str], what: &str) -> Resul
             },
         };
         if from > to {
-            return Err(format!("cron {what} range {range:?} runs backwards"));
+            return Err(format!("the cron {what} range runs backwards"));
         }
         for v in (from..=to).step_by(usize::from(step)) {
             bits |= 1 << v;
@@ -622,7 +634,7 @@ pub struct NewTask<'a> {
 /// The file text with the task `[schedule.tasks.<name>]` added at its end; comments and
 /// formatting stay.
 pub fn add_task_in_text(text: &str, task: &NewTask<'_>) -> Result<String, String> {
-    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| format!("{e}"))?;
+    let mut doc = soulshale_toml::document(text)?;
     let tasks = tasks_table(&mut doc)?;
     if tasks.contains_key(task.name) {
         return Err(format!("the task {} exists already", task.name));
@@ -639,7 +651,7 @@ pub fn add_task_in_text(text: &str, task: &NewTask<'_>) -> Result<String, String
 
 /// The file text without the task `name`; `None` if the file has none.
 pub fn remove_task_in_text(text: &str, name: &str) -> Result<Option<String>, String> {
-    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| format!("{e}"))?;
+    let mut doc = soulshale_toml::document(text)?;
     let tasks = tasks_table(&mut doc)?;
     Ok(tasks.remove(name).map(|_| doc.to_string()))
 }
@@ -647,7 +659,7 @@ pub fn remove_task_in_text(text: &str, name: &str) -> Result<Option<String>, Str
 /// The file text with `paused = true` in the task `name`, or without `paused`; `None` if the
 /// file has no such task.
 pub fn set_paused_in_text(text: &str, name: &str, paused: bool) -> Result<Option<String>, String> {
-    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| format!("{e}"))?;
+    let mut doc = soulshale_toml::document(text)?;
     let tasks = tasks_table(&mut doc)?;
     let Some(task) = tasks
         .get_mut(name)

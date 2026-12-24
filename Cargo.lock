@@ -1921,6 +1921,7 @@ dependencies = [
  "log",
  "soulshale-data",
  "soulshale-platform",
+ "soulshale-toml",
  "toml",
  "toml_edit",
 ]
@@ -2193,6 +2194,7 @@ dependencies = [
  "soulshale-nbt",
  "soulshale-protocol",
  "soulshale-server",
+ "soulshale-toml",
  "tokio",
  "toml",
 ]
@@ -2224,6 +2226,7 @@ dependencies = [
  "soulshale-nbt",
  "soulshale-platform",
  "soulshale-protocol",
+ "soulshale-toml",
  "tokio",
  "tokio-rustls",
  "toml",
@@ -2316,6 +2319,7 @@ dependencies = [
  "soulshale-handover",
  "soulshale-nbt",
  "soulshale-platform",
+ "soulshale-toml",
  "toml",
  "zip",
 ]
@@ -2356,6 +2360,7 @@ dependencies = [
  "soulshale-platform",
  "soulshale-protocol",
  "soulshale-server",
+ "soulshale-toml",
  "tikv-jemallocator",
  "tokio",
  "toml",
@@ -2501,6 +2506,14 @@ dependencies = [
  "tokio",
  "toml",
  "zstd",
+]
+
+[[package]]
+name = "soulshale-toml"
+version = "0.1.0-beta.38"
+dependencies = [
+ "toml",
+ "toml_edit",
 ]
 
 [[package]]
