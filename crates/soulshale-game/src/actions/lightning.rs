@@ -1,12 +1,12 @@
 use crate::seeds::Seeds;
-use crate::state::lightning::StrikeInput;
+use crate::state::lightning::{Bolt, StrikeInput};
 use crate::state::{Entities, Level};
 use soulshale_base::{ChunkPos, Vec3};
 use soulshale_world::entity::{EntityId, NetworkIds};
 
 pub(crate) trait LightningActions {
     fn lightning_alive(ents: &Entities, id: EntityId) -> bool;
-    fn may_strike(level: &Level, pos: Vec3, visual_only: bool, cause: u32) -> bool;
+    fn strike_at(level: &mut Level, pos: Vec3, bolt: Bolt) -> Option<EntityId>;
     fn lightning_spawn(level: &mut Level, pos: Vec3, visual_only: bool) -> EntityId;
     fn spawn_in(
         seeds: &Seeds,

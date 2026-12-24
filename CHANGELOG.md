@@ -94,6 +94,17 @@ version shows its section.
   explosion (a ghast's fireball, a bed) and the fire of a dispenser with flint and steel now ask
   `BLOCK_IGNITE` (Java: `BlockIgniteEvent`). Cancelled, no fire appears. End crystals have the new
   cause `ENDER_CRYSTAL` (plugin ABI `soulshale.events` 1.68).
+- **Plugins see which block lit a fire, spread or hurt someone.** The ignite event names the lava, the
+  fire or the dispenser, the spread event the block it grew from (the grass, the vine, the sculk
+  catalyst), and the damage event the cactus, campfire, magma block, lava, fire, conduit or the bed
+  that exploded (plugin ABI `soulshale.events` 1.70: `source`; Java:
+  `BlockIgniteEvent.getIgnitingBlock`, `BlockSpreadEvent.getSource`,
+  `EntityDamageByBlockEvent.getDamager`).
+- A fire that takes the place of a burnt block asks the spread event as well, and so do the
+  dripstone, bamboo, glow lichen and rooted dirt that spread. A mob that falls on pointed dripstone
+  takes `stalagmite` damage, as in Vanilla.
+- Plugins read and change a lightning bolt while they decide whether it strikes: who caused it, its
+  flashes and whether it is only an effect (Java: `setCausingPlayer` in `LightningStrikeEvent`).
 - The work for the event of moved players (`PLAYERS_MOVED`) grows with the number of players, no
   longer with its square.
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
@@ -504,6 +515,8 @@ version shows its section.
 
 ### Fixes
 
+- **Beds and respawn anchors explode properly again when a player clicks them.** Outside the End
+  the block only vanished when a player or mob stood close enough to be hurt: no damage, no crater.
 - Baby zombies in worlds from Minecraft 1.12 run at their normal speed; they were too fast.
 - Dropped items from Paper worlds that nobody could pick up can be picked up again: a `PickupDelay`
   below 0, which earlier versions of Paper saved for items that found no room, counts as none.

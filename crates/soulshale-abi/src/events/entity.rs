@@ -206,6 +206,15 @@ decl! {
             /// modifier): only what is above it counts. 0 outside the cool-down and for
             /// damage that bypasses it.
             pub last_hurt: f32,
+            /// Since 1.70. Whether a block deals the damage (`source`): a cactus, a berry bush,
+            /// magma, fire, lava, a campfire, pointed dripstone, a conduit, or a bed or respawn
+            /// anchor that exploded.
+            pub has_source: Bool,
+            /// Since 1.70. That block.
+            pub source: BlockPos,
+            /// Since 1.70. Its state; what it was for a bed or respawn anchor, which is gone.
+            /// [`block_state::NONE`] without a block or when unknown.
+            pub source_state: BlockState,
         }
         /// `ENTITY_DEATH`.
         pub struct EntityDeathEvent {

@@ -27,7 +27,7 @@ use crate::state::Level;
 use crate::state::block::container::access::ContainerRef;
 
 pub use crate::state::hooks::{
-    BlockPlaced, Click, DamageReductions, DamageWorld, GameHooks, HeldEntity, HookWorld,
+    BlockPlaced, Click, DamageReductions, DamageWorld, DamagedBy, GameHooks, HeldEntity, HookWorld,
     InteractBlock, LentAttributes, LentConnection, LentLevel, LentMenu, LentPlay, LentStats,
     LentWrites, PluginGoal,
 };

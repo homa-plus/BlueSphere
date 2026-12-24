@@ -315,6 +315,37 @@ pub struct DamageReductions {
     pub last_hurt: f32,
 }
 
+/// Who or what deals a hit, for the plugins' damage event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DamagedBy {
+    /// The responsible entity, e.g. the shooter.
+    pub attacker: Option<u128>,
+    /// The entity that hit, e.g. its projectile.
+    pub direct: Option<u128>,
+    /// The block that hurts (a cactus, lava, a conduit), and its state: as it was for a bed or
+    /// respawn anchor that exploded, `None` where the blocks are not at hand.
+    pub block: Option<(BlockPos, Option<BlockState>)>,
+}
+
+impl DamagedBy {
+    /// What `source` names, with the UUIDs of its entities; `state_at` reads the block, where the
+    /// blocks are at hand.
+    pub fn of(
+        source: &crate::state::damage::DamageSource,
+        (attacker, direct): (Option<u128>, Option<u128>),
+        state_at: impl FnOnce(BlockPos) -> Option<BlockState>,
+    ) -> DamagedBy {
+        let block = source
+            .event_block
+            .map(|b| (b.pos, b.gone.or_else(|| state_at(b.pos))));
+        DamagedBy {
+            attacker,
+            direct,
+            block,
+        }
+    }
+}
+
 impl Default for DamageReductions {
     /// None of them: no armour, no Resistance.
     fn default() -> Self {
@@ -487,9 +518,8 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     }
 
     /// An entity is about to take `amount` damage of `damage_type` (e.g. `minecraft:fall`)
-    /// from `attacker` (the responsible entity) and `direct` (e.g. its projectile);
-    /// `reductions` are what reduces it afterwards. Returns the damage to apply, or `None` to
-    /// cancel it.
+    /// dealt by `by`; `reductions` are what reduces it afterwards. Returns the damage to apply,
+    /// or `None` to cancel it.
     #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn entity_damage(
         &self,
@@ -499,8 +529,7 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         _damage_type: &str,
         amount: f32,
         _reductions: &DamageReductions,
-        _attacker: Option<u128>,
-        _direct: Option<u128>,
+        _by: &DamagedBy,
     ) -> Option<f32> {
         Some(amount)
     }

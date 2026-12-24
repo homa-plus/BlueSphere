@@ -3531,6 +3531,21 @@ struct SoulEntityDamageEvent {
      * damage that bypasses it.
      */
     float last_hurt;
+    /**
+     * Since 1.70. Whether a block deals the damage (`source`): a cactus, a berry bush,
+     * magma, fire, lava, a campfire, pointed dripstone, a conduit, or a bed or respawn
+     * anchor that exploded.
+     */
+    SoulBool has_source;
+    /**
+     * Since 1.70. That block.
+     */
+    SoulBlockPos source;
+    /**
+     * Since 1.70. Its state; what it was for a bed or respawn anchor, which is gone.
+     * `block_state::NONE` without a block or when unknown.
+     */
+    SoulBlockState source_state;
 };
 
 /**
@@ -4823,7 +4838,8 @@ struct SoulBlockChangeEvent {
      */
     SoulBlockState new_state;
     /**
-     * Since 1.66. `BLOCK_BURN`: the block of the fire that burns it; else `pos`.
+     * Since 1.66. `BLOCK_BURN`: the block of the fire that burns it. Since 1.70 also
+     * `BLOCK_SPREAD`: the block it spreads from (the catalyst for sculk). Else `pos`.
      */
     SoulBlockPos source;
 };
@@ -4886,6 +4902,15 @@ struct SoulIgniteEvent {
      * The player that caused it (`Uuid::NIL` when unknown).
      */
     SoulUuid player;
+    /**
+     * Since 1.70. Whether a block lit it (`source`): lava, the fire that spreads or a
+     * dispenser.
+     */
+    SoulBool has_source;
+    /**
+     * Since 1.70. That block; `pos` without one.
+     */
+    SoulBlockPos source;
 };
 
 /**
@@ -7413,7 +7438,8 @@ struct SoulLightningEvent {
      */
     SoulWorldHandle world;
     /**
-     * The bolt (not in the world yet).
+     * The bolt, not in the world yet. Since 1.70 always given, and its properties can be
+     * read and changed (the player who caused it, its flashes).
      */
     SoulUuid bolt;
     /**
@@ -13874,7 +13900,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 69
+#define SOUL_EVENTS_MINOR 70
 struct SoulEvents {
     uint32_t size;
     uint16_t major;

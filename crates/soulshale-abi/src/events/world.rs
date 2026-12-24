@@ -273,7 +273,8 @@ decl! {
             pub header: EventHeader,
             /// The world.
             pub world: WorldHandle,
-            /// The bolt (not in the world yet).
+            /// The bolt, not in the world yet. Since 1.70 always given, and its properties can be
+            /// read and changed (the player who caused it, its flashes).
             pub bolt: Uuid,
             /// Where it strikes.
             pub pos: Vec3,
