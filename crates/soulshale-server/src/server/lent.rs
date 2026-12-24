@@ -280,6 +280,7 @@ impl Server {
         self.tick_count += 1;
         let tick = &self.global.server_tick;
         tick.store(self.tick_count, std::sync::atomic::Ordering::Relaxed);
+        self.global.ticking.tick_left.tick_began(self.tick_count);
     }
 
     /// The hand-over steps of the players that leave their world ([`LentWorlds::travel`]):
