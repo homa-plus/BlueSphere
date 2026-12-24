@@ -37,13 +37,25 @@ pub(super) fn applied<R>(
     result
 }
 
+/// [`applied`] for a host call: what plugins wrote in the events of `f` is in a whole world when
+/// the call returns, before the caller or another thread uses the world again.
+fn called<R>(
+    world: &mut dyn World,
+    subject: &Subject,
+    f: impl FnOnce(&mut dyn World) -> Result<R>,
+) -> Result<R> {
+    let result = applied(world, subject, f);
+    world.apply_waiting();
+    result
+}
+
 /// Runs the `[write]` call `f` on the world that owns `subject`, reached from `ctx`.
 pub(crate) fn on_owner<R>(
     ctx: &mut CallCtx<'_, '_>,
     subject: &Subject,
     mut f: impl FnMut(&mut dyn World) -> Result<R>,
 ) -> Result<R> {
-    let mut f = |world: &mut dyn World| applied(world, subject, &mut f);
+    let mut f = |world: &mut dyn World| called(world, subject, &mut f);
     if let Some(world) = ctx.world.as_deref_mut()
         && world.owns(subject)
     {
@@ -133,7 +145,7 @@ pub(crate) fn on_owner_or_queue<R>(
     mut f: impl FnMut(&mut dyn World) -> Result<R>,
     queue: impl FnOnce(&CallArgs, &dyn World) -> Result<(R, write_behind::Queued)>,
 ) -> Result<R> {
-    let mut f = |world: &mut dyn World| applied(world, subject, &mut f);
+    let mut f = |world: &mut dyn World| called(world, subject, &mut f);
     let answer = Cell::new(None);
     let call = std::any::type_name_of_val(&f);
     let mut queue = Some(queue);
@@ -566,6 +578,7 @@ fn lent<R>(
     let mut f = Some(f);
     let mut result = Err(Error::not_found("the world is not loaded"));
     worlds.with_world(index, &mut |world| {
+        world.apply_waiting();
         if let Some(f) = f.take() {
             result = if world.owns(subject) {
                 f(world)
