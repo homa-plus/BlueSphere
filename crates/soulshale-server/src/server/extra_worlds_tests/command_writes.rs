@@ -86,7 +86,7 @@ impl ConcurrentPlugin for Mover {
             .handle(|_, ctx, _| {
                 let player = Uuid::from_u128(PLAYER);
                 raw::inventories::set_menu_cursor(ctx, player, EMPTY)?;
-                let dirt = ItemStack::of("minecraft:dirt", COUNT)?;
+                let dirt = ItemStack::of("minecraft:dirt", COUNT.unsigned_abs())?;
                 ctx.entity(player).set_slot("container.5", &dirt)
             })?;
         load.command(Command::literal("moves").executes(|_, ctx, inv| {
