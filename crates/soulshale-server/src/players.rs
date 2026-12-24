@@ -844,7 +844,7 @@ impl WorldPlayers {
 
 /// The keys of a player data file that only exist for some live states: dropped before the
 /// live state is written, so a stale value never stays.
-const LIVE_KEYS: [&str; 19] = [
+const LIVE_KEYS: [&str; 26] = [
     "Silent",
     "soulshale:menu_items",
     "Tags",
@@ -864,6 +864,13 @@ const LIVE_KEYS: [&str; 19] = [
     "ticks_since_last_hurt_by_mob",
     "last_hurt_by_player",
     "last_hurt_by_player_memory_time",
+    "ShoulderEntityLeft",
+    "ShoulderEntityRight",
+    "raid_omen_position",
+    "soulshale:keep_inventory",
+    "soulshale:death_levels",
+    "Paper.Origin",
+    "Bukkit.MaxAirSupply",
 ];
 
 /// The players tracking `id` (`ServerEntity.seenBy`) for a packet to them: the tracker's,

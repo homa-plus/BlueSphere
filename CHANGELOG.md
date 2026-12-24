@@ -14,6 +14,9 @@ version shows its section.
   using up (eating bread, shooting a bow) or that was losing durability, when it emptied the slot of
   a dispenser that was throwing the item out, and when plugins wrote the same slot in two events of
   one action.
+- **Items and levels are no longer lost or doubled when a player quits on the death screen** after a
+  plugin changed an earlier death. A parrot that flew off a shoulder is no longer doubled with the
+  next join.
 - **Commands that plugins run when a player does something work.** `/give`, `/tp`, `/effect` and
   other server commands from a menu click, an interaction or a block break did nothing before. This
   broke menus, crates and shops that hand out items with a command.
@@ -759,6 +762,9 @@ The complete list follows.
 
 ### Fixes
 
+- **Items and levels are no longer lost or doubled when a player quits on the death screen** after a
+  plugin changed what the player kept at an earlier death. The old choice stayed in the player's file
+  and counted again. A parrot that flew off a player's shoulder no longer comes back with the next join.
 - Fish that a plugin names as they spawn (LevelledMobs does) count for the spawn limits again, as in
   Vanilla; before, new ones spawned without end. The same goes for axolotls, tadpoles and zombie
   villagers that are being cured or have traded.

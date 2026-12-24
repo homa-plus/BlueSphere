@@ -93,6 +93,57 @@ fn explicit_world_saves_preserve_player_reloads_with_auto_save_off() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A save goes over the values of the save before: what the player no longer has must leave the
+/// file, or it comes back with the next join (an inventory kept at an earlier death, the parrot
+/// that flew off the shoulder).
+#[test]
+fn values_a_player_no_longer_has_leave_its_file() {
+    use soulshale_game::survival::Survival;
+    use soulshale_nbt::{Compound, Tag};
+    use soulshale_plugin_host::GlobalWorlds as _;
+
+    let (dir, mut server) = start("player-values", "");
+    let global = server.global.clone();
+    let uuid = 0x1235;
+    let _inbound = server.join_unread("Changing", uuid, None, 2);
+    server.step_until_held(WorldId(0), uuid);
+    let disk = PlayerDataStore::files(global.world.level.data.dir());
+    let mut worlds = lent::LentWorlds::new(&mut server);
+    worlds.lend();
+    let world = worlds.world(0).unwrap();
+    let mut save = |change: &dyn Fn(&mut Survival)| {
+        let entities = &mut world.level_mut().entities;
+        let id = entities.player_by_uuid(uuid).unwrap();
+        change(&mut entities.player_mut(id).unwrap().survival);
+        assert!(world.save_player_data(&global, uuid).unwrap());
+        disk.load(uuid).unwrap().unwrap().other
+    };
+    let place = || Tag::List(soulshale_nbt::List(vec![Tag::Double(1.0); 3]));
+    let mut parrot = Compound::new();
+    parrot.insert("id", "minecraft:parrot");
+    let mut values = Compound::new();
+    values.insert("Health", Tag::Float(0.0));
+    values.insert("soulshale:keep_inventory", Tag::Byte(1));
+    values.insert("soulshale:death_levels", Tag::IntArray(Vec::new()));
+    values.insert("ShoulderEntityLeft", Tag::Compound(parrot.clone()));
+    values.insert("ShoulderEntityRight", Tag::Compound(parrot));
+    values.insert("raid_omen_position", Tag::IntArray(vec![1, 2, 3]));
+    values.insert("entered_nether_pos", place());
+    values.insert("last_explosion_impact_pos", place());
+    values.insert("Paper.Origin", place());
+    values.insert("Bukkit.MaxAirSupply", Tag::Int(600));
+    values.insert("Silent", Tag::Byte(1));
+    let first = save(&|survival| *survival = Survival::load(&values));
+    let then = save(&|survival| *survival = Survival::default());
+    for (key, _) in values.iter().filter(|(key, _)| *key != "Health") {
+        assert!(first.get(key).is_some(), "{key} is saved");
+        assert!(then.get(key).is_none(), "{key} is gone");
+    }
+    drop(worlds);
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// `/save-off` holds back the chunks only (`ServerLevel.noSave`): the file of a player that
 /// leaves is written at once, no region file changes, and the player joins with that state.
 #[test]

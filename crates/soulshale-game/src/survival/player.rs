@@ -547,20 +547,24 @@ impl Survival {
             s.sleep_timer = 0;
         }
         s.shoulders = super::shoulder::Shoulders::load(data);
-        if let Some(Tag::Byte(keep)) = data.get(KEEP_INVENTORY_TAG) {
-            s.keep_inventory_override = Some(*keep != 0);
-        }
-        s.death_levels = match data.get(DEATH_LEVELS_TAG) {
-            Some(Tag::IntArray(v)) => match v[..] {
-                [level, total, points] => LevelFate::Reset {
-                    level,
-                    total,
-                    points,
+        // The choices of a death count until its respawn: files of earlier versions kept them for
+        // players who live again.
+        if s.health <= 0.0 {
+            if let Some(Tag::Byte(keep)) = data.get(KEEP_INVENTORY_TAG) {
+                s.keep_inventory_override = Some(*keep != 0);
+            }
+            s.death_levels = match data.get(DEATH_LEVELS_TAG) {
+                Some(Tag::IntArray(v)) => match v[..] {
+                    [level, total, points] => LevelFate::Reset {
+                        level,
+                        total,
+                        points,
+                    },
+                    _ => LevelFate::Keep,
                 },
-                _ => LevelFate::Keep,
-            },
-            _ => LevelFate::WithInventory,
-        };
+                _ => LevelFate::WithInventory,
+            };
+        }
         s.invulnerable = data.get_bool_or("Invulnerable", false);
         s.silent = data.get_bool_or("Silent", false);
         s
