@@ -2,8 +2,8 @@
 
 use super::earlier::method_change;
 use super::{
-    Better, Ctx, HISTORY_MAX, REMOTE_RESULTS, RESULTS, SCENARIOS, Scenario, environment, median,
-    num, report, servers, software, unreliable_result,
+    Better, Ctx, HISTORY_MAX, REMOTE_RESULTS, RESULTS, SCENARIOS, Scenario, environment,
+    highest_p99, median, num, report, servers, software, unreliable_result,
 };
 use crate::Result;
 use crate::loadtest;
@@ -228,6 +228,7 @@ pub(super) fn metrics_of(name: &str) -> Vec<Metric> {
             |r| r["flight_mspt_p95"].clone(),
         )],
         "weak" => vec![
+            m("mspt_p99", "MSPT p99", "ms", Better::Lower, highest_p99),
             m("idle_rss_mib", "idle RSS", "MiB", Better::Lower, |r| {
                 r["idle_rss_mib"].clone()
             }),

@@ -15317,7 +15317,7 @@ struct SoulAi {
 /* Tier: core. */
 #define SOUL_WORLDS_NAME "soulshale.worlds"
 #define SOUL_WORLDS_MAJOR 1
-#define SOUL_WORLDS_MINOR 21
+#define SOUL_WORLDS_MINOR 22
 struct SoulWorlds {
     uint32_t size;
     uint16_t major;
@@ -15635,6 +15635,28 @@ struct SoulWorlds {
      * With save, all writes must succeed first. Failure leaves the world loaded.
      */
     SoulStatus (*unload_now)(SoulContext *ctx, SoulWorldHandle world, SoulBool save);
+    /**
+     * Since 1.22. The nanoseconds this callback should use at most from now on, so that the
+     * tick of `world` does not get too long: a plugin that slices long work asks before each
+     * slice. Advice, and only for that: it depends on the machine, so game logic must not.
+     *
+     * In a tick it is 80 % of the tick's length (`/tick rate`), less the time used, the
+     * rest of the world's tick and the server's work after the worlds; less the other
+     * worlds as well where they tick one after another, and less all of them in a global
+     * task, which runs before them. What is still to come counts as the mean of the last 20
+     * ticks, but at least as the last one. Between ticks, and while the empty server is
+     * paused, it is the time until the next tick is due. 0 when the server is late, sprints
+     * or has not ticked yet, and for a world that waits while another one ticks.
+     *
+     * 0 does not mean to do nothing: do one small step per tick, or the work never ends.
+     * The first plugin sees all the time, the next one what is left: take at most half, and
+     * no more than about 25 ms, because light, sending and saving follow in later ticks.
+     *
+     * For callbacks of the world and of the global owner. `status::WRONG_OWNER` at once
+     * on every other thread and for another world than the callback's,
+     * `status::NOT_FOUND` for a world that is not loaded.
+     */
+    SoulStatus (*tick_time_left)(SoulContext *ctx, SoulWorldHandle world, uint64_t *out);
 };
 
 /**

@@ -67,6 +67,15 @@ flight_load_chunks_per_s = 15
 teleport_full_view_ms = 15
 teleport_first_chunk_ms = 60
 
+# Weak hardware: spread and band are judged by the MSPT p99, not by the headline, which is the
+# slowest one of 2 400 ticks. That tick is judged here alone: the headline is the median of the
+# repeated runs' slowest ticks, so it rises only when most of the runs have the longer tick.
+# Between nights the p99 rose by at most 7 % and that tick by at most 22 %, except for one night
+# (89 %, ticks of 16-30 ms in 3 of 5 runs).
+[regression_percent_by_metric.weak]
+headline = 50
+mspt_p99 = 10
+
 # Known limits of a server in a scenario (decision for Beta.35, 12/2026): exactly these findings
 # do not make a run red. The gate still prints each of them with its value and reason ("known
 # limit, excepted"); every other finding of the same result stays red. Never add an entry to make

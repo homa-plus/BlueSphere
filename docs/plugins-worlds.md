@@ -83,25 +83,46 @@ plugin's measurement with 0.1.0-beta.37; they depend on the hardware and on the 
 ([below](#reading-and-writing-whole-sections)).
 
 **Split a large edit over ticks.** Run a task on the world's owner that works until its time budget
-is used up and goes on in the next tick:
+is used up and goes on in the next tick. `tick_time_left` (since `soulshale.worlds` 1.22) tells how
+much of the tick is free:
 
 ```rust
-const BUDGET: Duration = Duration::from_millis(10); // of the 50 ms of a tick
+const MOST: Duration = Duration::from_millis(25);
 
 fn edit(world: World, mut chunks: Vec<ChunkEdit>) -> Result<()> {
     scheduler::run_on(Owner::World(world.0), 1, move |ctx| {
         let start = Instant::now();
-        while start.elapsed() < BUDGET {
-            let Some(chunk) = chunks.pop() else {
-                return Ok(());
-            };
+        let budget = (ctx.world(world.0).tick_time_left()? / 2).min(MOST);
+        // Always one step, also without time left.
+        while let Some(chunk) = chunks.pop() {
             chunk.write(ctx, world)?; // WorldMut::write_chunk
+            if start.elapsed() >= budget {
+                return edit(world, chunks);
+            }
         }
-        edit(world, chunks)
+        Ok(())
     })?;
     Ok(())
 }
 ```
+
+`tick_time_left` is advice:
+
+- **What it counts.** 80 % of the tick (its length follows `/tick rate`), less the time used, the
+  rest of the world's tick and the server's work after the worlds. Worlds that tick one after another
+  (`parallel-dimensions = false`) also leave time for the worlds still to come, and a global task for
+  all of them. What is still to come counts as the mean of the last 20 ticks, but at least as the
+  last one. Between ticks and while the empty server is paused, it is the time until the next tick is
+  due.
+- **0 does not mean to do nothing.** The server is late, catches up, sprints or has not ticked yet, or
+  another world ticks before this one. Do one small step per tick all the same, or the work never
+  ends.
+- **Take at most half.** The first plugin sees all the time, the next one only what is left.
+- **Keep an upper limit of about 25 ms.** The light, sending and saving of what you change follow in
+  later ticks, and the mean sees them late.
+- **Only slice work with it.** It depends on the machine, so game logic must not.
+- It answers in callbacks of the world and of the global owner, `WRONG_OWNER` everywhere else, and
+  never waits.
 
 Prepare the sections before, on a background task.
 

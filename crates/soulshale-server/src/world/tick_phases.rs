@@ -65,7 +65,24 @@ impl ServerWorld {
         crate::plugins::chunks::report_saved(self, &*frame);
         let plugins = ctx.global.plugin.plugins.clone();
         plugins.run_world_tasks(&mut crate::plugins::PluginWorld(self, &*frame), ctx.tick);
+        if let Some(left) = self.tick_left(ctx.global) {
+            left.tasks_done(ctx.global.ticking.clock.now());
+        }
         lap!(self, Plugins);
+    }
+
+    /// Where this world publishes how far its tick is, for the time plugins have left in it.
+    pub(crate) fn tick_left<'g>(
+        &self,
+        global: &'g crate::global::Global,
+    ) -> Option<&'g soulshale_server_state::tick_left::WorldClock> {
+        global.world.dimensions.tick_left(self.id)
+    }
+
+    /// How long a tick of this world lately takes, in nanoseconds.
+    pub(crate) fn tick_took(&self, global: &crate::global::Global) -> u64 {
+        self.tick_left(global)
+            .map_or(0, soulshale_server_state::tick_left::WorldClock::whole)
     }
 
     /// A phase boundary: the plugin writes queued in the phase that a step's level could not

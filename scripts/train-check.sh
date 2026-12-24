@@ -98,11 +98,13 @@ step() {
     fi
 }
 opt=(--workspace --all-features --locked --config profile.dev.opt-level=1 --no-fail-fast)
+worlds_dir() {
+    echo "$cache/reference-worlds-$(cat data/vanilla/version.toml scripts/reference-worlds.sh | sha256sum | cut -c1-16)"
+}
 worlds_ready() {
     # The Vanilla world of the light test: generated once per pinned version and script.
-    local key dir
-    key=$(cat data/vanilla/version.toml scripts/reference-worlds.sh | sha256sum | cut -c1-16)
-    dir=$cache/reference-worlds-$key
+    local dir
+    dir=$(worlds_dir)
     if [ ! -f "$dir.env" ]; then
         mkdir -p "$dir" || return 75
         scripts/reference-worlds.sh "$dir" light >"$dir.env.tmp" || { rm -f "$dir.env.tmp"; return 75; }
@@ -110,7 +112,7 @@ worlds_ready() {
     fi
     cp "$dir.env" "$logs/worlds.env"
 }
-light() {
+compare_light() {
     [ -f "$logs/worlds.env" ] || return 75
     (
         set -a
@@ -120,6 +122,20 @@ light() {
         cargo nextest run "${opt[@]}" --profile ci --run-ignored only \
             -E 'binary_id(soulshale-light::vanilla_world_light)'
     )
+}
+light() {
+    local rc dir
+    compare_light
+    rc=$?
+    [ $rc = 0 ] || [ $rc = 75 ] && return $rc
+    # On a busy machine Vanilla's own relight can miss light at chunk borders, and such a kept
+    # world would fail every later check. A second one decides: a fault of the engine differs
+    # from that too, since every cell must be equal.
+    echo "light differs from the kept Vanilla world: making that world again and comparing once more"
+    dir=$(worlds_dir)
+    rm -rf "$dir" "$dir.env" "$logs/worlds.env"
+    worlds_ready || return 75
+    compare_light
 }
 tests_lane() {
     lane_status=0

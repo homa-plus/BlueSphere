@@ -25,6 +25,9 @@
 # in place (without QUICK_CHECK_SLOTS), the author's checkout is never changed, so only the
 # conflict is checked there and the code of HEAD itself.
 #
+# Changed lines are compared with related projects' and Minecraft's code (`scripts/provenance.py
+# clones --changed`) where the reference sources are; elsewhere the step says NOT CHECKED.
+#
 # Every run ends with the time of each step. A run over QUICK_CHECK_SLOW seconds (default 180)
 # says which step was slow and what it waited on (a busy slot, a cold target directory, the
 # machine's load). QUICK_CHECK_DEADLINE=<unix time> time-boxes the run: a step still running then
@@ -355,6 +358,11 @@ step() {
         [ -n "${fmt:-}" ] && { kill "$fmt" 2>/dev/null; rm -f "$fmt_log"; }
         exit 76
         ;;
+    77)
+        # Out of memory, and it is started again with more: the other steps would only cost time.
+        [ -n "${fmt:-}" ] && { pkill -TERM -P "$fmt" 2>/dev/null; kill "$fmt" 2>/dev/null; rm -f "$fmt_log"; }
+        exit 75
+        ;;
     *) status=1 ;;
     esac
     if [ "$step_secs" -ge 0 ]; then
@@ -378,6 +386,7 @@ fmt_log=$(mktemp)
     step python3 scripts/ci-lint.py
     # shellcheck disable=SC2086
     step python3 scripts/revert-guard.py ${QUICK_CHECK_BASE:-}
+    [ -n "${QUICK_CHECK_BASE:-}" ] && step python3 scripts/provenance.py clones --changed "$QUICK_CHECK_BASE"
     [ $late = 1 ] && exit 124
     [ $status = 0 ] && [ $infra = 1 ] && exit 75
     exit $status

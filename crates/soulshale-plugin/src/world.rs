@@ -263,6 +263,15 @@ impl<'c> WorldMut<'c> {
         World(self.world)
     }
 
+    /// How long this callback should go on at most, so that the world's tick does not get too
+    /// long (`soulshale.worlds` 1.22): for slicing long work, never for game logic. Advice: take
+    /// at most half of it and no more than about 25 ms, and do one small step per tick also at
+    /// zero. In callbacks of this world and of the global owner; elsewhere it fails with
+    /// [`ErrorCode::WrongOwner`](crate::ErrorCode::WrongOwner).
+    pub fn tick_time_left(&self) -> Result<std::time::Duration> {
+        raw::worlds::tick_time_left(self.ctx, self.world).map(std::time::Duration::from_nanos)
+    }
+
     /// The block state at a position ([`BlockState::NONE`] outside loaded chunks).
     pub fn block(&self, pos: BlockPos) -> Result<BlockState> {
         raw::blocks::get(self.ctx, self.world, pos).map(BlockState)
