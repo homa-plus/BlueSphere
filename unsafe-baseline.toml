@@ -98,7 +98,10 @@
 # 362: + the calls of the raw functions that take pointers, which are `unsafe fn` since SDK 2.0: one
 # block per call, where the record is built from borrowed values; `Value::from_raw`; the callbacks of
 # the structure transformers (`event/structures.rs`).
-"crates/soulshale-plugin" = 362
+# 379: + functions plugins offer each other (`calls/`): the three C callbacks with the reads of their
+# records, the calls that pass borrowed bytes, and the reads of the listed functions, whose records
+# may be longer than this SDK's.
+"crates/soulshale-plugin" = 379
 # 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
 # 29: + the test level that answers a plugin's chunk calls (`chunk_batch/sdk_tests.rs`): the
 # host's `read_batch` and `write_batch`, as `chunks.rs` calls them for a world.

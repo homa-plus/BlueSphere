@@ -373,11 +373,12 @@ version shows its section.
   template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
   same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
 - Plugins of every kind can offer functions to each other: a native, a WebAssembly and a Java plugin
-  can work together, and each of them can be turned off or reloaded meanwhile. This version brings
-  the server's part (plugin ABI `soulshale.interop` 1.0); the plugin SDKs and the layers follow.
-  A WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
+  can work together, and each of them can be turned off or reloaded meanwhile (plugin ABI
+  `soulshale.interop` 1.0). The Rust SDK has it in `calls`, with the same source for native and
+  WebAssembly plugins. The author says for every function whether it is open or restricted. A
+  WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
   console names the command that gives it. More in
-  [Functions other plugins call](docs/plugins-providers.md#functions-other-plugins-call).
+  [Functions other plugins call](docs/plugins-calls.md).
 - Plugins read and change health, food, inventory and other data of every player in more moments, as on
   Paper: when a chest minecart or chest boat opens or closes, when a block drops its items and
   experience, when a player drops an item or takes experience, when a menu closes because its block is
