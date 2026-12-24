@@ -434,6 +434,10 @@ impl ScenarioWorld for GameWorld {
             self.with_env(|level, ents, env, cx| {
                 mob::interact_on(level, ents, env, cx, player, target, Hand::MainHand, false);
             });
+            soulshale_game::menu::open_requests(
+                &mut self.level,
+                std::mem::take(&mut self.mobs.menus),
+            );
             self.spawn_drops();
             return Ok(());
         }
