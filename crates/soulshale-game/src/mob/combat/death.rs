@@ -317,7 +317,7 @@ pub(super) fn die(
     }
     carried::clear(ents, env, target, carried);
     spawn_death_drops(env, victim_uuid, killer_uuid, pos, drops, experience);
-    create_wither_rose(level, ents, env, cx, pos, credit);
+    create_wither_rose(level, ents, env, cx, (target, pos), credit);
     let victim = if ents.store.detached(target) {
         None
     } else {
@@ -818,7 +818,7 @@ pub fn create_wither_rose(
     ents: &Entities,
     env: &mut Env<'_>,
     cx: &mut MobContext,
-    pos: Vec3,
+    (victim, pos): (EntityId, Vec3),
     killer: Option<EntityId>,
 ) {
     use soulshale_data::block::ids;
@@ -834,6 +834,7 @@ pub fn create_wither_rose(
     if env.rules.bool(Rule::MOB_GRIEFING)
         && level.block(block_pos).is_air()
         && crate::block::place::can_survive(env.data, rose, block_pos, level)
+        && crate::block::hook_events::entity_may_form(level, ents, victim, block_pos, rose)
     {
         cx.actions.push(super::super::WorldAction::SetBlock(
             block_pos,

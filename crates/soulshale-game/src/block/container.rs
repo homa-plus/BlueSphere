@@ -386,13 +386,13 @@ fn menu_provider_for(
     match kind {
         Kind::Chest | Kind::TrappedChest => {
             if !matches!(level.block_entity(pos), Some(BlockEntity::Container(_)))
-                || chest_blocked(level, pos)
+                || chest_blocked(level, &level.entities, pos)
             {
                 return None;
             }
             match double_chest_partner(level, state, pos) {
                 Some(other) => {
-                    if chest_blocked(level, other) {
+                    if chest_blocked(level, &level.entities, other) {
                         return None;
                     }
                     // `FIRST` (the right half) holds slots 0–26.
@@ -613,17 +613,9 @@ fn clockwise(d: Direction) -> Direction {
     }
 }
 
-/// `ChestBlock.isChestBlockedAt`: a redstone conductor or a sitting cat above.
-pub fn chest_blocked(level: &Level, pos: BlockPos) -> bool {
-    chest_blocked_with(level, &level.entities, pos)
-}
-
-/// [`chest_blocked`] with the entities `ents` (a mob's tick holds them).
-pub(crate) fn chest_blocked_with(
-    level: &Level,
-    ents: &crate::state::Entities,
-    pos: BlockPos,
-) -> bool {
+/// `ChestBlock.isChestBlockedAt`: a redstone conductor or a sitting cat above. `ents` are the
+/// entities of `level`, which a mob's tick and events hold apart from it.
+pub fn chest_blocked(level: &Level, ents: &crate::state::Entities, pos: BlockPos) -> bool {
     let above = pos.above();
     Level::is_redstone_conductor(level.block(above)) || cat_sitting_on(ents, pos)
 }

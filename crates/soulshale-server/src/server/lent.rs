@@ -830,7 +830,8 @@ impl LentWorlds<'_> {
             worlds.with(home as usize, |w| {
                 let level = w.level_mut();
                 let id = level.entities.player_by_uuid(player)?;
-                let open = open_container(level, id).is_some_and(|m| m.session == session);
+                let open =
+                    open_container(&level.entities, id).is_some_and(|m| m.session == session);
                 Some(open && close_for(level, id))
             })
         })

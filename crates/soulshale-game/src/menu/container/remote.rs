@@ -212,7 +212,7 @@ impl Binding {
     /// no close packet back, and the close event names the player as the cause.
     pub fn close_in(&self, home: &mut Level, by_client: bool) {
         if let Some(player) = home.entities.player_by_uuid(self.viewer)
-            && super::open_container(home, player)
+            && super::open_container(&home.entities, player)
                 .is_some_and(|m| m.remote.is_some() && m.session == self.session)
         {
             if by_client {

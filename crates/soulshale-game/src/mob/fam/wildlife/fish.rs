@@ -755,7 +755,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     fill_held_unlimited(ix.ents, ix.env, ix.player, ix.hand, bucket);
     crate::mob::tame::drop_leash(ix.ents, ix.env, ix.target, true);
     if let Some(m) = ix.ents.mob_mut(ix.target) {
-        m.removed = true;
+        m.remove_for(crate::gameplay_actions::remove_cause::PICKUP);
     }
     ix.cx.discarded.push(ix.target);
     Interaction::Success

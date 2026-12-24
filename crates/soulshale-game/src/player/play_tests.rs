@@ -20,12 +20,21 @@ use crate::player::world::{PlayLevel, SoundSource};
 
 /// A stone floor at y = -1 and air above.
 #[derive(Default)]
-struct TestLevel {
-    world: Option<Box<Level>>,
+pub(super) struct TestLevel {
+    pub(super) world: Option<Box<Level>>,
     changed: HashMap<BlockPos, BlockState>,
     sounds: Vec<u16>,
     outside_border: bool,
     seeds: crate::seeds::Seeds,
+}
+
+impl TestLevel {
+    pub(super) fn of(level: Level) -> Self {
+        TestLevel {
+            world: Some(Box::new(level)),
+            ..TestLevel::default()
+        }
+    }
 }
 
 impl PlayLevel for TestLevel {
@@ -34,6 +43,10 @@ impl PlayLevel for TestLevel {
     }
     fn level_mut(&mut self) -> Option<&mut Level> {
         self.world.as_deref_mut()
+    }
+    fn hook_world(&self) -> crate::hooks::HookWorld<'_> {
+        self.level()
+            .map_or(crate::hooks::HookWorld::NONE, crate::hooks::HookWorld::of)
     }
     fn seeds(&self) -> &crate::seeds::Seeds {
         &self.seeds
@@ -116,7 +129,7 @@ impl PacketSink for Sink {
     }
 }
 
-fn actor(data: Option<&soulshale_gamedata::GameData>, game_mode: GameMode) -> Actor {
+pub(super) fn actor(data: Option<&soulshale_gamedata::GameData>, game_mode: GameMode) -> Actor {
     Actor {
         entity: None,
         first_tick: false,
@@ -159,7 +172,7 @@ fn with_ctx(
 }
 
 /// [`with_ctx`] with plugin hooks.
-fn with_hooks(
+pub(super) fn with_hooks(
     game_data: Option<&soulshale_gamedata::GameData>,
     level: &mut TestLevel,
     game_mode: GameMode,

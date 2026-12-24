@@ -444,7 +444,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
                 let time = s.trap_time;
                 s.trap_time += 1;
                 if time >= 18_000 {
-                    m.removed = true;
+                    m.remove_for(crate::gameplay_actions::remove_cause::DESPAWN);
                 }
             }
         }

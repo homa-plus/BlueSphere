@@ -263,11 +263,25 @@ pub fn add_to_entity_by(
 /// effect first while plugins listen; the sync follows with the entity's next tick. Returns
 /// whether any effect was removed.
 pub fn remove_queued(ents: &mut Entities, id: EntityId, only: Option<MobEffect>) -> bool {
+    remove_bare(ents, id, only, active::effect_cause::COMMAND)
+}
+
+/// `removeEffect(effect, cause)` (`effect_cause`) on a player or mob outside its tick, as
+/// [`remove_queued`].
+pub fn remove_detached_by(
+    ents: &mut Entities,
+    id: EntityId,
+    effect: MobEffect,
+    cause: u32,
+) -> bool {
+    remove_bare(ents, id, Some(effect), cause)
+}
+
+fn remove_bare(ents: &mut Entities, id: EntityId, only: Option<MobEffect>, cause: u32) -> bool {
     let Some(kind) = ents.store.get(id).map(|e| e.kind()) else {
         return false;
     };
     let gate = bare::Gate::of(ents, id, None);
-    let cause = active::effect_cause::COMMAND;
     let remove = |host: &mut dyn EffectHost| match only {
         Some(effect) => active::remove_by(host, effect, cause),
         None => active::clear_by(host, cause),

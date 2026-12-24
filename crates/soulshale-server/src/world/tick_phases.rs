@@ -141,14 +141,7 @@ impl ServerWorld {
         let Some(before) = before else {
             return;
         };
-        let moves: Vec<(u128, [f64; 3], [f64; 3])> = self
-            .player_positions()
-            .into_iter()
-            .filter_map(|(uuid, to)| {
-                let (_, from) = before.iter().find(|(u, _)| *u == uuid)?;
-                (*from != to).then_some((uuid, *from, to))
-            })
-            .collect();
+        let moves = moves(&before, self.player_positions());
         lap!(self, NetworkIn);
         let plugins = ctx.global.plugin.plugins.clone();
         let frame = Arc::clone(&self.frame);
@@ -625,5 +618,35 @@ pub(crate) fn republish(
     match player {
         Some(uuid) => entities.player_by_uuid(uuid).into_iter().for_each(publish),
         None => entities.all_players().for_each(|(id, _)| publish(id)),
+    }
+}
+
+/// The players of `now`, in its order, that are not where `before` has them: `(player, from,
+/// to)`. Who is not in `before` came during the packets and did not move.
+fn moves(
+    before: &[(u128, [f64; 3])],
+    now: Vec<(u128, [f64; 3])>,
+) -> Vec<(u128, [f64; 3], [f64; 3])> {
+    let from: soulshale_base::hash::FxHashMap<u128, [f64; 3]> = before.iter().copied().collect();
+    now.into_iter()
+        .filter_map(|(uuid, to)| {
+            let from = *from.get(&uuid)?;
+            (from != to).then_some((uuid, from, to))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn moves_name_who_changed_its_place_in_the_players_order() {
+        let at = |x: f64| [x, 64.0, 0.0];
+        let before = [(1, at(1.0)), (2, at(2.0)), (3, at(3.0)), (4, at(4.0))];
+        // 2 left, 5 came, 1 stands still.
+        let now = vec![(4, at(4.5)), (1, at(1.0)), (5, at(5.0)), (3, at(3.5))];
+        assert_eq!(
+            super::moves(&before, now),
+            [(4, at(4.0), at(4.5)), (3, at(3.0), at(3.5))]
+        );
     }
 }

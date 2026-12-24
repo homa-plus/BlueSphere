@@ -244,16 +244,15 @@ impl AntiXray {
     pub(crate) fn reveal(
         &self,
         chunks: &Chunks,
-        changes: &[BlockPos],
+        changes: impl Iterator<Item = BlockPos>,
         changed: &mut FxHashMap<SectionPos, soulshale_game::level::SectionChanges>,
     ) {
         let mut seen: FxHashSet<BlockPos> = changed
             .values()
             .flat_map(soulshale_game::level::SectionChanges::positions)
-            .copied()
             .collect();
         let r = self.radius;
-        for &center in changes {
+        for center in changes {
             if center.y.saturating_sub(r) >= self.max_y {
                 continue;
             }
@@ -498,7 +497,6 @@ pub(crate) mod tests {
         let updates: Vec<BlockPos> = changed
             .values()
             .flat_map(soulshale_game::level::SectionChanges::positions)
-            .copied()
             .collect();
         assert!(updates.contains(&covered));
         assert!(updates.contains(&near));
@@ -525,7 +523,7 @@ pub(crate) mod tests {
             changed
                 .values()
                 .flat_map(soulshale_game::level::SectionChanges::positions)
-                .all(|p| *p == covered)
+                .all(|p| p == covered)
         );
     }
 }

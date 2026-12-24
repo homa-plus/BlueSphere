@@ -779,5 +779,5 @@ pub fn thunder_hit(
         combust(entity, player, env, 160, Combuster::Entity(bolt));
     }
     let source = DamageSource::of(env.types.lightning_bolt);
-    hurt(entity, player, env, source, 5.0);
+    hurt_shown_by(entity, player, env, source, 5.0, bolt);
 }

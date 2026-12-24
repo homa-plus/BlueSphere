@@ -48,8 +48,11 @@ impl Entities {
     /// or a plugin removed it. A projectile becomes an item only when it is picked up
     /// (`PICKUP`); one that drops itself notes it before ([`Entities::note_remains`]).
     fn leaves_nothing(&self, id: EntityId, cause: u32) -> bool {
-        use crate::gameplay_actions::remove_cause::{DISCARD, EXPLODE, HIT, PLUGIN};
-        matches!(cause, HIT | EXPLODE | PLUGIN) || cause == DISCARD && self.is_projectile(id)
+        use crate::gameplay_actions::remove_cause::{
+            DESPAWN, DISCARD, EXPLODE, HIT, OUT_OF_WORLD, PLUGIN,
+        };
+        matches!(cause, HIT | EXPLODE | PLUGIN)
+            || matches!(cause, DISCARD | DESPAWN | OUT_OF_WORLD) && self.is_projectile(id)
     }
 
     /// Notes whether something of the entity `id`, which goes now, is `elsewhere`: an item, a

@@ -24,8 +24,9 @@
 //!   request
 //!   for more than a waiting owner can lend (the whole world while it holds the view of a
 //!   step) from a thread that owner waits for, directly or through others' waits (a ring of
-//!   worlds), is declined the same way ([`Refused::Cycle`]). A world lent to a thread that is
-//!   between its calls is no such wait: its lender takes it back.
+//!   worlds), is declined the same way ([`Refused::Cycle`]), once every thread of the cycle
+//!   sleeps in its wait. A world lent to a thread that is between its calls is no such wait: its
+//!   lender takes it back.
 //! - **Lock holders help.** An owner that waits for a lock whose holder waits for it and that
 //!   cannot serve the holder hands its own call to the holder ([`owner_wait_or_help`],
 //!   [`offer_help`]): the holder runs it nested at its next wait, under the lock it holds, and

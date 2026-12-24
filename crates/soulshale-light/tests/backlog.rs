@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_base::{BlockPos, ChunkPos, SectionPos};
+use soulshale_chunk::SectionWrite;
 use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::slots::{
     ChunkStatus, ChunkStore, FlatGenerator, LightEngine, MemoryStore, Neighbours, ProtoChunk,
@@ -143,13 +144,13 @@ impl World {
             ids::OAK_LEAVES.default_state().0,
             ids::SEA_LANTERN.default_state().0,
         );
+        let mut write = SectionWrite::default();
         for pos in area(0) {
             for section in SECTIONS {
                 let new = |index| Some(if index == 77 { lantern } else { leaves });
-                assert!(
-                    self.chunks
-                        .set_section_blocks(pos, section, new, |_, _, _| {})
-                );
+                let section = SectionPos::new(pos.x, section, pos.z);
+                let changed = self.chunks.set_section_blocks(section, new, &mut write);
+                assert_eq!(changed, Some(4096));
             }
         }
     }

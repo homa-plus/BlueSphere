@@ -126,6 +126,8 @@ pub mod server_ping;
 mod slot_moves;
 #[cfg(test)]
 mod spawn_query_tests;
+#[cfg(test)]
+mod split_reads_tests;
 mod stored_writes;
 pub mod structure_hook;
 mod structures;
@@ -738,10 +740,7 @@ impl<'a> LevelView<'a> {
                 .player
                 .filter(|(uuid, _)| *uuid == player)
                 .map(|(_, inventory)| inventory)
-                .or_else(|| {
-                    let entities = &self.level_mut.as_deref()?.entities;
-                    entities.acting_inventory(player)
-                }),
+                .or_else(|| ReadWorld::entities(self).ok()?.acting_inventory(player)),
         }
     }
 

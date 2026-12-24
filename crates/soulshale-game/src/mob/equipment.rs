@@ -726,7 +726,7 @@ pub fn take(t: &mut Tick<'_, '_>, item: EntityId, amount: i32) {
         None => return,
     };
     if empty {
-        t.cx.discarded.push(item);
+        t.cx.discard_for(item, crate::gameplay_actions::remove_cause::PICKUP);
     } else if let Some(mut e) = t.ents.store.get_mut(item) {
         e.mark_data_dirty();
     }

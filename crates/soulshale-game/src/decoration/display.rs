@@ -24,6 +24,7 @@ use crate::entity_data::serializer;
 use crate::item::ItemStack;
 use crate::mob::animal::Interaction as Result;
 use crate::state::Entities;
+use crate::state::Level;
 use crate::state::context::Env;
 
 /// Whether `kind` is a display entity.
@@ -443,6 +444,7 @@ pub fn interaction_data(w: &mut DataWriter<'_>, i: &Interaction) {
 /// `Interaction.skipAttackInteraction`: the attack is recorded; without a response the attack
 /// ends here. Returns whether it ends.
 pub fn attack_interaction(
+    level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
     player: EntityId,
@@ -452,6 +454,12 @@ pub fn attack_interaction(
         return true;
     };
     let time = env.game_time;
+    // The plugins' damage event of 1 names the player; cancelled, nobody attacked.
+    let source = crate::state::damage::DamageSource::shown_by(env.types.generic, player);
+    let Some(taken) = crate::mob::combat::plugin_damage(Some(level), ents, env, id, &source, 1.0)
+    else {
+        return true;
+    };
     let Some(DecorData::Interaction(i)) = ents.decor_mut(id).map(|d| &mut d.data) else {
         return true;
     };
@@ -465,9 +473,8 @@ pub fn attack_interaction(
     if crate::advancements::view::listens(ents, player, kind)
         && let Some(target) = crate::advancements::view::snapshot(env.data, ents, id)
     {
-        let source = crate::state::damage::DamageSource::of(env.types.generic);
         let damage = crate::advancements::view::damage_event(
-            env.data, ents, env.types, &source, 1.0, 1.0, false,
+            env.data, ents, env.types, &source, 1.0, taken, false,
         );
         if let Some(p) = ents.player_mut(player) {
             p.advancements.trigger(

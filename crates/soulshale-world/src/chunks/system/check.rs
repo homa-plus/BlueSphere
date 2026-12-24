@@ -1,5 +1,7 @@
 //! Checking queued chunks: the next step of a chunk runs once its neighbours are ready.
 
+use std::sync::Arc;
+
 use soulshale_base::{ChunkPos, jcast};
 use soulshale_chunk::ChunkStatus;
 use soulshale_chunk::slots::{Priority, RecordKey, StoreOp};
@@ -320,11 +322,17 @@ impl ChunkSystem {
         if self.recent_unloads.take(port.tick(), pos) {
             self.waste.reloaded += 1;
         }
-        if let Some(encoding) = port.encoding(pos) {
-            // A save being encoded answers the load; a full chunk goes to the world.
-            let full = encoding.status == ChunkStatus::Full;
+        if let Some(mut encoding) = port.encoding(pos) {
+            // A save being encoded answers the load; a full chunk goes to the world, unless it
+            // still has to be lit, like one from the store.
+            let mut full = encoding.status == ChunkStatus::Full;
             if let Some(holder) = self.protos.get_mut(&pos) {
                 holder.light_read = encoding.status >= ChunkStatus::InitializeLight;
+                holder.retrogen = encoding.biome_retrogen;
+                if ProtoHolder::lights_again(&encoding) {
+                    holder.light_again(Arc::make_mut(&mut encoding));
+                    full = false;
+                }
                 holder.chunk = Some(encoding);
                 holder.saved.entities_stored = true;
                 holder.touch(pos, port);

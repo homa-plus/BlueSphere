@@ -141,6 +141,11 @@ flowchart TD
   slots, which lends only the player's inventory. That menu's tick applies both queues at once
   (`LentWorlds::tick_menus`). A taking write does not move: the later writes of its callback stay
   here and could not be dropped with it (no dupes).
+- **Whose write it is.** A write applies when no callback of its plugin runs, so it carries its
+  `context::Caller`: the plugin, its build and the callback. World functions ask for them with
+  `api::calling_plugin_id`, never for the plugin whose code the thread runs. What a write registers
+  for its plugin (a chunk ticket) it leaves out when `api::calling_build_stopped`: the plugin was
+  turned off, restarted or reloaded in between, and the server dropped its registrations.
 - **Why this is safe.** The step that fired the event finishes on the state it started with, as
   every entity's step does under Rule 1. No hook site needs re-validation code, and a write can
   never break the invariants of the code that is suspended in the event.
@@ -332,7 +337,10 @@ flowchart TD
   request from a thread that waits for the owner through a chain of waits of worlds alone
   (`cycle`), and a request of plugin code in a chunk job of the world to that world while it
   waits for a synchronous chunk load (`generator`); generator code of another world's job waits
-  for the owner's next safe point, as the load does not wait for it. The gate counts
+  for the owner's next safe point, as the load does not wait for it. A `cycle` is one only while
+  every thread of it sleeps in its wait and nothing woke it: a chain that passes a call about to
+  end, or a world about to be lent, declines nothing. In a cycle with a call for a whole world
+  that one is declined, not a write a step's view would queue. The gate counts
   declined calls by reason per plugin and warns at every power of two, with the reason, the
   plugin and the subject. A declined read is answered from what the world publishes for every
   thread when that answers it (its spawn, as Paper reads it from any thread); a callback that
@@ -485,7 +493,7 @@ microseconds.
 | Hook kind (sweep rows) | Examples | Way |
 |---|---|---|
 | Block updates and redstone (1) | BlockRedstone, BlockPhysics | L (`LentLevel`): the site goes on with the state it read, as Vanilla does, but leaves a block alone that was dropped in the event (measured on Paper 26.4.1: a lamp broken with its drops in its own physics event is placed again, so there are two). BlockPhysics also comes for the changed block itself, between its neighbour updates and its neighbours' shape updates, and for a plant that cannot stay; W for the changed block when a different block is set without neighbour updates outside `/setblock` and `/fill` (a part of a larger change may hold blocks it read before). A batch of physics events ends after a handler's write, so the write's own updates run first. While stacks are between two places (`Level::while_moving_items`: comparator updates of a container that changes, a dispenser's behaviour, a placed container before its contents, the blocks a piston moves, a jumping dragon egg, a golem's or wither's pattern) and for entities W |
-| Scheduled ticks, pistons, explosions, game events (1, 2) | BlockPistonExtend, EntityExplode | W, applied after the scheduled tick or block event with its cascade; dispensing, pistons and explosions lend the level (L), and the blocks to move or destroy are read again after the event |
+| Scheduled ticks, pistons, explosions, game events (1, 2) | BlockPistonExtend, EntityExplode | W, applied after the scheduled tick or block event with its cascade; dispensing, pistons and explosions lend the level (L), and the blocks to move or destroy are read again after the event; the blocks an ender dragon flies through come as EntityExplode right after its tick, once the entities are back in the level |
 | Growth, spread, fade, fluid flow (3) | BlockGrow, BlockSpread, BlockFromTo | Leaf decay and burning blocks L, the block is read again after the event; the others chunk plugin data L and everything else W: the game writes the same block right after the event, as on Paper |
 | Chunk loads | ChunkLoad, ChunkPopulate | L (`LentWrites::World`) from the chunk runtime, between ticks and loads a plugin asks for (its task or a lent level), as on Paper; a synchronous load inside a running game action (block physics, fluids, travel) lends chunk plugin data only, everything else W |
 | Loot of a container | LootGenerate | L for its plugin data, the slots of that container and the inventory of the player who opens it (`LentWrites::Slots`), which are read again after the event; everything else W |

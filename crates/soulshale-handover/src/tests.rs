@@ -309,6 +309,91 @@ fn an_idle_lease_on_the_way_is_no_cycle() {
     assert_eq!(refused, 0, "of {ROUNDS} calls");
 }
 
+/// Runs `calls` (its index, the slots) as the owners of three worlds, each holding only the view
+/// of a step; how many calls were refused.
+fn refused_in_a_ring(calls: fn(usize, &[Slot<Log>]) -> usize) -> usize {
+    let slots: Arc<[_; 3]> = Arc::new(["a", "b", "c"].map(Slot::<Log>::new));
+    let done = Arc::new([const { AtomicBool::new(false) }; 3]);
+    let threads = [0, 1, 2].map(|i| {
+        let (slots, done) = (Arc::clone(&slots), Arc::clone(&done));
+        spawn(move || {
+            let _owned = slots[i].own();
+            let mut world = Vec::new();
+            let refused = slots[i].hold(&mut world, false, || calls(i, &slots[..]));
+            end_leases();
+            done[i].store(true, Ordering::Release);
+            while !done.iter().all(|d| d.load(Ordering::Acquire)) {
+                slots[i].serve(&mut world, true);
+                std::thread::yield_now();
+            }
+            refused
+        })
+    });
+    threads.map(|t| t.join().expect("owner")).iter().sum()
+}
+
+/// Owners that each lend the view of their step while they wait for the next one: a borrower
+/// that ends its call and asks for another world is on no cycle, however the lender's look at
+/// the wait chain falls between the two. No call is declined.
+#[test]
+fn a_call_that_ended_while_its_lender_looked_is_no_cycle() {
+    const ROUNDS: usize = if cfg!(miri) { 4 } else { 20_000 };
+    let refused = refused_in_a_ring(|i, slots| {
+        let calls = (0..ROUNDS).flat_map(|_| [(i + 1) % 3, (i + 2) % 3]);
+        calls
+            .filter(|&at| slots[at].call(false, |_, _| ()).is_err())
+            .count()
+    });
+    assert_eq!(refused, 0);
+}
+
+/// A call that uses a lent world asks for another one (a listener of what the call fired), whose
+/// owner waits for the lent one: that owner lends its view meanwhile, so the call ends and
+/// nothing is declined.
+#[test]
+fn a_nested_call_whose_owner_can_lend_is_no_cycle() {
+    const ROUNDS: usize = if cfg!(miri) { 4 } else { 20_000 };
+    let refused = refused_in_a_ring(|i, slots| {
+        let mut refused = 0;
+        for _ in 0..ROUNDS {
+            refused += match i {
+                0 => usize::from(slots[1].call(false, |_, _| ()).is_err()),
+                1 => usize::from(slots[2].call(false, |_, _| ()).is_err()),
+                _ => slots[1]
+                    .call(false, |_, _| slots[0].call(false, |_, _| ()).is_err())
+                    .map_or(1, usize::from),
+            };
+            end_leases();
+        }
+        refused
+    });
+    assert_eq!(refused, 0);
+}
+
+/// The nested call needs the other owner's whole world, which has only the view of its step: a
+/// real cycle. The call for the whole world is declined, never the one a view answers.
+#[test]
+fn a_cycle_declines_the_call_for_the_whole_world() {
+    const ROUNDS: usize = if cfg!(miri) { 4 } else { 5_000 };
+    let refused = refused_in_a_ring(|i, slots| {
+        let mut refused = 0;
+        for _ in 0..ROUNDS {
+            let result = match i {
+                0 => slots[1].call(false, |_, _| ()),
+                1 => Ok(()),
+                _ => slots[1].call(false, |_, _| {
+                    let whole = slots[0].call(true, |_, _| ());
+                    assert!(matches!(whole, Ok(()) | Err(Refused::Cycle)), "{whole:?}");
+                }),
+            };
+            refused += usize::from(result.is_err());
+            end_leases();
+        }
+        refused
+    });
+    assert_eq!(refused, 0);
+}
+
 /// A lock whose waiters keep serving, as the plugin lock is.
 #[derive(Default)]
 struct TestLock {

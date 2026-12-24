@@ -37,6 +37,8 @@ use crate::world::{Execution, ScenarioWorld, SectionRead};
 
 mod drops;
 mod folder;
+#[cfg(test)]
+mod mob_details_tests;
 mod settle;
 mod stores;
 #[cfg(test)]

@@ -21,7 +21,7 @@ use crate::inventory::Drop;
 use crate::item::ItemStack;
 use crate::menu::{ClickContext, MenuSlots};
 use crate::sink::PacketSink;
-use crate::state::Level;
+use crate::state::{Entities, Level};
 
 pub use crate::state::menu::container::plugin::{SharedContainer, SharedItems};
 
@@ -482,10 +482,10 @@ pub fn set_own_offers(
 
 /// The offers of the player's open plugin merchant menu with their uses; `None` without one.
 pub fn own_offers(
-    level: &Level,
+    ents: &Entities,
     player: EntityId,
 ) -> Option<soulshale_gamedata::trading::MerchantOffers> {
-    let menu = super::open_container(level, player)?;
+    let menu = super::open_container(ents, player)?;
     menu.merchant.own.as_deref().cloned()
 }
 
@@ -569,22 +569,30 @@ pub fn craft_prepare_now(
 }
 
 /// The stack in a slot of a player's open menu (its inventory menu when no container is
-/// open); `None` when the player is not in the level or the menu has no such slot.
-pub fn open_menu_item(level: &Level, player: EntityId, slot: usize) -> Option<ItemStack> {
-    let inv = &level.entities.player(player)?.inventory;
+/// open); `None` when the player is not in the level or the menu has no such slot. `ents` are
+/// the entities of `level`, which an event may lend apart from it.
+pub fn open_menu_item(
+    level: &Level,
+    ents: &Entities,
+    player: EntityId,
+    slot: usize,
+) -> Option<ItemStack> {
+    let inv = &ents.player(player)?.inventory;
     match inv.container.as_deref() {
         Some(menu) if slot < menu.kind.container_slots() && menu.shared.is_some() => {
             menu.shared.as_ref().and_then(|s| s.get(slot))
         }
-        Some(menu) => (slot < menu.slot_count()).then(|| slot_item(menu, inv, level, slot).clone()),
+        Some(menu) => {
+            (slot < menu.slot_count()).then(|| slot_item(menu, inv, (level, ents), slot).clone())
+        }
         None => (slot < inv.slot_count()).then(|| MenuSlots::item(inv, slot).clone()),
     }
 }
 
 /// The number of slots of a player's open menu (its inventory menu when no container is
 /// open); `None` when the player is not in the level.
-pub fn open_menu_size(level: &Level, player: EntityId) -> Option<usize> {
-    let inv = &level.entities.player(player)?.inventory;
+pub fn open_menu_size(ents: &Entities, player: EntityId) -> Option<usize> {
+    let inv = &ents.player(player)?.inventory;
     Some(match inv.container.as_deref() {
         Some(menu) => menu.slot_count(),
         None => inv.slot_count(),
@@ -647,8 +655,8 @@ pub fn set_title(level: &mut Level, player: EntityId, title: Component) -> Optio
 
 /// The stack on a player's cursor (its open menu's carried stack); `None` when the player is
 /// not in the level.
-pub fn cursor(level: &Level, player: EntityId) -> Option<ItemStack> {
-    Some(level.entities.player(player)?.inventory.carried().clone())
+pub fn cursor(ents: &Entities, player: EntityId) -> Option<ItemStack> {
+    Some(ents.player(player)?.inventory.carried().clone())
 }
 
 /// `HumanEntity.setItemOnCursor`: the open menu's carried stack, sent at once

@@ -83,7 +83,33 @@ pub fn set_block_and_update(
 /// otherwise). `true` when no plugin listens.
 #[inline]
 pub fn may_ignite(level: &Level, pos: BlockPos, cause: u32, entity: u128, player: u128) -> bool {
-    match level.hooks_for(crate::hooks::EventKind::BlockIgnite) {
+    let world = crate::hooks::HookWorld::of(level);
+    ignite_event(level, world, pos, cause, entity, player)
+}
+
+/// [`may_ignite`] in the tick of the entity `entity`, with `entities` taken out of `level`.
+#[inline]
+pub fn entity_may_ignite(
+    level: &Level,
+    entities: &crate::state::Entities,
+    pos: BlockPos,
+    cause: u32,
+    entity: u128,
+) -> bool {
+    let world = crate::hooks::HookWorld::split(level, entities);
+    ignite_event(level, world, pos, cause, entity, 0)
+}
+
+#[inline]
+fn ignite_event(
+    level: &Level,
+    world: crate::hooks::HookWorld<'_>,
+    pos: BlockPos,
+    cause: u32,
+    entity: u128,
+    player: u128,
+) -> bool {
+    match level.hooks_for(EventKind::BlockIgnite) {
         None => true,
         Some(hooks) => {
             let mut ev = Event {
@@ -92,9 +118,9 @@ pub fn may_ignite(level: &Level, pos: BlockPos, cause: u32, entity: u128, player
                 entity,
                 player,
                 state: Some(level.block(pos)),
-                ..Event::new(crate::hooks::EventKind::BlockIgnite)
+                ..Event::new(EventKind::BlockIgnite)
             };
-            hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
+            hooks.event(world, &mut ev);
             !ev.cancelled
         }
     }
@@ -155,6 +181,29 @@ pub fn fire(level: &Level, kind: EventKind, build: impl FnOnce(Event) -> Event) 
 #[inline]
 pub fn passes(level: &Level, kind: EventKind, build: impl FnOnce(Event) -> Event) -> bool {
     fire(level, kind, build).is_none_or(|ev| !ev.cancelled)
+}
+
+/// `ENTITY_BLOCK_FORM` (Bukkit's `EntityBlockFormEvent`): whether plugins let the entity `id` of
+/// `entities` form `state` at `pos` (a snow golem's snow, the rose of the wither's victim).
+pub fn entity_may_form(
+    level: &Level,
+    entities: &crate::state::Entities,
+    id: soulshale_world::entity::EntityId,
+    pos: BlockPos,
+    state: BlockState,
+) -> bool {
+    let Some(hooks) = level.hooks_for(EventKind::EntityBlockForm) else {
+        return true;
+    };
+    let mut ev = Event {
+        pos,
+        key: state_text(level.block(pos)),
+        state: Some(state),
+        entity: entities.store.get(id).map_or(0, |e| e.uuid()),
+        ..Event::new(EventKind::EntityBlockForm)
+    };
+    hooks.event(crate::hooks::HookWorld::split(level, entities), &mut ev);
+    !ev.cancelled
 }
 
 /// [`fire`] of an event in the middle of block updates about `state` at `pos`: the handlers get

@@ -13,8 +13,10 @@ pub trait ServerHost: api::Server {
     /// unknown or unloaded world. A task that cannot run any more (the world unloads, the
     /// server stops) is dropped unrun.
     fn run_on_world(&self, world: u32, task: WorldTask) -> bool;
-    /// A plugin was disabled: the server drops what it holds for it (chunk tickets).
-    fn plugin_disabled(&self, plugin: &str);
+    /// A plugin was disabled, or its next build is about to load: the server drops what it holds
+    /// for it (recipes, grants, chunk tickets, client views and so on). `plugin` is its id,
+    /// `number` its [`api::Caller::number`].
+    fn plugin_disabled(&self, plugin: &str, number: u32);
     /// Whether a player is an operator (the fallback of permission checks).
     fn is_operator(&self, player: u128) -> bool;
     /// The index of an online player's world (task owners that follow a player).

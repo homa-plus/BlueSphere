@@ -32,6 +32,9 @@ pub struct Acting {
     /// Where the handlers teleported the player: its entity is there already, its connection
     /// follows (`apply_moves`).
     pub(crate) moved: Vec<Place>,
+    /// The acting player around this one: a handler of its event made this one act
+    /// (`Player.breakBlock`).
+    pub(crate) outer: Option<Box<Acting>>,
 }
 
 impl LentStats for Mutex<StatsCounter> {
@@ -49,6 +52,25 @@ impl LentStats for Mutex<StatsCounter> {
 }
 
 impl Acting {
+    /// This player and those around it, from the inside.
+    fn chain(&self) -> impl Iterator<Item = &Self> {
+        std::iter::successors(Some(self), |a| a.outer.as_deref())
+    }
+
+    /// The acting player `matches` among this one and those around it.
+    pub(crate) fn find(&self, matches: impl Fn(&Self) -> bool) -> Option<&Self> {
+        self.chain().find(|a| matches(a))
+    }
+
+    /// [`Self::find`], to change.
+    pub(crate) fn find_mut(&mut self, matches: impl Fn(&Self) -> bool) -> Option<&mut Self> {
+        let mut at = self;
+        while !matches(at) {
+            at = at.outer.as_deref_mut()?;
+        }
+        Some(at)
+    }
+
     pub(crate) fn attributes(&self) -> LentAttributes<'_> {
         LentAttributes {
             uuid: self.uuid,

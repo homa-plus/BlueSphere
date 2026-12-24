@@ -133,9 +133,11 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
         return;
     };
     // Above the build height plus 30: it bursts.
-    if pos.y > f64::from(t.level.max_y() + 30) {
+    if crate::mob::missile::too_high(t.level, pos) {
         burst(t, pos);
         discard(t);
+        t.cx.discard_causes
+            .insert(t.id, crate::gameplay_actions::remove_cause::OUT_OF_WORLD);
         return;
     }
     // `getOwner`: never a removed entity (then the charge flies on without an owner; the
@@ -384,7 +386,7 @@ pub fn explode_now(
         id,
     };
     burst(&mut t, pos);
-    t.cx.discarded.push(id);
+    t.cx.discard_for(id, crate::gameplay_actions::remove_cause::EXPLODE);
     true
 }
 
