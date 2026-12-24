@@ -14037,7 +14037,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 71
+#define SOUL_EVENTS_MINOR 72
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
