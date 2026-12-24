@@ -35,11 +35,20 @@ env:
 jobs:
   # Whether anything outside the unchecked paths changed: the pushed commits (from the previous
   # tip) or the pull request's merge commit against its base. Unknown ranges (a new branch, a
-  # force push, workflow_dispatch) count as changed. Only trees are fetched, no file contents.
+  # force push, workflow_dispatch) count as changed. Only trees are fetched, and the files the
+  # next steps hash.
+  # Then the Vanilla data the build extracts from Mojang's server jars (#213): the current version
+  # and the older ones of soulshale-multiversion. When the cache has no entry for this pipeline,
+  # this job extracts it once and saves it before the other jobs start, so they never fetch the
+  # jars, a JDK and ASM all at the same moment (rate limits); with the entry there it only looks
+  # it up. One job for both: every other job waits for it, and a second one costs another start.
+  # The key hashes what the cache entries of soulshale-datagen are keyed by (cache.rs: the
+  # pinned jars, the extractor sources without the goldens, the PIPELINE files), so a change to
+  # the code generation or a golden does not hold every job back (scripts/ci-lint.py checks it).
   changes:
-    name: Changed paths
+    name: Changed paths and Vanilla data
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     outputs:
       check: ${{ steps.diff.outputs.check }}
     steps:
@@ -47,7 +56,11 @@ jobs:
         with:
           fetch-depth: 2
           filter: blob:none
-          sparse-checkout: .github
+          sparse-checkout: |
+            .github
+            data
+            tools/extractor
+            crates/soulshale-datagen
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
@@ -77,62 +90,49 @@ jobs:
             done <<<"$files"
           fi
           echo "check=$check" | tee -a "$GITHUB_OUTPUT"
-
-  # The Vanilla data the build extracts from Mojang's server jars (#213): the current version and
-  # the older ones of soulshale-multiversion. When the cache has no entry for this pipeline, this
-  # job extracts it once and saves it before the other jobs start, so they never fetch the jars,
-  # a JDK and ASM all at the same moment (rate limits); with the entry there it only looks it up.
-  # The key hashes what the cache entries of soulshale-datagen are keyed by (cache.rs: the
-  # pinned jars, the extractor sources without the goldens, the PIPELINE files), so a change to
-  # the code generation or a golden does not hold every job back (scripts/ci-lint.py checks it).
-  vanilla-data:
-    name: Vanilla data
-    needs: changes
-    if: needs.changes.outputs.check == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: lookup
+        if: steps.diff.outputs.check == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/soulshale/vanilla-data
           key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
           lookup-only: true
       # A missing entry: the older one restored (its versions and pipeline may still match),
-      # the rest extracted, the whole entry saved.
+      # the rest extracted, the whole entry saved. That needs the whole checkout.
+      - if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
+        run: git sparse-checkout disable
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.lookup.outputs.cache-hit != 'true'
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
         with:
           path: ~/.cache/soulshale/vanilla-data
           key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
           restore-keys: vanilla-data-v2-
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.lookup.outputs.cache-hit != 'true'
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.rustup/toolchains/1.*
             ~/.rustup/update-hashes/1.*
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
-      - if: steps.lookup.outputs.cache-hit != 'true'
+      - if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
         run: rustup toolchain install --profile minimal
       # xtask and its crates through sccache (the other jobs build the same xtask): the
       # extraction starts without compiling them first.
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        if: steps.lookup.outputs.cache-hit != 'true'
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
         with:
           version: v0.19.0
       - name: Tools present
-        if: steps.lookup.outputs.cache-hit != 'true'
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
         run: bash scripts/ci-tools.sh sccache
       - name: Extract
-        if: steps.lookup.outputs.cache-hit != 'true'
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
         env:
           SCCACHE_GHA_ENABLED: "true"
           RUSTC_WRAPPER: sccache
         run: cargo xtask vanilla export "$RUNNER_TEMP/vanilla-data"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.lookup.outputs.cache-hit != 'true'
+        if: steps.diff.outputs.check == 'true' && steps.lookup.outputs.cache-hit != 'true'
         with:
           path: ~/.cache/soulshale/vanilla-data
           key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
@@ -200,7 +200,8 @@ jobs:
 
   clippy:
     name: Clippy
-    needs: vanilla-data
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -214,7 +215,7 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
-      # vanilla-data before this one starts.
+      # `changes` before this one starts.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/soulshale/vanilla-data
@@ -233,17 +234,18 @@ jobs:
 
   # The tests run in parallel jobs: the world generation goldens and the game and world crates
   # (menu fuzz and chunk level tests) in two parts each, the test harness (parity scenarios) in
-  # three parts and all other crates in two. Together they run every test of the workspace; the
+  # three parts and all other crates in three. Together they run every test of the workspace; the
   # doc tests and the codegen checks run in a job of their own.
   test:
-    name: Tests (all other crates ${{ matrix.slice }}/2)
-    needs: vanilla-data
+    name: Tests (all other crates ${{ matrix.slice }}/3)
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        slice: [1, 2]
+        slice: [1, 2, 3]
     env:
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: sccache
@@ -258,7 +260,7 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
-      # vanilla-data before this one starts.
+      # `changes` before this one starts.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/soulshale/vanilla-data
@@ -289,7 +291,7 @@ jobs:
         run: >-
           cargo nextest run --workspace --exclude soulshale-worldgen --exclude soulshale-game
           --exclude soulshale-world --exclude soulshale-test --all-features --locked --profile ci
-          --no-tests=warn --partition slice:${{ matrix.slice }}/2
+          --no-tests=warn --partition slice:${{ matrix.slice }}/3
       # The micro benchmarks (`[[bench]]` targets on tools/microbench) run every routine once, so
       # they keep compiling and working; the same flags as the tests, so nothing builds twice.
       - name: Micro benchmarks (smoke run)
@@ -324,7 +326,8 @@ jobs:
 
   test-game:
     name: Tests (game and world ${{ matrix.slice }}/2)
-    needs: vanilla-data
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -345,7 +348,7 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
-      # vanilla-data before this one starts.
+      # `changes` before this one starts.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/soulshale/vanilla-data
@@ -387,10 +390,11 @@ jobs:
 
   # The parity scenarios in three parts side by side (SOULSHALE_SCENARIO_SHARD: every third
   # scenario in name order, so the parts together run all of them). Part 1 also runs the other
-  # tests of the harness, parts 2 and 3 only the parity test binary.
+  # tests of the harness, part 3, the shortest, its micro benchmarks.
   test-parity:
     name: Tests (parity scenarios ${{ matrix.shard }}/3)
-    needs: vanilla-data
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -419,7 +423,7 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
-      # vanilla-data before this one starts.
+      # `changes` before this one starts.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/soulshale/vanilla-data
@@ -454,7 +458,7 @@ jobs:
           cargo nextest run -p soulshale-test --all-features --locked --profile ci --no-tests=warn
           --config 'profile.dev.package.soulshale-world.opt-level=1' -E '${{ matrix.filter }}'
       - name: Micro benchmarks (smoke run)
-        if: matrix.shard == 1
+        if: matrix.shard == 3
         run: >-
           cargo test --bench '*' -p soulshale-test --all-features --locked
           --config 'profile.dev.package.soulshale-world.opt-level=1'
@@ -466,7 +470,8 @@ jobs:
 
   codegen:
     name: Doc tests and codegen
-    needs: vanilla-data
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -483,7 +488,7 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
-      # vanilla-data before this one starts.
+      # `changes` before this one starts.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/soulshale/vanilla-data
@@ -530,7 +535,8 @@ jobs:
   # the tests.
   portability:
     name: Portability (wasm32-wasip1-threads, Windows)
-    needs: vanilla-data
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -556,7 +562,7 @@ jobs:
           test -x "$bin/llvm-ar" || { echo "::error::llvm-ar missing in $bin"; exit 1; }
           echo "$bin" >> "$GITHUB_PATH"
       # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
-      # vanilla-data before this one starts.
+      # `changes` before this one starts.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/soulshale/vanilla-data
@@ -602,7 +608,8 @@ jobs:
 
   test-worldgen:
     name: Tests (world generation ${{ matrix.part }})
-    needs: vanilla-data
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -630,7 +637,7 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
-      # vanilla-data before this one starts.
+      # `changes` before this one starts.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/soulshale/vanilla-data
@@ -672,10 +679,12 @@ jobs:
   # profile (the release profile without fat LTO, which takes too long for every run) and fails
   # when it is more than 5 % above its entry in size-baseline.toml. The idle-CPU guard runs
   # here because it needs that same release-fast build. The job's critical path is that one
-  # server build: everything else it builds runs beside it (step "Side builds").
+  # server build: only the load bot is built beside it, the proxy and the plugins of a
+  # development build on a runner of their own (dev-builds).
   size:
     name: Binary size
-    needs: vanilla-data
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -692,7 +701,7 @@ jobs:
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
-      # vanilla-data before this one starts.
+      # `changes` before this one starts.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/soulshale/vanilla-data
@@ -710,18 +719,14 @@ jobs:
       # above did not really install fails here, by name.
       - name: Tools present
         run: bash scripts/ci-tools.sh sccache
-      # The other release-fast builds of this job start in the background before the server's:
-      # the load bot for the idle-CPU guard and, for development builds, the proxy and native
-      # example plugins. The server build spends most of its time in a few large crates that
-      # keep one core busy; these builds use the idle cores at the lowest CPU priority (through
-      # their own sccache server, whose compilers inherit it) instead of running after it. Own
-      # target folder (target/side), so neither cargo waits for the other's lock; rust-cache
-      # keeps its third-party crates (with their C builds) like those of target/release-fast,
-      # and unchanged workspace crates come from sccache. The step "Side builds" below waits for
-      # them and shows their log.
-      - name: Side builds (start)
-        env:
-          DEV_BINARIES: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev') }}
+      # The load bot of the guards below starts in the background before the server's build. That
+      # one spends most of its time in a few large crates that keep one core busy; the load bot
+      # uses the idle cores at the lowest CPU priority (through its own sccache server, whose
+      # compilers inherit it) instead of running after it. Own target folder (target/side), so
+      # neither cargo waits for the other's lock; rust-cache keeps its third-party crates (with
+      # their C builds) like those of target/release-fast, and unchanged workspace crates come
+      # from sccache. The step "Load bot" below waits for it and shows its log.
+      - name: Load bot (start)
         run: |
           side="$RUNNER_TEMP/side"
           export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/side" SCCACHE_SERVER_PORT=4227
@@ -730,24 +735,11 @@ jobs:
           echo "SIDE_TARGET=$CARGO_TARGET_DIR" >> "$GITHUB_ENV"
           nice -n 19 sccache --start-server
           (
-            set +e
-            (
-              set -e
-              nice -n 19 cargo build --locked --profile release-fast -p loadbot
-              if [ "$DEV_BINARIES" = true ]; then
-                nice -n 19 cargo build --locked --profile release-fast -p soulshale-proxy
-                nice -n 19 cargo build --locked --profile release-fast \
-                  -p soulshale-example-hello -p soulshale-example-packets
-                for name in tablist voice distant; do
-                  src=$(python3 scripts/plugin-source.py "$name")
-                  nice -n 19 cargo build --locked --profile release-fast --manifest-path "$src/Cargo.toml"
-                done
-              fi
-            )
+            nice -n 19 cargo build --locked --profile release-fast -p loadbot
             echo $? > "$side/status"
           ) > "$side/log" 2>&1 < /dev/null &
       - run: cargo xtask size
-      - name: Side builds
+      - name: Load bot
         run: |
           side="$RUNNER_TEMP/side"
           while [ ! -f "$side/status" ]; do sleep 1; done
@@ -757,7 +749,7 @@ jobs:
       # The busy-loop and idle-CPU guard (#975) on the server built above (plus the load bot):
       # two idle servers with every kind of long-lived connection open, one woken from sleep;
       # fails when a thread spins or the idle CPU is over its budget, with a table per thread.
-      # It runs after the side builds, on an otherwise idle runner.
+      # It runs after the builds, on an otherwise idle runner.
       - name: Idle CPU
         run: cargo xtask idle-cpu --loadbot "$SIDE_TARGET/release-fast/loadbot"
       # The join stall guard on the same binaries: a fresh world on two cores that busy loops
@@ -765,19 +757,77 @@ jobs:
       # die and respawn; fails when a tick thread waits for background work (no tick for 1 s).
       - name: Join stall
         run: cargo xtask join-stall --loadbot "$SIDE_TARGET/release-fast/loadbot"
-      # Keep the artifact name stable for consumers of development builds.
-      - name: Development binaries
+      - name: Server for the development binaries
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
         run: |
-          out=target/dev-binaries
+          mkdir -p target/dev-server
+          cp target/release-fast/soulshale "$SIDE_TARGET/release-fast/loadbot" target/dev-server/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+        with:
+          name: dev-server
+          path: target/dev-server
+          retention-days: 1
+          if-no-files-found: error
+
+  # What a development build has besides the server: the proxy, the native example plugins and the
+  # plugins from repositories of their own, release-fast. Beside the server's build instead of in
+  # its job, where they took CPU from it.
+  dev-builds:
+    name: Development builds
+    needs: changes
+    if: needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
+      # `changes` before this one starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh sccache
+      - run: cargo build --locked --profile release-fast -p soulshale-proxy
+      - run: cargo build --locked --profile release-fast -p soulshale-example-hello -p soulshale-example-packets
+      - name: Plugins
+        run: |
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
+          for name in tablist voice distant; do
+            src=$(python3 scripts/plugin-source.py "$name")
+            cargo build --locked --profile release-fast --manifest-path "$src/Cargo.toml"
+          done
+      - name: Collect
+        run: |
+          out=target/dev-builds
           mkdir -p "$out"
-          cp target/release-fast/soulshale "$SIDE_TARGET/release-fast/soulshale-proxy" \
-            "$SIDE_TARGET/release-fast/loadbot" crates/soulshale-plugin-bridge/openbukkit.txt "$out/"
+          cp target/release-fast/soulshale-proxy crates/soulshale-plugin-bridge/openbukkit.txt "$out/"
           echo "$GITHUB_SHA" > "$out/commit"
           for ex in hello packets; do
             mkdir -p "$out/examples/$ex"
             cp examples/$ex/plugin.toml examples/$ex/config.toml \
-              "$SIDE_TARGET/release-fast/libsoulshale_example_$ex.so" "$out/examples/$ex/"
+              "target/release-fast/libsoulshale_example_$ex.so" "$out/examples/$ex/"
           done
           mkdir -p "$out/plugins"
           target=$(rustc -vV | sed -n 's/^host: //p')
@@ -786,15 +836,37 @@ jobs:
             mkdir -p "$pkg/native/$target"
             src=$(python3 scripts/plugin-source.py "$name")
             cp "$src/plugin.toml" LICENSE NOTICE "$pkg/"
-            cp "$SIDE_TARGET/release-fast/libsoulshale_$name.so" "$pkg/native/$target/"
+            cp "target/release-fast/libsoulshale_$name.so" "$pkg/native/$target/"
             (cd "$pkg" && zip -X -q -r -9 "$GITHUB_WORKSPACE/$out/plugins/soulshale-$name.soul" .)
             test -s "$out/plugins/soulshale-$name.soul"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-builds
+          path: target/dev-builds
+          retention-days: 1
+          if-no-files-found: error
+
+  # The development build in one artifact, for the test servers. Outside dev (and manual runs) the
+  # job passes with nothing to do.
+  dev-binaries:
+    name: Development binaries
+    needs: [size, dev-builds]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+        with:
+          pattern: dev-*
+          merge-multiple: true
+          path: dev-binaries
+      # Keep the artifact name stable for consumers of development builds.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
         with:
           name: testserver-bin
-          path: target/dev-binaries
+          path: dev-binaries
           retention-days: 3
           if-no-files-found: error
 
@@ -901,11 +973,13 @@ jobs:
   # The repository's Actions cache holds 10 GB; beyond that GitHub evicts the entries read least
   # recently, first the release dry runs' (read only by those runs), which then compiled every
   # dependency again. rust-cache restores only the newest entry of a key prefix (all but the
-  # Cargo.lock hash), so the older ones of dev, left behind by every lock change, are deleted.
-  # Beside the checks, not before them; sccache entries are not touched.
+  # Cargo.lock hash), so the older ones of dev, left behind by every lock change, are deleted once
+  # the jobs have saved the new ones: kept until the next push, they took a third of the space and
+  # GitHub evicted sccache entries less than two hours old. sccache entries are not touched.
   caches:
     name: Cache cleanup
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    needs: [clippy, test, test-game, test-parity, codegen, portability, test-worldgen, size, dev-builds, replay-kit]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
