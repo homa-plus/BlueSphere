@@ -93,7 +93,8 @@
 //!    the holder neither shuts the gate nor takes the entry off while it is TAKEN. So holder
 //!    and taker never use the world at the same time, and every write of one happens before
 //!    the other's next access. While its gate is shut, the holder may reach a world it opened
-//!    through the slot ([`Slot::call`]: a world it holds only by the borrow it opened). An
+//!    through the slot ([`Slot::call`]: a world it holds only by the borrow it opened, also one
+//!    a call on a frame of its own opened, which keeps that frame busy meanwhile). An
 //!    event handler ([`as_event`]) never opens its world as the whole world, and the taker
 //!    learns of it ([`in_event_world`]): the step around the event may have taken entities out
 //!    of the level, and a write that fires events could wait for a lock the handler holds.
@@ -447,6 +448,9 @@ struct Frame {
     /// Whether it is lent to generator code only ([`Slot::hold_for_generators`]).
     generators: bool,
     busy: Cell<bool>,
+    /// The call that uses it opened the world to plugin code ([`Slot::open`]): until that code
+    /// ends, this thread's calls use the open world ([`Slot::own_open`]).
+    opened: Cell<bool>,
     /// The request the world is lent to now ([`lend_to`]).
     lent: RefCell<Option<Arc<Request>>>,
 }
@@ -1109,6 +1113,7 @@ impl<L: Lend> Slot<L> {
             whole,
             generators,
             busy: Cell::new(false),
+            opened: Cell::new(false),
             lent: RefCell::new(None),
         };
         let _registered = Registered::new(&frame);
@@ -1158,6 +1163,11 @@ impl<L: Lend> Slot<L> {
         }
         if let Some(frame) = held(&self.core) {
             let frame = registered(frame);
+            if frame.opened.get() {
+                let used = local(|l| l.took.borrow().iter().any(|c| Arc::ptr_eq(c, &self.core)));
+                let own = (used == Some(false)).then(|| self.own_open(whole)).flatten();
+                return own.map(|own| own.run::<L, R>(f)).ok_or(Refused::Reentrant);
+            }
             if (whole && !frame.whole) || (frame.busy.get() && !take_back(frame)) {
                 return Err(Refused::Reentrant);
             }
