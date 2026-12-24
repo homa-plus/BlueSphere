@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="BlueRestart.vcxproj" Id="a4e49da8-a7ac-4c0e-aa44-0affcde8b2d1" />
+</Solution>

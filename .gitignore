@@ -4,3 +4,7 @@
 /dist/
 /server-*.pq
 tree.txt
+/Blue.Restartutl/.vs/**
+/Blue.Restartutl/BlueRestart/**
+/Blue.Restartutl/x64/**
+/Blue.Restartutl/*.user
