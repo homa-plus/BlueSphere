@@ -111,11 +111,13 @@ fn block_spread_lends_chunk_data() {
     let (mut level, hooks) = level_with(EventKind::BlockSpread);
     let pos = BlockPos::new(4, -60, 4);
     let fire = ids::FIRE.default_state();
-    assert!(super::hook_events::set_block_and_update(
+    let source = pos.offset(0, 1, 0);
+    assert!(super::hook_events::spread(
         &mut level,
-        EventKind::BlockSpread,
+        source,
         pos,
         fire,
+        update::ALL
     ));
     assert_written(&level, &hooks, pos);
     assert_eq!(level.block(pos), fire);

@@ -1,0 +1,209 @@
+{
+  "description": "StructureTemplate.placeInWorld updates the neighbours of every block it placed: a structure block and /place template put a redstone block, a lamp and stone beside lamps (one lit without power), a piston, rails and wire that got no updates before. A strict placement updates nothing, and a block that is there already is not placed again.",
+  "tier": "fast",
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      13,
+      -57,
+      16
+    ]
+  ],
+  "ticks": 24,
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 1 -60 3 minecraft:redstone_block strict"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 2 -60 3 minecraft:redstone_lamp strict"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 3 -60 3 minecraft:stone strict"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 0 -60 1 minecraft:structure_block[mode=save]{mode:\"SAVE\",name:\"soulshale_test:updates\",posX:1,posY:0,posZ:2,sizeX:3,sizeY:1,sizeZ:1,ignoreEntities:1b}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "setblock 0 -60 0 minecraft:redstone_block"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 1 -60 9 minecraft:redstone_lamp strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 3 -60 9 minecraft:redstone_lamp[lit=true] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 1 -60 7 minecraft:piston[facing=north] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 1 -60 6 minecraft:gold_block strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 1 -59 8 minecraft:powered_rail[shape=east_west] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 3 -61 7 minecraft:air strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 3 -60 7 minecraft:rail strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 4 -60 8 minecraft:redstone_wire[power=9,west=side,east=side] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 3 -59 8 minecraft:oak_fence[north=true] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 1 -60 15 minecraft:redstone_lamp strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 3 -60 15 minecraft:redstone_lamp[lit=true] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 1 -60 13 minecraft:piston[facing=north] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 1 -60 12 minecraft:gold_block strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 1 -59 14 minecraft:powered_rail[shape=east_west] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 3 -61 13 minecraft:air strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 3 -60 13 minecraft:rail strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 4 -60 14 minecraft:redstone_wire[power=9,west=side,east=side] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 3 -59 14 minecraft:oak_fence[north=true] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 9 -60 9 minecraft:redstone_lamp strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 11 -60 9 minecraft:redstone_lamp[lit=true] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 9 -60 7 minecraft:piston[facing=north] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 9 -60 6 minecraft:gold_block strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 9 -59 8 minecraft:powered_rail[shape=east_west] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 11 -61 7 minecraft:air strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 11 -60 7 minecraft:rail strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 12 -60 8 minecraft:redstone_wire[power=9,west=side,east=side] strict"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "setblock 11 -59 8 minecraft:oak_fence[north=true] strict"
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "setblock 0 -60 12 minecraft:structure_block[mode=load]{mode:\"LOAD\",name:\"soulshale_test:updates\",posX:1,posY:0,posZ:-4}"
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "setblock 0 -60 13 minecraft:redstone_block"
+    },
+    {
+      "tick": 8,
+      "op": "command",
+      "command": "place template soulshale_test:updates 1 -60 14"
+    },
+    {
+      "tick": 8,
+      "op": "command",
+      "command": "place template soulshale_test:updates 9 -60 8 none none 1.0 0 strict"
+    },
+    {
+      "tick": 15,
+      "op": "command",
+      "command": "setblock 3 -60 15 minecraft:redstone_lamp[lit=true] strict"
+    },
+    {
+      "tick": 16,
+      "op": "command",
+      "command": "place template soulshale_test:updates 1 -60 14"
+    }
+  ]
+}

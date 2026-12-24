@@ -1,0 +1,199 @@
+{
+  "description": "The luck of a player (attribute base, effect, worn item) counts in the loot of a chest, a barrel and a chest minecart it opens, a shulker box it breaks, sand it brushes and a mob it kills (`withLuck`); the containers' table also tests the opening player's effects and equipment (`this_entity`), which acts at that moment.",
+  "tier": "fast",
+  "player_state": true,
+  "level_rng": true,
+  "block_entities": true,
+  "feedback": true,
+  "datapack": "loot_luck",
+  "dimensions": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -57,
+      15
+    ]
+  ],
+  "ticks": 60,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        6.5,
+        -60.0,
+        5.5
+      ]
+    },
+    {
+      "name": "cart",
+      "type": "minecraft:chest_minecart",
+      "pos": [
+        7.5,
+        -60.0,
+        3.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 5
+    },
+    {
+      "name": "pig",
+      "type": "minecraft:pig",
+      "pos": [
+        5.5,
+        -60.0,
+        3.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "seed": 6
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "attribute steve minecraft:luck base set 1"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "effect give steve minecraft:luck 60 0"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace entity steve armor.head with minecraft:iron_helmet[minecraft:attribute_modifiers=[{type:\"minecraft:luck\",id:\"lk:hat\",amount:1,operation:\"add_value\",slot:\"head\"}]]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 3 -60 7 minecraft:chest[facing=north]{LootTable:\"lk:chest\",LootTableSeed:5L}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 5 -60 7 minecraft:barrel{LootTable:\"lk:chest\"}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 9 -60 7 minecraft:shulker_box{LootTable:\"lk:chest\",LootTableSeed:6L}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 11 -61 5 minecraft:suspicious_sand{LootTable:\"lk:brush\",LootTableSeed:7L}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity @e[type=minecraft:chest_minecart,limit=1] {LootTable:\"lk:chest\",LootTableSeed:8L}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity @e[type=minecraft:pig,limit=1] {DeathLootTable:\"lk:mob\",DeathLootTableSeed:9L,NoAI:1b,Health:0.1f}"
+    },
+    {
+      "tick": 4,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        3,
+        -60,
+        7
+      ],
+      "face": "north",
+      "item": "minecraft:air"
+    },
+    {
+      "tick": 6,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        5,
+        -60,
+        7
+      ],
+      "face": "north",
+      "item": "minecraft:air"
+    },
+    {
+      "tick": 8,
+      "op": "interact",
+      "entity": "steve",
+      "target": "cart"
+    },
+    {
+      "tick": 10,
+      "op": "attack_entity",
+      "entity": "steve",
+      "target": "pig",
+      "item": "minecraft:netherite_axe"
+    },
+    {
+      "tick": 12,
+      "op": "attack",
+      "entity": "steve",
+      "pos": [
+        9,
+        -60,
+        7
+      ],
+      "face": "north",
+      "item": "minecraft:stick",
+      "components": "{\"minecraft:tool\":{\"rules\":[{\"blocks\":\"minecraft:shulker_box\",\"speed\":100.0,\"correct_for_drops\":true}]}}"
+    },
+    {
+      "tick": 40,
+      "op": "command",
+      "command": "tp steve 11.5 -60 5.5 0 90"
+    },
+    {
+      "tick": 42,
+      "op": "use",
+      "entity": "steve",
+      "pos": [
+        11,
+        -61,
+        5
+      ],
+      "face": "up",
+      "item": "minecraft:brush"
+    },
+    {
+      "tick": 50,
+      "op": "command",
+      "command": "data get block 11 -61 5"
+    },
+    {
+      "tick": 50,
+      "op": "command",
+      "command": "data get block 3 -60 7"
+    },
+    {
+      "tick": 50,
+      "op": "command",
+      "command": "data get block 5 -60 7"
+    },
+    {
+      "tick": 50,
+      "op": "command",
+      "command": "data get entity @e[type=minecraft:chest_minecart,limit=1] Items"
+    }
+  ]
+}

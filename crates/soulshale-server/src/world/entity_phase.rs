@@ -16,6 +16,25 @@ impl ServerWorld {
         crate::world_updates::WorldUpdates::send_events(&mut self.level, global, frame, self.id);
     }
 
+    /// The damage and the blocks of an explosion made outside the entity tick (a bed or respawn
+    /// anchor a player clicked), which wait for the mob systems
+    /// ([`soulshale_game::level::Level::explosion_waits`]).
+    pub(super) fn settle_explosion(
+        &mut self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+    ) {
+        if self.level.explosion_waits() {
+            self.mobs.after_explosion(
+                &mut self.level,
+                &mut self.survival,
+                global,
+                frame,
+                &self.dimension,
+            );
+        }
+    }
+
     /// `entityTickList.forEach(tickNonPassenger)`: every entity in tick order, the players'
     /// `ServerPlayer.tick` at their places ([`crate::players::PlayerWalk`]).
     pub(super) fn tick_entities(
@@ -23,6 +42,7 @@ impl ServerWorld {
         global: &Global,
         frame: &std::sync::Arc<crate::frame::Frame>,
     ) {
+        self.settle_explosion(global, frame);
         self.mobs.tick_dragon_fight(
             &mut self.level,
             &mut self.survival,

@@ -113,8 +113,9 @@ fn damage_event(
         crate::hooks::DamageReductions::default()
     };
     let (uuid, name) = (e.uuid(), e.kind().name());
-    let cause = uuid_of(source.cause);
-    let direct = uuid_of(source.event_direct());
+    let entities = (uuid_of(source.cause), uuid_of(source.event_direct()));
+    let level = world.read().level;
+    let by = crate::hooks::DamagedBy::of(source, entities, |at| level.map(|l| l.block(at)));
     hooks.entity_damage(
         world,
         uuid,
@@ -122,8 +123,7 @@ fn damage_event(
         &types.get(source.kind).id,
         amount,
         &reductions,
-        cause,
-        direct,
+        &by,
     )
 }
 
@@ -1366,6 +1366,8 @@ fn named_table_loot(
             attacker: source.cause,
             direct_attacker: source.direct,
             attacking_player,
+            attacking_player_luck: attacking_player
+                .map_or(0.0, |p| super::attack::player_luck(ents, p)),
         },
     };
     let origin = ents.store.get(target).map(|e| e.pos());

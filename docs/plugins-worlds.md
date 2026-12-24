@@ -287,6 +287,66 @@ Since `soulshale.entities` 1.17 `get_many` reads several properties in one call,
 `load_nbt_bytes` replaces the data as Vanilla's `Entity.load` does: what the NBT leaves out gets
 its default, only the UUID and the passengers stay.
 
+### Many entities at once
+
+Since 1.30 three calls read, spawn and remove a whole list of entities, for editors, schematics and
+rollbacks. A list is binary NBT: `{DataVersion, entities: [...]}`, each entity as a chunk saves it
+with `id`, `Pos`, `UUID`, plugin data and `Passengers`.
+
+```rust
+use soulshale_plugin::abi::entities::{remove_list_flag, spawn_list_flag, spawn_result};
+
+// In a task of the world. Moves what stands in the box ten blocks east.
+// `uuids_in` is the plugin's own: the `UUID` of every entity of the list and its passengers.
+let world = ctx.world(world);
+let list = world.read_entity_list(area, 4096)?;
+world.remove_entity_list(&uuids_in(&list), remove_list_flag::DISCARD_CONTENTS)?;
+let by = BlockPos { x: 10, y: 0, z: 0 };
+for entity in world.spawn_entity_list(&list, by, spawn_list_flag::KEEP_UUIDS)? {
+    if entity.result != spawn_result::SPAWNED {
+        // Keep entry `entity.entry` of the list: it is not in the world.
+    }
+}
+```
+
+- **Boxes.** An entity belongs to the box that holds the position of its lowest vehicle (`min`
+  included, `max` excluded), with everything that rides it. Slices side by side give every entity
+  once if they are read in the same tick. Over several ticks an entity can walk from one slice into
+  the next: compare the UUIDs.
+- **Limits.** A list has at most 4096 entities, passengers included, and 16 MiB
+  (`entities::entity_limits`). A box with more answers `LIMIT` and is never cut short: read it in
+  smaller slices. A call runs to its end inside the tick and costs a few microseconds per entity
+  (filled chest minecarts about 15 to spawn), so split long lists over ticks.
+  `NOT_LOADED` means that a chunk of the box or its entities are not there yet. Entities can come a
+  little after the blocks of their chunk.
+- **Moving.** Read, remove and spawn in the same callback, otherwise the entities change in between.
+  `remove_list` drops what chest minecarts, hopper minecarts and chest boats hold, as `remove` does.
+  A list has that already, so pass `DISCARD_CONTENTS` or the items are there twice.
+- **Copying.** Without `KEEP_UUIDS` every entity gets a new UUID, and leashes between entities of the
+  list hold on to the copies. A copy has a copy of every item its original carries, so a command that
+  copies entities belongs to administrators.
+- **`KEEP_UUIDS`** is for bringing back what the plugin removed itself. The server finds a UUID in use
+  only among the loaded entities of this world. An entity that walked into an unloaded chunk or
+  another world is there twice afterwards.
+- **Blocks first.** Item frames, paintings and leash knots need the block they hang on: place the
+  blocks before the entities.
+- **What does not move.** The offset moves the position, the block a hanging entity is attached to and
+  the knot of a leash. Homes, beds, hives and what villagers remember stay where they were.
+- **Riders** sit on their vehicle as after a chunk loaded: each entity has its spawn event, getting on
+  has none.
+- **What became of them.** A list with a mistake spawns nothing. After that each entity has its own
+  result: `SPAWNED`, `EXISTS`, `CANCELLED` by a plugin, `NOT_LOADED` or `REFUSED`. The
+  passengers of a vehicle that was not spawned have its result. To try again, send only the entries
+  whose lowest vehicle was not spawned. Never send an entry again whose vehicle is in the world: take
+  a passenger that is missing out of its `Passengers` and send it as an entry of its own.
+- **Scores and teams** are not part of the data, and an entity that is removed loses them, also when
+  it comes back with its old UUID. A `Team` the plugin writes into the data is joined.
+- **Commands.** A list can hold command block minecarts. Check the entities of a file you did not
+  write yourself.
+- **Data version.** A list with the `DataVersion` of another Minecraft version is refused.
+
+In an event of a world that ticks, the three calls answer `WRONG_OWNER`. Run a task of the world.
+
 `World::play_sound` and `World::show_particles` (`soulshale.worlds` 1.17) play a `Sound` or show
 `Particles` to the players of a world in range (Vanilla's range, or the plugin's with `range`) in
 one call from any thread, as Bukkit's `World.playSound` and `spawnParticle` do. The same values go

@@ -1,4 +1,5 @@
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::BlockState;
 use soulshale_gamedata::explosion::{BlockInteraction, ExplosionLook};
 use soulshale_world::entity::EntityId;
 
@@ -74,6 +75,8 @@ pub struct ExplosionHurt {
     pub wind: bool,
     /// `badRespawnPointExplosion` instead of `explosion`.
     pub bad_respawn_point: bool,
+    /// The block that exploded, as it was.
+    pub block: Option<(BlockPos, BlockState)>,
     /// The damage type of an enchantment's explosion, see [`ExplosionStyle::damage`].
     pub damage: Option<(soulshale_item::damage::DamageKind, bool)>,
     /// The dragon part hit (`EnderDragonPart.hurtServer`), when `target` is a dragon hit

@@ -963,15 +963,13 @@ impl Entities {
         kinds::KindStore::of(kind).is_some()
     }
 
-    /// Adds a lightning bolt.
+    /// Adds a lightning bolt; [`crate::gameplay_actions::added_to_world`] is the caller's.
     pub fn spawn_bolt(
         &mut self,
         new: NewEntity,
         data: crate::lightning::LightningData,
     ) -> EntityId {
-        let id = self.spawn_with(new, |kinds, id| kinds.bolts.push(id, data));
-        crate::gameplay_actions::added_to_world(self, id);
-        id
+        self.spawn_with(new, |kinds, id| kinds.bolts.push(id, data))
     }
 
     /// The lightning bolt data of an entity.

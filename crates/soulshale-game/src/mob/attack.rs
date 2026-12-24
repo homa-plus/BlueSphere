@@ -273,6 +273,19 @@ pub fn player_data_attribute(
     survival_attribute(&p.survival, name, base, min, max)
 }
 
+/// `Player.getLuck()`: the `luck` attribute.
+pub fn luck(s: &crate::survival::Survival) -> f32 {
+    survival_attribute(s, names::mob_effect::LUCK, 0.0, -1024.0, 1024.0) as f32
+}
+
+/// [`luck`] of a player of the world, also while it acts; 0 without its data.
+pub fn player_luck(ents: &Entities, player: EntityId) -> f32 {
+    let acting = || (ents.acting.as_deref()?.find(|a| a.entity == player)).map(|a| &a.survival);
+    (ents.player(player).map(|p| &p.survival))
+        .or_else(acting)
+        .map_or(0.0, luck)
+}
+
 fn survival_attribute(
     s: &crate::survival::Survival,
     name: &str,

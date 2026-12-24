@@ -238,8 +238,7 @@ impl GameHooks for WorldHooks {
         damage_type: &str,
         amount: f32,
         reductions: &soulshale_game::hooks::DamageReductions,
-        attacker: Option<u128>,
-        direct: Option<u128>,
+        by: &soulshale_game::hooks::DamagedBy,
     ) -> Option<f32> {
         self.hooks().entity_damage(
             world,
@@ -248,8 +247,7 @@ impl GameHooks for WorldHooks {
             damage_type,
             amount,
             reductions,
-            attacker,
-            direct,
+            by,
         )
     }
 

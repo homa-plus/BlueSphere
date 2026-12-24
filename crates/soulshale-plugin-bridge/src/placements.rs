@@ -246,7 +246,7 @@ mod tests {
             .begin("a", WORLD, || {
                 let draft = level.draft_placement(&template, at, &PlaceSettings::default());
                 let template = template.clone();
-                Ok(Box::new(move || draft.plan(&template).in_parts()))
+                Ok(Box::new(move || draft.plan(&template)))
             })
             .expect("a placement");
         assert!(placements.take("b", WORLD, handle).is_err());
@@ -265,7 +265,8 @@ mod tests {
             .take("a", WORLD, handle)
             .expect("held")
             .expect("planned");
-        assert!(planned.place_part(&mut level, 1));
+        // The second block and the last step of both.
+        assert!(planned.place_part(&mut level, 3));
         placements.give_back(handle, planned);
         assert_eq!(level.block(at).block(), ids::STONE);
         assert_eq!(level.block(at.offset(0, 1, 0)).block(), ids::STONE);

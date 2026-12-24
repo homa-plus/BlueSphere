@@ -879,6 +879,21 @@ fn copies_of_what_an_entity_carries_are_found() {
         let mut write: QueuedWrite = Box::new(move |w| w.give(Uuid::from_u128(9), stack));
         !view.copies(&mut *write, &mut carried).names.is_empty()
     };
+    let listed = |entity: u128, item: &str| {
+        let mut carried = view.carried(Uuid::from_u128(entity)).expect("carried");
+        let list = parse_snbt(&format!(
+            r#"{{entities:[{{id:"minecraft:hopper_minecart",Pos:[0.5d,-50.0d,0.5d],Items:[{{Slot:0b,id:"{item}",count:1}}]}}]}}"#
+        ))
+        .expect("list");
+        let mut nbt = Vec::new();
+        soulshale_nbt::write::write_named("", &list, &mut nbt).expect("bytes");
+        let none = soulshale_abi::BlockPos { x: 0, y: 0, z: 0 };
+        let mut write: QueuedWrite =
+            Box::new(move |w| w.spawn_list(w.handle(), &nbt, none, 0, &mut |_| {}));
+        !view.copies(&mut *write, &mut carried).names.is_empty()
+    };
+    assert!(listed(3, "minecraft:gold_ingot"));
+    assert!(!listed(3, "minecraft:diamond"));
     for (entity, item, copy) in [
         (1, "minecraft:sand", true),
         (1, "minecraft:diamond", false),

@@ -1097,7 +1097,9 @@ impl WorldMobs {
                 // `damageSources().explosion(source, indirect)`.
                 let mut source = match (hurt.source, hurt.indirect) {
                     // `badRespawnPointExplosion(center)`.
-                    _ if hurt.bad_respawn_point => DamageSource::of(env.types.bad_respawn_point),
+                    _ if hurt.bad_respawn_point => {
+                        DamageSource::of_exploded(env.types.bad_respawn_point, hurt.block)
+                    }
                     // An enchantment's `explode` with a damage type: from the user or the centre.
                     _ if hurt.damage.is_some() => {
                         let (kind, by_user) = hurt.damage.unwrap_or((env.types.explosion, false));
@@ -1288,8 +1290,8 @@ impl WorldMobs {
         let mut ents = std::mem::take(&mut level.entities);
         env.level = Some(level);
         env.hook_world.level = Some(level);
-        for (target, amount) in hurts {
-            let source = DamageSource::of(env.types.magic);
+        for (conduit, target, amount) in hurts {
+            let source = DamageSource::of_block(env.types.magic, conduit);
             mob::combat_hurt(
                 level,
                 &mut ents,

@@ -228,6 +228,9 @@ fn step_until(server: &mut Server, what: &str, done: impl Fn([u32; 5]) -> bool) 
 
 #[test]
 fn a_new_build_finds_nothing_of_the_old_one() {
+    if !own_process::is_own(module_path!(), "a_new_build_finds_nothing_of_the_old_one") {
+        return;
+    }
     let (dir, mut server) = start("plugin-builds", "");
     let _inbound = server.join_unread("Customer", PLAYER, None, 2);
     server.step_until_held(WorldId(0), PLAYER);

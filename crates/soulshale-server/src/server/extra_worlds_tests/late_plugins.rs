@@ -93,11 +93,20 @@ fn turned_on_gets_every_world(name: &str, toml: &str) {
 
 #[test]
 fn a_plugin_turned_on_later_gets_every_world() {
+    if !own_process::is_own(module_path!(), "a_plugin_turned_on_later_gets_every_world") {
+        return;
+    }
     turned_on_gets_every_world("late-sequential", "");
 }
 
 #[test]
 fn a_plugin_turned_on_later_gets_every_parallel_world() {
+    if !own_process::is_own(
+        module_path!(),
+        "a_plugin_turned_on_later_gets_every_parallel_world",
+    ) {
+        return;
+    }
     let toml = "[performance.tick]\nparallel-dimensions = true\n";
     turned_on_gets_every_world("late-parallel", toml);
 }
