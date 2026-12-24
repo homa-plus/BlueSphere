@@ -984,6 +984,17 @@ fn hit_sound(a: &ArrowData) -> &'static str {
     }
 }
 
+/// `ProjectileUtil.rotateTowardsMovement(this, 0.2F)` of fireballs, wither skulls and wind charges:
+/// other angles than those of an arrow's flight ([`lerp_rotation`]).
+pub fn rotate_towards_movement(rot: &mut Rotation, v: Vec3) {
+    if v.x * v.x + v.y * v.y + v.z * v.z == 0.0 {
+        return;
+    }
+    let horizontal = (v.x * v.x + v.z * v.z).sqrt();
+    rot.y_rot = lerp_rotation(rot.y_rot, atan2_deg(v.z, v.x) as f32 + 90.0);
+    rot.x_rot = lerp_rotation(rot.x_rot, atan2_deg(horizontal, v.y) as f32 - 90.0);
+}
+
 /// `Projectile.lerpRotation`.
 pub fn lerp_rotation(old: f32, new: f32) -> f32 {
     let mut old = old;

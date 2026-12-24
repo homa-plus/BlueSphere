@@ -59,6 +59,26 @@ pub struct TakenPlayer {
 }
 
 impl Entities {
+    /// The UUID and type of an entity that deals damage: one of the level, or the source of the
+    /// explosion whose damage waits, also when it is gone.
+    pub fn damager_ident(
+        &self,
+        id: EntityId,
+    ) -> Option<(u128, soulshale_data::entity::EntityTypeId)> {
+        match self.store.get(id) {
+            Some(e) => Some((e.uuid(), e.kind())),
+            None => self
+                .exploded
+                .filter(|&(source, ..)| source == id)
+                .map(|(_, uuid, kind)| (uuid, kind)),
+        }
+    }
+
+    /// The UUID of an entity that deals damage ([`Self::damager_ident`]).
+    pub fn damager(&self, id: Option<EntityId>) -> Option<u128> {
+        self.damager_ident(id?).map(|(uuid, _)| uuid)
+    }
+
     /// The kind data and side state of all entities.
     #[inline]
     pub fn kinds(&self) -> &KindData {

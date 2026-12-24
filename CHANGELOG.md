@@ -29,6 +29,9 @@ version shows its section.
   paused or asleep made none. So a server that was restarted more often than the interval, or that
   was mostly empty, could stay without any backup. Now the time counts across restarts, and after
   someone played, a paused or sleeping server makes the backup when it is due.
+- **After `/save-off`, a player who leaves is saved at once, as in Vanilla.** Before, the player's items
+  were only written after `/save-on` or `/save-all`, so a crash in between brought back what the
+  player had before. The chunks still wait, so backup tools can copy them.
 - A backup that is scheduled for a restore is no longer deleted by `backup.keep`.
 - Backups keep extra worlds apart whose folders have the same name, and they include extra worlds
   that were unloaded since the start.
@@ -354,6 +357,25 @@ version shows its section.
 - While a crafter is open, plugins can read and change the player and all others when its result is
   prepared. Before, `Player.getFoodLevel()` and `getHealth()` failed there.
 - Items a plugin drops in the event of an explosion are in the world at once instead of after the event.
+- **Plugins get a second event of an explosion, after it hurt what it hit** (`EXPLOSION_BLOCKS`, plugin
+  ABI `soulshale.events` 1.73). It comes only when blocks are destroyed or triggered, names them and
+  how likely they drop, and can keep single ones. `ENTITY_EXPLODE` stays the event before the damage.
+  With the next Open Bukkit Layer `EntityExplodeEvent` and `BlockExplodeEvent` come at that point, as
+  on Paper.
+- Plugins hear of the damage that fire, lava, a cactus or an explosion does to a lying item, with the
+  block it comes from, and can cancel it.
+- Bone meal on crops, stems, cocoa and pitcher crops asks the grow event (Java: `BlockGrowEvent`), as
+  on Paper; cancelled, the plant stays as it is and the bone meal is used up. A bamboo whose growth a
+  plugin cancels keeps its leaves, and mud above dripstone asks the form event before it turns to clay.
+- The bolt of a skeleton trap that springs asks the lightning event, with the cause `TRAP`. The
+  strike of a thunderstorm that brings the trap horse now has the cause `WEATHER`, as on Paper.
+- The damage event names the type of the entity that hit (`direct_kind`), also of an end crystal that is
+  gone when its explosion hurts.
+- Fireballs, wither skulls and wind charges turn towards their flight like in Vanilla. Their pitch was
+  wrong on the server and in plugin events.
+- The event of a blooming sculk catalyst names the block where the charge starts (`start`).
+- The drops of an explosion a plugin makes follow the entity it names as the source, as on Paper: without
+  one every block drops, with TNT the rule for TNT counts, with any other the rule for mobs.
 - What a plugin puts on the cursor, into the hotbar or into the grid during a craft stays: the click no
   longer brings the old stack back or adds to the new one.
 - The statistic of crafted items counts like Vanilla when a result is thrown with Q or taken with a
@@ -559,6 +581,8 @@ version shows its section.
   (plugin ABI `soulshale.events` 1.72).
 - Plugins find an entity by the network id packets name it with (`by_network_id`, plugin ABI
   `soulshale.entities` 1.31).
+- Plugins can ask whether the last save of a player is on disk, so that it survives a crash
+  (`data_on_disk`, plugin ABI `soulshale.players` 1.29). Shops can confirm a payment after that.
 - Plugins can leave a data pack they put into the world folder at the start for the first reload
   (`defer_data_pack`, plugin ABI `soulshale.data` 1.10). A pack the world already uses still loads at
   the start.
@@ -609,6 +633,13 @@ version shows its section.
 - `plugins.openbukkit.pins` checks every `*.jar` file in `plugins/`, also damaged ones.
 - A session recording (`debug.session-recording`) starts at most every ten minutes and not when the
   disk has too little space for the copy of the worlds.
+
+### Bedrock
+
+- Bedrock players can empty and fill buckets: water, lava and buckets with animals, glass
+  bottles, lily pads, frogspawn, boats, and spawn eggs on water work on the place they click or
+  touch, as for Java players. A chest, door or lever takes the click without using the item too,
+  and if the server or a plugin refuses, the client gets the block and the item back.
 
 ### Fixes
 

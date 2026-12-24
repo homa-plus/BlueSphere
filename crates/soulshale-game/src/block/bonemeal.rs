@@ -512,21 +512,24 @@ fn perform<L: Grow>(level: &mut L, pos: BlockPos, state: BlockState, player: u12
                 increase /= 3;
             }
             let age = (age + increase).min(growth::crop_max_age(block));
-            level.set_block(pos, growth::crop_state_for_age(block, age), update::CLIENTS);
+            level.grow(pos, growth::crop_state_for_age(block, age), update::CLIENTS);
         }
         K::TorchflowerCropBlock => {
             let age = (age + 1).min(growth::crop_max_age(block));
-            level.set_block(pos, growth::crop_state_for_age(block, age), update::CLIENTS);
+            level.grow(pos, growth::crop_state_for_age(block, age), update::CLIENTS);
         }
         K::StemBlock => {
             let age = (age + soulshale_base::random::mth_next_int(level.random(), 2, 5)).min(7);
             let grown = state.set(AGE, age);
-            level.set_block(pos, grown, update::CLIENTS);
+            level.grow(pos, grown, update::CLIENTS);
             if age == 7 {
                 growth::stem_random_tick(level, grown, pos);
             }
         }
-        K::CocoaBlock | K::ShelfMushroomBlock => {
+        K::CocoaBlock => {
+            level.grow(pos, state.set(AGE, age + 1), update::CLIENTS);
+        }
+        K::ShelfMushroomBlock => {
             level.set_block(pos, state.set(AGE, age + 1), update::CLIENTS);
         }
         K::SweetBerryBushBlock => {
@@ -550,8 +553,11 @@ fn perform<L: Grow>(level: &mut L, pos: BlockPos, state: BlockState, player: u12
                 let new_age = (lower.get(AGE).unwrap_or(0) + 1).min(4);
                 if pitcher_can_grow(level.base(), lower_pos, lower, new_age) {
                     let grown = lower.set(AGE, new_age);
-                    level.set_block(lower_pos, grown, update::CLIENTS);
-                    if pitcher_is_double(new_age) {
+                    let grows = level.may_grow(lower_pos, grown);
+                    if grows {
+                        level.set_block(lower_pos, grown, update::CLIENTS);
+                    }
+                    if grows && pitcher_is_double(new_age) {
                         level.set_block_and_update(
                             lower_pos.above(),
                             grown.set(DOUBLE_BLOCK_HALF, DoubleBlockHalf::Upper),
@@ -848,7 +854,9 @@ fn perform_bamboo<L: Grow>(level: &mut L, pos: BlockPos) {
         let top = pos.offset(0, above + grown, 0);
         let top_state = level.block(top);
         let growth_pos = top.above();
+        // Without a stalk there a plugin cancelled the first one.
         if total >= 16
+            || !top_state.is(ids::BAMBOO)
             || top_state.get(STAGE) == Some(1)
             || !is_empty(level, growth_pos)
             || !in_height(level, growth_pos)
@@ -859,24 +867,18 @@ fn perform_bamboo<L: Grow>(level: &mut L, pos: BlockPos) {
     }
 }
 
-/// `BambooStalkBlock.growBamboo`.
-fn grow_bamboo<L: Grow>(level: &mut L, state: BlockState, pos: BlockPos, height: i32) {
+/// `BambooStalkBlock.growBamboo`. When plugins cancel the new stalk, the leaves below stay too.
+pub(super) fn grow_bamboo<L: Grow>(level: &mut L, state: BlockState, pos: BlockPos, height: i32) {
     let below = level.block(pos.below());
     let two_below_pos = pos.offset(0, -2, 0);
     let two_below = level.block(two_below_pos);
-    let mut leaves = BambooLeaves::None;
-    if height >= 1 {
-        if !below.is(ids::BAMBOO) || below.get(LEAVES) == Some(BambooLeaves::None) {
-            leaves = BambooLeaves::Small;
-        } else {
-            leaves = BambooLeaves::Large;
-            if two_below.is(ids::BAMBOO) {
-                level.set_block_and_update(pos.below(), below.set(LEAVES, BambooLeaves::Small));
-                level
-                    .set_block_and_update(two_below_pos, two_below.set(LEAVES, BambooLeaves::None));
-            }
-        }
-    }
+    let leaves = if height < 1 {
+        BambooLeaves::None
+    } else if !below.is(ids::BAMBOO) || below.get(LEAVES) == Some(BambooLeaves::None) {
+        BambooLeaves::Small
+    } else {
+        BambooLeaves::Large
+    };
     let age = i32::from(!(state.get(AGE) != Some(1) && !two_below.is(ids::BAMBOO)));
     let stage = i32::from(!((height < 11 || level.random().next_float() >= 0.25) && height != 15));
     let grown = ids::BAMBOO
@@ -884,7 +886,14 @@ fn grow_bamboo<L: Grow>(level: &mut L, state: BlockState, pos: BlockPos, height:
         .set(AGE, age)
         .set(LEAVES, leaves)
         .set(STAGE, stage);
-    level.spread(pos, pos.above(), grown, update::ALL);
+    if !level.may_spread(pos, pos.above(), grown) {
+        return;
+    }
+    if leaves == BambooLeaves::Large && two_below.is(ids::BAMBOO) {
+        level.set_block_and_update(pos.below(), below.set(LEAVES, BambooLeaves::Small));
+        level.set_block_and_update(two_below_pos, two_below.set(LEAVES, BambooLeaves::None));
+    }
+    level.set_block_and_update(pos.above(), grown);
 }
 
 // --- Growing plants (kelp, weeping and twisting vines) ---------------------------------------

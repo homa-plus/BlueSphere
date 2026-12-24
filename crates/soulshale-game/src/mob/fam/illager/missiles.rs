@@ -21,7 +21,7 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::super::super::missile::{MissileData, MissileKind, MissileTick};
 use super::super::super::physics::{self, Blocks};
-use super::super::super::projectile::{lerp_rotation, segment_box};
+use super::super::super::projectile::{lerp_rotation, rotate_towards_movement, segment_box};
 use super::super::super::{ExplosionRequest, WorldAction, atan2_deg, combat};
 use super::potion::{self, Potion};
 use crate::effect as effects;
@@ -174,20 +174,29 @@ fn source(ents: &Entities, kind: DamageKind, me: EntityId, d: &MissileData) -> D
     }
 }
 
-/// Moves the projectile and rotates it towards its motion (`rotateTowardsMovement`).
-fn place(ents: &mut Entities, me: EntityId, pos: Vec3, v: Vec3) {
+/// Moves the projectile and turns it by `rotate` with its motion.
+fn place(
+    ents: &mut Entities,
+    me: EntityId,
+    pos: Vec3,
+    v: Vec3,
+    rotate: fn(&mut soulshale_world::entity::Rotation, Vec3),
+) {
     let Some(mut e) = ents.store.get_mut(me) else {
         return;
     };
     let mut rot = e.as_ref().rot();
-    let y_rot = atan2_deg(v.x, v.z) as f32;
-    let hd = (v.x * v.x + v.z * v.z).sqrt();
-    let x_rot = atan2_deg(v.y, hd) as f32;
-    rot.x_rot = lerp_rotation(rot.x_rot, x_rot);
-    rot.y_rot = lerp_rotation(rot.y_rot, y_rot);
+    rotate(&mut rot, v);
     e.set_pos(pos);
     e.set_velocity(v);
     e.set_rot(rot);
+}
+
+/// `Projectile.updateRotation` of a thrown potion.
+fn update_rotation(rot: &mut soulshale_world::entity::Rotation, v: Vec3) {
+    let hd = (v.x * v.x + v.z * v.z).sqrt();
+    rot.x_rot = lerp_rotation(rot.x_rot, atan2_deg(v.y, hd) as f32);
+    rot.y_rot = lerp_rotation(rot.y_rot, atan2_deg(v.x, v.z) as f32);
 }
 
 /// `AbstractHurtingProjectile.applyInertia`: the push along the flight, then the drag (0.95,
@@ -284,7 +293,7 @@ fn fireball_tick(t: &mut MissileTick<'_, '_>) {
     }
     let hit = hit_on_move(t.level, t.ents, me, &d, pos, v);
     let new_pos = hit.location().unwrap_or(pos + v);
-    place(t.ents, me, new_pos, v);
+    place(t.ents, me, new_pos, v, rotate_towards_movement);
     check_left_owner(t.ents, me, &mut d);
     if let Some(slot) = t.ents.missile_mut(me) {
         *slot = d.clone();
@@ -878,7 +887,7 @@ fn potion_tick(t: &mut MissileTick<'_, '_>) {
     v = v * f64::from(if d.fluids.in_water { 0.8_f32 } else { 0.99_f32 });
     let hit = hit_on_move(t.level, t.ents, me, &d, pos, v);
     let new_pos = hit.location().unwrap_or(pos + v);
-    place(t.ents, me, new_pos, v);
+    place(t.ents, me, new_pos, v, update_rotation);
     check_left_owner(t.ents, me, &mut d);
     if let Some(slot) = t.ents.missile_mut(me) {
         *slot = d.clone();

@@ -225,6 +225,9 @@ pub struct Entities {
     pub(crate) left_behind: Vec<LeftBehind>,
     /// The source of the game event being posted when it may be gone, with its UUID.
     pub(crate) event_source: Option<(EntityId, u128)>,
+    /// The source of the explosion whose damage and blocks wait, with its UUID and type: it may
+    /// be gone before them (an end crystal hit outside the tick, [`Entities::damager`]).
+    pub(crate) exploded: Option<(EntityId, u128, soulshale_data::entity::EntityTypeId)>,
     /// The leashed entities and what holds them (`leashHolder`): a player, mob or leash knot.
     pub(crate) leashes:
         crate::state::cut::TrackedMap<EntityId, EntityId, soulshale_base::hash::FxBuildHasher>,

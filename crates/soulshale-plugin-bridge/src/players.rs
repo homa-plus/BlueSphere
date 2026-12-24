@@ -636,6 +636,10 @@ impl PlayersGlobal for Services {
         Ok(out)
     }
 
+    fn data_on_disk(&self, _caller: &Caller<'_>, player: AbiUuid) -> Result<bool> {
+        Ok(self.player_store.on_disk(player.to_u128()))
+    }
+
     fn known(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&KnownPlayer)) -> Result<()> {
         let global = self.live()?;
         let players = self.player_store.known().map_err(|e| {

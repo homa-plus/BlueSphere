@@ -935,3 +935,93 @@ impl<'a> LoadCrossbowEvent<'a> {
         self.raw.consume = abi::Bool::from(value);
     }
 }
+
+///  `EXPLOSION_BLOCKS`. Since 1.73.
+///
+/// The record of [`ExplosionBlocks`](super::super::ExplosionBlocks).
+#[derive(Debug)]
+pub struct ExplosionBlocksEvent<'a> {
+    raw: &'a mut abi::events::ExplosionBlocksEvent,
+    lent: crate::event::Lent,
+}
+
+impl<'a> Event<'a> for ExplosionBlocksEvent<'a> {
+    type Raw = abi::events::ExplosionBlocksEvent;
+
+    fn wrap(raw: &'a mut abi::events::ExplosionBlocksEvent, lent: crate::event::Lent) -> Self {
+        Self { raw, lent }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> ExplosionBlocksEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::ExplosionBlocksEvent {
+        self.raw
+    }
+
+    ///  The world.
+    pub fn world(&self) -> abi::WorldHandle {
+        self.raw.world
+    }
+
+    ///  Its source entity, `Uuid::NIL` for none. It can be gone, as an end crystal is.
+    pub fn source(&self) -> abi::Uuid {
+        self.raw.source
+    }
+
+    ///  The type of the source entity; `key::NONE` for none.
+    pub fn source_kind(&self) -> abi::Key {
+        self.raw.source_kind
+    }
+
+    ///  Without a source entity the block that exploded (a bed or respawn anchor), else the
+    ///  block at the centre.
+    pub fn source_pos(&self) -> abi::BlockPos {
+        self.raw.source_pos
+    }
+
+    ///  The state of the bed or respawn anchor that exploded, else `block_state::NONE`.
+    pub fn source_state(&self) -> abi::BlockState {
+        self.raw.source_state
+    }
+
+    ///  The centre; for an ender dragon its position.
+    pub fn center(&self) -> abi::Vec3 {
+        self.raw.center
+    }
+
+    ///  One of `explosion_effect`.
+    pub fn effect(&self) -> u32 {
+        self.raw.effect
+    }
+
+    ///  The chance of each block to drop its loot, 0 to 1; changeable. For an ender dragon
+    ///  0: then only what is in the blocks drops.
+    pub fn drop_chance(&self) -> f32 {
+        self.raw.drop_chance
+    }
+
+    /// Changes `drop_chance`.
+    pub fn set_drop_chance(&mut self, value: f32) {
+        self.raw.drop_chance = value;
+    }
+
+    ///  The blocks (not air) it reaches.
+    pub fn blocks(&self) -> &'a [abi::BlockPos] {
+        self.lent.items(self.raw.blocks)
+    }
+
+    ///  Per block: 1 leaves it to the explosion; a handler sets 0 to keep the block out of
+    ///  it. With every entry 0 no fire starts either.
+    pub fn destroy(&mut self) -> &mut [abi::Bool] {
+        self.lent.items_mut(self.raw.destroy)
+    }
+}

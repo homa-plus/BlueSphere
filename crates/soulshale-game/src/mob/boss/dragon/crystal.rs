@@ -399,13 +399,7 @@ pub fn tick_fireball(t: &mut SpecialTick<'_, '_>) {
         e.set_velocity(v);
         // `rotateTowardsMovement(0.2)`.
         let mut rot = e.as_ref().rot();
-        let hd = (v.x * v.x + v.z * v.z).sqrt();
-        {
-            let x_rot = crate::mob::atan2_deg(v.y, hd) as f32;
-            let y_rot = crate::mob::atan2_deg(v.x, v.z) as f32;
-            rot.x_rot = lerp_rotation(rot.x_rot, x_rot);
-            rot.y_rot = lerp_rotation(rot.y_rot, y_rot);
-        }
+        crate::mob::projectile::rotate_towards_movement(&mut rot, v);
         e.set_rot(rot);
     }
     // `Projectile.tick` (`super.tick()` after the move): the first tick posts
@@ -446,18 +440,6 @@ pub(crate) fn forced_hit(t: &mut SpecialTick<'_, '_>, target: EntityId, at: Vec3
         fireball_hit(t, at);
     }
     true
-}
-
-/// `Projectile.lerpRotation(0.2)`.
-fn lerp_rotation(old: f32, new: f32) -> f32 {
-    let mut old = old;
-    while new - old < -180.0 {
-        old -= 360.0;
-    }
-    while new - old >= 180.0 {
-        old += 360.0;
-    }
-    old + (new - old) * 0.2
 }
 
 /// `DragonFireball.onHit`: a breath cloud at the hit (or at a living entity within 4 blocks).
