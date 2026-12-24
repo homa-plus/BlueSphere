@@ -167,6 +167,27 @@ impl ChunksGlobal for Services {
             .nbt()?
             .ok_or_else(|| Error::not_found("the chunk was never generated"))
     }
+
+    fn capture_read(&self, caller: &Caller<'_>, capture: u64, data: &mut ChunkData) -> Result<()> {
+        if data.flags != 0 {
+            return Err(Error::invalid("a capture is read without flags"));
+        }
+        let capture = host_chunks::held_capture(caller.number(), capture)
+            .ok_or_else(|| Error::not_found("no such chunk capture of the plugin"))?;
+        let read = |read: &mut host_chunks::ChunkRead<'_>| {
+            capture
+                .read(read, caller.may_wait())
+                .map_err(|code| match code {
+                    status::NOT_FOUND => Error::not_found("the chunk was never generated"),
+                    status::WRONG_OWNER => {
+                        Error::new(code, "a stored chunk is not read inside a callback")
+                    }
+                    code => code.into(),
+                })
+        };
+        // SAFETY: the record comes from the plugin's call, its pointers valid for it.
+        unsafe { host_chunks::read_batch(data, read) }
+    }
 }
 
 macro_rules! chunks_read {

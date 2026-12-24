@@ -27,6 +27,8 @@ use soulshale_abi::{ListSink, size_of, status};
 use crate::api::{Error, HostCall, Result};
 use crate::services::{Called, check, namespace, text_of, valid_priority};
 
+mod area;
+
 /// The longest text `placeholder_resolve` takes, in bytes.
 const MAX_TEXT: usize = 1 << 20;
 
@@ -451,7 +453,8 @@ impl ServicesHost for HostCall<'_> {
         if !(protection_action::PLACE..=protection_action::ENTER).contains(&query.action) {
             return Err(Error::invalid("the action is not one of protection_action"));
         }
-        for provider in self.inner.contracts.protection.ordered(self.inner, None) {
+        let providers = &self.inner.contracts.protection;
+        for provider in providers.ordered_with(self.inner, None, |p| p.spec) {
             let mut answer = protection_answer::ABSTAIN;
             let s = provider.call(|spec, user| {
                 // SAFETY: the provider's function with its data; arguments valid for the call.
@@ -464,6 +467,27 @@ impl ServicesHost for HostCall<'_> {
             }
         }
         Ok(true)
+    }
+
+    fn protection_area_register(&self, spec: &ProtectionAreaSpec) -> Result<()> {
+        full::<ProtectionAreaSpec>(spec.size, "the protection area spec is too small")?;
+        if self.inner.contracts.add_protection_area(self.plugin, *spec) {
+            Ok(())
+        } else {
+            Err(Error::new(
+                status::DENIED,
+                "only a protection provider answers for areas",
+            ))
+        }
+    }
+
+    fn may_area(&self, query: &ProtectionAreaQuery, denied: &mut [u64]) -> Result<u32> {
+        full::<ProtectionAreaQuery>(query.size, "the protection area query is too small")?;
+        area::may_area(
+            &self.inner.contracts.protection.ordered(self.inner, None),
+            query,
+            denied,
+        )
     }
 
     fn providers(&self, which: u32, out: &mut dyn FnMut(&ServiceProvider)) -> Result<()> {

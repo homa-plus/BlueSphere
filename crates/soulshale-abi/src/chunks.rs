@@ -39,7 +39,7 @@ decl! {
         pub mod chunk_limits: u32 {
             /// The most chunks one `capture_queued` call captures.
             MAX_CAPTURE_BATCH = 4096,
-            /// Since 1.7. The most holds ([`chunk_request_flag::HOLD`]) a plugin has at once, in
+            /// Since 1.8. The most holds ([`chunk_request_flag::HOLD`]) a plugin has at once, in
             /// all worlds together.
             MAX_HOLDS = 512,
         }
@@ -48,7 +48,7 @@ decl! {
             /// Generates the chunk when it never was; without it a chunk that was never
             /// generated is not loaded.
             GENERATE = 1,
-            /// Since 1.7. Holds the chunk loaded after `run` until [`Chunks::release`] ends the
+            /// Since 1.8. Holds the chunk loaded after `run` until [`Chunks::release`] ends the
             /// hold, without letting it tick: the hold alone gives it [`chunk_state::FULL`], and
             /// the eight chunks around it come only as far as its light needs them. Each request
             /// is a hold of its own. It also ends when the request ends without the chunk, when
@@ -133,7 +133,7 @@ decl! {
 
 interface! {
     /// Chunks of a world.
-    pub interface Chunks = "soulshale.chunks" (1, 7), export soulshale_chunks {
+    pub interface Chunks = "soulshale.chunks" (1, 8), export soulshale_chunks {
         /// How far a chunk is loaded ([`chunk_state`]).
         fn state(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> u32 [read(world)];
         /// Loads a chunk now, generating it when it never was: the owner waits. It stays loaded
@@ -236,7 +236,23 @@ interface! {
         /// `light`). They show every block, also those Anti-Xray hides from players.
         /// [`status::NOT_LOADED`] for a chunk that is not loaded.
         fn packet_data(ctx: Ctx, world: WorldHandle, x: i32, z: i32) -> Bytes [read(world)];
-        /// Since 1.7. Ends the hold of a `request` with [`chunk_request_flag::HOLD`], from any
+        /// Since 1.7. Reads whole sections of a capture as `read` reads a loaded chunk
+        /// (blocks, biomes and, with `block_entities_out`, the block entities as of the
+        /// capture) and keeps the capture: it can be read several times, also by several
+        /// threads at once. `data.x` and `data.z` are set to the captured chunk's position;
+        /// `data.flags` must be 0, no other flag has a meaning here.
+        ///
+        /// A capture of a chunk that was in memory reads on any thread, also in a callback.
+        /// Any other is read from storage at its first `capture_read` and kept until the
+        /// capture is freed; that first read may wait and is [`status::WRONG_OWNER`] in a
+        /// callback, background tasks excepted.
+        ///
+        /// [`status::NOT_FOUND`] for an unknown handle, one of another plugin and a chunk that
+        /// was never generated to the end; [`status::INVALID_ARGUMENT`] for a flag or a section
+        /// outside the world's height. Free the capture with `release_capture` or
+        /// `capture_nbt`; those a plugin still holds are freed when it is disabled.
+        fn capture_read(plugin: PluginId, capture: u64, data: InOut<ChunkData>) [global];
+        /// Since 1.8. Ends the hold of a `request` with [`chunk_request_flag::HOLD`], from any
         /// thread; `request` is the id that call wrote. The world lets go of the chunk between
         /// its ticks: when nothing else keeps it loaded, it unloads after the world's unload
         /// delay, with non-zero `unload` within the next ticks as by `unload` with `save`.

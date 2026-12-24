@@ -1,5 +1,7 @@
 //! `soulshale.chunks`: the host side of [`soulshale_abi::chunks`].
 
+use std::sync::Arc;
+
 use crate::lockcheck::CheckedMutex;
 #[allow(
     unused_imports,
@@ -83,7 +85,11 @@ impl ChunksHost for crate::api::HostCall<'_> {
             return Ok(());
         }
         let positions = chunks.to_vec();
+        // The captures are the plugin's, not of what the owner runs; none is made for a build that
+        // stops before the owner gets there.
+        let caller = crate::context::Caller::of(self.plugin, 0).queued();
         let handles = run_on_owner(self.inner, world.index, move |w| {
+            let _calling = crate::context::Calling::new(Some(caller));
             if !w.owns(&crate::api::Subject::World(world)) {
                 return Err(Error::not_found("the world handle is stale"));
             }
@@ -320,6 +326,7 @@ pub unsafe fn read_batch(
         });
     }
     read(&mut batch)?;
+    (data.x, data.z) = (batch.x, batch.z);
     lens.extend(batch.sections.iter().map(|s| s.palette_len));
     for (section, len) in sections.iter_mut().zip(lens) {
         section.palette_len = len;
@@ -428,13 +435,28 @@ const MAX_CAPTURES: usize = 1 << 16;
 static CAPTURES: CheckedMutex<Option<Captures>> = CheckedMutex::new("chunks.captures", None);
 
 /// The open captures and the last handle given out.
-type Captures = (u64, std::collections::HashMap<u64, Box<dyn ChunkCaptured>>);
+type Captures = (u64, std::collections::HashMap<u64, Held>);
 
-/// Keeps a capture for its completion; its handle.
-pub fn add_capture(capture: Box<dyn ChunkCaptured>) -> crate::api::Result<u64> {
+/// A capture and the plugin that holds it.
+struct Held {
+    plugin: PluginId,
+    capture: Arc<dyn ChunkCaptured>,
+}
+
+/// Keeps a capture for the plugin whose call runs on this thread, until it is completed or
+/// released or the plugin is disabled; its handle.
+pub fn add_capture(capture: Arc<dyn ChunkCaptured>) -> crate::api::Result<u64> {
+    let (_, plugin) = crate::context::calling_plugin()
+        .and_then(crate::Inner::resolve)
+        .ok_or_else(crate::api::Error::wrong_phase)?;
     let mut captures = CAPTURES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // Under the lock: `drop_captures` runs after either is set, so none gets in behind it.
+    let stopped = crate::api::calling_build_stopped();
+    if stopped || plugin.removed.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(crate::api::Error::code(soulshale_abi::status::DISABLED));
+    }
     let (next, map) = captures.get_or_insert_with(Default::default);
     if map.len() >= MAX_CAPTURES {
         return Err(crate::api::Error::new(
@@ -443,17 +465,46 @@ pub fn add_capture(capture: Box<dyn ChunkCaptured>) -> crate::api::Result<u64> {
         ));
     }
     *next = next.wrapping_add(1).max(1);
-    map.insert(*next, capture);
+    let plugin = plugin.abi_id;
+    map.insert(*next, Held { plugin, capture });
     Ok(*next)
 }
 
+/// A capture `plugin` holds, by its handle; it stays the plugin's.
+pub fn held_capture(plugin: PluginId, handle: u64) -> Option<Arc<dyn ChunkCaptured>> {
+    CAPTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .and_then(|(_, map)| map.get(&handle))
+        .filter(|held| held.plugin == plugin)
+        .map(|held| Arc::clone(&held.capture))
+}
+
+/// Frees the captures of a plugin that is disabled.
+pub(crate) fn drop_captures(plugin: PluginId) {
+    let freed: Vec<Held> = CAPTURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_mut()
+        .map(|(_, map)| {
+            map.extract_if(|_, held| held.plugin == plugin)
+                .map(|(_, held)| held)
+                .collect()
+        })
+        .unwrap_or_default();
+    // Outside the lock: the chunks may be the last of their kind.
+    drop(freed);
+}
+
 /// Takes a capture by its handle.
-pub fn take_capture(handle: u64) -> Option<Box<dyn ChunkCaptured>> {
+pub fn take_capture(handle: u64) -> Option<Arc<dyn ChunkCaptured>> {
     CAPTURES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_mut()
         .and_then(|(_, map)| map.remove(&handle))
+        .map(|held| held.capture)
 }
 
 /// One section of a batch read ([`ChunksWrite::read`]), filled by the world.
@@ -521,10 +572,19 @@ pub struct ChunkWrite<'a> {
     pub block_entities: Vec<soulshale_nbt::Compound>,
 }
 
-/// A chunk captured on its world's owner ([`ChunksRead::capture`]), completed on another
-/// thread.
-pub trait ChunkCaptured: Send {
+/// A chunk captured on its world's owner ([`ChunksRead::capture`]), read and completed on
+/// other threads, also several times and at once.
+pub trait ChunkCaptured: Send + Sync {
     /// The chunk as Vanilla's chunk NBT (a named root with an empty name, uncompressed);
     /// `None` for a chunk that was never saved. May wait for storage.
-    fn nbt(self: Box<Self>) -> Result<Option<Vec<u8>>, soulshale_abi::Status>;
+    fn nbt(&self) -> Result<Option<Vec<u8>>, soulshale_abi::Status>;
+
+    /// Fills a batch read from the captured chunk (`chunks.capture_read`) and sets its
+    /// position. A chunk that must be read from storage first is
+    /// [`status::WRONG_OWNER`](soulshale_abi::status::WRONG_OWNER) unless the thread `may_wait`.
+    fn read(&self, read: &mut ChunkRead<'_>, may_wait: bool) -> Result<(), soulshale_abi::Status>;
 }
+
+#[cfg(test)]
+#[path = "chunks_tests.rs"]
+mod tests;
