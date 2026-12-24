@@ -112,7 +112,7 @@ make_jar() {
     local out="$1" files="$stage/files" platform
     shift
     rm -rf "$files" "$out"
-    cp -r "$common" "$files"
+    cp -R "$common" "$files"
     {
         echo "# The programs of this jar with their SHA-256 and size (scripts/release/server-jar.sh)."
         echo "release $version-mc$mc"

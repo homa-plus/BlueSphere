@@ -53,8 +53,8 @@ reason() {
     # the error ("could not parse/generate dep info at: <file>", then "Caused by: No such file
     # or directory"). Only for the first run: a second run that shows nothing more than this is
     # reported as the check failure it then is.
-    if [ "${2:-}" = first ] && grep -E -B3 'No such file or directory|os error 2\)' "$log" \
-        | grep -qF -e "$target/" -e "$data_cache/"; then
+    if [ "${2:-}" = first ] && grep -qF -e "$target/" -e "$data_cache/" \
+        <<<"$(grep -E -B3 'No such file or directory|os error 2\)' "$log")"; then
         echo "a file below $target or $data_cache vanished (No such file or directory)"
     fi
 }

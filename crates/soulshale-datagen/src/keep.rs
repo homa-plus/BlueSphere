@@ -86,13 +86,11 @@ fn check_network_data(data: &Value, synchronized: &Value) -> Result<()> {
     for (registry, names) in synchronized {
         let mut encoded: Vec<&str> = data[registry]
             .as_object()
-            .map(|o| o.keys().map(String::as_str).collect())
-            .unwrap_or_default();
+            .map_or_default(|o| o.keys().map(String::as_str).collect());
         encoded.sort_unstable();
         let mut names: Vec<&str> = names
             .as_array()
-            .map(|a| a.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
+            .map_or_default(|a| a.iter().filter_map(Value::as_str).collect());
         names.sort_unstable();
         if encoded != names {
             return Err(format!("network_data.json: other entries in {registry}"));
@@ -319,8 +317,7 @@ fn compact_blocks(report: &Value, registries: &Value) -> Result<String> {
             .ok_or_else(|| format!("{name} not in blocks.json"))?;
         let mut props: Vec<(&String, &Value)> = b["properties"]
             .as_object()
-            .map(|p| p.iter().collect())
-            .unwrap_or_default();
+            .map_or_default(|p| p.iter().collect());
         props.sort_by_key(|p| p.0);
         let states = b["states"].as_array().ok_or("block states")?;
         let first = states

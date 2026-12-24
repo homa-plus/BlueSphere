@@ -19,6 +19,7 @@
 # starts in its place on CPUs with AVX2; Linux: soulshale-gnu, which it starts when plugins/
 # holds plugins).
 # The archive is <out dir>/soulshale-<version>-mc<minecraft>-<os>-<arch>.<zip|tar.xz>.
+# shellcheck disable=SC2154 # name, version and mc come from meta.sh
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 library=false

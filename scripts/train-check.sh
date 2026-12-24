@@ -48,7 +48,7 @@ tools() {
         local home
         for home in "${JAVA_HOME:-}" "$HOME/.local/jdk-25" "$(dirname "$(dirname "$(readlink -f "$(command -v java)")")" 2>/dev/null)"; do
             [ -x "$home/bin/java" ] || continue
-            "$home/bin/java" -version 2>&1 | head -n 1 | grep -qE '"(2[5-9]|[3-9][0-9])[".]' || continue
+            grep -qE '"(2[5-9]|[3-9][0-9])[".]' <<<"$("$home/bin/java" -version 2>&1 | head -n 1)" || continue
             export SOULSHALE_JAVA_HOME=$home
             break
         done

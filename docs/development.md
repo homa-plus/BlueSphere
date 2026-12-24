@@ -783,7 +783,9 @@ Guards against the mistakes that slip past both checks:
 - `scripts/ci-lint.py` (quick check and the format job): actionlint over the workflows, `rustup
   toolchain install --component` without a toolchain name (rustup then ignores the component;
   use `rustup component add`) and keys Cargo ignores in a `Cargo.toml` (a dependency line a
-  merge moved into a `[[bench]]` table).
+  merge moved into a `[[bench]]` table). It also lints the scripts, for likely mistakes and not
+  for style: Python with ruff (`ruff.toml`), JavaScript with oxlint (`.oxlintrc.json`) and shell
+  with shellcheck. The linters are pinned in the script and downloaded on first use.
 - The train check (`scripts/train-check.sh`) checks what ci.yml
   checks, in four parallel lanes with target directories of their own: the tests, doc tests,
   benchmark smoke runs and the Vanilla light worlds; the quick check over the whole workspace

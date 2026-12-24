@@ -98,6 +98,8 @@ automatically:
   the plugin API reaches; debug builds fail every call into a plugin made while the thread holds
   one. Structure pieces are placed under their start's lock, so the plugins' transformers run
   after it (`WorldGenRegion::apply_transform`).
+- **No long copies:** the same 30 lines of code in two places fail the lints. Share them; where two
+  copies are right, name both places with the reason in `xtask/accepted-duplicates.toml`.
 
 `cargo xtask lints` runs clippy over the workspace and fails on any warning and on any source
 file longer than 1500 lines; the output shows the warnings of each file and lint concerned. It

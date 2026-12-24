@@ -7,7 +7,8 @@
 # see `cargo xtask affected`): what the change since its merge base with origin/dev touches and
 # every package depending on it (linted as part of the workspace, so the features match the
 # pre-warmed slots and cargo re-checks only those packages), the CI configuration lint
-# (scripts/ci-lint.py: actionlint, rustup installs that skip components, keys Cargo ignores)
+# (scripts/ci-lint.py: actionlint, rustup installs that skip components, keys Cargo ignores; the
+# Python, JavaScript and shell scripts when the change touches some)
 # and the smoke run of every micro
 # benchmark whose file the change touches (scripts/bench-smoke.sh). Keep in sync with ci.yml,
 # which lints the whole workspace and smoke-runs every benchmark.
@@ -34,7 +35,7 @@
 # everything else passed, the check passes and says that ci.yml, which smoke-runs every benchmark
 # after landing, does the rest. A benchmark that fails on its own fails the check.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 2
 QUICK_CHECK_T0=${QUICK_CHECK_T0:-$(date +%s)}
 export QUICK_CHECK_T0
 
@@ -375,7 +376,8 @@ fmt_log=$(mktemp)
     step python3 scripts/provenance.py headers
     step bash scripts/names.sh
     step bash scripts/release-guard.sh
-    step python3 scripts/ci-lint.py
+    # shellcheck disable=SC2086
+    step python3 scripts/ci-lint.py ${QUICK_CHECK_BASE:+--since $QUICK_CHECK_BASE}
     # shellcheck disable=SC2086
     step python3 scripts/revert-guard.py ${QUICK_CHECK_BASE:-}
     [ $late = 1 ] && exit 124
