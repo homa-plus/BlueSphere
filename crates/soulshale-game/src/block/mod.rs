@@ -61,6 +61,7 @@ pub(crate) mod plate;
 mod plugin_data_tests;
 pub(crate) mod portal;
 pub(crate) mod pot;
+pub(crate) mod probe;
 pub(crate) mod projectile_hit;
 pub(crate) mod rail;
 pub(crate) mod redstone;
