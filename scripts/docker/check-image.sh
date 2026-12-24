@@ -26,7 +26,7 @@ docker rm "$id" > /dev/null
 for file in $files; do
     test -s "$work/licenses/$file" || { echo "::error::/licenses/$file missing"; exit 1; }
 done
-head -n 1 "$work/licenses/THIRD-PARTY-LICENSES" | grep -qx 'Third-party software in Soulshale'
+[ "$(head -n 1 "$work/licenses/THIRD-PARTY-LICENSES")" = 'Third-party software in Soulshale' ]
 if [ "$kind" = server ]; then
     docker run --rm --entrypoint /soulshale "$image" license --third-party > "$work/embedded.txt"
     cmp "$work/embedded.txt" "$work/licenses/THIRD-PARTY-LICENSES"

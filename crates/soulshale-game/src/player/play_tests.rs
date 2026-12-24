@@ -12,11 +12,15 @@ use soulshale_protocol::packets::play::serverbound::{DigAction, Hand, UseItemOn}
 
 use super::{Actor, Digging, GameData, PlayContext};
 use crate::block::place::util::StateExt;
+use crate::hooks::Click;
 use crate::inventory::PlayerInventory;
 use crate::item::ItemStack;
 use crate::level::Level;
 use crate::player::sink::PacketSink;
 use crate::player::world::{PlayLevel, SoundSource};
+
+#[path = "play_click_tests.rs"]
+mod click_tests;
 
 /// A stone floor at y = -1 and air above.
 #[derive(Default)]
@@ -1062,12 +1066,16 @@ impl crate::hooks::GameHooks for DenyLeftClick {
         _: u32,
         item: &crate::item::ItemStack,
         _: Option<crate::hooks::InteractBlock>,
-    ) -> bool {
+        click: Click,
+    ) -> Click {
         self.0
             .lock()
             .unwrap()
             .push(crate::item::item_id(item).name().to_owned());
-        action != crate::hooks::codes::interact::LEFT_CLICK_BLOCK
+        Click {
+            cancelled: action == crate::hooks::codes::interact::LEFT_CLICK_BLOCK,
+            ..click
+        }
     }
 }
 
@@ -1248,8 +1256,12 @@ impl crate::hooks::GameHooks for Deny {
         _: u32,
         _: &ItemStack,
         _: Option<crate::hooks::InteractBlock>,
-    ) -> bool {
-        !self.interact
+        click: Click,
+    ) -> Click {
+        Click {
+            cancelled: self.interact,
+            ..click
+        }
     }
 }
 

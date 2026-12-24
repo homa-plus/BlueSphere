@@ -183,13 +183,19 @@ impl GameHooks for Bolts {
         kind == crate::hooks::EventKind::LightningStrike
     }
 
-    fn event(&self, _world: HookWorld<'_>, event: &mut Event) {
+    fn event_level(&self, lent: &mut crate::hooks::LentLevel<'_>, event: &mut Event) {
         self.0.lock().unwrap().push(event.entity);
+        let entities = &mut lent.level.entities;
+        let bolt = entities.store.by_uuid(event.entity).unwrap();
+        assert_eq!(entities.unadded, [bolt]);
+        entities.bolt_mut(bolt).unwrap().flashes = 9;
+        event.cancelled = event.cause == 1;
     }
 }
 
 /// A plugin's queued strike gave out its bolt's UUID: its `LightningStrikeEvent` names that bolt,
-/// which then enters the world with it (Paper's event holds the bolt it adds).
+/// which handlers change and which then enters the world with it (Paper's event holds the bolt it
+/// adds). A refused bolt is gone.
 #[test]
 fn queued_strike_names_the_bolt_it_adds() {
     let mut level = flat_level();
@@ -197,8 +203,18 @@ fn queued_strike_names_the_bolt_it_adds() {
     level.set_hooks(hooks.clone());
     let at = Vec3::new(0.5, -59.0, 0.5);
     let uuid = 0x5eed_b017;
-    assert!(crate::lightning::may_strike_as(&level, at, true, 0, uuid));
-    let bolt = crate::lightning::spawn_as(&mut level, at, true, uuid);
-    assert_eq!(*hooks.0.lock().unwrap(), [uuid]);
+    let strike = |cause| crate::lightning::Bolt {
+        uuid: Some(uuid),
+        ..crate::lightning::Bolt::of(true, cause)
+    };
+    assert_eq!(
+        crate::lightning::strike_at(&mut level, at, strike(1)),
+        Err(uuid)
+    );
+    assert_eq!(level.entities.store.by_uuid(uuid), None);
+    let bolt = crate::lightning::strike_at(&mut level, at, strike(0)).unwrap();
+    assert_eq!(*hooks.0.lock().unwrap(), [uuid, uuid]);
     assert_eq!(level.entities.store.get(bolt).map(|e| e.uuid()), Some(uuid));
+    assert_eq!(level.entities.bolt(bolt).map(|b| b.flashes), Some(9));
+    assert_eq!(level.entities.unadded, []);
 }

@@ -1,4 +1,5 @@
 use crate::actions::{Game, LightningActions};
+use crate::lightning::Bolt;
 use crate::seeds::Seeds;
 use crate::state::lightning::StrikeInput;
 use crate::state::{Entities, Level};
@@ -11,8 +12,8 @@ impl LightningActions for Game {
         crate::lightning::alive(ents, id)
     }
     #[inline(always)]
-    fn may_strike(level: &Level, pos: Vec3, visual_only: bool, cause: u32) -> bool {
-        crate::lightning::may_strike(level, pos, visual_only, cause)
+    fn strike_at(level: &mut Level, pos: Vec3, bolt: Bolt) -> Option<EntityId> {
+        crate::lightning::strike_at(level, pos, bolt).ok()
     }
     #[inline(always)]
     fn lightning_spawn(level: &mut Level, pos: Vec3, visual_only: bool) -> EntityId {

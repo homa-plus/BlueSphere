@@ -316,7 +316,7 @@ fn step_on_floor(
         }
     // `MagmaBlock.stepOn`: careful (sneaking) players are safe.
     } else if on_state.is_some_and(|s| env.facts.is_hot_floor(s)) && !careful {
-        let source = DamageSource::of(env.types.hot_floor);
+        let source = DamageSource::of_block(env.types.hot_floor, on);
         hurt(entity, player, env, source, 1.0);
     } else if on_state.is_some_and(|s| {
         crate::block::contact::steps_on(s.block(), flags.contains(EntityFlags::CROUCHING))
@@ -418,14 +418,14 @@ fn apply_step(
             let by = step.fire_pos.map_or(Combuster::Other, Combuster::Block);
             combust(entity, player, env, 160, by);
         }
-        let source = DamageSource::of(env.types.in_fire);
+        let source = DamageSource::of_block(env.types.in_fire, step.fire_pos);
         hurt(entity, player, env, source, damage);
     }
     if step.lava_blocks > 0 && !player.survival.is_dead_or_dying() {
         // `lavaIgnite`, then `lavaHurt`.
         let by = step.lava_pos.map_or(Combuster::Other, Combuster::Block);
         combust(entity, player, env, 300, by);
-        let source = DamageSource::of(env.types.lava);
+        let source = DamageSource::of_block(env.types.lava, step.lava_pos);
         if hurt(entity, player, env, source, 4.0) {
             // `lavaHurt`: the player's own random.
             let pitch = 2.0 + player.survival.random.next_float() * 0.4;
@@ -653,8 +653,8 @@ pub(super) fn apply_block_effects(
         snowflakes(player, env, pos, &snow_ys);
     }
     // The `entityInside` effects that act at once.
-    if inside.cactus {
-        let source = DamageSource::of(env.types.cactus);
+    if let Some(cactus) = inside.cactus {
+        let source = DamageSource::of_block(env.types.cactus, cactus);
         hurt(entity, player, env, source, 1.0);
     }
     if inside.berry_bush == Some(true) {
@@ -664,12 +664,12 @@ pub(super) fn apply_block_effects(
         if moved.x * moved.x + moved.z * moved.z > 0.0
             && (moved.x.abs() >= f64::from(0.003_f32) || moved.z.abs() >= f64::from(0.003_f32))
         {
-            let source = DamageSource::of(env.types.sweet_berry_bush);
+            let source = DamageSource::of_block(env.types.sweet_berry_bush, inside.grown_bush);
             hurt(entity, player, env, source, 1.0);
         }
     }
-    if let Some(damage) = inside.campfire {
-        let source = DamageSource::of(env.types.campfire);
+    if let Some((campfire, damage)) = inside.campfire {
+        let source = DamageSource::of_block(env.types.campfire, campfire);
         hurt(entity, player, env, source, damage);
     }
     if inside.wither_rose

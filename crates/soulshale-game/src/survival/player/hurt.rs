@@ -307,11 +307,14 @@ impl PlayerHurt {
         world: crate::hooks::DamageWorld<'_>,
     ) {
         let damage_type = &types.get(self.source.kind).id;
-        let (uuid, (attacker, direct)) = (self.uuid, self.attackers);
+        let (uuid, (attacker, _)) = (self.uuid, self.attackers);
         let reductions = self.reductions;
         match &mut self.stage {
             HurtStage::Damage(damage) => {
                 if let Some(amount) = *damage {
+                    let level = world.read().level;
+                    let state_at = |at| level.map(|l| l.block(at));
+                    let by = crate::hooks::DamagedBy::of(&self.source, self.attackers, state_at);
                     *damage = hooks.entity_damage(
                         world,
                         uuid,
@@ -319,8 +322,7 @@ impl PlayerHurt {
                         damage_type,
                         amount,
                         &reductions,
-                        attacker,
-                        direct,
+                        &by,
                     );
                 }
             }

@@ -228,6 +228,9 @@ fn step_until(server: &mut Server, what: &str, done: impl Fn([u32; 5]) -> bool) 
 
 #[test]
 fn a_new_build_finds_nothing_of_the_old_one() {
+    if !own_process::is_own(module_path!(), "a_new_build_finds_nothing_of_the_old_one") {
+        return;
+    }
     let (dir, mut server) = start("plugin-builds", "");
     let _inbound = server.join_unread("Customer", PLAYER, None, 2);
     server.step_until_held(WorldId(0), PLAYER);
@@ -235,17 +238,8 @@ fn a_new_build_finds_nothing_of_the_old_one() {
     let manifest =
         "id = \"shop\"\nname = \"shop\"\nversion = \"1.0.0\"\napi = \"1.0\"\nlibrary = \"shop\"\n";
     host.load_linked(manifest, entry).expect("the plugin loads");
-    // A world gets its hooks when the server starts with plugins.
-    let global = server.global.clone();
-    let Worlds::Sequential(worlds) = &mut server.worlds else {
-        unreachable!("sequential test server")
-    };
-    let overworld = worlds[0].as_mut().expect("the overworld is loaded");
-    let hooks = crate::plugins::world_hooks(&global, WorldId(0));
-    overworld.level_mut().set_hooks(Arc::new(hooks));
-    // Loaded while the server runs, it waits to be turned on: a first reload starts it.
-    host.reload_linked("shop", entry)
-        .expect("the old build runs");
+    let on = host.enable_linked("shop", &mut lent::LentWorlds::new(&mut server));
+    assert_eq!(on, soulshale_plugin_host::Switched::On { pack: false });
     // The SDK's hook logs panics in the plugin's name: this test's own would not be seen.
     drop(std::panic::take_hook());
     server.step_once();

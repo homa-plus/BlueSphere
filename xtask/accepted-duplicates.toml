@@ -1,0 +1,27 @@
+# The copies of code that stay, checked by `cargo xtask lints` (xtask/src/duplicates.rs): 30 or
+# more equal lines in two places need an entry here or have to become one. `between` names the two
+# files, or the start of the paths of several; an entry without a copy left has to go.
+
+[[copy]]
+between = ["crates/soulshale-multiversion/src/v", "crates/soulshale-multiversion/src/v"]
+reason = "One file per Minecraft version: a version's translation stays as it is while newer ones change."
+
+[[copy]]
+between = ["crates/soulshale-abi/src/events/", "crates/soulshale-game/src/event/codes.rs"]
+reason = "The game owns its event codes and the plugin ABI has its own frozen list; the plugin bridge checks that they stay the same."
+
+[[copy]]
+between = ["crates/soulshale-plugin/src/event/records/", "crates/soulshale-plugin/src/event/records/"]
+reason = "Generated from the event records of the ABI, one view per record."
+
+[[copy]]
+between = ["crates/soulshale-bedrock/src/entity.rs", "crates/soulshale-multiversion/src/entity_data.rs"]
+reason = "Entity data serializer ids of two protocol versions: the Bedrock layer reads the newest, the translation the older one."
+
+[[copy]]
+between = ["crates/soulshale-block/src/tables.rs", "crates/soulshale-gamedata/src/recipe/fuel.rs"]
+reason = "Two tables of Vanilla that only happen to list the same wool blocks (what burns, what is fuel)."
+
+[[copy]]
+between = ["crates/soulshale-game/src/mob/fam/mount/mod.rs", "crates/soulshale-game/src/mob/fam/village/mod.rs"]
+reason = "The brain functions every mob family has, each passing on to its own `ai` module."

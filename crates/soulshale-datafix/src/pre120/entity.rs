@@ -256,50 +256,12 @@ fn recipe_book(root: &mut Compound, key: i32) {
 
 /// `AttributesRenameLegacy` (2523) of an entity's or player's `Attributes`.
 fn legacy_attribute_names(c: &mut Compound) {
-    const RENAMES: &[(&str, &str)] = &[
-        ("generic.maxHealth", "minecraft:generic.max_health"),
-        ("Max Health", "minecraft:generic.max_health"),
-        (
-            "zombie.spawnReinforcements",
-            "minecraft:zombie.spawn_reinforcements",
-        ),
-        (
-            "Spawn Reinforcements Chance",
-            "minecraft:zombie.spawn_reinforcements",
-        ),
-        ("horse.jumpStrength", "minecraft:horse.jump_strength"),
-        ("Jump Strength", "minecraft:horse.jump_strength"),
-        ("generic.followRange", "minecraft:generic.follow_range"),
-        ("Follow Range", "minecraft:generic.follow_range"),
-        (
-            "generic.knockbackResistance",
-            "minecraft:generic.knockback_resistance",
-        ),
-        (
-            "Knockback Resistance",
-            "minecraft:generic.knockback_resistance",
-        ),
-        ("generic.movementSpeed", "minecraft:generic.movement_speed"),
-        ("Movement Speed", "minecraft:generic.movement_speed"),
-        ("generic.flyingSpeed", "minecraft:generic.flying_speed"),
-        ("Flying Speed", "minecraft:generic.flying_speed"),
-        ("generic.attackDamage", "minecraft:generic.attack_damage"),
-        (
-            "generic.attackKnockback",
-            "minecraft:generic.attack_knockback",
-        ),
-        ("generic.attackSpeed", "minecraft:generic.attack_speed"),
-        (
-            "generic.armorToughness",
-            "minecraft:generic.armor_toughness",
-        ),
-    ];
     for attribute in list_mut(c, "Attributes").into_iter().flatten() {
         if let Tag::Compound(attribute) = attribute
             && let Some(Tag::String(name)) = attribute.get_mut("Name")
-            && let Some((_, new)) = RENAMES.iter().find(|(old, _)| name == old)
+            && let Some(new) = item::attribute_name(name)
         {
-            (*new).clone_into(name);
+            new.clone_into(name);
         }
     }
 }

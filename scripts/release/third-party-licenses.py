@@ -20,7 +20,6 @@ static builds are added from their own licence files.
 
 import argparse
 import json
-import os
 import subprocess
 import sys
 import tempfile

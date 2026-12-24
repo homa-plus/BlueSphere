@@ -23,10 +23,12 @@ use crate::player::world::PlayLevel;
 use crate::stats::{Stat, custom};
 
 mod block_effects;
+mod click;
 mod creative;
 mod dig_events;
 pub(crate) mod item_use;
 
+pub(crate) use click::resync;
 pub(crate) use item_use::{flush_equips, on_equip_item};
 mod wear;
 use wear::hurt_and_break;
@@ -37,7 +39,7 @@ mod placing;
 mod use_on;
 pub use drops::*;
 
-use crate::hooks::stat_events;
+use crate::hooks::{Click, stat_events};
 pub use soulshale_gamedata::GameData;
 
 /// The acting player.
@@ -399,6 +401,17 @@ impl<'a> PlayContext<'a> {
         Some((self.level.level()?, self.actor.entity?))
     }
 
+    /// The player turned to where `body` looks; its head follows with its tick.
+    pub(super) fn turn(&mut self, body: &super::Body) {
+        (self.actor.y_rot, self.actor.x_rot) = (body.y_rot, body.x_rot);
+        let entity = (self.actor.entity).zip(self.level.level_mut());
+        if let Some(mut e) = entity.and_then(|(id, level)| level.entities.store.get_mut(id)) {
+            let mut rot = e.as_ref().rot();
+            (rot.y_rot, rot.x_rot) = (body.y_rot, body.x_rot);
+            e.set_rot(rot);
+        }
+    }
+
     fn loan(&mut self) -> breaking::PlayLoan<'_, 'a> {
         breaking::PlayLoan {
             ctx: self,
@@ -463,8 +476,8 @@ impl<'a> PlayContext<'a> {
         );
     }
 
-    /// `PLAYER_INTERACT` of this player's action with the item in `hand`: `false` when a
-    /// plugin cancelled it. The level is lent writable to the handlers
+    /// `PLAYER_INTERACT` of this player's action with the item in `hand`: what plugins refused
+    /// of it. The level is lent writable to the handlers
     /// ([`crate::hooks::LentPlay`]), so their block writes apply at once and they read them
     /// back; the action after it reads the world live.
     pub fn interact_event(
@@ -472,8 +485,9 @@ impl<'a> PlayContext<'a> {
         action: u32,
         hand: Hand,
         block: Option<crate::hooks::InteractBlock>,
-    ) -> bool {
-        self.interact_in_packet(action, hand, block, None)
+        click: Click,
+    ) -> Click {
+        self.interact_in_packet(action, hand, block, None, click)
     }
 
     pub(super) fn interact_in_packet(
@@ -482,9 +496,10 @@ impl<'a> PlayContext<'a> {
         hand: Hand,
         block: Option<crate::hooks::InteractBlock>,
         motion: Option<PacketMotion<'_>>,
-    ) -> bool {
+        click: Click,
+    ) -> Click {
         if !self.hooks.wants(crate::hooks::EventKind::PlayerInteract) {
-            return true;
+            return click;
         }
         let item = match hand {
             Hand::MainHand => self.inventory.selected_item(),
@@ -504,6 +519,7 @@ impl<'a> PlayContext<'a> {
             hand_index(hand),
             &item,
             block,
+            click,
         )
     }
 
@@ -1013,11 +1029,13 @@ fn menu_loot_ready(
     ctx: &mut PlayContext<'_>,
     request: &crate::state::menu::container::MenuRequest,
 ) -> bool {
+    let luck = ctx.actor.luck;
+    let looter = (request.player).map(|player| crate::block::chest_loot::Looter { player, luck });
     // With the player in its level, as [`open_menu`] rolls it.
     ctx.acting(|ctx| {
-        ctx.level.level_mut().is_none_or(|level| {
-            crate::menu::container::loot_ready(level, request.storage, request.player)
-        })
+        ctx.level
+            .level_mut()
+            .is_none_or(|level| crate::menu::container::loot_ready(level, request.storage, looter))
     })
 }
 
@@ -1032,6 +1050,7 @@ fn open_menu(
         infinite: ctx.actor.creative(),
         disconnected: false,
         enchantment_seed: ctx.survival.as_deref().map_or(0, |s| s.xp.seed),
+        luck: ctx.actor.luck,
     };
     // Spectators open menus without using the block, so without its statistic.
     let stat = open_stat(request.block).filter(|_| !who.spectator);

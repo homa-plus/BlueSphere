@@ -530,6 +530,18 @@ impl Collected {
             _ => None,
         })
     }
+
+    /// The RSS sample nearest to time `at` in MiB.
+    fn rss_mib_at(&self, at: f64) -> Option<f64> {
+        self.server
+            .iter()
+            .filter_map(|s| match s {
+                Sample::Stats(t, v) if v[0] > 0 => Some(((t - at).abs(), v[0] as f64 / 1024.0)),
+                _ => None,
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, rss)| rss)
+    }
 }
 
 /// `config` with its first uncommented `key = ...` line replaced by `line` (`key = value`), or
@@ -769,13 +781,13 @@ pub(crate) fn ramp(o: &Options, session: &mut Session) -> Result<Vec<Value>> {
         let ramp_complete = session.wait_online(n)?;
         let ramp_end = session.now();
         std::thread::sleep(o.settle);
-        let work_start = chunk_work::now(&session.host, session.target);
+        let chunks_start = chunk_work::now(&session.host, session.target, session.now());
         let plugin_start = bukkit::session_stats(o, session);
         let hold_start = session.now();
         std::thread::sleep(o.hold);
         let hold_end = session.now();
         let plugin_end = bukkit::session_stats(o, session);
-        let work_end = chunk_work::now(&session.host, session.target);
+        let chunks_end = chunk_work::now(&session.host, session.target, session.now());
         let mut step = {
             let d = session.data.lock().map_err(|_| "poisoned")?;
             let step = aggregate(&d, session.target, n, ramp_start, hold_start, hold_end);
@@ -786,8 +798,10 @@ pub(crate) fn ramp(o: &Options, session: &mut Session) -> Result<Vec<Value>> {
             }
             step
         };
-        if let (Some(a), Some(b)) = (work_start, work_end) {
-            step["server"]["chunk_work"] = chunk_work::step(&a, &b);
+        if let (Some(a), Some(b)) = (&chunks_start, &chunks_end) {
+            step["server"]["chunk_work"] = chunk_work::step(a, b);
+            let d = session.data.lock().map_err(|_| "poisoned")?;
+            step["server"]["loaded"] = chunk_work::loaded([a, b], |t| d.rss_mib_at(t));
         }
         if let (Some(a), Some(b)) = (&plugin_start, &plugin_end) {
             step["plugin"] = bukkit::step(a, b);

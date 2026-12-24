@@ -782,7 +782,8 @@ fn flint_and_steel(level: &mut Level, target: BlockPos, facing: Direction) -> bo
     {
         // Cancelled, it lights nothing but still wears the item, as on Paper.
         let cause = crate::hooks::codes::ignite_cause::FLINT_AND_STEEL;
-        if super::hook_events::may_ignite(level, target, cause, 0, 0) {
+        let dispenser = target.relative(facing.opposite());
+        if super::hook_events::block_may_ignite(level, target, cause, dispenser) {
             level.set_block_and_update(target, fire);
             level.game_event_at(None, events().block_place, target);
         }
@@ -1125,7 +1126,9 @@ pub fn container_signal(
 
 mod bucket;
 use bucket::{empty_bucket_contents, place_powder_snow, play_empty_sound};
-pub(crate) use bucket::{empty_bucket_contents_by, is_liquid_container, pickup_block};
+pub(crate) use bucket::{
+    empty_bucket_contents_by, emptying_target, is_liquid_container, pickup_block,
+};
 mod arms;
 mod equipment;
 mod hooked;

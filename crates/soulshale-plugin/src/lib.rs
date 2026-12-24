@@ -47,11 +47,13 @@
 //!   Handlers return `Result` too: an error is logged under the plugin's name. A panic in an
 //!   event handler cancels the event, any other panic disables the plugin.
 //! - **Boss bars and scoreboards**: [`bossbar`] and [`scoreboard`], global and per player.
+//! - **Other plugins**: [`calls`], functions and events plugins of every kind offer each other.
 //! - **Everything else**: [`raw`] has one function per function of the ABI.
 
 pub mod audio;
 mod block_entity;
 pub mod bossbar;
+pub mod calls;
 pub mod chunk;
 mod color;
 mod command;
@@ -99,8 +101,8 @@ mod world;
 pub use block_entity::{BannerPattern, ProfileProperty, SignSide, SkullProfile, SpawnerSettings};
 pub use color::Color;
 pub use command::{
-    ArgType, Command, Invocation, Sender, ServerCommand, SuggestRequest, TakenCommand, run_console,
-    server_commands, taken_commands, update,
+    ArgType, Command, Invocation, Sender, ServerCommand, SuggestRequest, TakenCommand,
+    permissions_changed, run_console, server_commands, taken_commands, update,
 };
 pub use container::Container;
 pub use context_goal::{ContextGoal, MobGoal};

@@ -211,6 +211,7 @@ impl LightEngine for BfsLightEngine {
                 let gather_sky = gather || missing_sky.is_some();
                 grid.fill_sky_sources(
                     self.has_sky,
+                    false,
                     |i| i == 4 || (gather_sky && lit[i]),
                     |i| kept[i],
                 );
@@ -294,7 +295,15 @@ impl BfsLightEngine {
     /// chunks within 2 (`area`), whatever light they hold. The reference [`LightEngine::relight`]
     /// is checked against, and the way to light chunks whose stored light is not trusted.
     pub fn relight_area(&self, center: ChunkPos, area: &mut Neighbours<'_>) {
-        self.relight_within(center, 1, area);
+        self.relight_within(center, 1, false, area);
+    }
+
+    /// [`Self::relight_area`] for columns whose blocks changed after their light was initialised:
+    /// a block with a full bottom face (a bottom slab) at the bottom of the world then ends the
+    /// column's sky light sources (`ChunkSkyLightSources.update`), while sources taken from the
+    /// blocks at once go on below it (`ChunkSkyLightSources.fillFrom`).
+    pub fn relight_changed_area(&self, center: ChunkPos, area: &mut Neighbours<'_>) {
+        self.relight_within(center, 1, true, area);
     }
 
     /// [`Self::relight_area`] of `center` alone: the light of the chunk at `center` from the
@@ -302,11 +311,17 @@ impl BfsLightEngine {
     /// the chunks around it stay as they are. Lights stored chunks whose light is not trusted
     /// once, offline (`soulshale convert`).
     pub fn relight_chunk(&self, center: ChunkPos, area: &mut Neighbours<'_>) {
-        self.relight_within(center, 0, area);
+        self.relight_within(center, 0, false, area);
     }
 
     /// Recomputes the light of the chunks within `radius` (at most 1) of `center`.
-    fn relight_within(&self, center: ChunkPos, radius: i32, area: &mut Neighbours<'_>) {
+    fn relight_within(
+        &self,
+        center: ChunkPos,
+        radius: i32,
+        changed: bool,
+        area: &mut Neighbours<'_>,
+    ) {
         let origin = ChunkPos::new(center.x - 2, center.z - 2);
         let result = {
             let mut chunks = [None; 25];
@@ -315,7 +330,7 @@ impl BfsLightEngine {
             }
             let buffers = self.buffers.take_or(GridBuffers::default);
             let mut grid = Grid::new(5, &chunks, buffers);
-            grid.fill_sky_sources(self.has_sky, |_| true, |_| Kept::Fresh);
+            grid.fill_sky_sources(self.has_sky, changed, |_| true, |_| Kept::Fresh);
             grid.seed_block_sources(|_| true);
             grid.run();
             let store = grid.store.clone();

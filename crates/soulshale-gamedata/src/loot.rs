@@ -452,6 +452,7 @@ impl<'a> BlockLootContext<'a> {
             attacking_player: self.entity.and_then(|e| e.ids.attacking_player),
             block_entity_nbt: self.block_entity_nbt,
             world: self.world,
+            luck: self.entity.map_or(0.0, |e| e.ids.attacking_player_luck),
             ..LootContext::empty()
         }
     }
@@ -480,6 +481,8 @@ pub struct LootEntities {
     pub attacker: Option<soulshale_world::entity::EntityId>,
     pub direct_attacker: Option<soulshale_world::entity::EntityId>,
     pub attacking_player: Option<soulshale_world::entity::EntityId>,
+    /// `withLuck(killerPlayer.getLuck())` of that player.
+    pub attacking_player_luck: f32,
 }
 
 impl fmt::Debug for EntityLootContext<'_> {

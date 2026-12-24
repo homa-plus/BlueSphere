@@ -463,11 +463,11 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
                     && (!level.is_raining() || !is_near_rain(level, test))
                 {
                     let spread_age = (age + level.random().next_int_bounded(5) / 4).min(15);
-                    if !he::may_ignite(level, test, ignite_cause::SPREAD, 0, 0) {
+                    if !he::block_may_ignite(level, test, ignite_cause::SPREAD, pos) {
                         continue;
                     }
                     let fire = fire_state_with_age(&*level, test, spread_age);
-                    he::set_block_and_update(level, EventKind::BlockSpread, test, fire);
+                    he::spread(level, pos, test, fire, update::ALL);
                 }
             }
         }
@@ -496,14 +496,23 @@ fn check_burn_out(level: &mut Level, fire: BlockPos, pos: BlockPos, chance: i32,
         }
     }
     if old.is(ids::TNT)
-        && !super::tnt::may_prime(level, pos, crate::hooks::codes::tnt_cause::FIRE, None, None)
+        && !super::tnt::may_prime(
+            level,
+            pos,
+            crate::hooks::codes::tnt_cause::FIRE,
+            None,
+            Some(fire),
+        )
     {
         return;
     }
     if level.random().next_int_bounded(age + 10) < 5 && !level.is_raining_at(pos) {
         let new_age = (age + level.random().next_int_bounded(5) / 4).min(15);
-        let fire = fire_state_with_age(&*level, pos, new_age);
-        level.set_block_and_update(pos, fire);
+        let new = fire_state_with_age(&*level, pos, new_age);
+        if !he::may_spread(level, fire, pos, new) {
+            return;
+        }
+        level.set_block_and_update(pos, new);
     } else {
         level.remove_block(pos, false);
     }
@@ -533,11 +542,12 @@ pub fn lava_random_tick(level: &mut Level, pos: BlockPos, _fluid: FluidState) {
                     .into_iter()
                     .any(|d| ignited_by_lava(level, test.relative(d)))
                 {
-                    if he::may_ignite(level, test, ignite_cause::LAVA, 0, 0) {
+                    // Cancelled, the lava looks on, as on Paper.
+                    if he::block_may_ignite(level, test, ignite_cause::LAVA, pos) {
                         let fire = base_fire_state(level, test);
                         level.set_block_and_update(test, fire);
+                        return;
                     }
-                    return;
                 }
             } else if tags().blocks.blocks_lava_fire_spread.contains(state) {
                 return;
@@ -553,7 +563,7 @@ pub fn lava_random_tick(level: &mut Level, pos: BlockPos, _fluid: FluidState) {
             }
             if level.block(test.above()).is_air()
                 && ignited_by_lava(level, test)
-                && he::may_ignite(level, test.above(), ignite_cause::LAVA, 0, 0)
+                && he::block_may_ignite(level, test.above(), ignite_cause::LAVA, pos)
             {
                 // Vanilla computes the fire for `test`, not for the block above it.
                 let fire = base_fire_state(level, test);

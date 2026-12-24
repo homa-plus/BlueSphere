@@ -427,7 +427,7 @@ def write_release(root, mappings, resources, version, fallbacks, item_fallbacks,
             state = ('c', [(k, compound_get(entry, k)) for k in ('name', 'states', 'version')])
             payload = net_payload(state)
             f.write(struct.pack('<HH', pot, len(payload)) + payload)
-    table = [rid | (0x8000 if w else 0) for rid, (_, w) in zip(table, wet)]
+    table = [rid | (0x8000 if w else 0) for rid, (_, w) in zip(table, wet, strict=True)]
     with open(os.path.join(out_dir, 'blocks.bin'), 'wb') as f:
         f.write(struct.pack('<II', len(table), water))
         f.write(struct.pack(f'<{len(table)}H', *table))

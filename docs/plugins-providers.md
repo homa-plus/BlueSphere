@@ -217,6 +217,8 @@ group) and `Undefined` for everything else, also when you cannot tell: other plu
 answers `ALLOW_BY_DEFAULT` or `DENY_BY_DEFAULT` (`raw::slots::permissions`, commands 1.10; an older
 server takes both as a denial).
 `slots::permission_provider_at` also gets where the player runs the checked command.
+After its own data changed, the provider calls `soulshale_plugin::permissions_changed`
+([Permissions](plugins-commands.md#permissions)), so that other plugins and the command trees follow.
 
 ## Player data store
 
@@ -442,7 +444,8 @@ they use the table. List `depends` or `soft-depends` in `plugin.toml` so the pro
 
 A C table only works between native plugins, and only as long as its provider stays loaded.
 `soulshale.interop` 1.0 connects plugins of every kind, native, WebAssembly and Java, and either
-side can be turned off or reloaded at any time. This is the C ABI all of them build on; its rules:
+side can be turned off or reloaded at any time. With an SDK, use its safe API:
+[Functions other plugins call](plugins-calls.md). This is the C ABI all of them build on; its rules:
 
 - A plugin **offers** an API under its own id (`shop` or `shop:orders`) with a version and named
   functions (`offer`). Others **find** a function by name and version (`find`) and get a number

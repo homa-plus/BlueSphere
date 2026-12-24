@@ -75,8 +75,7 @@ fn console_hit_fires_player_velocity_at_the_next_tracker() {
             _: &str,
             amount: f32,
             _: &soulshale_game::hooks::DamageReductions,
-            _: Option<u128>,
-            _: Option<u128>,
+            _: &soulshale_game::hooks::DamagedBy,
         ) -> Option<f32> {
             let time = world
                 .read()
@@ -135,8 +134,7 @@ fn a_hit_within_the_cooldown_fires_no_damage_event() {
             _: &str,
             amount: f32,
             _: &soulshale_game::hooks::DamageReductions,
-            _: Option<u128>,
-            _: Option<u128>,
+            _: &soulshale_game::hooks::DamagedBy,
         ) -> Option<f32> {
             self.0.lock().unwrap().push(amount);
             Some(amount)

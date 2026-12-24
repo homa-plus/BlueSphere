@@ -71,8 +71,7 @@ impl GameHooks for Witness {
         _damage_type: &str,
         amount: f32,
         _reductions: &crate::hooks::DamageReductions,
-        _attacker: Option<u128>,
-        _direct: Option<u128>,
+        _by: &crate::hooks::DamagedBy,
     ) -> Option<f32> {
         self.read(world.read(), EventKind::EntityDamage, entity);
         Some(amount)

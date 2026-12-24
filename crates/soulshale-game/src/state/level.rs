@@ -98,8 +98,8 @@ pub struct LevelOutput {
     pub explosion_hurts: Vec<explosion::ExplosionHurt>,
     /// The damage of the living entities falling blocks land on, for the mob system.
     pub falling_hurts: Vec<crate::state::block::falling::FallingHurt>,
-    /// Magic damage block entities deal (conduits): target and amount.
-    pub magic_hurts: Vec<(soulshale_world::entity::EntityId, f32)>,
+    /// Magic damage block entities deal (conduits): the block, target and amount.
+    pub magic_hurts: Vec<(BlockPos, soulshale_world::entity::EntityId, f32)>,
     /// The explosion damage of rockets in other worlds attached to players here.
     pub rocket_hurts: Vec<(soulshale_world::entity::EntityId, crate::output::RocketHurt)>,
     /// Experience to award at a position (`ExperienceOrb.award`; orbs are not simulated yet).

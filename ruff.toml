@@ -1,0 +1,15 @@
+# The rules for the Python scripts (scripts/ci-lint.py): likely mistakes, no style.
+target-version = "py311"
+
+[lint]
+select = [
+    "E7",  # comparisons, names and statements that mislead
+    "E9",  # files that do not parse
+    "F",   # undefined and unused names, broken format strings
+    "B",   # likely bugs
+    "PLE", # errors
+    "PLW", # warnings, among them a `subprocess.run` that ignores a failure without saying so
+]
+ignore = [
+    "PLW0603", # `global`: fine in a script of one file
+]

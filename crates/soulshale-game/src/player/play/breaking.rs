@@ -177,13 +177,13 @@ impl Digging {
                 }
                 // Bukkit's `PlayerInteractEvent` `LEFT_CLICK_BLOCK`: a cancelled hit leaves
                 // the block as it is and corrects the client.
-                if ctx.hooks.wants(crate::hooks::EventKind::PlayerInteract)
-                    && !ctx.interact_event(
-                        crate::hooks::codes::interact::LEFT_CLICK_BLOCK,
-                        Hand::MainHand,
-                        Some((pos, u32::from(direction % 6), ctx.level.block(pos), None)),
-                    )
-                {
+                let click = ctx.interact_event(
+                    crate::hooks::codes::interact::LEFT_CLICK_BLOCK,
+                    Hand::MainHand,
+                    Some((pos, u32::from(direction % 6), ctx.level.block(pos), None)),
+                    crate::hooks::Click::default(),
+                );
+                if click.refuses_block() {
                     block_update(sink, ctx.level, pos);
                     return;
                 }
@@ -206,6 +206,11 @@ impl Digging {
                         level.attack_block(pos, player);
                     }
                     progress = destroy_progress(ctx, state);
+                    // A plugin refused the item: the block is hit, but not dug.
+                    if click.refuses_item() {
+                        block_update(sink, ctx.level, pos);
+                        return;
+                    }
                     let Some(p) = dig_events::damage(ctx, pos, direction, progress) else {
                         block_update(sink, ctx.level, pos);
                         return;
@@ -1017,13 +1022,12 @@ fn will_destroy_effects(
     if crate::block::container::kind_of(state.block())
         == Some(crate::block::container::Kind::ShulkerBox)
     {
-        let player = if ctx.actor.creative() {
-            None
-        } else {
-            ctx.actor.entity
-        };
+        let luck = ctx.actor.luck;
+        let looter = (ctx.actor.entity)
+            .filter(|_| !ctx.actor.creative())
+            .map(|player| crate::block::chest_loot::Looter { player, luck });
         lend(ctx, |level| {
-            crate::block::chest_loot::unpack(level, pos, player);
+            crate::block::chest_loot::unpack(level, pos, looter);
         });
     }
 }

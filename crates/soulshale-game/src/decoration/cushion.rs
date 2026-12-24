@@ -353,7 +353,7 @@ pub fn use_on(
     if !level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0) {
         return Placed::Fail;
     }
-    if in_fire(level, &aabb) {
+    if in_fire(level, &aabb).is_some() {
         // `destroyIfInFire` right away: killed by `inFire`, dropped without a cause.
         let name = level.entities.decor(id).and_then(|d| d.name.clone());
         level.despawn_for(id, crate::gameplay_actions::remove_cause::DEATH);
@@ -459,7 +459,7 @@ pub fn tick_at_check_interval(
     let block = BlockPos::containing(pos.x, pos.y, pos.z);
     let fluid = level.block(block).fluid_state();
     if env.facts.is_lava(fluid) {
-        let source = DamageSource::of(env.types.lava);
+        let source = DamageSource::of_block(env.types.lava, block);
         super::hurt(level, ents, env, cx, id, &source, 0.0);
         if cx.discarded.contains(&id) {
             return;
@@ -468,25 +468,24 @@ pub fn tick_at_check_interval(
     destroy_if_in_fire(level, ents, env, cx, id, &aabb);
 }
 
-/// Whether a `#minecraft:fire` block is in the box.
-fn in_fire(level: &Level, aabb: &Aabb) -> bool {
+/// The first `#minecraft:fire` block in the box.
+fn in_fire(level: &Level, aabb: &Aabb) -> Option<BlockPos> {
     let d = next_deflated(aabb);
-    let Some(g) = level.game_data() else {
-        return false;
-    };
+    let g = level.game_data()?;
     for x in floor(d.min_x)..=floor(d.max_x) {
         for y in floor(d.min_y)..=floor(d.max_y) {
             for z in floor(d.min_z)..=floor(d.max_z) {
-                let state = level.block(BlockPos::new(x, y, z));
+                let pos = BlockPos::new(x, y, z);
+                let state = level.block(pos);
                 if g.tags
                     .block(state.block().0, soulshale_data::tags::block::FIRE)
                 {
-                    return true;
+                    return Some(pos);
                 }
             }
         }
     }
-    false
+    None
 }
 
 /// `destroyIfInFire`.
@@ -498,8 +497,8 @@ pub fn destroy_if_in_fire(
     id: EntityId,
     aabb: &Aabb,
 ) {
-    if in_fire(level, aabb) {
-        let source = DamageSource::of(env.types.in_fire);
+    if let Some(fire) = in_fire(level, aabb) {
+        let source = DamageSource::of_block(env.types.in_fire, fire);
         super::hurt(level, ents, env, cx, id, &source, 0.0);
     }
 }

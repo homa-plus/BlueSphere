@@ -83,25 +83,46 @@ plugin's measurement with 0.1.0-beta.37; they depend on the hardware and on the 
 ([below](#reading-and-writing-whole-sections)).
 
 **Split a large edit over ticks.** Run a task on the world's owner that works until its time budget
-is used up and goes on in the next tick:
+is used up and goes on in the next tick. `tick_time_left` (since `soulshale.worlds` 1.22) tells how
+much of the tick is free:
 
 ```rust
-const BUDGET: Duration = Duration::from_millis(10); // of the 50 ms of a tick
+const MOST: Duration = Duration::from_millis(25);
 
 fn edit(world: World, mut chunks: Vec<ChunkEdit>) -> Result<()> {
     scheduler::run_on(Owner::World(world.0), 1, move |ctx| {
         let start = Instant::now();
-        while start.elapsed() < BUDGET {
-            let Some(chunk) = chunks.pop() else {
-                return Ok(());
-            };
+        let budget = (ctx.world(world.0).tick_time_left()? / 2).min(MOST);
+        // Always one step, also without time left.
+        while let Some(chunk) = chunks.pop() {
             chunk.write(ctx, world)?; // WorldMut::write_chunk
+            if start.elapsed() >= budget {
+                return edit(world, chunks);
+            }
         }
-        edit(world, chunks)
+        Ok(())
     })?;
     Ok(())
 }
 ```
+
+`tick_time_left` is advice:
+
+- **What it counts.** 80 % of the tick (its length follows `/tick rate`), less the time used, the
+  rest of the world's tick and the server's work after the worlds. Worlds that tick one after another
+  (`parallel-dimensions = false`) also leave time for the worlds still to come, and a global task for
+  all of them. What is still to come counts as the mean of the last 20 ticks, but at least as the
+  last one. Between ticks and while the empty server is paused, it is the time until the next tick is
+  due.
+- **0 does not mean to do nothing.** The server is late, catches up, sprints or has not ticked yet, or
+  another world ticks before this one. Do one small step per tick all the same, or the work never
+  ends.
+- **Take at most half.** The first plugin sees all the time, the next one only what is left.
+- **Keep an upper limit of about 25 ms.** The light, sending and saving of what you change follow in
+  later ticks, and the mean sees them late.
+- **Only slice work with it.** It depends on the machine, so game logic must not.
+- It answers in callbacks of the world and of the global owner, `WRONG_OWNER` everywhere else, and
+  never waits.
 
 Prepare the sections before, on a background task.
 
@@ -265,6 +286,66 @@ Since `soulshale.entities` 1.17 `get_many` reads several properties in one call,
 `nbt_bytes` and `merge_nbt_bytes` read and merge an entity's data as binary NBT. Since 1.25
 `load_nbt_bytes` replaces the data as Vanilla's `Entity.load` does: what the NBT leaves out gets
 its default, only the UUID and the passengers stay.
+
+### Many entities at once
+
+Since 1.30 three calls read, spawn and remove a whole list of entities, for editors, schematics and
+rollbacks. A list is binary NBT: `{DataVersion, entities: [...]}`, each entity as a chunk saves it
+with `id`, `Pos`, `UUID`, plugin data and `Passengers`.
+
+```rust
+use soulshale_plugin::abi::entities::{remove_list_flag, spawn_list_flag, spawn_result};
+
+// In a task of the world. Moves what stands in the box ten blocks east.
+// `uuids_in` is the plugin's own: the `UUID` of every entity of the list and its passengers.
+let world = ctx.world(world);
+let list = world.read_entity_list(area, 4096)?;
+world.remove_entity_list(&uuids_in(&list), remove_list_flag::DISCARD_CONTENTS)?;
+let by = BlockPos { x: 10, y: 0, z: 0 };
+for entity in world.spawn_entity_list(&list, by, spawn_list_flag::KEEP_UUIDS)? {
+    if entity.result != spawn_result::SPAWNED {
+        // Keep entry `entity.entry` of the list: it is not in the world.
+    }
+}
+```
+
+- **Boxes.** An entity belongs to the box that holds the position of its lowest vehicle (`min`
+  included, `max` excluded), with everything that rides it. Slices side by side give every entity
+  once if they are read in the same tick. Over several ticks an entity can walk from one slice into
+  the next: compare the UUIDs.
+- **Limits.** A list has at most 4096 entities, passengers included, and 16 MiB
+  (`entities::entity_limits`). A box with more answers `LIMIT` and is never cut short: read it in
+  smaller slices. A call runs to its end inside the tick and costs a few microseconds per entity
+  (filled chest minecarts about 15 to spawn), so split long lists over ticks.
+  `NOT_LOADED` means that a chunk of the box or its entities are not there yet. Entities can come a
+  little after the blocks of their chunk.
+- **Moving.** Read, remove and spawn in the same callback, otherwise the entities change in between.
+  `remove_list` drops what chest minecarts, hopper minecarts and chest boats hold, as `remove` does.
+  A list has that already, so pass `DISCARD_CONTENTS` or the items are there twice.
+- **Copying.** Without `KEEP_UUIDS` every entity gets a new UUID, and leashes between entities of the
+  list hold on to the copies. A copy has a copy of every item its original carries, so a command that
+  copies entities belongs to administrators.
+- **`KEEP_UUIDS`** is for bringing back what the plugin removed itself. The server finds a UUID in use
+  only among the loaded entities of this world. An entity that walked into an unloaded chunk or
+  another world is there twice afterwards.
+- **Blocks first.** Item frames, paintings and leash knots need the block they hang on: place the
+  blocks before the entities.
+- **What does not move.** The offset moves the position, the block a hanging entity is attached to and
+  the knot of a leash. Homes, beds, hives and what villagers remember stay where they were.
+- **Riders** sit on their vehicle as after a chunk loaded: each entity has its spawn event, getting on
+  has none.
+- **What became of them.** A list with a mistake spawns nothing. After that each entity has its own
+  result: `SPAWNED`, `EXISTS`, `CANCELLED` by a plugin, `NOT_LOADED` or `REFUSED`. The
+  passengers of a vehicle that was not spawned have its result. To try again, send only the entries
+  whose lowest vehicle was not spawned. Never send an entry again whose vehicle is in the world: take
+  a passenger that is missing out of its `Passengers` and send it as an entry of its own.
+- **Scores and teams** are not part of the data, and an entity that is removed loses them, also when
+  it comes back with its old UUID. A `Team` the plugin writes into the data is joined.
+- **Commands.** A list can hold command block minecarts. Check the entities of a file you did not
+  write yourself.
+- **Data version.** A list with the `DataVersion` of another Minecraft version is refused.
+
+In an event of a world that ticks, the three calls answer `WRONG_OWNER`. Run a task of the world.
 
 `World::play_sound` and `World::show_particles` (`soulshale.worlds` 1.17) play a `Sound` or show
 `Particles` to the players of a world in range (Vanilla's range, or the plugin's with `range`) in

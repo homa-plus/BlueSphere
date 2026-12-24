@@ -764,14 +764,16 @@ impl Connection {
                         Hand::MainHand => play.inventory.selected_item(),
                         Hand::OffHand => &play.inventory.offhand,
                     };
-                    if !stack.is_empty() {
+                    let before = stack.clone();
+                    if !before.is_empty() {
                         let y_rot = crate::player::movement::wrap_degrees(p.y_rot);
                         let x_rot = crate::player::movement::wrap_degrees(p.x_rot);
                         if x_rot != state.body.x_rot || y_rot != state.body.y_rot {
                             crate::player::movement::snap_rotation(&mut state.body, y_rot, x_rot);
+                            // Plugins see where it looks now while they decide the use.
+                            play.turn(&state.body);
                         }
                     }
-                    let before = stack.clone();
                     let handled = self
                         .play
                         .use_item(play, p.hand, p.sequence, p.y_rot, p.x_rot);
@@ -783,7 +785,9 @@ impl Connection {
                         Hand::MainHand => play.inventory.selected_item(),
                         Hand::OffHand => &play.inventory.offhand,
                     };
-                    if handled && (denied || !crate::item::matches(&before, after)) {
+                    if handled && denied {
+                        super::play::resync(play, self.sink.as_ref());
+                    } else if handled && !crate::item::matches(&before, after) {
                         play.inventory.send_all(self.sink.as_ref());
                     }
                     if !handled && self.entity_actions.len() < 16 {
@@ -801,8 +805,8 @@ impl Connection {
             ServerboundPlay::Punch(_) => {
                 // Bukkit's `PlayerInteractEvent` `LEFT_CLICK_AIR`: cancelled, nobody sees the
                 // swing.
-                let swing = !play.hooks.wants(crate::hooks::EventKind::PlayerInteract)
-                    || play.interact_in_packet(
+                let swing = !play
+                    .interact_in_packet(
                         crate::hooks::codes::interact::LEFT_CLICK_AIR,
                         Hand::MainHand,
                         None,
@@ -811,7 +815,9 @@ impl Connection {
                             body: &mut state.body,
                             sink: self.sink.as_ref(),
                         }),
-                    );
+                        crate::hooks::Click::default(),
+                    )
+                    .cancelled;
                 let motion = super::play::PacketMotion {
                     movement: &mut self.movement,
                     body: &mut state.body,
@@ -1297,6 +1303,7 @@ fn close_container(play: &mut PlayContext<'_>) {
             infinite,
             disconnected: false,
             enchantment_seed: 0,
+            luck: 0.0,
         };
         play.acting(|play| {
             if let Some(level) = play.level.level_mut() {

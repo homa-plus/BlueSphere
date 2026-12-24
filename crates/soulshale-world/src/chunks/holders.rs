@@ -172,17 +172,18 @@ impl Holders {
         &mut self.map
     }
 
-    /// [`Holders::map_mut`] for a block write into one chunk, with what keeps this thread's
-    /// cache over it ([`CacheCarry::keep`]).
+    /// [`Holders::map_mut`] for a block write into one chunk: the epoch moves on once the write
+    /// goes ahead ([`WriteEpoch::begin`]).
     #[inline]
-    pub(super) fn map_mut_for_write(&mut self) -> (&mut FxHashMap<ChunkPos, Holder>, CacheCarry) {
-        let carry = CacheCarry {
+    pub(super) fn map_mut_for_write(
+        &mut self,
+    ) -> (&mut FxHashMap<ChunkPos, Holder>, WriteEpoch<'_>) {
+        let epoch = WriteEpoch {
             id: self.id,
             tracked: self.tracked,
-            from: self.epoch,
-            to: self.epoch + 1,
+            epoch: &mut self.epoch,
         };
-        (self.map_mut(), carry)
+        (&mut self.map, epoch)
     }
 
     /// Adds the holder of `pos` (a new epoch) and keeps the neighbour counts
@@ -413,6 +414,29 @@ impl Holders {
             loaded_now,
             section,
         })
+    }
+}
+
+/// The epoch of a table before a block write ([`Holders::map_mut_for_write`]).
+pub(super) struct WriteEpoch<'a> {
+    id: u64,
+    tracked: u64,
+    epoch: &'a mut u64,
+}
+
+impl WriteEpoch<'_> {
+    /// The table is about to change: every section pointer a thread cached before is stale
+    /// from now on, but for what [`CacheCarry::keep`] keeps.
+    #[inline]
+    pub(super) fn begin(self) -> CacheCarry {
+        let from = *self.epoch;
+        *self.epoch += 1;
+        CacheCarry {
+            id: self.id,
+            tracked: self.tracked,
+            from,
+            to: from + 1,
+        }
     }
 }
 

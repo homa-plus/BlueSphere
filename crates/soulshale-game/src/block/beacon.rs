@@ -668,7 +668,7 @@ fn conduit_attack(level: &mut Level, pos: BlockPos, c: &mut Conduit) {
     {
         let sound = crate::block::sound_id(names::sound_event::BLOCK_CONDUIT_ATTACK_TARGET);
         level.play_sound(None, p.x, p.y, p.z, sound, SOUND_BLOCKS, 1.0, 1.0);
-        level.output().magic_hurts.push((id, 4.0));
+        level.output().magic_hurts.push((pos, id, 4.0));
     }
     c.target = target.and_then(|id| level.entities.store.get(id).map(|e| e.uuid()));
     if c.target != previous {

@@ -81,7 +81,7 @@ pub(super) fn spreading_snowy_dirt_random_tick(
         if level.block(target).is(base) && can_propagate(level, spread, target) {
             let snowy = block_tags().snow.contains(level.block(target.above()));
             let grown = spread.set(SNOWY, snowy);
-            he::set_block_and_update(level, EventKind::BlockSpread, target, grown);
+            he::spread(level, pos, target, grown, update::ALL);
         }
     }
 }
@@ -169,6 +169,7 @@ pub(super) fn mushroom_random_tick(level: &mut Level, state: BlockState, pos: Bl
             }
         }
     }
+    let source = pos;
     let mut pos = pos;
     let mut offset = random_offset(level, pos);
     for _ in 0..4 {
@@ -178,13 +179,7 @@ pub(super) fn mushroom_random_tick(level: &mut Level, state: BlockState, pos: Bl
         offset = random_offset(level, pos);
     }
     if mushroom_can_spread_to(level, offset) {
-        he::set_block(
-            level,
-            EventKind::BlockSpread,
-            offset,
-            state,
-            update::CLIENTS,
-        );
+        he::spread(level, source, offset, state, update::CLIENTS);
     }
 }
 

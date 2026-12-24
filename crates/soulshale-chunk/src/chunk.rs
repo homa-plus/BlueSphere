@@ -532,9 +532,38 @@ impl Chunk {
         Some(self.sections[index].block(x, (y & 15).cast_unsigned(), z))
     }
 
+    /// Whether [`Chunk::set_block`] with these arguments changes anything.
+    #[inline]
+    pub fn block_changes(&self, x: u32, y: i32, z: u32, state: BlockStateId) -> bool {
+        let Some(index) = self.section_index(y) else {
+            return false;
+        };
+        let non_air = match &self.dense {
+            Some(dense) => dense.non_air(index) != 0,
+            None => !self.sections[index].summary().is_empty(),
+        };
+        (non_air || facts::block_flags(state) & facts::AIR == 0)
+            && self.block(x, y, z) != Some(state)
+    }
+
     /// Sets a block state at local x/z and world y like `LevelChunk.setBlockState`: summary and
     /// heightmaps follow. Returns the previous state, or `None` if nothing changed or y is outside.
     pub fn set_block(
+        &mut self,
+        x: u32,
+        y: i32,
+        z: u32,
+        state: BlockStateId,
+    ) -> Option<BlockStateId> {
+        if !self.block_changes(x, y, z, state) {
+            return None;
+        }
+        self.replace_block(x, y, z, state)
+    }
+
+    /// [`Chunk::set_block`] once [`Chunk::block_changes`] said that it changes something.
+    #[inline]
+    pub fn replace_block(
         &mut self,
         x: u32,
         y: i32,
@@ -547,23 +576,12 @@ impl Chunk {
         if let Some(dense) = &mut self.dense {
             let row = jcast::index(y - self.min_section * 16);
             let at = dense.index(x.cast_signed(), row, z.cast_signed());
-            if (dense.non_air(index) == 0 && state_flags & facts::AIR != 0)
-                || dense.get(at) == state
-            {
-                return None;
-            }
             let old = dense.set(index, at, state);
             self.sky_sources.changed((x + z * 16) as usize, row);
             for kind in HeightmapKind::LIVE {
                 self.update_heightmap(kind, x, y, z, state_flags);
             }
             return Some(old);
-        }
-        let section = &self.sections[index];
-        if (section.summary().is_empty() && state_flags & facts::AIR != 0)
-            || section.block(x, local_y, z) == state
-        {
-            return None;
         }
         let section = Arc::make_mut(&mut self.sections[index]);
         let old = section.set_block(x, local_y, z, state);

@@ -705,10 +705,15 @@ impl Fold {
             step.cauldron.get_or_insert(pos);
         }
         match block.info().kind {
-            soulshale_data::block::BlockKind::CactusBlock => out.cactus = true,
+            soulshale_data::block::BlockKind::CactusBlock => {
+                out.cactus.get_or_insert(pos);
+            }
             soulshale_data::block::BlockKind::SweetBerryBushBlock => {
                 let grown = state.get(AGE).unwrap_or(0) != 0;
                 out.berry_bush = Some(out.berry_bush.unwrap_or(false) || grown);
+                if grown {
+                    out.grown_bush.get_or_insert(pos);
+                }
             }
             soulshale_data::block::BlockKind::CampfireBlock if state.flag(LIT) => {
                 let damage = if block == soulshale_data::block::ids::SOUL_CAMPFIRE {
@@ -716,7 +721,7 @@ impl Fold {
                 } else {
                     1.0
                 };
-                out.campfire.get_or_insert(damage);
+                out.campfire.get_or_insert((pos, damage));
             }
             soulshale_data::block::BlockKind::WitherRoseBlock => out.wither_rose = true,
             soulshale_data::block::BlockKind::EyeblossomBlock => {

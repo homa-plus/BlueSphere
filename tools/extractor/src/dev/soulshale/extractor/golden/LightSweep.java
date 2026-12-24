@@ -60,7 +60,8 @@ import net.minecraft.world.level.material.FluidState;
  *
  * <p>Block changes: a script of batches (ticks) seeded from the area: opaque and transparent
  * blocks, light sources, shafts, caves, roofs over large parts of the area (and their removal),
- * changes on chunk and section borders and at the height limits, and a chunk unloaded (its light
+ * changes on chunk and section borders and at the height limits, the whole ground gone and other
+ * blocks in the lowest layer, and a chunk unloaded (its light
  * saved as {@code SerializableChunkData} does), blocks changed two chunks from it and the chunk
  * loaded again with its saved light. Blocks next to an unloaded chunk are not changed: a server
  * does not tick those chunks, and Vanilla's light engine keeps and reuses the light of unloaded
@@ -649,6 +650,7 @@ public final class LightSweep {
           }
           add("beside reloaded", ops);
         }
+        floor();
         while (batches.size() < BATCHES) {
           switch (random.nextInt(4)) {
             case 0 -> add("opaque", scatter(10, 8, 4, () -> OPAQUE[random.nextInt(OPAQUE.length)]));
@@ -658,6 +660,45 @@ public final class LightSweep {
           }
         }
         return batches;
+      }
+
+      /**
+       * The whole ground gone down to the bottom of the world, then blocks of every shape in the
+       * lowest layer: whether a column is open below the world depends on their bottom faces and
+       * on what changed in the column before.
+       */
+      void floor() {
+        BlockState air = Blocks.AIR.defaultBlockState();
+        int[] c = column();
+        int xb = c[0] + 20 + random.nextInt(50);
+        int zb = c[1] + 20 + random.nextInt(50);
+        int top = minY;
+        for (int z = c[1]; z <= zb; z++) {
+          for (int x = c[0]; x <= xb; x++) {
+            top = Math.max(top, surface(clampX(x), clampZ(z)));
+          }
+        }
+        add("floor gone", box(c[0], minY, c[1], xb, top, zb, air));
+        add("floor blocks", lowest(c, xb, zb));
+        add("floor covered", box(c[0], minY + 6, c[1], xb - 8, minY + 6, zb, Blocks.STONE.defaultBlockState()));
+        add("floor blocks covered", lowest(c, xb, zb));
+        add("floor opened", box(c[0], minY + 6, c[1], xb - 8, minY + 6, zb, air));
+      }
+
+      /** Blocks in a third of the columns of a box, in the lowest layer of the world. */
+      List<Op> lowest(int[] min, int xb, int zb) {
+        List<Op> ops = new ArrayList<>();
+        for (int z = min[1]; z <= clampZ(zb); z++) {
+          for (int x = min[0]; x <= clampX(xb); x++) {
+            switch (random.nextInt(12)) {
+              case 0 -> ops.add(Op.set(new BlockPos(x, minY, z), Blocks.STONE.defaultBlockState()));
+              case 1 -> ops.add(Op.set(new BlockPos(x, minY, z), Blocks.AIR.defaultBlockState()));
+              case 2, 3 -> ops.add(Op.set(new BlockPos(x, minY, z), transparent()));
+              default -> { }
+            }
+          }
+        }
+        return ops;
       }
 
       /**
