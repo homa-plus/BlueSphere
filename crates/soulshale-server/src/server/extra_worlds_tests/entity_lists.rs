@@ -13,6 +13,7 @@ use soulshale_abi::entities::{
 use soulshale_abi::{Aabb, BlockPos};
 use soulshale_base::ChunkPos;
 use soulshale_data::names;
+use soulshale_game::entities::Entities;
 use soulshale_game::hooks::{Event, EventKind, GameHooks, HookWorld, LentLevel};
 use soulshale_game::level::Level;
 use soulshale_nbt::{Budget, Compound, List, Tag, read::MAX_DEPTH, snbt};
@@ -359,7 +360,7 @@ fn count_riders(nbt: &Compound) -> usize {
     }
 }
 
-/// Cancels the spawn of one entity, and removes one when another spawns.
+/// Cancels the spawn of one entity, and removes one when another spawns or gets off its vehicle.
 #[derive(Default)]
 struct Meddler {
     cancels: u128,
@@ -368,7 +369,22 @@ struct Meddler {
 
 impl GameHooks for Meddler {
     fn wants(&self, kind: EventKind) -> bool {
-        kind == EventKind::EntitySpawn
+        matches!(
+            kind,
+            EventKind::EntitySpawn | EventKind::VehicleEnter | EventKind::VehicleExit
+        )
+    }
+
+    fn event_entities(&self, level: Option<&Level>, entities: &mut Entities, event: &mut Event) {
+        // Riders of a list are on already: nobody asks whether they may get on.
+        assert_ne!(event.kind, EventKind::VehicleEnter);
+        if let Some((exits, goes)) = self.removes
+            && event.kind == EventKind::VehicleExit
+            && event.entity == exits
+        {
+            let id = entities.store.by_uuid(goes).unwrap();
+            assert!(entities.remove_by_plugin_in(level, id));
+        }
     }
 
     fn event_spawn(&self, _: HookWorld<'_>, event: &mut Event, _: &mut Compound) {
@@ -431,6 +447,136 @@ fn spawn_handlers_change_what_becomes_of_a_list() {
         assert_eq!(uuids, [1, 2, 3, 4]);
         assert_eq!(field.remove(&[1, 2, 3, 4], 0) as usize, there.len());
     }
+    field.end();
+}
+
+/// A handler that removes another one of the list lets nothing drop that the list has already, and
+/// an item that rides goes along. A team in the data is joined although the entity that had the
+/// UUID lost its own.
+#[test]
+fn what_a_handler_removes_is_not_there_twice() {
+    let mut field = Field::new("entity-list-removal");
+    let at = |z: f64| format!("Pos:[2.5d,150.0d,{z}d],NoGravity:1b");
+    let riders = [
+        entity(2, &format!(r#"id:"minecraft:pig",NoAI:1b,{}"#, at(2.5))),
+        entity(
+            3,
+            &format!(
+                r#"id:"minecraft:item",Item:{{id:"minecraft:apple",count:3}},{}"#,
+                at(2.5)
+            ),
+        ),
+    ];
+    let boat = entity(1, &format!(r#"id:"minecraft:oak_boat",{}"#, at(2.5))).with(
+        "Passengers",
+        List(riders.into_iter().map(Tag::Compound).collect()),
+    );
+    assert!(field.on(|w| w.0.level_mut().load_entity(boat)));
+    let full = r#"Items:[{Slot:0b,id:"minecraft:diamond",count:7}]"#;
+    field.add(
+        4,
+        &format!(r#"id:"minecraft:chest_minecart",{full},{}"#, at(6.5)),
+    );
+    let before = field.items();
+    assert_eq!(before["minecraft:apple"], 3);
+    assert_eq!(before["minecraft:diamond"], 7);
+    let holder = soulshale_protocol::types::Uuid(4).to_string();
+    let team = |field: &mut Field| {
+        field.on(|w| {
+            let parts = w.1.parts();
+            let board = parts.systems.game.scoreboard();
+            board.team_of(&holder).map(|team| team.name.clone())
+        })
+    };
+    field.on(|w| {
+        let parts = w.1.parts();
+        let mut board = parts.systems.game.scoreboard();
+        board.add_team("carts");
+        board.join_team(&holder, "carts");
+    });
+
+    let list = field.read(HERE, 100).unwrap();
+    let hooks = Arc::new(Meddler {
+        cancels: 0,
+        removes: Some((2, 4)),
+    });
+    field.on(|w| w.0.level_mut().set_hooks(hooks));
+    assert_eq!(field.remove(&[1, 2, 3, 4], DISCARD_CONTENTS), 3);
+    field.on(|w| w.0.level_mut().set_hooks(Arc::new(Meddler::default())));
+    field.server.step_once();
+    assert_eq!(field.items(), BTreeMap::new());
+    assert_eq!(team(&mut field), None);
+
+    let list: Vec<_> = parsed(&list)
+        .into_iter()
+        .map(|e| e.with("Team", "carts"))
+        .collect();
+    let list = list_of(list);
+    assert_eq!(
+        results(&field.spawn(&list, NOWHERE, KEEP_UUIDS).unwrap()),
+        [SPAWNED; 4]
+    );
+    assert_eq!(field.items(), before);
+    // Removed and brought back before the world ticks.
+    assert_eq!(field.remove(&[1, 2, 3, 4], DISCARD_CONTENTS), 4);
+    let back = field.spawn(&list, NOWHERE, KEEP_UUIDS).unwrap();
+    assert_eq!(results(&back), [SPAWNED; 4]);
+    field.server.step_once();
+    assert_eq!(field.items(), before);
+    assert_eq!(team(&mut field).as_deref(), Some("carts"));
+    field.end();
+}
+
+/// Of two values of one name only the last counts: nothing comes in with the other one. A block
+/// written as a list moves like one written as an array.
+#[test]
+fn names_given_twice_bring_nothing_in() {
+    let mut field = Field::new("entity-list-twice");
+    let stand = |uuid| {
+        let data = r#"id:"minecraft:armor_stand",Pos:[2.5d,150.0d,2.5d],NoGravity:1b"#;
+        entity(uuid, data)
+    };
+    let mut entries: Vec<(String, Tag)> = Vec::new();
+    for rider in [2, 3] {
+        let riders = List(vec![Tag::Compound(stand(rider))]);
+        entries.push(("Passengers".to_owned(), Tag::List(riders)));
+        let leash = Compound::new().with("UUID", Tag::uuid(rider));
+        entries.push(("leash".to_owned(), Tag::Compound(leash)));
+    }
+    let pig = entity(1, r#"id:"minecraft:pig",Pos:[2.5d,150.0d,2.5d],NoAI:1b"#);
+    entries.extend(pig.iter().map(|(name, tag)| (name.to_owned(), tag.clone())));
+    let list = list_of(vec![Compound::from_unique(entries)]);
+    let spawned = field.spawn(&list, NOWHERE, KEEP_UUIDS).unwrap();
+    let uuids: Vec<_> = spawned.iter().map(|e| e.uuid.to_u128()).collect();
+    assert_eq!(uuids, [1, 3]);
+    assert!(field.on(|w| w.0.level().entities.store.by_uuid(2).is_none()));
+    assert_eq!(field.remove(&uuids, 0), 2);
+
+    let frame = r#"id:"minecraft:item_frame",Pos:[2.5d,150.5d,1.03125d],block_pos:[2,150,1],Facing:3b,Fixed:1b"#;
+    let list = list_of(vec![entity(4, frame)]);
+    field.spawn(&list, EAST, KEEP_UUIDS).unwrap();
+    let data = field.on(|w| {
+        let level = w.0.level();
+        level.save_entity(level_entity(level, 4)).unwrap()
+    });
+    assert_eq!(data.get("block_pos"), Some(&Tag::IntArray(vec![7, 150, 1])));
+    field.end();
+}
+
+/// A full list whose entities all ride one vehicle: each getting on does not go through all the
+/// others again.
+#[test]
+fn many_riders_of_one_vehicle_get_on() {
+    let mut field = Field::new("entity-list-riders");
+    let marker = |uuid| entity(uuid, r#"id:"minecraft:marker",Pos:[1.5d,150.0d,2.5d]"#);
+    let count = u128::from(entity_limits::MAX_LIST_ENTITIES);
+    let riders = (2..=count).map(|uuid| Tag::Compound(marker(uuid)));
+    let riders = List(riders.collect());
+    let list = list_of(vec![marker(1).with("Passengers", riders)]);
+    let spawned = field.spawn(&list, NOWHERE, KEEP_UUIDS).unwrap();
+    assert_eq!(results(&spawned), vec![SPAWNED; spawned.len()]);
+    let again = field.read(HERE, entity_limits::MAX_LIST_ENTITIES).unwrap();
+    assert_eq!(count_riders(&parsed(&again)[0]), spawned.len() - 1);
     field.end();
 }
 

@@ -280,10 +280,15 @@ for entity in world.spawn_entity_list(&list, by, spawn_list_flag::KEEP_UUIDS)? {
   blocks before the entities.
 - **What does not move.** The offset moves the position, the block a hanging entity is attached to and
   the knot of a leash. Homes, beds, hives and what villagers remember stay where they were.
+- **Riders** sit on their vehicle as after a chunk loaded: each entity has its spawn event, getting on
+  has none.
 - **What became of them.** A list with a mistake spawns nothing. After that each entity has its own
-  result: `SPAWNED`, `EXISTS`, `CANCELLED` by a plugin, `NOT_LOADED` or `REFUSED`. To try again, send
-  only the entries that were not spawned. The passengers of a vehicle that was not spawned have its
-  result.
+  result: `SPAWNED`, `EXISTS`, `CANCELLED` by a plugin, `NOT_LOADED` or `REFUSED`. The
+  passengers of a vehicle that was not spawned have its result. To try again, send only the entries
+  whose lowest vehicle was not spawned. Never send an entry again whose vehicle is in the world: take
+  a passenger that is missing out of its `Passengers` and send it as an entry of its own.
+- **Scores and teams** are not part of the data, and an entity that is removed loses them, also when
+  it comes back with its old UUID. A `Team` the plugin writes into the data is joined.
 - **Commands.** A list can hold command block minecarts. Check the entities of a file you did not
   write yourself.
 - **Data version.** A list with the `DataVersion` of another Minecraft version is refused.

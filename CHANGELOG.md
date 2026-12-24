@@ -467,6 +467,8 @@ version shows its section.
   charges that fly far above the world disappear too.
 - A zombie villager that is loaded or changed with `/data merge` while it is being cured has the
   strength of the cure, as in Vanilla.
+- Items, falling blocks and primed TNT that ride another entity (`/ride`, plugins) are saved with it, as
+  in Vanilla. Before, they were gone after their chunk unloaded or the server restarted.
 
 ## 0.1.0-beta.38
 

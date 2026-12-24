@@ -1309,8 +1309,9 @@ interface! {
         ///
         /// An entity belongs to the box when the position of its lowest vehicle lies in it, `min`
         /// included and `max` excluded, so boxes side by side give every entity once. Left out is
-        /// what no chunk saves: players, leash knots, fishing hooks, NPCs and entities a plugin
-        /// made not persistent. A vehicle with a player on it is listed without the player.
+        /// what no chunk saves: players and what rides them, leash knots, fishing hooks, NPCs, dying
+        /// mobs and entities a plugin made not persistent. A vehicle with a player on it is listed
+        /// without the player.
         ///
         /// [`status::NOT_LOADED`]: a chunk of the box, or its entities, are not loaded (entities
         /// come up to two ticks after the blocks). [`status::LIMIT`]: more than `max` entities

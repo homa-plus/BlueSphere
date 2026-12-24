@@ -1,7 +1,7 @@
 //! Entities a plugin adds from a list of saved ones.
 
 use soulshale_nbt::Compound;
-use soulshale_world::entity::EntityId;
+use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::Level;
 
@@ -29,5 +29,28 @@ impl Level {
         }
         self.entity_nbt.remove(&id);
         Listed::Cancelled
+    }
+    /// Lets `rider` ride `vehicle` as [`Level::load_entity`] does with stored passengers
+    /// (`startRiding(vehicle, true, false)`): no event, nobody gets off again. The caller sends the
+    /// passengers ([`crate::riding::send_passengers`]) once all are on. Whether it rides; not if a
+    /// handler of the spawns removed one of them or let them ride otherwise.
+    pub fn seat_listed(&mut self, rider: EntityId, vehicle: EntityId) -> bool {
+        let gone = |id| !self.entities.store.contains(id) || self.entities.store.detached(id);
+        if gone(rider) || gone(vehicle) || self.entities.vehicle_of(rider).is_some() {
+            return false;
+        }
+        // No loops: the vehicle must not ride the rider.
+        let mut up = Some(vehicle);
+        while let Some(v) = up {
+            if v == rider {
+                return false;
+            }
+            up = self.entities.vehicle_of(v);
+        }
+        self.entities.add_passenger(rider, vehicle, false);
+        if let Some(mut e) = self.entities.store.get_mut(rider) {
+            e.set_flags(EntityFlags::PASSENGER, true);
+        }
+        true
     }
 }

@@ -5,7 +5,7 @@
 //! Spawn and removal events run plugin code between two entities of a list, so nothing found before
 //! an event is used after it without looking it up again.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use soulshale_abi::entities::{
     SpawnedEntity, entity_limits, remove_list_flag, spawn_list_flag, spawn_result,
@@ -270,6 +270,9 @@ pub(super) fn parse(list: &[u8]) -> Result<Vec<Entry>> {
             let Tag::Compound(mut nbt) = tag else {
                 return Err(Error::invalid(format!("entry {entry} is no compound")));
             };
+            // Of two values of one name only the last counts, also once that is taken out: else
+            // the first `Passengers` would come unchecked.
+            nbt.settle();
             let Some(kind) = nbt.get("id").and_then(Tag::as_str) else {
                 return Err(Error::invalid(format!(
                     "entry {entry}: an entity without `id`"
@@ -309,13 +312,29 @@ fn shift(nbt: &mut Compound, by: BlockPos) {
         nbt.insert("Pos", List(moved.map(Tag::Double).into()));
     }
     for key in ["block_pos", "leash"] {
-        if let Some(Tag::IntArray(block)) = nbt.get_mut(key)
-            && let [x, y, z] = block.as_mut_slice()
-        {
-            *x = x.saturating_add(by.x);
-            *y = y.saturating_add(by.y);
-            *z = z.saturating_add(by.z);
+        if let Some([x, y, z]) = nbt.get(key).and_then(block_of) {
+            let moved = vec![
+                x.saturating_add(by.x),
+                y.saturating_add(by.y),
+                z.saturating_add(by.z),
+            ];
+            nbt.insert(key, moved);
         }
+    }
+}
+
+/// A block position in either form the game reads: three ints as an array or as a list.
+fn block_of(tag: &Tag) -> Option<[i32; 3]> {
+    match tag {
+        Tag::IntArray(block) => block.as_slice().try_into().ok(),
+        Tag::List(List(block)) => {
+            let int = |tag: &Tag| tag.as_i64().and_then(|n| i32::try_from(n).ok());
+            match block.as_slice() {
+                [x, y, z] => Some([int(x)?, int(y)?, int(z)?]),
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
 
@@ -365,11 +384,14 @@ pub(super) fn spawn_list(
         }
     }
     let mut spawned: Vec<(SpawnedEntity, Option<EntityId>)> = Vec::with_capacity(entities.len());
+    // Who carries someone, by the place in the list.
+    let mut vehicles = BTreeSet::new();
     for mut e in entities {
         shift(&mut e.nbt, offset);
         let uuid = e.nbt.get_uuid("UUID").unwrap_or_default();
         let entry = e.number;
         let vehicle = e.vehicle.and_then(|v| spawned.get(v));
+        vehicles.extend(e.vehicle);
         let became = match vehicle {
             None => spawn_one(w, e, uuid, None),
             Some((_, Some(vehicle))) => spawn_one(w, e, uuid, Some(*vehicle)),
@@ -389,6 +411,14 @@ pub(super) fn spawn_list(
             id,
         ));
     }
+    let vehicles = vehicles.into_iter().filter_map(|v| spawned.get(v)?.1);
+    let dimension = w.0.dimension().to_owned();
+    let (level, frame) = w.0.level_and_frame();
+    frame.with_entities(level, &dimension, |_, ents, env, _| {
+        for vehicle in vehicles {
+            soulshale_game::riding::send_passengers(ents, env, vehicle);
+        }
+    });
     for (entity, _) in &spawned {
         out(entity);
     }
@@ -446,12 +476,8 @@ fn spawn_one(
         soulshale_command_exec::data::join_team(&w.1.parts(), uuid, &data);
     }
     if let Some(vehicle) = vehicle {
-        let dimension = w.0.dimension().to_owned();
-        let (level, frame) = w.0.level_and_frame();
         // The handlers of its spawn may have removed the vehicle: it stays without one then.
-        if level.entities.store.contains(vehicle) {
-            soulshale_command_exec::mount(level, frame, &dimension, id, vehicle);
-        }
+        w.0.level_mut().seat_listed(id, vehicle);
     }
     Ok(id)
 }
@@ -470,15 +496,23 @@ pub(super) fn remove_list(w: &mut PluginWorld<'_>, entities: &[Uuid], flags: u32
         return Err(too_many());
     }
     let level = w.0.level_mut();
+    if flags & remove_list_flag::DISCARD_CONTENTS != 0 {
+        // All before the first removal: a handler of it may remove another one of the list, which
+        // then would drop what the caller already has.
+        for uuid in entities {
+            if let Some(id) = level.entities.store.by_uuid(uuid.to_u128()) {
+                level.entities.discard_contents(id);
+            }
+        }
+    }
     let mut removed = 0;
     for uuid in entities {
-        let Some(id) = level.entities.store.by_uuid(uuid.to_u128()) else {
-            continue;
-        };
-        if flags & remove_list_flag::DISCARD_CONTENTS != 0 {
-            level.entities.discard_contents(id);
+        if let Some(id) = level.entities.store.by_uuid(uuid.to_u128()) {
+            removed += u32::from(level.remove_by_plugin(id));
         }
-        removed += u32::from(level.remove_by_plugin(id));
     }
+    // Their scores and teams go at once: later it would be those of an entity that `spawn_list`
+    // brought back with the same UUID.
+    soulshale_command_exec::scoreboard::entities_destroyed(&w.1.parts(), w.0.entities_mut());
     Ok(removed)
 }

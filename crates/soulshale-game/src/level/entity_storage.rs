@@ -861,9 +861,6 @@ impl Level {
         if kind != ids::ITEM && kind != ids::FALLING_BLOCK && kind != ids::TNT {
             return None;
         }
-        if entity.flags().contains(EntityFlags::PASSENGER) {
-            return None;
-        }
         let mut nbt = self.entity_nbt.get(&id).cloned().unwrap_or_default();
         nbt.insert("id", kind.name());
         let pos = entity.pos();
