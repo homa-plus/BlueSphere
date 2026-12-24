@@ -5,7 +5,7 @@ version shows its section.
 
 ## 0.1.0-beta.39
 
-- Bundles the Open Bukkit Layer 0.1.53 and the WebAssembly plugin layer 0.1.4.
+- Bundles the Open Bukkit Layer 0.1.54 and the WebAssembly plugin layer 0.1.4.
 
 **The most important changes**
 
@@ -81,6 +81,14 @@ version shows its section.
 - WebAssembly plugins get nearly everything that is new for native plugins below. Plugins built with
   an older SDK keep running.
 - `ENTITY_DAMAGE` now also comes for items that lie on the ground.
+
+**Known issues**
+
+- If the server is killed by force (`kill -9`) while it saves on its own, one world can come back one
+  tick older than the others. What a data pack or a command moved between two worlds in that tick can
+  then be missing or exist twice. Beta.38 has this too.
+- When a plugin changes the food level of a player who is clicking in a chest of another world, the
+  change is lost. Beta.38 has this too.
 
 The complete list follows.
 
