@@ -15,7 +15,9 @@ source. See [Plugin development](../docs/plugins.md).
 | [`generator`](generator) | A flat chunk generator |
 | [`packets`](packets) | A packet listener that tags system messages |
 | [`anticheat`](anticheat) | A concurrent plugin: a speed check on the server's movement state |
-| [`service`](service) | A greeting service other plugins call |
+| [`service`](service) | A greeting service other native plugins call |
+| [`shop-api`](shop-api) | Functions for plugins of every kind, open and restricted, and an event of its own |
+| [`shop-client`](shop-client) | Calling the functions of `shop-api`, now and with a later answer, and handling every error |
 | [`c-plugin`](c-plugin) | A plugin in C against `soulshale.h` |
 
 To start a plugin of your own, native and WebAssembly from one project, see

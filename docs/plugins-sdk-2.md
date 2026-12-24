@@ -47,13 +47,13 @@ As before, a plugin needs a server that is at least as new as the SDK it was bui
 | `raw::events::subscribe`, `raw::commands::add`, `raw::data::modify_registry` | `Load::on`, `Load::command`, `Load::modify_registry` |
 | `raw::scheduler::schedule`, `raw::chunks::request` | The functions of `scheduler` |
 | `raw::network::subscribe`, `subscribe_transactions`, `subscribe_http` | The functions of `network` |
+| `raw::interop::offer`, `call`, `call_later` | `Load::offer` and `calls::PluginApi` ([Functions other plugins call](plugins-calls.md)) |
 | `raw::slots::*`, `raw::services::*`, `raw::audio::*` | The functions of `slots`, `services` and `audio` |
 
 Names of worlds and commands without `unsafe`: `World::dimension`, `World::folder` and
 `server_commands()`.
 
-These have no safe call: `raw::interop::offer`, `call` and `call_later` (functions plugins offer each
-other), and in `raw::hosting` the functions `set_hosted`, `add_child`, `set_child_rights`,
+These have no safe call: in `raw::hosting` the functions `set_hosted`, `add_child`, `set_child_rights`,
 `set_hang_report` and `wait_lock`, which only a plugin that runs other plugins needs.
 
 ## Good to know
