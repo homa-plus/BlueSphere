@@ -46,6 +46,12 @@ pub(crate) fn report_refusal(report: String) {
     }
 }
 
+/// [`report_refusal`] of a call a command made: it takes the place of the report another
+/// world's owner made of the same call.
+pub(crate) fn report_refusal_in(report: String) {
+    let _ = LAST_ERROR.try_with(|last| last.borrow_mut().2 = Some(report));
+}
+
 /// Logs the refusal reported inside the host function `call` ([`report_refusal`]).
 fn name_refusal(pending: &mut Option<String>, call: &str) {
     if let Some(report) = pending.take() {

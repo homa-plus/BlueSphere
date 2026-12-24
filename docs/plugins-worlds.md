@@ -6,7 +6,10 @@
 
 `World` handles work from any thread: `World::all()`, `World::find("minecraft:the_nether")`,
 `time`, `set_time`, `weather`, `set_weather`, `game_rule`, `set_game_rule`, `info`. `find` takes a
-dimension key or the name of a world's folder (`world`, an extra world's folder). `World::create`
+dimension key or the name of a world's folder (`world`, an extra world's folder). The Nether and the
+End of the default world also have Bukkit's names, `<level-name>_nether` and `<level-name>_the_end`
+(`world_nether`), unless another world is really called so. `World::folder` answers the default
+world's folder (`world`) for all three. `World::create`
 creates or loads an extra world with its own folder; `unload` unloads it.
 
 On the world's owner, `ctx.world(world)` reaches its blocks, entities and chunks.

@@ -24,6 +24,13 @@ load.command(
 - Callbacks that use the plugin's state name the plugin type on their node
   (`Command::<Self>::literal`), so the compiler knows what `this` is.
 - `executes` returns the command's result; an error's message is sent to the sender.
+- An action works on its sender's world at once, as a task of that world does: it opens and closes
+  menus, moves items, places blocks and spawns entities, and it gets the answer of every call. A
+  few writes apply right after the step the command runs in: `World` settings, explosions, and the
+  calls that change how a player is shown to others (`set_profile`, hiding).
+- A few calls still answer `WRONG_OWNER` in a command, for example breaking a block as a player,
+  actions of the dragon fight and `restore_saved`. Run a task of the world for them. The console
+  names the plugin, the command and the call when a call is refused.
 - Arguments: `inv.string`, `int`, `float`, `bool`, `players`, `entities`, `block_pos`, `vec3`;
   `inv.sender()` tells who runs it (console, player, command block, entity), `inv.player()`
   fails for anything but a player.

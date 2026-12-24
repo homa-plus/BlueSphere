@@ -972,6 +972,7 @@ pub(super) fn set_entity_hidden(
     entity: u128,
     hidden: bool,
 ) -> Result<()> {
+    w.0.ports()?;
     let entities = w.0.entities_mut();
     let id = entities
         .player_by_uuid(player)
@@ -1009,7 +1010,7 @@ pub(super) fn set_entity_hidden(
     }
     // The entity leaves the client before its tab list entry, as on Paper.
     if let Some(target) = target.filter(|_| hidden) {
-        w.0.stop_showing(id, target);
+        w.0.ports_mut()?.stop_showing(id, target);
     }
     tab.send();
     Ok(())
@@ -1157,7 +1158,7 @@ impl PlayersWrite for PluginWorld<'_> {
     }
 
     fn request_respawn(&mut self, player: AbiUuid) -> Result<()> {
-        if self.0.request_respawn(player.to_u128()) {
+        if self.0.ports_mut()?.request_respawn(player.to_u128()) {
             Ok(())
         } else {
             Err(Error::not_found("no such player in this world"))
@@ -1165,7 +1166,11 @@ impl PlayersWrite for PluginWorld<'_> {
     }
 
     fn refresh(&mut self, player: AbiUuid, respawn: bool) -> Result<()> {
-        if self.0.refresh_player(player.to_u128(), respawn) {
+        if self
+            .0
+            .ports_mut()?
+            .refresh_player(player.to_u128(), respawn)
+        {
             Ok(())
         } else {
             Err(Error::not_found("no such player in this world"))
@@ -1178,7 +1183,7 @@ impl PlayersWrite for PluginWorld<'_> {
 
     fn load_data(&mut self, player: AbiUuid) -> Result<()> {
         let player = player.to_u128();
-        match self.0.reload_player(player) {
+        match self.0.ports_mut()?.reload_player(player) {
             Ok(true) => Ok(()),
             Ok(false) => Err(Error::not_found("no such player in this world")),
             Err(e) => {
@@ -1189,7 +1194,7 @@ impl PlayersWrite for PluginWorld<'_> {
     }
 
     fn save_live(&mut self, player: AbiUuid) -> Result<()> {
-        match self.0.save_player_data(player.to_u128()) {
+        match self.0.ports_mut()?.save_player_data(player.to_u128()) {
             Ok(true) => Ok(()),
             Ok(false) => Err(Error::not_found("no such player in this world")),
             Err(e) => {

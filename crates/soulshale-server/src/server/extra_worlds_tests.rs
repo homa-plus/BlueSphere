@@ -1210,6 +1210,9 @@ mod permission_provider;
 #[path = "extra_worlds_tests/late_plugins.rs"]
 mod late_plugins;
 
+#[path = "extra_worlds_tests/player_commands.rs"]
+mod player_commands;
+
 #[path = "extra_worlds_tests/join_placement.rs"]
 mod join_placement;
 

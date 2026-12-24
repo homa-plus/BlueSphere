@@ -47,7 +47,7 @@ pub(crate) fn on_owner<R>(
     if let Some(world) = ctx.world.as_deref_mut()
         && world.owns(subject)
     {
-        return f(world);
+        return on_whole(world, subject, &mut f).unwrap_or_else(|| f(world));
     }
     let answer = Cell::new(None);
     reach(
@@ -57,6 +57,22 @@ pub(crate) fn on_owner<R>(
         None,
     )?;
     answer.take().ok_or_else(Error::wrong_owner)
+}
+
+/// Runs `f` on the whole of `world` where its view lends it ([`super::Owned::lend_whole`]);
+/// `None` when it does not, or when the call needs what the server keeps beside the level: it
+/// changed nothing then, and the view answers.
+fn on_whole<R>(
+    world: &mut dyn World,
+    subject: &Subject,
+    f: &mut impl FnMut(&mut dyn World) -> Result<R>,
+) -> Option<Result<R>> {
+    if !world.lends_whole() {
+        return None;
+    }
+    let mut result = None;
+    world.lend_whole(subject, &mut |whole| result = Some(f(whole)));
+    result.filter(|r| !matches!(r, Err(e) if e.code == status::WRONG_OWNER))
 }
 
 /// A call on the way to another world's owner. Every call shares that way: it keeps its answer
@@ -151,11 +167,12 @@ pub(crate) fn on_owner_or_queue<R>(
     }) {
         Some(world) => {
             if !is_draft(world, subject)
-                && !world
-                    .write_behind()
-                    .is_some_and(|b| b.holds_back(world, subject, &mut |w| f(w).map(drop)))
+                && !world.write_behind().is_some_and(|b| {
+                    b.holds_back(world, subject, &mut |w| f(w).map(drop))
+                        || (world.lends_whole() && b.comes_first(subject, call))
+                })
             {
-                match f(world) {
+                match on_whole(world, subject, &mut f).unwrap_or_else(|| f(world)) {
                     Err(e) if e.code == status::WRONG_OWNER => {}
                     done => return done,
                 }
@@ -277,6 +294,9 @@ fn read_on(
         // What the view cannot make, its world's owner can (a callback of another thread
         // than the owner's, such as a plugin message's on the network thread).
         match f(world) {
+            Err(e) if world.lends_whole() && e.code == status::WRONG_OWNER => {
+                return on_whole(world, subject, &mut f).unwrap_or(Err(e));
+            }
             Err(e) if e.code == status::UNSUPPORTED => {}
             result => return result,
         }

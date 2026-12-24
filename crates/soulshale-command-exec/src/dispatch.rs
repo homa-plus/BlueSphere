@@ -916,8 +916,8 @@ fn enum_index(names: &[&str], name: &str) -> i64 {
         .unwrap_or(0)
 }
 
-/// Runs a plugin's command with a read-only view of the world the execution owns (writes go
-/// through the plugin's tasks on that world).
+/// Runs a plugin's command with the world the execution owns lent whole, as a plugin's task on
+/// that world has it.
 fn plugin_command(
     env: &mut Env<'_>,
     source: &CommandSource,

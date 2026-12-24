@@ -432,6 +432,7 @@ pub(super) fn open(inv: &mut PlayerInventory, level: &mut Level, request: MenuRe
         spectator: false,
         infinite: false,
         disconnected: false,
+        dead: false,
         enchantment_seed: 0,
         luck: 0.0,
     };
@@ -623,6 +624,7 @@ fn breaking_a_chest_drops_its_contents_and_closing_returns_the_carried_stack() {
         spectator: false,
         infinite: false,
         disconnected: false,
+        dead: false,
         enchantment_seed: 0,
         luck: 0.0,
     };

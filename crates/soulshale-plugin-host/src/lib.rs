@@ -275,6 +275,8 @@ pub(crate) struct Plugin {
     pub(crate) writes: AtomicU64,
     /// What the host gate counts of its calls to other worlds.
     pub(crate) gate: api::route::Counts,
+    /// The calls its commands were refused.
+    pub(crate) refusals: commands::Refusals,
     /// It holds an empty server awake (`lifecycle.keep_awake`), counted while it is enabled.
     pub(crate) keeps_awake: AtomicBool,
     /// The keys a child plugin made ([`quota::key`]).
@@ -320,6 +322,7 @@ impl Plugin {
             removed: AtomicBool::new(false),
             writes: AtomicU64::new(0),
             gate: api::route::Counts::default(),
+            refusals: commands::Refusals::default(),
             keeps_awake: AtomicBool::new(false),
             new_keys: AtomicU32::new(0),
             manifest,

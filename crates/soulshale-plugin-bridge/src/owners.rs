@@ -228,6 +228,18 @@ impl Owned for LevelView<'_> {
             && !owns(self, self.handle(), subject)
     }
 
+    fn lends_whole(&self) -> bool {
+        self.command.is_some()
+    }
+
+    fn lend_whole(
+        &mut self,
+        subject: &Subject,
+        f: &mut dyn FnMut(&mut dyn soulshale_plugin_host::api::World),
+    ) -> bool {
+        self.on_whole(subject, f)
+    }
+
     fn write_behind(&self) -> Option<&WriteBehind> {
         // Only a view of the world's own step: one that reads its entities.
         self.behind.filter(|_| self.entities().is_ok())

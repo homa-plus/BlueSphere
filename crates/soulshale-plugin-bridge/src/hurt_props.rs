@@ -115,6 +115,7 @@ pub(super) fn set(w: &mut PluginWorld<'_>, id: EntityId, p: u32, value: f64) -> 
 }
 
 fn set_visible_by_default(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Result<()> {
+    w.0.ports()?;
     let entities = w.0.entities_mut();
     let hidden = whole(value, 0..=1)? == 0;
     let mut e = entities.store.get_mut(id).ok_or(status::NOT_FOUND)?;
@@ -139,11 +140,12 @@ fn set_visible_by_default(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> 
         }
     });
     if hidden {
-        for viewer in w.0.viewers_now(id) {
-            w.0.stop_showing(viewer, id);
+        let world = w.0.ports_mut()?;
+        for viewer in world.viewers_now(id) {
+            world.stop_showing(viewer, id);
         }
-        for viewer in w.0.seen_by(id).to_vec() {
-            w.0.stop_showing(viewer, id);
+        for viewer in world.seen_by(id).to_vec() {
+            world.stop_showing(viewer, id);
         }
     }
     tab.send();

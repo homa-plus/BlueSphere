@@ -153,6 +153,32 @@ impl WriteBehind {
                 .any(|w| matches!(w.subject, Subject::Entity(e) if e.to_u128() == entity))
     }
 
+    /// Whether the saved data of the player `subject` waits to replace what it has.
+    pub fn reloads(&self, subject: &Subject) -> bool {
+        let Subject::Entity(player) = subject else {
+            return false;
+        };
+        self.is_pending()
+            && self.lock().writes.iter().any(|w| {
+                matches!(w.subject, Subject::Entity(e) if e.to_u128() == player.to_u128())
+                    && call_name(w.call) == "players::load_data"
+            })
+    }
+
+    /// Whether a write that waits has to apply before the write `call` to `subject`, which a
+    /// command could make at once: a player's saved data replaces what the player has, and an
+    /// explosion breaks and hurts what is there. Menus open and close at once all the same.
+    pub(crate) fn comes_first(&self, subject: &Subject, call: &'static str) -> bool {
+        self.is_pending()
+            && (self.reloads(subject)
+                || (!call_name(call).contains("menu")
+                    && self
+                        .lock()
+                        .writes
+                        .iter()
+                        .any(|w| call_name(w.call) == "worlds::explode")))
+    }
+
     fn lock(&self) -> crate::lockcheck::CheckedMutexGuard<'_, PluginWrites> {
         self.queue
             .lock()

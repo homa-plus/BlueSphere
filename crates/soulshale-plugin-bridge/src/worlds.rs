@@ -275,14 +275,24 @@ impl WorldsGlobal for Services {
         let global = global(self)?;
         let dims = &global.parts().world.dimensions;
         let qualified = qualify(name);
-        let id = (0..dims.len())
-            .filter_map(|i| u16::try_from(i).ok().map(WorldId))
+        let ids = || (0..dims.len()).filter_map(|i| u16::try_from(i).ok().map(WorldId));
+        let id = ids()
             .find(|&id| {
                 dims.name(id) == Some(&*qualified)
                     || dims.folder(id).is_some_and(|f| f == name)
                     || (dims.folder(id).is_none()
                         && name == self.level_name
                         && dims.name(id) == Some(names::dimension::OVERWORLD))
+            })
+            // Bukkit's names of the default world's Nether and End; a world really called so
+            // came first.
+            .or_else(|| {
+                let dimension = match name.strip_prefix(&*self.level_name)? {
+                    "_nether" => names::dimension::THE_NETHER,
+                    "_the_end" => names::dimension::THE_END,
+                    _ => return None,
+                };
+                ids().find(|&id| dims.folder(id).is_none() && dims.name(id) == Some(dimension))
             })
             .ok_or_else(|| Error::not_found(format!("no world {name}")))?;
         handle_of(&*global, u32::from(id.0)).ok_or_else(|| Error::not_found("no such world"))
@@ -674,11 +684,11 @@ impl WorldsRead for PluginWorld<'_> {
     }
 
     fn spawn_flags(&self, _world: WorldHandle) -> Result<u32> {
-        Ok(self.0.mobs().spawn_flags())
+        Ok(self.0.ports()?.mobs().spawn_flags())
     }
 
     fn bonus_chest(&self, _world: WorldHandle) -> Result<bool> {
-        Ok(self.0.mobs().bonus_chest())
+        Ok(self.0.ports()?.mobs().bonus_chest())
     }
 
     fn dragon_fight(&self, _world: WorldHandle) -> Result<DragonFightInfo> {
@@ -691,7 +701,7 @@ impl WorldsRead for PluginWorld<'_> {
 
     fn prop(&self, _world: WorldHandle, prop: u32) -> Result<Value> {
         if prop == world_prop::HARDCORE {
-            return Ok(super::world_queries::hardcore(self));
+            return super::world_queries::hardcore(self);
         }
         if prop == world_prop::DIFFICULTY {
             return Ok(super::entity_gaps::int(i64::from(
@@ -704,7 +714,7 @@ impl WorldsRead for PluginWorld<'_> {
         }
         if prop == world_prop::MAX_TNT_PER_TICK {
             return Ok(super::world_props::tnt_limit(
-                self.0.mobs().max_tnt_per_tick(),
+                self.0.ports()?.mobs().max_tnt_per_tick(),
             ));
         }
         super::world_props::get(self, prop)
@@ -868,7 +878,7 @@ impl WorldsWrite for PluginWorld<'_> {
                 "the spawn is not finite or outside the world",
             ));
         }
-        block_spawn::set_spawn(self, [to.pos.x, to.pos.y, to.pos.z], to.yaw, to.pitch);
+        block_spawn::set_spawn(self, [to.pos.x, to.pos.y, to.pos.z], to.yaw, to.pitch)?;
         Ok(())
     }
 

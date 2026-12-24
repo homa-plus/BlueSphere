@@ -317,7 +317,8 @@ pub(super) fn add_goal(w: &mut PluginWorld<'_>, mob: u128, goal: PluginGoal) -> 
         .unwrap_or("soulshale:plugin");
     let entities = w.0.entities_mut();
     let checked = mob_id(entities, mob).and_then(|id| {
-        if entities.mob(id).is_some_and(|m| runs_goals(m.kind)) {
+        // An NPC runs goals whatever its kind (a player NPC is a mannequin).
+        if entities.npc(id).is_some() || entities.mob(id).is_some_and(|m| runs_goals(m.kind)) {
             Ok(id)
         } else {
             Err(status::UNSUPPORTED)

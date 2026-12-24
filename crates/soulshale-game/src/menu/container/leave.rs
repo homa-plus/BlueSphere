@@ -1,6 +1,7 @@
 //! How the menu of a player that leaves the server or its dead body closes.
 use super::{Drop, Opener, close, close_as, give_back, with_player};
 use crate::inventory::PlayerInventory;
+use crate::item::ItemStack;
 use crate::level::Level;
 use soulshale_world::entity::EntityId;
 
@@ -46,12 +47,19 @@ pub fn close_on_leave(
         spectator,
         infinite: false,
         disconnected: true,
+        dead: false,
         enchantment_seed: 0,
         luck: 0.0,
     };
     close(inv, level, who, drops, None);
+    drop_inventory_menu(inv, who, drops);
+}
+
+/// The carried stack and the crafting grid of the inventory menu drop.
+pub(super) fn drop_inventory_menu(inv: &mut PlayerInventory, who: Opener, drops: &mut Vec<Drop>) {
     let carried = std::mem::take(&mut inv.menu.carried);
     give_back(inv, carried, who, drops);
+    inv.craft_result = ItemStack::EMPTY;
     for i in 0..inv.craft.len() {
         let stack = inv.craft.get_mut(i).map(std::mem::take).unwrap_or_default();
         give_back(inv, stack, who, drops);

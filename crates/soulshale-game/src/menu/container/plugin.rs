@@ -621,7 +621,11 @@ pub fn close_any_for(level: &mut Level, player: EntityId) -> bool {
                 container_id: 0,
             },
         );
-        inv.close(who.infinite, drops);
+        if who.dead {
+            super::leave::drop_inventory_menu(inv, who, drops);
+        } else {
+            inv.close(who.infinite, drops);
+        }
     })
     .is_some()
 }

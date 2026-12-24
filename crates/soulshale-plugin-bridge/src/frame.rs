@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use soulshale_command_exec::{CommandFrame, WorldPorts};
+use soulshale_command_exec::{CommandFrame, LevelPorts, WorldPorts};
 use soulshale_game::level::Level;
 use soulshale_protocol::packets::play::clientbound::{GameEvent, SetTime};
 use soulshale_protocol::text::Component;
@@ -285,13 +285,26 @@ impl dyn PluginFrame {
     }
 }
 
-/// A world as its owner lends it to a plugin call, implemented by the server's world: the
-/// world's game state ([`WorldPorts`]) plus what only plugins need.
-pub trait PluginPorts: WorldPorts {
-    /// Break a loaded block with this world's player, returning the removal result.
-    fn break_as_player(&mut self, player: u128, pos: soulshale_base::BlockPos) -> bool;
+/// The world of a plugin call: its game state ([`LevelPorts`]) and, where its owner lends the
+/// server's world whole, what the server keeps beside it ([`PluginPorts`]).
+pub trait PluginLevel: LevelPorts {
     /// The server's frame.
     fn plugin_frame(&self) -> Arc<dyn PluginFrame>;
+
+    /// The server's world; `WRONG_OWNER` where only the level is lent (a command inside a
+    /// step). A function asks before it changes anything: the write then waits for the whole
+    /// world.
+    fn ports(&self) -> Result<&dyn PluginPorts, soulshale_abi::Status>;
+
+    /// [`Self::ports`], to change.
+    fn ports_mut(&mut self) -> Result<&mut dyn PluginPorts, soulshale_abi::Status>;
+}
+
+/// A world as its owner lends it to a plugin call, implemented by the server's world: the
+/// world's game state ([`WorldPorts`]) plus what only plugins need.
+pub trait PluginPorts: WorldPorts + PluginLevel {
+    /// Break a loaded block with this world's player, returning the removal result.
+    fn break_as_player(&mut self, player: u128, pos: soulshale_base::BlockPos) -> bool;
 
     /// The chunk tickets plugins hold in this world.
     fn plugin_tickets(&mut self) -> &mut crate::PluginTickets;

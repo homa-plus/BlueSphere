@@ -182,6 +182,17 @@ version shows its section.
 - `soulshale plugin reload <id>` (development) leaves nothing of the old build behind: its recipes,
   granted permissions, chunk tickets, boss bars and structure templates go before the new build
   loads. Before, they stayed until a restart, and the new build could not register its recipes.
+- A plugin's command can do nearly everything at once that a task of its world can, also for the
+  player who typed it: open a menu, move items, place boxes of blocks, spawn an NPC and give it
+  goals. Before, every call that gives an answer failed with `the context does not own the subject`,
+  so `/shop` of the example `shop-menu` never opened its menu. When a call is still refused, the
+  console names the plugin, the command and the reason.
+- An item on the cursor of a dead player drops when a plugin opens or closes a menu for that player.
+  Before, it went into the inventory of the dead body and was lost.
+- Player NPCs take goals (`add_goal`), as the example `npc` does. Before, they were refused.
+- `World::find` knows the Nether and the End of the default world by Bukkit's names, for example
+  `world_nether` and `world_the_end`. A world that is really called so comes first. The name a world
+  reports itself stays the same.
 - `ctx.entity(player).teleport()` works in every click event. For a click in the air and a left click
   on a block it answered with an error and the player stayed; now the player moves right after the
   click. A place that is not loaded yet works the same way.
