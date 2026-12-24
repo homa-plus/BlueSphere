@@ -181,7 +181,7 @@ impl StructureType for WoodlandMansionStructure {
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &BoundingBox,
         _chunk_pos: ChunkPos,
-        pieces: &mut [Box<dyn StructurePiece>],
+        pieces: &[Box<dyn StructurePiece>],
     ) {
         let Some(bounding_box) = create_bounding_box(pieces) else {
             return;
@@ -793,17 +793,22 @@ impl StructurePiece for WoodlandMansionPiece {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
         reference: BlockPos,
     ) {
         let rotation = self.template.settings.rotation;
-        self.template
-            .place(ctx, chunk_bb, reference, |marker, pos, ctx, chunk_bb| {
+        self.template.place(
+            ctx,
+            chunk_bb,
+            self.template.template_position,
+            reference,
+            |marker, pos, ctx, chunk_bb| {
                 handle_data_marker(rotation, marker, pos, ctx, chunk_bb);
-            });
+            },
+        );
     }
 }
 

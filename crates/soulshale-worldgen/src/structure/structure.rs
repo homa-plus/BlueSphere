@@ -46,7 +46,7 @@ pub trait StructureType: Sized + fmt::Debug + Send + Sync {
         _ctx: &mut PieceContext<'_, '_>,
         _chunk_bb: &BoundingBox,
         _chunk_pos: ChunkPos,
-        _pieces: &mut [Box<dyn StructurePiece>],
+        _pieces: &[Box<dyn StructurePiece>],
     ) {
     }
 }
@@ -97,7 +97,7 @@ macro_rules! structure_types {
                 ctx: &mut PieceContext<'_, '_>,
                 chunk_bb: &BoundingBox,
                 chunk_pos: ChunkPos,
-                pieces: &mut [Box<dyn StructurePiece>],
+                pieces: &[Box<dyn StructurePiece>],
             ) {
                 match self {
                     $(Self::$variant(s) => s.after_place(ctx, chunk_bb, chunk_pos, pieces),)*

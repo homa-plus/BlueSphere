@@ -137,7 +137,7 @@ impl StructurePiece for PoolElementStructurePiece {
 
     /// `postProcess`: `place(level, ..., chunkBB, referencePos, keepJigsaws = false)`.
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,

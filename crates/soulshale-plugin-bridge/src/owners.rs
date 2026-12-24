@@ -144,6 +144,10 @@ impl Owned for PluginWorld<'_> {
         owns(self, self.handle(), subject)
     }
 
+    fn may_lack(&self, subject: &Subject) -> bool {
+        matches!(subject, Subject::Entity(_)) && self.0.entities().stand_in()
+    }
+
     fn last_tick(
         &self,
         subject: &Subject,
@@ -279,6 +283,10 @@ impl Owned for LevelView<'_> {
         // The acting player lent with its inventory (an event without its level) is its own.
         matches!(*subject, Subject::Entity(uuid) if self.player_inventory(uuid.to_u128()).is_some())
             || owns(self, self.handle(), subject)
+    }
+
+    fn may_lack(&self, subject: &Subject) -> bool {
+        matches!(subject, Subject::Entity(_)) && self.entities().map_or(true, Entities::stand_in)
     }
 
     fn owns_inventory_only(&self, subject: &Subject) -> bool {

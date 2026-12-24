@@ -10,6 +10,7 @@ use soulshale_nbt::Compound;
 
 use crate::Error;
 use crate::structure::piece::{PieceContext, create_chest_at};
+use crate::structure::placed::Settled;
 use crate::structure::structure::on_top_of_chunk_center;
 use crate::structure::{
     GenerationContext, GenerationStub, PieceBase, StructureParser, StructurePiece, StructureType,
@@ -87,7 +88,7 @@ impl StructurePiece for BuriedTreasurePiece {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
@@ -126,7 +127,10 @@ impl StructurePiece for BuriedTreasurePiece {
                         }
                     }
                 }
-                self.base.bounding_box = BoundingBox::of_block(pos);
+                self.base.placed.settle(Settled {
+                    min_y: pos.y,
+                    height: pos.y,
+                });
                 create_chest_at(level, chunk_bb, ctx.random, pos, LOOT_TABLE, None);
                 return;
             }

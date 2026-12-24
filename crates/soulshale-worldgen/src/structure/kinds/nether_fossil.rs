@@ -162,7 +162,7 @@ impl StructurePiece for NetherFossilPiece {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
@@ -174,8 +174,13 @@ impl StructurePiece for NetherFossilPiece {
             .bounding_box(&t.settings.place_settings(), t.template_position);
         // Vanilla grows the chunk box it was given (`chunkBB.encapsulate(fossilBB)`).
         chunk_bb.encapsulate(&fossil_bb);
-        self.template
-            .place(ctx, chunk_bb, reference, |_, _, _, _| {});
+        self.template.place(
+            ctx,
+            chunk_bb,
+            self.template.template_position,
+            reference,
+            |_, _, _, _| {},
+        );
         // `placeDriedGhast`.
         let center = fossil_bb.center();
         let mut random = LegacyRandom::new(ctx.level.seed())

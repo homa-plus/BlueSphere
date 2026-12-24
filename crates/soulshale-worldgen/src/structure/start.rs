@@ -2,8 +2,8 @@
 //! find the starts that reach them (`createReferences`, `StructureManager.startsForStructure`).
 
 use soulshale_base::jcast;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::slots::{StructureDecision, StructureHook, StructurePart};
@@ -20,7 +20,9 @@ use crate::template::BoundingBox;
 /// Starts are shared (`Arc`) between the start chunk, which stores them, and every chunk that
 /// references them. Pieces may change while they are placed (`ScatteredFeaturePiece` settles
 /// its height in the first chunk it is placed in, chests remember that they were placed), and
-/// later chunks see those changes, as in Vanilla; the pieces are therefore behind a lock.
+/// later chunks see those changes, as in Vanilla: each piece keeps them in atomics
+/// ([`Placed`](super::placed::Placed)). There is no lock: a world thread that loads a chunk at
+/// once would wait for a worker at the idle priority that places the same structure.
 #[derive(Debug)]
 pub struct StructureStart {
     structure: StructureId,
@@ -29,7 +31,7 @@ pub struct StructureStart {
     /// `getBoundingBox()`: computed once from the pieces as generated (Vanilla caches it on
     /// first use, which is the `structure_references` stage, before any piece is placed).
     bounding_box: BoundingBox,
-    pieces: Mutex<Vec<Box<dyn StructurePiece>>>,
+    pieces: Box<[Box<dyn StructurePiece>]>,
 }
 
 impl StructureStart {
@@ -49,7 +51,7 @@ impl StructureStart {
             chunk_pos,
             references: AtomicI32::new(references),
             bounding_box,
-            pieces: Mutex::new(pieces),
+            pieces: pieces.into(),
         })
     }
 
@@ -88,7 +90,7 @@ impl StructureStart {
     /// piece's own fields).
     pub fn create_tag(&self) -> Compound {
         let children: Vec<Tag> = self
-            .pieces()
+            .pieces
             .iter()
             .map(|piece| {
                 let bb = piece.bounding_box();
@@ -125,13 +127,9 @@ impl StructureStart {
             .with("Children", Tag::List(List(children)))
     }
 
-    /// `getPieces()`, locked: generation threads that place the same structure wait for it,
-    /// so no plugin code may run while it is held ([`assert_no_pieces_held`]).
-    pub fn pieces(&self) -> Pieces<'_> {
-        let guard = self.pieces.lock().unwrap_or_else(PoisonError::into_inner);
-        #[cfg(debug_assertions)]
-        PIECES_HELD.set(PIECES_HELD.get() + 1);
-        Pieces(guard)
+    /// `getPieces()`.
+    pub fn pieces(&self) -> &[Box<dyn StructurePiece>] {
+        &self.pieces
     }
 
     /// [`Self::place_in_chunk`] behind the plugins' structure `hook` where one listens: left
@@ -148,7 +146,6 @@ impl StructureStart {
     ) {
         let decision = match hook {
             Some(hook) if hook.wants() => {
-                assert_no_pieces_held("a structure hook");
                 let bb = &self.bounding_box;
                 hook.placing(&StructurePart {
                     structure: registry.structure(self.structure).name.as_str(),
@@ -165,9 +162,6 @@ impl StructureStart {
             StructureDecision::Place => self.place_in_chunk(registry, ctx, chunk_bb, chunk_pos),
             StructureDecision::Skip => {}
             StructureDecision::Transform(mut transform) => {
-                // The pieces are locked while the part is placed; the transformers run after,
-                // so no plugin code runs under that lock (another generation thread placing
-                // the same structure waits for it).
                 ctx.level.record_structure_writes();
                 self.place_in_chunk(registry, ctx, chunk_bb, chunk_pos);
                 ctx.level.apply_transform(&mut *transform);
@@ -184,71 +178,24 @@ impl StructureStart {
         chunk_bb: &mut BoundingBox,
         chunk_pos: ChunkPos,
     ) {
-        let mut pieces = self.pieces();
-        let Some(first) = pieces.first() else {
+        let Some(first) = self.pieces.first() else {
             return;
         };
-        let center_bb = *first.bounding_box();
+        let center_bb = first.bounding_box();
         let center = center_bb.center();
         let reference = BlockPos::new(center.x, center_bb.min_y(), center.z);
         ctx.level.set_placing(Some(self.structure));
-        for piece in pieces.iter_mut() {
+        for piece in &self.pieces {
             if piece.bounding_box().intersects(chunk_bb) {
                 piece.post_process(ctx, chunk_bb, chunk_pos, reference);
             }
         }
-        registry.structure(self.structure).kind.after_place(
-            ctx,
-            chunk_bb,
-            chunk_pos,
-            &mut pieces[..],
-        );
+        registry
+            .structure(self.structure)
+            .kind
+            .after_place(ctx, chunk_bb, chunk_pos, &self.pieces);
         ctx.level.set_placing(None);
     }
-}
-
-#[cfg(debug_assertions)]
-thread_local! {
-    /// The pieces' locks ([`StructureStart::pieces`]) this thread holds.
-    static PIECES_HELD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
-
-/// The locked pieces of a structure start ([`StructureStart::pieces`]).
-#[derive(Debug)]
-pub struct Pieces<'a>(MutexGuard<'a, Vec<Box<dyn StructurePiece>>>);
-
-impl std::ops::Deref for Pieces<'_> {
-    type Target = Vec<Box<dyn StructurePiece>>;
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl std::ops::DerefMut for Pieces<'_> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0
-    }
-}
-
-impl Drop for Pieces<'_> {
-    fn drop(&mut self) {
-        #[cfg(debug_assertions)]
-        PIECES_HELD.set(PIECES_HELD.get().saturating_sub(1));
-    }
-}
-
-/// Fails (debug builds) when this thread holds the pieces of a structure start while it is
-/// about to run plugin code (`what`): another generation thread placing the same structure
-/// would wait for the plugin, and a plugin that waits for that thread would never return.
-#[inline]
-pub fn assert_no_pieces_held(what: &str) {
-    #[cfg(debug_assertions)]
-    assert!(
-        PIECES_HELD.get() == 0,
-        "{what} runs while this thread holds the pieces of a structure start"
-    );
-    #[cfg(not(debug_assertions))]
-    let _ = what;
 }
 
 /// The starts stored in one chunk (`ChunkAccess.structureStarts`), in insertion order.

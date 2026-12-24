@@ -276,6 +276,9 @@ pub(crate) struct Plugin {
     pub(crate) writes: AtomicU64,
     /// What the host gate counts of its calls to other worlds.
     pub(crate) gate: api::route::Counts,
+    /// It runs code on threads of its own, which may wait for a world while a handler of it
+    /// waits for them: it hosts plugins, is hosted, or asked for a [`context::thread_ctx`].
+    pub(crate) threads: AtomicBool,
     /// The calls its commands were refused.
     pub(crate) refusals: commands::Refusals,
     /// It holds an empty server awake (`lifecycle.keep_awake`), counted while it is enabled.
@@ -321,6 +324,7 @@ impl Plugin {
             loading: AtomicBool::new(false),
             needs_start: OnceLock::new(),
             removed: AtomicBool::new(false),
+            threads: AtomicBool::new(false),
             writes: AtomicU64::new(0),
             gate: api::route::Counts::default(),
             refusals: commands::Refusals::default(),
@@ -1424,6 +1428,11 @@ impl PluginHost {
 impl Inner {
     /// Replaces the plugins `local` hosts.
     pub(crate) fn set_hosted(&self, local: u32, entries: Vec<PluginEntry>) {
+        // They run threads of their own: the first one may ask for a world while the handler
+        // that waits for it runs already.
+        if let Some(plugin) = self.plugin(local) {
+            plugin.threads.store(true, Ordering::Relaxed);
+        }
         let mut hosted = self.hosted.write().unwrap_or_else(PoisonError::into_inner);
         hosted.retain(|(p, _)| *p != local);
         if !entries.is_empty() {

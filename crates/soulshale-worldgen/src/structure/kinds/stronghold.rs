@@ -310,7 +310,7 @@ impl<'g> Generator<'g> {
         let orientation = piece.base.orientation();
         let north_or_east = matches!(orientation, Some(Direction::North | Direction::East));
         match piece.kind {
-            StrongholdKind::ChestCorridor { .. }
+            StrongholdKind::ChestCorridor
             | StrongholdKind::PrisonHall
             | StrongholdKind::StraightStairsDown => self.child_forward(piece, 1, 1),
             StrongholdKind::FillerCorridor { .. } | StrongholdKind::Library { .. } => {}
@@ -353,7 +353,7 @@ impl<'g> Generator<'g> {
                     self.child_left(piece, 1, 1);
                 }
             }
-            StrongholdKind::PortalRoom { .. } => self.portal_room = true,
+            StrongholdKind::PortalRoom => self.portal_room = true,
             StrongholdKind::RoomCrossing { .. } => {
                 self.child_forward(piece, 4, 1);
                 self.child_left(piece, 1, 4);
@@ -422,11 +422,8 @@ fn create_piece(
         return None;
     }
     if class == PieceClass::PortalRoom {
-        let kind = StrongholdKind::PortalRoom {
-            has_placed_spawner: false,
-        };
         return Some(StrongholdPiece::new(
-            kind,
+            StrongholdKind::PortalRoom,
             depth,
             bb,
             direction,
@@ -463,9 +460,7 @@ fn create_piece(
                 right_high,
             }
         }
-        PieceClass::ChestCorridor => StrongholdKind::ChestCorridor {
-            has_placed_chest: false,
-        },
+        PieceClass::ChestCorridor => StrongholdKind::ChestCorridor,
         PieceClass::Library => StrongholdKind::Library {
             is_tall: bb.y_span() > 6,
         },
@@ -483,7 +478,7 @@ fn find_filler_box(
 ) -> Option<BoundingBox> {
     let orient = |depth| BoundingBox::orient_box(foot, -1, -1, 0, 5, 5, depth, direction);
     let bb = orient(4);
-    let collision = *builder.pieces[builder.find_collision_piece(&bb)?].bounding_box();
+    let collision = builder.pieces[builder.find_collision_piece(&bb)?].bounding_box();
     if collision.min_y() == bb.min_y() {
         for depth in (1..=2).rev() {
             if !collision.intersects(&orient(depth)) {
@@ -525,11 +520,14 @@ impl SmallDoorType {
     }
 }
 
+/// The chest or spawner a piece places once, in its [`PieceBase::placed`].
+const ONCE: u8 = 1;
+
 /// The concrete piece class and its own state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StrongholdKind {
     /// `ChestCorridor` (`minecraft:shcc`).
-    ChestCorridor { has_placed_chest: bool },
+    ChestCorridor,
     /// `FillerCorridor` (`minecraft:shfc`).
     FillerCorridor { steps: i32 },
     /// `FiveCrossing` (`minecraft:sh5c`).
@@ -544,7 +542,7 @@ pub enum StrongholdKind {
     /// `Library` (`minecraft:shli`).
     Library { is_tall: bool },
     /// `PortalRoom` (`minecraft:shpr`).
-    PortalRoom { has_placed_spawner: bool },
+    PortalRoom,
     /// `PrisonHall` (`minecraft:shph`).
     PrisonHall,
     /// `RightTurn` (`minecraft:shrt`).
@@ -564,12 +562,12 @@ impl StrongholdKind {
     /// The `StructurePieceType` id.
     fn piece_type(self) -> &'static str {
         match self {
-            Self::ChestCorridor { .. } => names::worldgen::structure_piece::SHCC,
+            Self::ChestCorridor => names::worldgen::structure_piece::SHCC,
             Self::FillerCorridor { .. } => names::worldgen::structure_piece::SHFC,
             Self::FiveCrossing { .. } => names::worldgen::structure_piece::SH5C,
             Self::LeftTurn => names::worldgen::structure_piece::SHLT,
             Self::Library { .. } => names::worldgen::structure_piece::SHLI,
-            Self::PortalRoom { .. } => names::worldgen::structure_piece::SHPR,
+            Self::PortalRoom => names::worldgen::structure_piece::SHPR,
             Self::PrisonHall => names::worldgen::structure_piece::SHPH,
             Self::RightTurn => names::worldgen::structure_piece::SHRT,
             Self::RoomCrossing { .. } => names::worldgen::structure_piece::SHRC,
@@ -728,7 +726,7 @@ impl StrongholdPiece {
     }
 
     fn post_process_chest_corridor(
-        &mut self,
+        &self,
         level: &mut WorldGenRegion<'_>,
         bb: &BoundingBox,
         random: &mut DecorationRandom,
@@ -746,13 +744,7 @@ impl StrongholdPiece {
         for z in 2..=4 {
             self.place_block(level, slab, 2, 1, z, bb);
         }
-        if let StrongholdKind::ChestCorridor { has_placed_chest } = self.kind
-            && !has_placed_chest
-            && bb.is_inside(self.world_pos(3, 2, 3))
-        {
-            self.kind = StrongholdKind::ChestCorridor {
-                has_placed_chest: true,
-            };
+        if bb.is_inside(self.world_pos(3, 2, 3)) && self.base.placed.set_done(ONCE) {
             self.create_chest(level, bb, random, 3, 2, 3, LOOT_CORRIDOR);
         }
     }
@@ -952,7 +944,7 @@ impl StrongholdPiece {
     }
 
     fn post_process_portal_room(
-        &mut self,
+        &self,
         level: &mut WorldGenRegion<'_>,
         bb: &BoundingBox,
         random: &mut DecorationRandom,
@@ -1022,17 +1014,9 @@ impl StrongholdPiece {
                 }
             }
         }
-        if let StrongholdKind::PortalRoom {
-            has_placed_spawner: false,
-        } = self.kind
-        {
-            let pos = self.world_pos(5, 3, 6);
-            if bb.is_inside(pos) {
-                self.kind = StrongholdKind::PortalRoom {
-                    has_placed_spawner: true,
-                };
-                place_spawner(level, pos, names::entity_type::SILVERFISH);
-            }
+        let pos = self.world_pos(5, 3, 6);
+        if bb.is_inside(pos) && self.base.placed.set_done(ONCE) {
+            place_spawner(level, pos, names::entity_type::SILVERFISH);
         }
     }
 
@@ -1318,8 +1302,8 @@ impl StructurePiece for StrongholdPiece {
         tag.insert("EntryDoor", Tag::String(self.entry_door.name().to_owned()));
         let flag = |b: bool| Tag::Byte(i8::from(b));
         match self.kind {
-            StrongholdKind::ChestCorridor { has_placed_chest } => {
-                tag.insert("Chest", flag(has_placed_chest));
+            StrongholdKind::ChestCorridor => {
+                tag.insert("Chest", flag(self.base.placed.is_done(ONCE)));
             }
             StrongholdKind::FillerCorridor { steps } => tag.insert("Steps", Tag::Int(steps)),
             StrongholdKind::FiveCrossing {
@@ -1334,8 +1318,8 @@ impl StructurePiece for StrongholdPiece {
                 tag.insert("rightHigh", flag(right_high));
             }
             StrongholdKind::Library { is_tall } => tag.insert("Tall", flag(is_tall)),
-            StrongholdKind::PortalRoom { has_placed_spawner } => {
-                tag.insert("Mob", flag(has_placed_spawner));
+            StrongholdKind::PortalRoom => {
+                tag.insert("Mob", flag(self.base.placed.is_done(ONCE)));
             }
             StrongholdKind::RoomCrossing { room_type } => tag.insert("Type", Tag::Int(room_type)),
             StrongholdKind::StairsDown { is_source } => tag.insert("Source", flag(is_source)),
@@ -1355,7 +1339,7 @@ impl StructurePiece for StrongholdPiece {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
@@ -1365,7 +1349,7 @@ impl StructurePiece for StrongholdPiece {
         let random = &mut *ctx.random;
         let bb: &BoundingBox = chunk_bb;
         match self.kind {
-            StrongholdKind::ChestCorridor { .. } => {
+            StrongholdKind::ChestCorridor => {
                 self.post_process_chest_corridor(level, bb, random);
             }
             StrongholdKind::FillerCorridor { steps } => {
@@ -1387,7 +1371,7 @@ impl StructurePiece for StrongholdPiece {
             StrongholdKind::Library { is_tall } => {
                 self.post_process_library(level, bb, random, is_tall);
             }
-            StrongholdKind::PortalRoom { .. } => self.post_process_portal_room(level, bb, random),
+            StrongholdKind::PortalRoom => self.post_process_portal_room(level, bb, random),
             StrongholdKind::PrisonHall => self.post_process_prison_hall(level, bb, random),
             StrongholdKind::RoomCrossing { room_type } => {
                 self.post_process_room_crossing(level, bb, random, room_type);

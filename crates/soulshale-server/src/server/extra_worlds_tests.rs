@@ -1209,6 +1209,9 @@ mod event_write_tests;
 #[path = "extra_worlds_tests/used_items.rs"]
 mod used_items;
 
+#[path = "extra_worlds_tests/unload_events.rs"]
+mod unload_events;
+
 #[path = "extra_worlds_tests/entity_lists.rs"]
 mod entity_lists;
 

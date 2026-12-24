@@ -294,6 +294,11 @@ pub trait Owned {
     fn handle(&self) -> WorldHandle;
     /// Whether this world owns `subject` now.
     fn owns(&self, subject: &Subject) -> bool;
+    /// Whether `subject`, which this view does not own, may be in its world all the same: the
+    /// view is a step's that has the world's entities elsewhere or none.
+    fn may_lack(&self, _subject: &Subject) -> bool {
+        false
+    }
     /// Whether this world owns the entity `subject` only through the inventory its hook site
     /// lends, its entities not having it (a player between worlds): only the reads of that
     /// inventory answer here, the entity's other reads belong elsewhere.

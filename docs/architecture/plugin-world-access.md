@@ -419,14 +419,21 @@ flowchart TD
   sends its tree. A part of a parallel tick phase never
   asks for its own world (debug assertion, refused in release).
 - **Open worlds.** Plugin code can block on what other threads do (a Java plugin waiting for
-  its own threads to end), and such a wait never serves. So a callback at a safe point of
-  the worlds its thread holds (a command, a scheduled task, a plugin's enable or disable, not
-  an event inside a step) runs with them open (`Slot::open`, `away`): while the plugin runs
+  its own threads to end, or for a Java monitor one of them holds), and such a wait never
+  serves. So a callback (a command, a scheduled task, a plugin's enable or disable, an event
+  handler) runs with the worlds its thread holds open (`Slot::open`, `away`): while the plugin runs
   its own code outside host calls, a thread that waits for one of them takes it itself for its
   call, reads and writes as through H. Every host call of the holder takes the worlds back
   first (`back`, in the host gate's context check), waiting for a call that uses one, and
   opens them again when it returns; one atomic per host call, only on a thread with open
-  worlds. A callback inside a host call, a hold or a step opens nothing. A host call that
+  worlds. An event handler's world is lent with two limits, since the step around the event is
+  not over (`in_event_world`): a write never applies there at once, whose own events could wait
+  for a lock the handler holds, but waits in the world's queue, or without one for the owner's
+  next point with the whole world; and an entity the step has out of the level is not reported
+  as not found (`Owned::may_lack`): a player answers as its last tick left it, anything else
+  waits like such a write. Events open worlds only for a plugin that hosts plugins, is hosted
+  or has used a context on a thread of its own, so handlers of other plugins cost nothing more. A callback
+  inside a host call or a hold opens nothing. A host call that
   loads or unloads a world takes the open worlds off for the rest of the callback
   (`withdraw`), since that may move them. The other worlds a world's callback has idle
   meanwhile (a console command's Nether and End, sequential dimensions) are open with it; the

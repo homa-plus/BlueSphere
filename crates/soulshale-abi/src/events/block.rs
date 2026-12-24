@@ -690,8 +690,9 @@ decl! {
             /// The tree, huge mushroom or huge fungus that grows, e.g. `minecraft:fancy_oak`;
             /// empty for everything else (also for a sapling that only gets older).
             pub feature: Str,
-            /// The blocks that change, each once, in the order they are first set: the plants,
-            /// the saplings and the ground they change.
+            /// The blocks the growth sets, each once, in the order they are first set: the plants,
+            /// the saplings and the ground they change. One may get the state it has: a tree
+            /// without room is only its saplings, which stay.
             pub blocks: Items<BlockPos>,
             /// The state each of `blocks` gets; changeable. A state that does not exist is
             /// ignored. Neighbour updates may still adapt it, as after any change of a block.
