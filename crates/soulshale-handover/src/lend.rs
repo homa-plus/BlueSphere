@@ -20,7 +20,9 @@
 //!    only while the lease is `IN_CALL`, which it enters by a CAS IDLE → `IN_CALL` (Acquire, after
 //!    its Acquire load of LENT) and leaves by a Release store of IDLE or DONE. The lender ends a
 //!    lend only by a CAS IDLE → REVOKED or by seeing DONE (both Acquire), so the two never
-//!    overlap and every write of one happens before the other's next access.
+//!    overlap and every write of one happens before the other's next access. A wait nested in
+//!    the lend's own one may end the lend in the same way ([`end_lends`]) and use the frame, which
+//!    is free again before the lend's wait goes on and sees that.
 //!
 //! 3. **No borrow escapes.** The caller's call gets `&'x mut L::World<'x>` for a lifetime
 //!    `'x` the call is generic over (`for<'x>`), so it can neither keep the reference nor
@@ -562,6 +564,8 @@ pub(crate) enum Served {
 /// to end, or a world about to be lent, costs nobody a request.
 pub(crate) fn serve_holds(wait: Wait, waiting_for: Option<u64>, jobs: u64, helps: bool) -> Served {
     let mut served = reclaim();
+    let lends = end_lends();
+    served |= lends == Served::Answered;
     let count = local(|l| l.holds.borrow().len()).unwrap_or(0);
     for i in (0..count).rev() {
         let Some(frame) = local(|l| l.holds.borrow().get(i).copied()).flatten() else {
@@ -600,6 +604,7 @@ pub(crate) fn serve_holds(wait: Wait, waiting_for: Option<u64>, jobs: u64, helps
     // now, and anew once a request was declined: that ended its cycle.
     let mut chain: Option<bell::Chain> = None;
     let [helped, unsure, left] = [const { Cell::new(false) }; 3];
+    unsure.set(lends == Served::Unsure);
     for core in owned {
         // The free frame of this thread that lends the world, if any.
         let lends = held(&core)
@@ -719,15 +724,10 @@ fn lend_to(frame: &Frame, request: &Arc<Request>) {
                 }
             }
             let revoke = if word >> 2 == 0 {
-                // An offer not taken yet (module docs, liveness).
-                let lending = request.caller.lending.load(Ordering::SeqCst) > 0;
-                let revoke = request.covered.load(Ordering::Acquire)
-                    || lending && (me.rank > request.caller.rank || request.caller.lent_is_used());
-                if lending && !revoke {
-                    // Nothing rings when the caller's own offer is taken.
-                    return Check::Sleep(bell::LOOK_AGAIN);
+                match withdraws(&me, request) {
+                    Some(withdraws) => withdraws,
+                    None => return Check::Sleep(bell::LOOK_AGAIN),
                 }
-                revoke
             } else {
                 let at = now();
                 let since = match idle_since {
@@ -755,6 +755,61 @@ fn lend_to(frame: &Frame, request: &Arc<Request>) {
             }
         },
     );
+}
+
+/// Whether the lender `me` withdraws an offer its caller did not take yet (module docs,
+/// liveness); `None`: not now, but nothing rings when that changes (the caller's own offer is
+/// taken).
+fn withdraws(me: &Doorbell, request: &Request) -> Option<bool> {
+    let lending = request.caller.lending.load(Ordering::SeqCst) > 0;
+    let withdraws = request.covered.load(Ordering::Acquire)
+        || lending && (me.rank > request.caller.rank || request.caller.lent_is_used());
+    (withdraws || !lending).then_some(withdraws)
+}
+
+/// Ends the lends of this thread that are over or that their own waits would end now
+/// ([`lend_to`]): a call handed to this thread runs inside such a wait, which looks again only
+/// after that call, while the call may wait for a thread that waits for the lent world. The
+/// frames are free then. [`Served::Answered`] when it ended any.
+pub(crate) fn end_lends() -> Served {
+    let me = bell::bell();
+    let mut ended = Served::Nothing;
+    let holds = local(|l| l.holds.borrow().clone()).unwrap_or_default();
+    for frame in holds.into_iter().map(registered) {
+        let Some(request) = frame.lent.borrow().clone() else {
+            continue;
+        };
+        let word = request.lease.load(Ordering::Acquire);
+        let revoke = match lease_state(word) {
+            IN_CALL => continue,
+            IDLE if word >> 2 == 0 => {
+                let withdraws = withdraws(&me, &request);
+                if withdraws.is_none() && ended == Served::Nothing {
+                    ended = Served::Unsure;
+                }
+                withdraws == Some(true)
+            }
+            IDLE => frame.core.pending.load(Ordering::Relaxed),
+            _ => false,
+        };
+        let over = lease_state(word) != IDLE
+            || revoke
+                && request
+                    .lease
+                    .compare_exchange(
+                        word,
+                        lease_word(word >> 2, REVOKED),
+                        Ordering::Acquire,
+                        Ordering::Relaxed,
+                    )
+                    .is_ok();
+        if over {
+            frame.lent.borrow_mut().take();
+            frame.busy.set(false);
+            ended = Served::Answered;
+        }
+    }
+    ended
 }
 
 /// Counts a lend of this thread while it waits for its world to come back, and rings the

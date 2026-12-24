@@ -8,7 +8,7 @@ source. See [Plugin development](../docs/plugins.md).
 |---|---|
 | [`hello`](hello) | The smallest plugin: a configurable join message and a `/hello` command answering in the player's language (`lang/`) |
 | [`commands`](commands) | A command tree with arguments, suggestions and permissions |
-| [`protect`](protect) | Protected regions through block and entity events |
+| [`protect`](protect) | Protected regions through block and entity events, and as answers to other plugins |
 | [`shop-menu`](shop-menu) | A shop menu with item stacks and persistent data |
 | [`world-edit`](world-edit) | Copying and filling boxes of blocks |
 | [`npc`](npc) | A guard NPC with an AI goal |

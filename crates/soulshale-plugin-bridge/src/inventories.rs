@@ -181,11 +181,8 @@ pub(super) fn open_menu(
     let kind = menu::plugin_kind(&name)
         .ok_or_else(|| Error::invalid(format!("{menu_type} is no plugin menu type")))?;
     if let Some(shared) = shared {
-        if kind.is_workstation() || kind == menu::MenuKind::Crafting {
-            return Err(Error::invalid("a workstation menu has its own slots"));
-        }
-        if shared.size() != kind.container_slots() {
-            return Err(Error::invalid("the container's size is not the menu's"));
+        if shared.size() < kind.container_slots() {
+            return Err(Error::invalid("the container is smaller than the menu"));
         }
         let id = player(w.0.entities(), uuid)?;
         let title = super::component(title);

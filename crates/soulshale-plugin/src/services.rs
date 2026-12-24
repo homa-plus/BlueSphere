@@ -23,6 +23,8 @@
 
 use std::ffi::c_void;
 
+mod area;
+
 use soulshale_abi::services::{
     EconomyResult, EconomySpec, GroupsListener, GroupsSpec, PlaceholderSpec, ProtectionQuery,
     ProtectionSpec, contract, economy_change, economy_reason, economy_text, group_value,
@@ -852,6 +854,11 @@ pub fn may(player: Option<Uuid>, action: Action, world: World, pos: BlockPos) ->
         target,
     })
 }
+
+pub use area::{
+    AreaAction, AreaAnswer, AreaBlocks, AreaProtection, AreaProtectionProvider, DeniedBlocks,
+    may_area, register_area_protection,
+};
 
 /// A registered provider.
 #[derive(Clone, Debug, PartialEq, Eq)]

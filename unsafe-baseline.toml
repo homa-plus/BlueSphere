@@ -30,7 +30,8 @@
 # 93: + `HostedLockFn` of hosting 1.4: how the host takes a hosting plugin's lock and runs its call.
 # 95: + `FunctionFn` and `ReplyFn` of calls between plugins (`soulshale.interop`), the C ABI
 # callbacks that run a function and take its answer.
-"crates/soulshale-abi" = 95
+# 96: + `ProtectionAreaFn` of services 1.2's area answers, a C ABI callback the host calls.
+"crates/soulshale-abi" = 96
 # 17: the floating point environment, prefetching and the FMA kernels (CPU instructions without a
 # safe function) and the counting allocator of the memory tests.
 "crates/soulshale-base" = 17
@@ -98,11 +99,15 @@
 # 362: + the calls of the raw functions that take pointers, which are `unsafe fn` since SDK 2.0: one
 # block per call, where the record is built from borrowed values; `Value::from_raw`; the callbacks of
 # the structure transformers (`event/structures.rs`).
-"crates/soulshale-plugin" = 362
+# 363: + the call of `chunks.capture_read` in `ChunkCapture::read`.
+# 368: + area protection (`services/area.rs`): the provider's registration and C callback with its data
+# and the host's masks, and the box taken back when the host refuses it, like the other contracts.
+"crates/soulshale-plugin" = 368
 # 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
 # 29: + the test level that answers a plugin's chunk calls (`chunk_batch/sdk_tests.rs`): the
 # host's `read_batch` and `write_batch`, as `chunks.rs` calls them for a world.
-"crates/soulshale-plugin-bridge" = 29
+# 30: + `chunks.capture_read` reads the plugin's record through `read_batch`, as `chunks.read`.
+"crates/soulshale-plugin-bridge" = 30
 # 157: + the calls into a plugin's player data store and the push of its player list
 # (`player_data.rs`).
 # 166: + the calls into a plugin's density functions (create, sample, destroy), the call of a
@@ -132,7 +137,9 @@
 # reply, the reads of their C records and of a child's rights, the two tasks of a later call with
 # their boxes, and in the tests the C functions of providers, callers and event handlers.
 # 286: + the C event handler of the `HANDLERS_CHANGED` test, which reads the record it is lent.
-"crates/soulshale-plugin-host" = 286
+# 295: + the calls of a protection provider's two C functions for `may_area` and, in its tests,
+# a provider in C functions of its own.
+"crates/soulshale-plugin-host" = 295
 # 23: + reading the configuration event and its call of `ResourcePacksOut::add`.
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 23
 # 3: the allocator setting jemalloc reads by symbol name and the two steps of taking over an

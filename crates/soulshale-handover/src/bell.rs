@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use crate::lend::{self, Help, Request, Served};
 use crate::sync::{
-    Arc, AtomicBool, AtomicU32, Duration, Instant, Mutex, Ordering, Sleep, lock, now,
+    Arc, AtomicBool, AtomicU32, AtomicU64, Duration, Instant, Mutex, Ordering, Sleep, lock, now,
 };
 use crate::{HANG_AFTER, LOG_AFTER, REPORT_AFTER, Wait};
 
@@ -21,6 +21,9 @@ pub(crate) struct Doorbell {
     pub(crate) lending: AtomicU32,
     /// The order of the doorbells, which decides who withdraws an offer (`lend`, liveness).
     pub(crate) rank: u64,
+    /// When this thread was refused last in a cycle of waits ([`owner_wait_or_refuse`]), as a
+    /// number that grows with every refusal; 0 for never.
+    refused: AtomicU64,
     /// Whether calls of lock waiters wait in [`Doorbell::helps`]: the one relaxed load of a
     /// wait for them.
     pub(crate) asked: AtomicBool,
@@ -38,6 +41,9 @@ pub(crate) struct Doorbell {
     /// known.
     waiting: Mutex<Option<Waiting>>,
 }
+
+/// Which wait of a cycle is refused: the lowest ([`Doorbell::refused`], [`Doorbell::rank`]).
+type Turn = (u64, u64);
 
 /// What a thread waits for, in [`Doorbell::waiting`].
 #[derive(Clone, Debug)]
@@ -76,6 +82,7 @@ impl Doorbell {
                 static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
             },
+            refused: AtomicU64::new(0),
             asked: AtomicBool::new(false),
             checks: AtomicU32::new(0),
             helps: Mutex::new(Vec::new()),
@@ -119,6 +126,16 @@ impl Doorbell {
         // In this order: an unset `rung` was cleared by a look that `asleep` and `checks` show.
         let quiet = !self.is_rung() && self.asleep.load(Ordering::SeqCst);
         quiet.then(|| self.checks.load(Ordering::SeqCst))
+    }
+
+    /// Whether this thread's wait ends in a cycle of waits with those of `others`, any of which
+    /// could: every thread of the cycle picks the same one.
+    fn is_refused_of(&self, others: &[Turn]) -> bool {
+        others.iter().all(|&other| self.turn() < other)
+    }
+
+    fn turn(&self) -> Turn {
+        (self.refused.load(Ordering::Acquire), self.rank)
     }
 
     /// Whether a call uses the world the thread lent last and waits for.
@@ -243,7 +260,8 @@ pub fn owner_wait_or_help<R>(
 /// holder's requests this thread cannot serve are declined. `None` when the lock can never
 /// come free while this thread waits: its holder waits for this thread to go on (it lent this
 /// thread the world of the call, or waits for a lock this thread holds) and no thread on the
-/// way can hand its call over.
+/// way can hand its call over. Of the waits like this one in such a cycle one ends, that of the
+/// thread whose last refusal is the longest ago, and the others go on.
 pub fn owner_wait_or_refuse<R>(
     wait: Wait,
     holder: &Waker,
@@ -252,9 +270,17 @@ pub fn owner_wait_or_refuse<R>(
     let poll = wait.poll();
     let mut watch = Watch::new(wait, None, Some(holder.0.rank), None);
     watch.lock_of(&holder.0);
-    wait_loop(watch, 0, Lock::Refuse(&holder.0), || {
+    let bell = Arc::clone(&watch.bell);
+    let result = wait_loop(watch, 0, Lock::Refuse(&holder.0), || {
         ready().map_or(Check::Sleep(poll), Check::Done)
-    })
+    });
+    if result.is_none() {
+        // Only orders the refusals; not shared state.
+        static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let now = LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        bell.refused.store(now, Ordering::Release);
+    }
+    result
 }
 
 /// What a call handed to a lock's holder ([`offer_help`]) ended with.
@@ -362,11 +388,12 @@ impl Cycle {
         Cycle(threads.into_iter().map(checked).collect())
     }
 
-    /// Whether it still goes through `threads`, who all checked their waits.
+    /// Whether it still goes through `threads`, who all checked their waits and sleep: one that
+    /// was rung may have what it waits for (a lock handed to it).
     fn is_sure(&self, threads: &[Arc<Doorbell>]) -> bool {
         self.0.len() == threads.len()
             && self.0.iter().zip(threads).all(|((bell, checks), now)| {
-                Arc::ptr_eq(bell, now) && bell.checks.load(Ordering::Acquire) != *checks
+                Arc::ptr_eq(bell, now) && bell.settled().is_some_and(|now| now != *checks)
             })
     }
 
@@ -426,7 +453,12 @@ fn wait_loop<R>(
             Lock::Refuse(holder) => match way_to(holder, bell.rank) {
                 Some(way) if way.last == Hop::Thread && way.helpers.is_empty() => {
                     match &cycle {
-                        Some(cycle) if cycle.is_sure(&way.threads) => return None,
+                        Some(cycle)
+                            if cycle.is_sure(&way.threads)
+                                && bell.is_refused_of(&way.refusable) =>
+                        {
+                            return None;
+                        }
                         Some(cycle) if cycle.is_of(&way.threads) => {}
                         _ => cycle = Some(Cycle::seen(way.threads)),
                     }
@@ -467,7 +499,8 @@ pub(crate) fn wait_quiet<R>(
         if lend::run_helps(&bell, Some(own)) {
             continue;
         }
-        serves |= lend::reclaim();
+        // Also those it lent before, which are free again.
+        serves |= lend::reclaim() || lend::end_lends() != Served::Nothing;
         if serves {
             match lend::serve_holds(watch.wait, None, 0, true) {
                 Served::Nothing => {}
@@ -829,6 +862,9 @@ pub(crate) struct Way {
     pub(crate) last: Hop,
     /// The lock waits on the way that hand their call to their lock's holder.
     helpers: Vec<Arc<Doorbell>>,
+    /// The waits on the way that can end without their lock ([`owner_wait_or_refuse`]) and are
+    /// waited for as such a wait must be to end: until their thread goes on.
+    refusable: Vec<Turn>,
     /// The threads on the way, from the first one on.
     threads: Vec<Arc<Doorbell>>,
 }
@@ -839,6 +875,7 @@ pub(crate) struct Way {
 pub(crate) fn way_to(from: &Arc<Doorbell>, rank: u64) -> Option<Way> {
     let mut threads: Vec<Arc<Doorbell>> = Vec::new();
     let mut helpers = Vec::new();
+    let mut refusable = Vec::new();
     let mut last = Hop::Thread;
     let mut at = Arc::clone(from);
     loop {
@@ -846,6 +883,7 @@ pub(crate) fn way_to(from: &Arc<Doorbell>, rank: u64) -> Option<Way> {
             return Some(Way {
                 last,
                 helpers,
+                refusable,
                 threads,
             });
         }
@@ -853,6 +891,8 @@ pub(crate) fn way_to(from: &Arc<Doorbell>, rank: u64) -> Option<Way> {
             return None;
         }
         threads.push(Arc::clone(&at));
+        // Before the wait: a refused thread's turn changes once its wait is off the chains.
+        let turn = at.turn();
         let waiting = lock(&at.waiting).clone()?;
         (at, last) = match waiting.target {
             Some(Target::Thread(bell)) => (bell, Hop::Thread),
@@ -865,6 +905,8 @@ pub(crate) fn way_to(from: &Arc<Doorbell>, rank: u64) -> Option<Way> {
             None => {
                 if waiting.helper.is_some() {
                     helpers.push(Arc::clone(&at));
+                } else if waiting.lock.is_some() && last == Hop::Thread {
+                    refusable.push(turn);
                 }
                 (waiting.helper.or(waiting.lock)?, Hop::Thread)
             }

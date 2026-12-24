@@ -626,7 +626,7 @@ decl! {
             pub header: EventHeader,
             /// The player.
             pub player: Uuid,
-            /// The lectern.
+            /// The lectern; in a menu a plugin opened over its own container, the player's block.
             pub pos: BlockPos,
             /// The book; changeable for `LECTERN_INSERT`.
             pub book: ItemStack,
