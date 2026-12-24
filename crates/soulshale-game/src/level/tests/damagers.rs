@@ -230,3 +230,24 @@ fn plugins_decide_about_the_fire_of_an_explosion() {
         }
     }
 }
+
+/// A respawn anchor that explodes names itself, as it was, to everything it hurts.
+#[test]
+fn an_exploding_anchor_names_itself() {
+    let hooks = Arc::new(Seen::default());
+    let (mut level, _, _) = level_of(&["id:\"minecraft:cow\""], &hooks);
+    let pos = BlockPos::new(2, -60, 0);
+    let anchor = ids::RESPAWN_ANCHOR.default_state();
+    level.set_block(pos, anchor, crate::update::CLIENTS);
+    crate::block::bed::explode_anchor(&mut level, pos);
+    assert!(level.block(pos).is_air());
+    let hurts = &level.output.explosion_hurts;
+    assert!(!hurts.is_empty());
+    assert!(
+        hurts
+            .iter()
+            .all(|h| h.bad_respawn_point && h.block == Some((pos, anchor)))
+    );
+    level.finish_explosion();
+    assert!(!level.block(BlockPos::new(2, -61, 0)).is(ids::GRASS_BLOCK));
+}

@@ -493,6 +493,8 @@ version shows its section.
 
 ### Fixes
 
+- **Beds and respawn anchors explode properly again when a player clicks them.** Outside the End
+  the block only vanished when a player or mob stood close enough to be hurt: no damage, no crater.
 - Baby zombies in worlds from Minecraft 1.12 run at their normal speed; they were too fast.
 - Dropped items from Paper worlds that nobody could pick up can be picked up again: a `PickupDelay`
   below 0, which earlier versions of Paper saved for items that found no room, counts as none.

@@ -150,6 +150,7 @@ impl ServerWorld {
             ctx.compute,
             resume,
         );
+        self.settle_explosion(ctx.global, ctx.frame);
         self.pair_added(ctx.global, ctx.frame);
         self.move_tickets_after_packets();
         // `handleTestInstanceBlockAction` of the players' packets.

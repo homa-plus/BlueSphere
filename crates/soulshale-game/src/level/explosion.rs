@@ -387,6 +387,11 @@ impl Level {
         ))
     }
 
+    /// Whether an explosion waits for its damage and block phase ([`Self::finish_explosion`]).
+    pub fn explosion_waits(&self) -> bool {
+        self.pending_blast.is_some()
+    }
+
     /// The block phase of the last explosion (`interactWithBlocks`, `createFire`), once the
     /// entities it hit took their damage. Does nothing when no explosion waits.
     pub fn finish_explosion(&mut self) {
