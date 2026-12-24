@@ -251,6 +251,10 @@ impl DataHost for HostCall<'_> {
         self.inner.add_registry_modifier(self.plugin, spec)
     }
 
+    fn defer_data_pack(&self, name: &str) -> Result<()> {
+        self.inner.defer_data_pack(self.plugin, name)
+    }
+
     fn game(&self, out: &mut dyn FnMut(&GameInfo)) -> Result<()> {
         let settings = &self.inner.settings;
         out(&GameInfo {

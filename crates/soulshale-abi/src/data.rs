@@ -270,7 +270,7 @@ output_by_pointer!(
 
 interface! {
     /// Configuration, rules, registries, tags, keys and data packs.
-    pub interface Data = "soulshale.data" (1, 9), export soulshale_data {
+    pub interface Data = "soulshale.data" (1, 10), export soulshale_data {
         /// Loads `config.toml` from the data folder; writes `defaults` there first when the
         /// file does not exist. Keys are read with the `config_*` functions.
         fn config_load(plugin: PluginId, defaults: Str) [host];
@@ -390,6 +390,10 @@ interface! {
         /// one the server does not know. [`status::INVALID_ARGUMENT`] for text that is no valid
         /// name, [`status::UNSUPPORTED`] as for `upgrade_nbt`. Any thread; also in `load`.
         fn upgrade_biome(plugin: PluginId, data_version: i32, biome: Str) -> Str [global];
+        /// Since 1.10. This start does not look for `name` in the world's `datapacks` folder, in
+        /// `load` only: a pack put there after a server like Paper would have read the folder.
+        /// The first reload finds it. A pack the world enabled before is loaded all the same.
+        fn defer_data_pack(plugin: PluginId, name: Str) [host];
     }
 }
 

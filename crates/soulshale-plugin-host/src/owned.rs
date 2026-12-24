@@ -54,6 +54,7 @@ impl Inner {
             density_functions: _,
             player_data: _,
             data_packs: _,
+            deferred_packs: _,
             // No plugin's own.
             announced_permissions: _,
             index: _,

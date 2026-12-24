@@ -157,3 +157,36 @@ fn event_listeners_set_a_mob_flag_of_an_armor_stand() {
     let id = level.entities.store.by_uuid(5).expect("stand");
     assert!(level.entities.mob(id).expect("a mob").jumping);
 }
+
+/// `entities.by_network_id` finds indexed entities (a player) and all others (an item).
+#[test]
+fn a_network_id_finds_its_entity() {
+    use soulshale_base::Vec3;
+    use soulshale_game::hooks::HookWorld;
+    use soulshale_game::{item::ItemStack, item_entity::ItemData, player::PlayerData};
+    use soulshale_world::entity::{NetworkId, Rotation};
+
+    let mut level = crate::test_level::flat_level();
+    let ids = std::sync::Arc::clone(level.network_ids_arc());
+    let at = Vec3::new(1.5, -60.0, 1.5);
+    let data = PlayerData::placeholder();
+    let ents = &mut level.entities;
+    let player = ents.spawn_player(&ids, 1, at, Rotation::default(), data);
+    let player = ents.store.get(player).expect("player").network_id().0;
+    let item = ItemData::new(ItemStack::new(1, 1), 0, None, 0);
+    ents.spawn_item(NetworkId(9000), 2, at, Vec3::ZERO, 0.0, item);
+    let stacks = crate::items::Stacks::default();
+    let view = LevelView::new(HookWorld::entities(&level.entities), 0, 0, &stacks);
+    let world = WorldHandle {
+        index: 0,
+        generation: 0,
+    };
+    let found = |id| {
+        view.by_network_id(world, id)
+            .map(soulshale_abi::Uuid::to_u128)
+            .ok()
+    };
+    assert_eq!(found(player), Some(1));
+    assert_eq!(found(9000), Some(2));
+    assert_eq!(found(9001), None);
+}

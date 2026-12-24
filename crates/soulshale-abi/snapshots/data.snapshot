@@ -1,4 +1,4 @@
-abi 1.9
+abi 1.10
 type RegistryEntryFn = unsafeextern"C"fn(user:*mutc_void,registry:Str,entry:Str,json:Str,out:*constTextOut,)->Status
 const block_type_flag::AIR: u32 = 1
 const block_type_flag::SOLID: u32 = 2
@@ -101,7 +101,7 @@ struct BlockStateInfo size=52 align=4
   place_sound: Key @40
   hit_sound: Key @44
   fall_sound: Key @48
-struct Data size=216 align=8
+struct Data size=224 align=8
   config_load(plugin:PluginId,defaults:Str) [host] @8
   config_string(plugin:PluginId,key:Str)->Str [host] @16
   config_int(plugin:PluginId,key:Str)->i64 [host] @24
@@ -128,3 +128,4 @@ struct Data size=216 align=8
   game(plugin:PluginId)->Each<GameInfo> [host] @192
   upgrade_nbt(plugin:PluginId,kind:u32,data_version:i32,nbt:Bytes)->Bytes [global] @200
   upgrade_biome(plugin:PluginId,data_version:i32,biome:Str)->Str [global] @208
+  defer_data_pack(plugin:PluginId,name:Str) [host] @216

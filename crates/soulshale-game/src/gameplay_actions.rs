@@ -756,6 +756,21 @@ pub fn removed_from_world(
     id: soulshale_world::entity::EntityId,
     cause: u32,
 ) {
+    leaves_world(entities, level, id, cause, 0);
+}
+
+/// [`removed_from_world`] of the entity `id` about to move to another world.
+pub fn moved_from_world(entities: &crate::state::Entities, id: soulshale_world::entity::EntityId) {
+    leaves_world(entities, None, id, remove_cause::UNLOAD, 1);
+}
+
+fn leaves_world(
+    entities: &crate::state::Entities,
+    level: Option<&crate::state::Level>,
+    id: soulshale_world::entity::EntityId,
+    cause: u32,
+    flags: u32,
+) {
     // also for a plugin that watches this entity's removal only (`entities.watch_removal`)
     let Some(hooks) = entities.removal_hooks(id) else {
         return;
@@ -764,7 +779,7 @@ pub fn removed_from_world(
         let world = level.map_or(HookWorld::entities(entities), |l| {
             HookWorld::split(l, entities)
         });
-        a.cause(cause).fire(&*hooks, world);
+        a.cause(cause).flags(flags).fire(&*hooks, world);
     }
 }
 

@@ -1311,7 +1311,11 @@ fn write_attribute(
     match write {
         AttributeWrite::Touch => {
             if !has {
-                return Err(Error::code(status::NOT_FOUND));
+                return if map::registered(entities, id, attribute) {
+                    Ok(())
+                } else {
+                    Err(Error::code(status::NOT_FOUND))
+                };
             }
             let base = survival
                 .effects
