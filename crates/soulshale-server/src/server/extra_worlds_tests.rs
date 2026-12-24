@@ -1270,8 +1270,7 @@ fn damage_and_death_read_live_player_distances() {
             _: &str,
             amount: f32,
             _: &soulshale_game::hooks::DamageReductions,
-            _: Option<u128>,
-            _: Option<u128>,
+            _: &soulshale_game::hooks::DamagedBy,
         ) -> Option<f32> {
             self.read(world.read(), entity, EventKind::EntityDamage);
             let soulshale_game::hooks::DamageWorld::Level(level) = world else {

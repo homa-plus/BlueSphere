@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::hooks::codes::ignite_cause;
-use crate::hooks::{DamageReductions, DamageWorld, Event, EventKind, GameHooks, HookWorld};
+use crate::hooks::{
+    DamageReductions, DamageWorld, DamagedBy, Event, EventKind, GameHooks, HookWorld,
+};
 use crate::level::mob_env::with_mob_env;
 use soulshale_base::Vec3;
 use soulshale_world::entity::EntityId;
@@ -14,6 +16,8 @@ struct Seen {
     cancel: bool,
     /// Victim, attacker, direct entity.
     damage: Mutex<Vec<(u128, u128, u128)>>,
+    /// The block that hurts and its state.
+    blocks: Mutex<Vec<Option<(BlockPos, Option<BlockState>)>>>,
     /// Block, cause, entity.
     fire: Mutex<Vec<(BlockPos, u32, u128)>>,
 }
@@ -48,11 +52,11 @@ impl GameHooks for Seen {
         _damage_type: &str,
         amount: f32,
         _reductions: &DamageReductions,
-        attacker: Option<u128>,
-        direct: Option<u128>,
+        by: &DamagedBy,
     ) -> Option<f32> {
-        let seen = (entity, attacker.unwrap_or(0), direct.unwrap_or(0));
+        let seen = (entity, by.attacker.unwrap_or(0), by.direct.unwrap_or(0));
         self.damage.lock().unwrap().push(seen);
+        self.blocks.lock().unwrap().push(by.block);
         (!self.cancel).then_some(amount)
     }
 }
@@ -115,6 +119,29 @@ fn an_ender_pearl_is_the_damager_of_its_thrower() {
     });
     let of = level.entities.store.get(player).map_or(0, |e| e.uuid());
     assert_eq!(*hooks.damage.lock().unwrap(), [(of, 0, 1)]);
+}
+
+/// The damage event names the block that hurts: with its state now, or as it was before it
+/// exploded.
+#[test]
+fn the_damage_event_names_the_block() {
+    use crate::state::damage::DamageSource;
+    let hooks = Arc::new(Seen::default());
+    let (mut level, ids, player) = level_of(&["id:\"minecraft:cow\""], &hooks);
+    let pos = BlockPos::new(3, -60, 2);
+    let (conduit, bed) = (ids::CONDUIT.default_state(), ids::RED_BED.default_state());
+    level.set_block(pos, conduit, crate::update::CLIENTS);
+    with_mob_env(&mut level, |level, ents, env, cx| {
+        let magic = DamageSource::of_block(env.types.magic, pos);
+        let exploded = DamageSource::of_exploded(env.types.bad_respawn_point, Some((pos, bed)));
+        for (id, source) in [(ids[0], magic), (player, exploded)] {
+            crate::mob::combat::hurt(level, ents, env, cx, id, source, 1.0);
+        }
+    });
+    assert_eq!(
+        *hooks.blocks.lock().unwrap(),
+        [Some((pos, Some(conduit))), Some((pos, Some(bed)))]
+    );
 }
 
 /// The attack of an interaction entity asks the plugins; cancelled, it keeps no attacker.

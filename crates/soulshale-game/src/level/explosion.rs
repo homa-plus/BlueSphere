@@ -283,6 +283,9 @@ impl Level {
         let queued = self.output.explosion_hurts.len();
         let hit_players =
             self.hurt_entities(source, indirect, center, radius, style, destroys, spared);
+        for hurt in self.output.explosion_hurts.iter_mut().skip(queued) {
+            hurt.block = block;
+        }
         let count = targets.len();
         self.output.explosions.push(ExplosionEvent {
             center,

@@ -665,7 +665,8 @@ fn block(
         | k::LEAVES_DECAY
         | k::BLOCK_BURN => {
             let kind = e.kind;
-            let burnt = (kind == k::BLOCK_BURN).then(|| block_of(e.from.pos));
+            let from =
+                matches!(kind, k::BLOCK_BURN | k::BLOCK_SPREAD).then(|| block_of(e.from.pos));
             let (old_state, new_state) = (
                 conv.state_or(e.key_state, e.key),
                 conv.state_or(e.block_state, e.state),
@@ -679,7 +680,7 @@ fn block(
                     pos: at,
                     old_state,
                     new_state,
-                    source: burnt.unwrap_or(at)
+                    source: from.unwrap_or(at)
                 }
             );
         }
@@ -711,7 +712,9 @@ fn block(
                     pos: at,
                     cause: e.cause,
                     entity: u(e.entity),
-                    player: u(e.player)
+                    player: u(e.player),
+                    has_source: u32::from(e.flags & 1 != 0),
+                    source: block_of(e.from.pos)
                 }
             );
         }

@@ -3517,6 +3517,21 @@ struct SoulEntityDamageEvent {
      * damage that bypasses it.
      */
     float last_hurt;
+    /**
+     * Since 1.69. Whether a block deals the damage (`source`): a cactus, a berry bush,
+     * magma, fire, lava, a campfire, pointed dripstone, a conduit, or a bed or respawn
+     * anchor that exploded.
+     */
+    SoulBool has_source;
+    /**
+     * Since 1.69. That block.
+     */
+    SoulBlockPos source;
+    /**
+     * Since 1.69. Its state; what it was for a bed or respawn anchor, which is gone.
+     * `block_state::NONE` without a block or when unknown.
+     */
+    SoulBlockState source_state;
 };
 
 /**
@@ -4809,7 +4824,8 @@ struct SoulBlockChangeEvent {
      */
     SoulBlockState new_state;
     /**
-     * Since 1.66. `BLOCK_BURN`: the block of the fire that burns it; else `pos`.
+     * Since 1.66. `BLOCK_BURN`: the block of the fire that burns it. Since 1.69 also
+     * `BLOCK_SPREAD`: the block it spreads from (the catalyst for sculk). Else `pos`.
      */
     SoulBlockPos source;
 };
@@ -4872,6 +4888,15 @@ struct SoulIgniteEvent {
      * The player that caused it (`Uuid::NIL` when unknown).
      */
     SoulUuid player;
+    /**
+     * Since 1.69. Whether a block lit it (`source`): lava, the fire that spreads or a
+     * dispenser.
+     */
+    SoulBool has_source;
+    /**
+     * Since 1.69. That block; `pos` without one.
+     */
+    SoulBlockPos source;
 };
 
 /**
@@ -13755,7 +13780,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 68
+#define SOUL_EVENTS_MINOR 69
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
