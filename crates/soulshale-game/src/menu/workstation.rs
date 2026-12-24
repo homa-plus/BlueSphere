@@ -328,7 +328,8 @@ impl ContainerView<'_> {
     ) -> bool {
         match self.menu.kind {
             MenuKind::Enchantment => self.enchant_button(game_data, id),
-            MenuKind::Loom => self.loom_button(game_data, id),
+            // `CraftContainer` hands no buttons to the loom it shows.
+            MenuKind::Loom => !self.menu.placeless && self.loom_button(game_data, id),
             MenuKind::Stonecutter => {
                 if self.menu.data.first() == Some(&id) {
                     return false;
@@ -751,18 +752,9 @@ impl ContainerView<'_> {
             }
             MenuKind::Anvil => self.anvil_take(game_data),
             MenuKind::Grindstone => {
-                let mut xp = grindstone_experience(game_data, self);
-                if let Some(hooks) = self.level.hooks_for(crate::hooks::EventKind::BlockExp) {
-                    xp = super::crafting::block_exp(&*hooks, self, xp);
+                if !self.menu.placeless {
+                    self.grindstone_reward(game_data);
                 }
-                let at = crate::block::furnace::center(pos);
-                let cause = crate::output::orb_cause(
-                    crate::hooks::codes::xp_orb_reason::GRINDSTONE,
-                    0,
-                    self.menu.player,
-                );
-                self.level.award_experience_by(at, xp, cause);
-                self.level.level_event(None, 1042, pos, 0);
                 self.set_local(0, ItemStack::EMPTY);
                 self.set_local(1, ItemStack::EMPTY);
                 self.workstation_changed(game_data);
@@ -989,7 +981,7 @@ fn remove_non_curses(e: &Enchanting, mut stack: ItemStack) -> ItemStack {
 }
 
 /// The experience the grindstone gives for its inputs.
-fn grindstone_experience(
+pub(super) fn grindstone_experience(
     data: Option<&soulshale_gamedata::GameData>,
     view: &mut ContainerView<'_>,
 ) -> i32 {

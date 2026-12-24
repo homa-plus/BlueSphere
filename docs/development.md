@@ -785,8 +785,10 @@ generation goldens (`-p soulshale-worldgen`), the game and world crates (`-p sou
 soulshale-world`, the menu fuzz and chunk level tests), the test harness with the parity
 scenarios (`-p soulshale-test`, built with the world crate at opt-level 1, in three parts by
 `SOULSHALE_SCENARIO_SHARD=<k>/3`) and all
-other crates (`--workspace` with those four excluded). A crate added to the workspace lands in
-the last job by itself.
+other crates (`--workspace` with those four excluded, in three parts). A crate added to the
+workspace lands in the last job by itself. The proxy and the plugins of a development build
+compile in a job of their own (`dev-builds`), so that they take no CPU from the server's build in
+the `size` job; `dev-binaries` puts both together for the test servers.
 
 **A change to a workflow is finished only when the changed step has demonstrably done its job in
 a GitHub run** (its asserting step passed, the tool it installs runs in the log): the quick check
@@ -806,7 +808,10 @@ Guards against the mistakes that slip past both checks:
   benchmark smoke runs and the Vanilla light worlds; the quick check over the whole workspace
   with cargo-deny and the licences; the portability builds (`scripts/portability-check.sh`,
   shared with ci.yml); the binary size with the idle-CPU and join stall guards. A step added to
-  ci.yml belongs there too.
+  ci.yml belongs there too. A lane whose jobs passed on GitHub for exactly the same pushed commit
+  is not run a second time: `scripts/ci-verdict.py` waits for that run and names the lanes that
+  are left, those of every job that did not pass and all of them for a commit GitHub does not
+  check. It knows the jobs by name: a job added to ci.yml or renamed there goes into its table.
 
 ### Binary size
 

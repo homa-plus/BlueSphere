@@ -142,6 +142,9 @@ pub struct ContainerMenu {
     /// Opened by a plugin (`menu_open`): its container slots are the menu's own (`local`)
     /// and its events carry `crate::hooks::codes::menu_flag::PLUGIN`.
     pub plugin: bool,
+    /// A plugin's grindstone or loom without a place: results give no experience and make no
+    /// sound, and the loom's patterns cannot be picked.
+    pub placeless: bool,
     /// The UUID of the player it is open for, when plugins are loaded (0 otherwise): what its
     /// plugin events name.
     pub player: u128,

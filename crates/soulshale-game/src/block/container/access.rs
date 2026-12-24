@@ -380,6 +380,12 @@ impl ContainerRef {
         {
             return false;
         }
+        if let ContainerRef::Composter(..) = self {
+            // Its slot takes one item; a plugin may have made the stack larger.
+            self.set(level, slot, stack.with_count(1));
+            stack.shrink(1);
+            return true;
+        }
         self.set(level, slot, std::mem::take(stack));
         true
     }

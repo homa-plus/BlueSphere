@@ -44,7 +44,7 @@ pub fn projectile_item_config(stack: &ItemStack) -> Option<(f32, f32, Option<i32
 /// `ProjectileItem.asProjectile(level, at, stack, direction)` and
 /// `Projectile.spawnProjectileUsingShoot(projectile, level, stack, step, power, uncertainty)`:
 /// the projectile of `stack` at `at`, shot along `step` (`direction`'s unless a plugin set another).
-/// Returns the new entity.
+/// Returns the new entity, none when a plugin cancelled its launch.
 pub fn spawn_projectile_item(
     level: &mut Level,
     at: Vec3,
@@ -95,7 +95,9 @@ pub fn spawn_projectile_item(
             Some(Vec3::ZERO),
         );
         shoot_missile(level, rocket, dir, power, uncertainty);
-        return Some(rocket);
+        return level.with_spawn_world(|entities, level, _| {
+            entities.launched(level, rocket, None).then_some(rocket)
+        });
     }
     if id == items::SPLASH_POTION || id == items::LINGERING_POTION {
         // `ThrowablePotionItem.createPotion` at the position, then `shoot`.
@@ -140,15 +142,11 @@ pub fn spawn_projectile_item(
     let (velocity, rot) = Game::shoot(&mut own, dir, power, uncertainty);
     let mut data = data;
     data.random_state = own.state();
-    Some(Game::missile_spawn(
-        &mut level.entities,
-        &network_ids,
-        crate::seeds::new_uuid(&level.seeds),
-        at,
-        velocity,
-        rot,
-        data,
-    ))
+    let uuid = crate::seeds::new_uuid(&level.seeds);
+    level.with_spawn_world(|entities, level, network_ids| {
+        let id = Game::missile_spawn(entities, network_ids, uuid, at, velocity, rot, data);
+        entities.launched(level, id, None).then_some(id)
+    })
 }
 
 /// `Projectile.shoot` of a spawned missile with its own random.

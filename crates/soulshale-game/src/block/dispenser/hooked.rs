@@ -2,7 +2,7 @@
 //! `BLOCK_SHEAR_ENTITY`, `TNT_PRIME` by a dispenser), fired only when a plugin listens.
 
 use super::equipment::{Equip, dispense_equipment};
-use super::{Behaviour, Source, arms};
+use super::{Behaviour, Source, arms, taken};
 use crate::actions::{Game, MinecartActions, MobShear};
 
 use crate::hooks::EventKind;
@@ -60,12 +60,18 @@ pub(super) fn dispense(
         _ => false,
     };
     if worn {
+        if depth == 0 {
+            taken::take_out(level, source, &stack);
+        }
         match level.while_moving_items(|level| dispense_equipment(level, source, &mut stack)) {
             Equip::Worn => {
                 super::play_success(level, source);
                 return Some(stack);
             }
             Equip::Other(item) => {
+                if depth == 0 {
+                    taken::put_back(level, source, stack);
+                }
                 if depth < MAX_REPLACED {
                     dispense(level, state, source, item.with_count(1), depth + 1);
                 }
@@ -75,10 +81,17 @@ pub(super) fn dispense(
                 super::play_failure(level, source);
                 return Some(stack);
             }
-            Equip::No => {}
+            Equip::No => {
+                if depth == 0 && !taken::put_back(level, source, stack.clone()) {
+                    return None;
+                }
+            }
         }
     }
     let Some(hooks) = level.hooks_for(EventKind::BlockDispense) else {
+        if depth == 0 {
+            taken::take_out(level, source, &stack);
+        }
         return Some(super::dispense(level, source, stack, behaviour));
     };
     let (velocity, drops) = velocity(level, source, &stack, behaviour);
@@ -107,6 +120,9 @@ pub(super) fn dispense(
     );
     source.velocity = (drops || aims && asked != velocity).then_some(asked);
     let Some(item) = replacement(&ev) else {
+        if depth == 0 {
+            taken::take_out(level, source, &stack);
+        }
         return Some(super::dispense(level, source, stack, behaviour));
     };
     if way(level, &item) != behaviour {
@@ -117,6 +133,9 @@ pub(super) fn dispense(
         return None;
     }
     if drops {
+        if depth == 0 {
+            taken::take_out(level, source, &stack);
+        }
         // `DropItemDispenseBehavior`: the whole replacement drops for one item of the slot.
         level.while_moving_items(|level| super::drop_dispensed(level, source, item));
         super::play_success(level, source);

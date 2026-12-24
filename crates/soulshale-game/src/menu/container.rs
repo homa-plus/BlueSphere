@@ -47,8 +47,8 @@ pub use data::{
 pub use kind::MenuKind;
 pub use plugin::{
     SharedContainer, SharedItems, click, close_any_for, close_for, close_for_as, craft_prepare_now,
-    cursor, open_menu_item, open_menu_size, open_plugin, open_shared, plugin_kind, set_cursor,
-    set_title, with_open_menu,
+    cursor, open_menu_item, open_menu_size, open_placeless, open_plugin, open_shared, plugin_kind,
+    set_cursor, set_title, with_open_menu,
 };
 
 pub(crate) use crate::state::menu::container::PreparedMenu;
@@ -831,6 +831,7 @@ fn bare_menu(state: MenuState, kind: MenuKind) -> ContainerMenu {
         may_build: true,
         merchant: super::merchant::MerchantMenu::default(),
         plugin: false,
+        placeless: false,
         player: 0,
         opener: None,
         shared: None,

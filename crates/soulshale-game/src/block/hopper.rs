@@ -241,6 +241,7 @@ fn eject_items(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
         }
         let writes = level.plugin_writes();
         let Some(moved) = move_event(level, source, target, &stack, None, true) else {
+            wait_after_cancel(level, source);
             return false;
         };
         if !unchanged_by_plugins(level, writes, (source, slot, &stack), target) {
@@ -261,6 +262,39 @@ fn eject_items(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
         }
     }
     false
+}
+
+/// The rest of a pull out of a composter that plugins were asked about, with `moved` for the
+/// bone meal `stack`: whether something moved. As on Paper the composter empties once the
+/// hopper took the item, so bone meal that finds no room stays in it (Vanilla loses it); so does
+/// the bone meal of a larger stack of a plugin that fitted only in part.
+fn take_bone_meal(
+    level: &mut Level,
+    composter: ContainerRef,
+    hopper: ContainerRef,
+    stack: &ItemStack,
+    moved: ItemStack,
+) -> bool {
+    let count = moved.count;
+    let rest = add_item(level, Some(composter), hopper, moved, None);
+    if rest.count == count && !rest.is_empty() {
+        return false;
+    }
+    if rest.is_empty() || !rest.same_item_same_components(stack) {
+        composter.set_changed(level);
+    }
+    true
+}
+
+/// A hopper whose move plugins cancelled tries again after the transfer cooldown, as on Paper
+/// (a hopper minecart in the next tick).
+fn wait_after_cancel(level: &mut Level, hopper: ContainerRef) {
+    let wait = level.settings.hopper_transfer_cooldown;
+    if let ContainerRef::Block(pos) = hopper
+        && let Some(BlockEntity::Hopper(h)) = level.block_entities.get_mut_unchanged(pos)
+    {
+        h.cooldown_time = wait;
+    }
 }
 
 /// After a move took one item of `stack` out of `slot` and placed something: a changed stack
@@ -444,12 +478,21 @@ fn suck(level: &mut Level, me: ContainerRef, point: Vec3, grid_aligned: bool) ->
             };
             let writes = level.plugin_writes();
             let Some(moved) = move_event(level, source, me, &stack, minecart, false) else {
+                wait_after_cancel(level, me);
                 return false;
             };
             if !unchanged_by_plugins(level, writes, (source, slot, &stack), me) {
                 return false;
             }
             let count = moved.count;
+            if matches!(source, ContainerRef::Composter(..))
+                && level.wants_hook(EventKind::InventoryMoveItem)
+            {
+                if take_bone_meal(level, source, me, &stack, moved) {
+                    return true;
+                }
+                continue;
+            }
             // `tryTakeInItemFromSlot`: the item leaves the source first (its block entity
             // `setChanged`s), and comes back when the hopper takes nothing.
             if source.remove_one_notifying(level, slot) {

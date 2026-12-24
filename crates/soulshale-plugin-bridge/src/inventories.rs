@@ -183,6 +183,7 @@ pub(super) fn open_menu(
     title: soulshale_plugin_host::Text<'_>,
     items: impl IntoIterator<Item = (usize, ItemStack)>,
     shared: Option<&Arc<SharedContainer>>,
+    placeless: bool,
 ) -> Result<u32> {
     if title.as_str().len() > MAX_TITLE {
         return Err(Error::invalid("the title is too long"));
@@ -208,7 +209,12 @@ pub(super) fn open_menu(
     }
     let id = viewer(w.0.entities(), uuid)?;
     let title = super::component(title);
-    let container = menu::open_plugin(w.0.level_mut(), id, kind, title, stacks)
+    let open = if placeless && matches!(kind, menu::MenuKind::Grindstone | menu::MenuKind::Loom) {
+        menu::open_placeless
+    } else {
+        menu::open_plugin
+    };
+    let container = open(w.0.level_mut(), id, kind, title, stacks)
         .ok_or_else(|| Error::not_found("the player cannot open a menu now"))?;
     u32::try_from(container).map_err(|_| Error::code(status::ERROR))
 }
@@ -503,7 +509,7 @@ impl InventoriesWrite for PluginWorld<'_> {
             h => Some(self.1.plugin().item_stacks.containers.get(h)?),
         };
         // Since 1.3: a workstation bound to its block, a plugin merchant.
-        if size >= size_of::<MenuSpec>() {
+        if size >= std::mem::offset_of!(MenuSpec, placeless) {
             // SAFETY: the plugin's strings are valid for the call.
             let (menu_type, title, offers) = unsafe {
                 (
@@ -549,6 +555,7 @@ impl InventoriesWrite for PluginWorld<'_> {
             title,
             items,
             shared.as_ref(),
+            size >= size_of::<MenuSpec>() && spec.placeless != 0,
         )
     }
 
