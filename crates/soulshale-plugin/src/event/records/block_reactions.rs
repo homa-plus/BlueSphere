@@ -505,7 +505,7 @@ impl<'a> SculkBloomEvent<'a> {
         self.raw.charge = value;
     }
 
-    ///  Since 1.72. Where the charge starts: the block the mob died in.
+    ///  Since 1.73. Where the charge starts: the block the mob died in.
     pub fn start(&self) -> abi::BlockPos {
         self.raw.start
     }

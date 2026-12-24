@@ -633,7 +633,7 @@ impl EventKind for VoiceSpeak {
 }
 
 ///  An entity is about to take damage (`EntityDamageEvent`); cancellable.
-///  Since 1.72 also a lying item that fire, lava, a cactus or an explosion hurts.
+///  Since 1.73 also a lying item that fire, lava, a cactus or an explosion hurts.
 #[derive(Debug)]
 pub enum EntityDamage {}
 
@@ -1160,7 +1160,7 @@ impl EventKind for EntityLoadCrossbow {
     type Event<'a> = LoadCrossbowEvent<'a>;
 }
 
-///  Since 1.72. An explosion is about to destroy or trigger blocks, after it hurt and
+///  Since 1.73. An explosion is about to destroy or trigger blocks, after it hurt and
 ///  pushed what it hit (`ExplosionBlocksEvent`).
 ///  Not for an explosion that leaves the blocks alone. A handler can take single blocks
 ///  out or change how likely they drop. Cancellable: every block stays and no fire

@@ -936,7 +936,7 @@ impl<'a> LoadCrossbowEvent<'a> {
     }
 }
 
-///  `EXPLOSION_BLOCKS`. Since 1.72.
+///  `EXPLOSION_BLOCKS`. Since 1.73.
 ///
 /// The record of [`ExplosionBlocks`](super::super::ExplosionBlocks).
 #[derive(Debug)]

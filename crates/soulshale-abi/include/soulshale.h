@@ -3549,7 +3549,7 @@ struct SoulEntityDamageEvent {
      */
     SoulBlockState source_state;
     /**
-     * Since 1.72. The type of `direct`, which can be gone, as an end crystal is;
+     * Since 1.73. The type of `direct`, which can be gone, as an end crystal is;
      * `key::NONE` for none.
      */
     SoulKey direct_kind;
@@ -3800,7 +3800,7 @@ struct SoulExplodeEvent {
 };
 
 /**
- * `EXPLOSION_BLOCKS`. Since 1.72.
+ * `EXPLOSION_BLOCKS`. Since 1.73.
  */
 struct SoulExplosionBlocksEvent {
     /**
@@ -5640,7 +5640,7 @@ struct SoulSculkBloomEvent {
      */
     int32_t charge;
     /**
-     * Since 1.72. Where the charge starts: the block the mob died in.
+     * Since 1.73. Where the charge starts: the block the mob died in.
      */
     SoulBlockPos start;
 };
@@ -14028,7 +14028,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 72
+#define SOUL_EVENTS_MINOR 73
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -15615,7 +15615,7 @@ struct SoulWorlds {
      */
     SoulStatus (*set_border)(SoulContext *ctx, SoulWorldHandle world, const SoulBorderInfo *border);
     /**
-     * An explosion. Since 1.72 of the events its blocks drop as those of its source: all
+     * An explosion. Since 1.73 of the events its blocks drop as those of its source: all
      * without one, by `tnt_explosion_drop_decay` for TNT and its minecart, by
      * `mob_explosion_drop_decay` for any other entity.
      */
@@ -18951,7 +18951,7 @@ struct SoulInterop {
 #define SOUL_COMBUST_CAUSE_BLOCK 2u
 
 /**
- * Since 1.72. What an explosion does to its blocks (`ExplosionBlocksEvent::effect`).
+ * Since 1.73. What an explosion does to its blocks (`ExplosionBlocksEvent::effect`).
  */
 #define SOUL_EXPLOSION_EFFECT_DESTROY 0u
 #define SOUL_EXPLOSION_EFFECT_DESTROY_WITH_DECAY 1u
