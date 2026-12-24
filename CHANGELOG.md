@@ -3,7 +3,83 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
-## Unreleased
+## 0.1.0-beta.39
+
+- Bundles the Open Bukkit Layer 0.1.53 and the WebAssembly plugin layer 0.1.4.
+
+**The most important changes**
+
+- **Items are no longer duplicated or lost when a plugin changes a slot at the same moment as the
+  game.** This happened when a plugin cleared or swapped the slot of an item that the player was
+  using up (eating bread, shooting a bow) or that was losing durability, when it emptied the slot of
+  a dispenser that was throwing the item out, and when plugins wrote the same slot in two events of
+  one action.
+- **Commands that plugins run when a player does something work.** `/give`, `/tp`, `/effect` and
+  other server commands from a menu click, an interaction or a block break did nothing before. This
+  broke menus, crates and shops that hand out items with a command.
+- **The server no longer freezes because of plugins.** Fixed are freezes with LevelledMobs when many
+  mobs spawn at once, with plugins whose event handler waits for a thread of their own, with plugins
+  that read blocks from their own threads without a pause, and with plugins that work across several
+  worlds.
+- **No more stalls of several seconds while new chunks are generated** when all CPU cores are busy,
+  for example during the start or on a shared host.
+- **`/place jigsaw`, `/place structure` and `/place feature` no longer crash the server** when a tree
+  stands at the edge of a chunk.
+- **Many mobs far away from players no longer cause regular lag spikes.** Mobs that spawned together
+  did their work in the same tick; now it is spread over several ticks.
+- **`/trim confirm` works again.** In beta.38 it stopped the server for a minute and trimmed nothing.
+- **A player who leaves after `/save-off` is saved at once.** Before, a crash could bring back the
+  player's old items.
+- What a plugin writes while a world is saved (`WorldSaveEvent`) is no longer lost when the world is
+  unloaded.
+- **Beds and respawn anchors explode properly again** when a player clicks them.
+- **Old worlds load without extra steps:** areas nobody has visited since Minecraft 1.12 to 1.19 are
+  upgraded when a player gets there.
+- **Worlds from Vanilla no longer show holes** at the edge of the explored area.
+- **No more dark areas:** some chunks could be saved without their sky light and then looked black in
+  the game or on web maps. Blocks and items were never affected.
+- A broken data pack is reported and no longer stops the server from starting.
+- Errors about a configuration no longer show passwords or keys from the file. If you have shared
+  such a log, change the password or key.
+
+**Java plugins**
+
+- More plugins work: MythicMobs and HoloMobHealth no longer log errors about entities, and
+  customcrafting starts. OneBlock plugins drop the items of the broken block again.
+- WorldEdit commands no longer stop with an error when the selection reaches above or below the build
+  height.
+- Fish that LevelledMobs or another plugin names as they spawn count for the spawn limits again.
+  Before, new ones spawned without end.
+- Events come as on Paper in more places: explosions after the damage, the full block list when a
+  tree grows or bone meal is used, crafters that fill a container, everything a dispenser shoots
+  (`ProjectileLaunchEvent`), and the skeleton trap.
+- **Changed:** the goals of mobs now have the names Paper uses. For example, zombies have
+  `minecraft:zombie_attack` instead of `minecraft:melee_attack`, and iron golems
+  `minecraft:iron_golem_defend_village` instead of `minecraft:defend_village`. A plugin that removes
+  a goal by its old name must use the new one.
+- Attribute modifiers from `addTransientModifier` are no longer saved. Before, some plugins made a
+  player stronger with every login. Modifiers that an older version has already saved stay: remove
+  them with `/attribute <player> <attribute> modifier remove <id>`.
+- Native and WebAssembly plugins get the same PvP answer as WorldGuard itself. In beta.38 PvP was
+  refused everywhere for them. If operators have no bypass, update WorldGuard to 7.0.22: version
+  7.0.21 has this fault on Paper too.
+- The server now calls itself `Soulshale-Paper-compatible` for Java plugins (before:
+  `Soulshale - Paper-compatible`).
+
+**Bedrock**
+
+- Bedrock players can empty and fill buckets.
+
+**For plugin developers**
+
+- Rust SDK 2.0: safe plugin code can no longer damage the server's memory. Plugins that are already
+  built keep running. See [Moving a plugin to SDK 2.0](docs/plugins-sdk-2.md).
+- Plugins can be written in C++.
+- WebAssembly plugins get nearly everything that is new for native plugins below. Plugins built with
+  an older SDK keep running.
+- `ENTITY_DAMAGE` now also comes for items that lie on the ground.
+
+The complete list follows.
 
 ### Worlds
 
@@ -150,9 +226,9 @@ version shows its section.
   in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).
 - Plugins can refuse the block a player right-clicks without refusing the item in the hand, and the
   other way round: a door stays shut but the player may still eat, or the door opens but no block is
-  placed (`InteractEvent.refused`, plugin ABI `soulshale.events` 1.67; `refuse_block` and `refuse_item`
-  in the Rust SDK). The next Open Bukkit Layer uses it for `setUseInteractedBlock` and
-  `setUseItemInHand`, which so far refused the whole click.
+  placed (`InteractEvent.refused`, plugin ABI `soulshale.events` 1.67; `refuse_block` and
+  `refuse_item` in the Rust SDK). The Open Bukkit Layer of this version uses it for
+  `setUseInteractedBlock` and `setUseItemInHand`, which so far refused the whole click.
 - When a plugin refuses a click, the player's client stops the eating or drawing it had begun, closes
   the editor of a command block and shows the right hunger after a click on a cake.
 - A plugin can register an event handler at rest (`rested()` in the Rust SDK, `RESTED` in plugin ABI
@@ -190,22 +266,21 @@ version shows its section.
 - Plugins read, spawn and remove many entities with all their data in one call
   (`World::read_entity_list`, `spawn_entity_list`, `remove_entity_list`, plugin ABI
   `soulshale.entities` 1.30), for world editors, schematics and rollbacks. Riders, leashes and the
-  contents of chest minecarts and chest boats go along, once. More in
-  [Many entities at once](docs/plugins-worlds.md#many-entities-at-once). WebAssembly plugins get this
-  with a later version of their layer.
+  contents of chest minecarts and chest boats go along, once. More in [Many entities at
+  once](docs/plugins-worlds.md#many-entities-at-once). WebAssembly plugins get this with the layer
+  of this version.
 - Plugins can ask what is hidden from a player, for example so that a live map leaves out a vanished
   player (`Player::can_see`, `Player::hidden`, plugin ABI `soulshale.players` 1.27). WebAssembly
-  plugins get this with the next version of their layer.
+  plugins get this with the layer of this version.
 - Plugins written in Rust free what their command handlers hold when they are turned off, reloaded
   or restarted. Before, it stayed in memory until the server stopped.
-- A WebAssembly plugin with commands leaves nothing in memory when it is reloaded with
-  `/wasm reload`, `/wasm grant` or `/wasm revoke`, or turned off. Before, a part of the old build
-  stayed after each time until the server stopped. This needs the next version of the WebAssembly
-  layer.
+- A WebAssembly plugin with commands leaves nothing in memory when it is reloaded with `/wasm
+  reload`, `/wasm grant` or `/wasm revoke`, or turned off. Before, a part of the old build stayed
+  after each time until the server stopped. This needs the WebAssembly layer of this version.
 - Command suggestions of a Rust plugin can begin at any place of the typed text
   (`SuggestRequest::set_start`), so `/place max n` offers `north` and not `max north`. Slow ones are
   found off the tick (`Command::suggests_async`, `Command::async_suggestions`). WebAssembly plugins
-  get this and the commands above with the next version of their layer, without a permission. More in
+  get this and the commands above with the layer of this version, without a permission. More in
   [Suggestions](docs/plugins-commands.md#suggestions).
 - The console names the commands a plugin did not get because another plugin or the server has the
   name, in one line per plugin. Plugins can ask for these names (`taken_commands`) and see which
@@ -250,8 +325,8 @@ version shows its section.
 - The server no longer hangs when two plugins, or two worlds that tick at the same time, wait for
   each other: a Java or native plugin whose event handler waits for another world while a third
   thread uses its own world, two plugins whose handlers call each other in two worlds (one of the
-  calls was dropped before), and WebAssembly plugins in the same places. For WebAssembly plugins this
-  also needs the next version of the WebAssembly layer; the current one keeps working as before.
+  calls was dropped before), and WebAssembly plugins in the same places. For WebAssembly plugins
+  this also needs the WebAssembly layer of this version.
 - The server no longer hangs when a native plugin creates a world and uses it before it is ready.
   Such a call answers `NotFound` now, only the world's spawn can be read; `event::WorldLoad` tells
   when the world is ready.
@@ -285,11 +360,11 @@ version shows its section.
   generator's own steps, and also when the generator uses none of the server's steps, like a
   `BlockPopulator` on Paper. Before, they ran between its steps or not at all. More in
   [Chunk generators](docs/plugins-providers.md#chunk-generators).
-- `/soulshale plugins disable <plugin>` and `enable <plugin>` work for native and WebAssembly plugins
-  too, not only for Java plugins, while the server runs and players stay online. A plugin that is off
-  stays off after a restart until you enable it. `enable` also starts a plugin that crashed. A few
-  native plugins, for example terrain generators, cannot be turned off while the server runs; the
-  answer says why. WebAssembly plugins need the next version of their layer. More in
+- `/soulshale plugins disable <plugin>` and `enable <plugin>` work for native and WebAssembly
+  plugins too, not only for Java plugins, while the server runs and players stay online. A plugin
+  that is off stays off after a restart until you enable it. `enable` also starts a plugin that
+  crashed. A few native plugins, for example terrain generators, cannot be turned off while the
+  server runs; the answer says why. WebAssembly plugins need the layer of this version. More in
   [Plugins](docs/plugins.md#turning-plugins-off-and-on).
 - The commands of a WebAssembly plugin work as soon as it is loaded with `/wasm grant`,
   `/wasm approve` or `/wasm reload`, also in the suggestions of players who are online, without a
@@ -330,11 +405,6 @@ version shows its section.
 - The same holds for what a plugin changes as a hopper looks for a container
   (`HopperInventorySearchEvent`), a crafter crafts (`CrafterCraftEvent`) and a campfire starts or
   finishes food (`CampfireStartEvent`, `BlockCookEvent`).
-- And for books put into or taken out of a lectern and turned pages, explosions, pistons, decaying
-  leaves, burning blocks, destroyed chest minecarts and boats, broken item frames, and stacks taken
-  out of a furnace, from a villager or an anvil: the game goes on with the blocks and stacks the
-  plugin left. Before, a book, block or item a plugin took away there could still drop or be given to
-  the player, so it existed twice, or what the plugin put there was lost.
 - `FurnaceExtractEvent` comes once per recipe the taken items were made with, as on Paper. Before, it
   also came for results without a recipe and twice for a shift-click.
 - Plugins set, read and remove the fire of every entity, also of primed TNT, falling blocks,
@@ -349,33 +419,36 @@ version shows its section.
   happens. Who lives on keeps every item, the level and the experience, with the health the plugin
   sets. Both events have the drops, the experience and the death sound to change; a player's also
   the level and experience after the respawn, apart from the inventory, and the text of the death
-  screen (plugin ABI `soulshale.events` 1.50). Bukkit plugins get this with the next Open Bukkit
-  Layer.
-- Plugins hear of every craft of a shift-click or Ctrl+Q on a crafting result, with its amount and in
-  the order of the statistics (`ITEM_CRAFTED`, plugin ABI `soulshale.events` 1.63). In the player's own
-  2x2 grid the result is prepared again after each craft, so one that a plugin refuses is not taken.
-  Bukkit plugins get every `ItemCraftedEvent` with the next Open Bukkit Layer.
+  screen (plugin ABI `soulshale.events` 1.50). Bukkit plugins get this with the Open Bukkit Layer of
+  this version.
+- Plugins hear of every craft of a shift-click or Ctrl+Q on a crafting result, with its amount and
+  in the order of the statistics (`ITEM_CRAFTED`, plugin ABI `soulshale.events` 1.63). In the
+  player's own 2x2 grid the result is prepared again after each craft, so one that a plugin refuses
+  is not taken. Bukkit plugins get every `ItemCraftedEvent` with the Open Bukkit Layer of this
+  version.
 - Ctrl+Q on a crafting result drops each stack before the next one is crafted, as plugins see it on
   Paper. A plugin that cancels the drop stops it, and one that changes the grid in it changes what is
   crafted next. A craft unlocks its recipe before the rest of the click runs.
 - Plugins hear of the experience of a furnace that is broken or emptied with a number key, and of a
-  grindstone, and can change it (`BLOCK_EXP`, plugin ABI `soulshale.events` 1.65). Bukkit plugins get
-  `BlockExpEvent` with the next Open Bukkit Layer.
+  grindstone, and can change it (`BLOCK_EXP`, plugin ABI `soulshale.events` 1.65). Bukkit plugins
+  get `BlockExpEvent` with the Open Bukkit Layer of this version.
 - Plugins see which fire burns a block (`BLOCK_BURN`, plugin ABI `soulshale.events` 1.66). Bukkit
-  plugins get it from `BlockBurnEvent.getIgnitingBlock()` with the next Open Bukkit Layer.
-- Plugins decide more about dispensers, as on Paper (plugin ABI `soulshale.events` 1.67): the click of
-  an empty one (`BLOCK_FAILED_DISPENSE` can be cancelled), where a dispensed item or projectile flies
-  and where TNT, a boat or a minecart appears (`velocity` of `BLOCK_DISPENSE`), and which armor is
-  put on (`BLOCK_DISPENSE_ARMOR`). Bukkit plugins get this with the next Open Bukkit Layer.
+  plugins get it from `BlockBurnEvent.getIgnitingBlock()` with the Open Bukkit Layer of this
+  version.
+- Plugins decide more about dispensers, as on Paper (plugin ABI `soulshale.events` 1.67): the click
+  of an empty one (`BLOCK_FAILED_DISPENSE` can be cancelled), where a dispensed item or projectile
+  flies and where TNT, a boat or a minecart appears (`velocity` of `BLOCK_DISPENSE`), and which
+  armor is put on (`BLOCK_DISPENSE_ARMOR`). Bukkit plugins get this with the Open Bukkit Layer of
+  this version.
 - When a plugin lets a dispenser drop another item, one of its own is used up. Before, it kept all.
 - While a crafter is open, plugins can read and change the player and all others when its result is
   prepared. Before, `Player.getFoodLevel()` and `getHealth()` failed there.
 - Items a plugin drops in the event of an explosion are in the world at once instead of after the event.
-- **Plugins get a second event of an explosion, after it hurt what it hit** (`EXPLOSION_BLOCKS`, plugin
-  ABI `soulshale.events` 1.73). It comes only when blocks are destroyed or triggered, names them and
-  how likely they drop, and can keep single ones. `ENTITY_EXPLODE` stays the event before the damage.
-  With the next Open Bukkit Layer `EntityExplodeEvent` and `BlockExplodeEvent` come at that point, as
-  on Paper.
+- **Plugins get a second event of an explosion, after it hurt what it hit** (`EXPLOSION_BLOCKS`,
+  plugin ABI `soulshale.events` 1.73). It comes only when blocks are destroyed or triggered, names
+  them and how likely they drop, and can keep single ones. `ENTITY_EXPLODE` stays the event before
+  the damage. With the Open Bukkit Layer of this version `EntityExplodeEvent` and
+  `BlockExplodeEvent` come at that point, as on Paper.
 - Plugins hear of the damage that fire, lava, a cactus or an explosion does to a lying item, with the
   block it comes from, and can cancel it.
 - Bone meal on crops, stems, cocoa and pitcher crops asks the grow event (Java: `BlockGrowEvent`), as
@@ -395,8 +468,8 @@ version shows its section.
 - The statistic of crafted items counts like Vanilla when a result is thrown with Q or taken with a
   right-click, and no longer counts results a number key takes out of a furnace.
 - Plugins are asked before a player or mob loads a crossbow (`ENTITY_LOAD_CROSSBOW`, plugin ABI
-  `soulshale.events` 1.52): they can cancel it, or let it cost no arrow or rocket. Bukkit plugins get
-  `EntityLoadCrossbowEvent` with the next Open Bukkit Layer.
+  `soulshale.events` 1.52): they can cancel it, or let it cost no arrow or rocket. Bukkit plugins
+  get `EntityLoadCrossbowEvent` with the Open Bukkit Layer of this version.
 - Plugins make camels, pandas, foxes, cats, dogs and parrots sit down and stand up like on Paper, with
   the event and a camel's sound (`SITTING`), and let a player jump on the server until they stop it
   (`JUMPING`, plugin ABI `soulshale.entities` 1.27).
@@ -408,9 +481,10 @@ version shows its section.
   player in the click event. Before, the click was cancelled. Dragging a stack in the player's own
   inventory opened this way puts it into the slots it was dragged over.
 - Plugins read and change the inventory of the player who opens a container and the container itself
-  while its loot is made: what they put in stays and the loot goes into the other slots. Reading a slot
-  of a container rolls its loot table as on Paper (`rolled_slot_contents` and `roll_loot` of plugin ABI
-  `soulshale.inventories` 1.10). Bukkit plugins get this with the next Open Bukkit Layer.
+  while its loot is made: what they put in stays and the loot goes into the other slots. Reading a
+  slot of a container rolls its loot table as on Paper (`rolled_slot_contents` and `roll_loot` of
+  plugin ABI `soulshale.inventories` 1.10). Bukkit plugins get this with the Open Bukkit Layer of
+  this version.
 - A chest, minecart or chest boat a plugin opens for a player rolls its loot table before the plugins'
   open event, which shows the loot as on Paper instead of an empty container.
 - `/say`, `/me`, `/msg` and `/teammsg` name an entity a selector finds like Vanilla: with its own type and
@@ -458,9 +532,9 @@ version shows its section.
   failed at the end of the step: not found`. That line no longer appears for entities that are gone
   either, and changes to items, boats and minecarts whose chunk unloads are saved.
 - Plugins read everything a player achieved in one call: every statistic and every advancement
-  criterion with its time (`Player::records`, plugin ABI `soulshale.players` 1.26). With the next
-  Open Bukkit Layer, Bukkit plugins can still ask a player who left for statistics and advancements,
-  as on Paper.
+  criterion with its time (`Player::records`, plugin ABI `soulshale.players` 1.26). With the Open
+  Bukkit Layer of this version, Bukkit plugins can still ask a player who left for statistics and
+  advancements, as on Paper.
 - Plugins see the longer reach of creative mode and the speed of sprinting as attribute modifiers,
   as on Paper. `/attribute` counts them too, like Vanilla: `block_interaction_range` is 5 in
   creative mode, not 4.5.
@@ -472,32 +546,33 @@ version shows its section.
   item, or gets into bed. A furnace or brewing stand goes on with what a plugin left in its slots:
   what a plugin took out does not come back.
 - `FurnaceSmeltEvent` and `BlockCookEvent` name their recipe (plugin ABI `soulshale.events` 1.58),
-  for Java plugins with the next Open Bukkit Layer.
+  for Java plugins with the Open Bukkit Layer of this version.
 - The event of an unknown command says which RCON client sent it (plugin ABI `soulshale.events`
   1.56).
 - `PotionSplashEvent`, `LingeringPotionSplashEvent` and `ExpBottleEvent` name the block and face
   that were hit, and the first two also come for potions without effects. `WaterBottleSplashEvent`
   comes for every potion that breaks, as on Paper; cancelled, no fire goes out (plugin ABI
-  `soulshale.events` 1.59, for Java plugins with the next Open Bukkit Layer).
+  `soulshale.events` 1.59, for Java plugins with the Open Bukkit Layer of this version).
 - What a plugin changes in `BlockRedstoneEvent` and `BlockPhysicsEvent` applies at once, as on
   Paper. Before, a block it set could be overwritten by the block that was just reacting. Reading a
   container there rolls its loot table (plugin ABI `soulshale.events` 1.60; for `BlockPhysicsEvent`
-  in Java plugins with the next Open Bukkit Layer).
+  in Java plugins with the Open Bukkit Layer of this version).
 - `setFlyAtPlayer` of `PlayerAttemptPickupItemEvent` and `PlayerPickupItemEvent` works as on Paper:
   a plugin can hide that a picked up item flies to the player, or show it although it cancelled the
-  event (plugin ABI `soulshale.events` 1.61, for Java plugins with the next Open Bukkit Layer).
+  event (plugin ABI `soulshale.events` 1.61, for Java plugins with the Open Bukkit Layer of this
+  version).
 - Backpack plugins can react when the inventory is full: `PlayerAttemptPickupItemEvent` also comes
   every tick for an item that does not fit, and with `EntityPickupItemEvent` for one that belongs to
   another player, as on Paper. Native plugins use the new event `PLAYER_PICKUP_ATTEMPT` (plugin ABI
-  `soulshale.events` 1.64, for Java plugins with the next Open Bukkit Layer).
+  `soulshale.events` 1.64, for Java plugins with the Open Bukkit Layer of this version).
 - `EntityPickupItemEvent` of a mob that does not want an item starts cancelled, as on Paper, and a
   plugin can allow it: then the mob takes the item in place of what it holds.
 - Zombies leave glow ink sacs, young pandas pick up bamboo, and every mob with `CanPickUpLoot` picks
   up equipment, as in Vanilla.
 - `BlockPhysicsEvent` also comes for the placed or changed block itself, for plants that lose their
-  ground and for every block next to a redstone wire that changed, and it names the block that caused
-  it, as on Paper (plugin ABI `soulshale.events` 1.62, for Java plugins with the next Open Bukkit
-  Layer).
+  ground and for every block next to a redstone wire that changed, and it names the block that
+  caused it, as on Paper (plugin ABI `soulshale.events` 1.62, for Java plugins with the Open Bukkit
+  Layer of this version).
 - A placed block that a plugin sets again in `BlockPlaceEvent` updates itself and its neighbours:
   redstone dust gets its power, fences connect, fire burns. Before, it stayed as the plugin set it.
 - **Changed for native and WebAssembly plugins:** `chunks.read` and `chunks.write` answer
@@ -551,16 +626,16 @@ version shows its section.
 - Plugins see why an entity left the world as on Paper: `DESPAWN` for monsters in peaceful, old items,
   arrows and experience orbs, `OUT_OF_WORLD` for what falls below the world, `TRANSFORMATION` and the
   others. Before, it was often only `DISCARD`.
-- Plugins stop and start the limited life of a vex without losing the time it has left, start and stop
-  the cure of a zombie villager, and give a shulker bullet a new target it turns to at once
+- Plugins stop and start the limited life of a vex without losing the time it has left, start and
+  stop the cure of a zombie villager, and give a shulker bullet a new target it turns to at once
   (`VEX_LIMITED_LIFE`, `VEX_LIFE_TICKS`, `VILLAGER_CURE_TICKS` and `BULLET_TARGET`, plugin ABI
-  `soulshale.entities` 1.29). Bukkit plugins get this with the next Open Bukkit Layer.
+  `soulshale.entities` 1.29). Bukkit plugins get this with the Open Bukkit Layer of this version.
 - The effects of a zombie villager's cure reach plugins (`EntityPotionEffectEvent` with the cause
   `CONVERSION`), also when a golden apple starts it.
-- A plugin's own stack limit for an inventory it created holds for players too: a click, shift-click,
-  drag or number key puts no more into a slot, and the rest stays with the player
-  (`set_container_max_stack` of plugin ABI `soulshale.inventories` 1.11). Bukkit plugins get this with
-  the next Open Bukkit Layer.
+- A plugin's own stack limit for an inventory it created holds for players too: a click,
+  shift-click, drag or number key puts no more into a slot, and the rest stays with the player
+  (`set_container_max_stack` of plugin ABI `soulshale.inventories` 1.11). Bukkit plugins get this
+  with the Open Bukkit Layer of this version.
 - While plugins listen to the moves of hoppers, bone meal that finds no room in a hopper below a
   composter stays in the composter, as on Paper. A larger stack a plugin moves into a composter
   leaves its rest in the hopper instead of vanishing, and a hopper whose move a plugin cancelled
@@ -568,8 +643,8 @@ version shows its section.
 - An ominous item spawner that has dropped its item leaves the world with the reason `DEATH` for
   plugins, as on Paper. Before, it was `DISCARD`.
 - Plugins can open a grindstone or loom that works without a block and without experience
-  (`MenuSpec::placeless` of plugin ABI `soulshale.inventories` 1.12). Bukkit plugins that open one with
-  `createInventory` get its results with the next Open Bukkit Layer.
+  (`MenuSpec::placeless` of plugin ABI `soulshale.inventories` 1.12). Bukkit plugins that open one
+  with `createInventory` get its results with the Open Bukkit Layer of this version.
 - What a plugin drops or changes in the event before a dispenser or dropper works is in the world
   inside the event, as on Paper. Before, it came right after the dispense.
 
@@ -582,11 +657,11 @@ version shows its section.
   again, already cancelled.
 - Lectern menus a plugin opens over its own container ask before the book is taken or the page is
   turned (`LecternTake`, `LecternPage`); cancelled, the book stays.
-- Plugins can show the screen of any workstation or a beacon over their own container
-  (`open_menu` with a `container`): the slots only keep what is put in. Before, no menu opened. Bukkit
-  plugins get this with the next Open Bukkit Layer, for example with
-  `createInventory(null, InventoryType.ENCHANTING)`. Items a player puts in stay in the plugin's
-  inventory; Paper loses them in some of these menus.
+- Plugins can show the screen of any workstation or a beacon over their own container (`open_menu`
+  with a `container`): the slots only keep what is put in. Before, no menu opened. Bukkit plugins
+  get this with the Open Bukkit Layer of this version, for example with `createInventory(null,
+  InventoryType.ENCHANTING)`. Items a player puts in stay in the plugin's inventory; Paper loses
+  them in some of these menus.
 - An enchanting table that a plugin fills shows the offers of the player's own enchantment seed, and
   `EnchantmentView.setEnchantmentSeed` works. The bookshelves, sounds and grindstone experience of a
   plugin's workstation are those of the player's place instead of the block 0 0 0.
@@ -594,13 +669,13 @@ version shows its section.
   times as fast. The work later in the tick is also less, most of all where no player sees the
   blocks. A write that changes nothing costs far less. Nothing changes for the plugins.
 - **Protection plugins can let a tree grow up to the border of a region.** Before a tree or huge
-  mushroom grows, or bone meal changes grass, moss, water or a plant, plugins see all blocks that will
-  change and can take single ones out or change their states (`GROWTH_BLOCKS`, plugin ABI
+  mushroom grows, or bone meal changes grass, moss, water or a plant, plugins see all blocks that
+  will change and can take single ones out or change their states (`GROWTH_BLOCKS`, plugin ABI
   `soulshale.events` 1.71). Before, they could only refuse the whole tree. A tree without room is
-  asked about as well, with only its saplings in the list. More in
-  [Growing trees and bone meal](docs/plugins-events.md#growing-trees-and-bone-meal). With the next
-  Open Bukkit Layer `StructureGrowEvent` and `BlockFertilizeEvent` of Java plugins have the full list
-  too, as on Paper; before, it was empty.
+  asked about as well, with only its saplings in the list. More in [Growing trees and bone
+  meal](docs/plugins-events.md#growing-trees-and-bone-meal). With the Open Bukkit Layer of this
+  version `StructureGrowEvent` and `BlockFertilizeEvent` of Java plugins have the full list too, as
+  on Paper; before, it was empty.
 - Plugins can read an attribute they registered for a player or mob that does not have it by default.
   Before, `getAttribute` failed right after `registerAttribute` in Java plugins.
 - Plugins see whether an entity left because it moved to another world or because its chunk unloaded
@@ -613,17 +688,18 @@ version shows its section.
   (`defer_data_pack`, plugin ABI `soulshale.data` 1.10). A pack the world already uses still loads at
   the start.
 - **Attribute modifiers a Java plugin adds with `addTransientModifier` are no longer saved,** as on
-  Paper. Before, they came back at the next login, and a plugin that gives them at every login under a
-  new name made players stronger each time. Native plugins get the same with `add_transient_modifier`
-  (plugin ABI `soulshale.entities` 1.32, for Java plugins with the next Open Bukkit Layer).
-  **Modifiers an earlier version already saved stay,** as nothing tells them apart from those a plugin
-  wants to keep. `/data get entity <player> attributes` lists them and
-  `/attribute <player> <attribute> modifier remove <id>` removes one. A plugin that uses the same name
-  each time can remove its own with `removeModifier` before it adds it.
+  Paper. Before, they came back at the next login, and a plugin that gives them at every login under
+  a new name made players stronger each time. Native plugins get the same with
+  `add_transient_modifier` (plugin ABI `soulshale.entities` 1.32, for Java plugins with the Open
+  Bukkit Layer of this version). **Modifiers an earlier version already saved stay,** as nothing
+  tells them apart from those a plugin wants to keep. `/data get entity <player> attributes` lists
+  them and `/attribute <player> <attribute> modifier remove <id>` removes one. A plugin that uses
+  the same name each time can remove its own with `removeModifier` before it adds it.
 - With the Open Bukkit Layer, players keep the attribute modifiers of plugins and commands when they
   die, as on Paper. Without it they lose them, as in Vanilla.
 - Java plugins can add attribute modifiers to a mob before it spawns (`World.spawn` with a function,
-  `createEntity`), for example more health. Before, that failed (with the next Open Bukkit Layer).
+  `createEntity`), for example more health. Before, that failed (with the Open Bukkit Layer of this
+  version).
 - **The server no longer hangs when a plugin's event handler waits for one of the plugin's own
   threads.** With LevelledMobs, many mobs spawning at once could stop the server until the watchdog
   ended it after 60 seconds. The same goes for a handler that waits while a player joins, and for one
@@ -696,8 +772,6 @@ version shows its section.
 - `/particle` takes a block state as `{id:"...",properties:{...}}`, as in Vanilla 26.4.
 - Plugins see that a fireball, wind charge, llama spit, shulker bullet or potion left the world
   because it hit something (`HIT`), as on Paper.
-- Items a plugin drops right after it removed an entity in an event (a projectile that hit, a potion,
-  TNT, falling sand, a destroyed minecart) are no longer lost.
 - An item is no longer duplicated when a plugin removes it while a hopper, a hopper minecart or a
   player picks it up and drops the same item itself, before or after the removal. Everything else the
   plugin drops stays.
