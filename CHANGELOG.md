@@ -169,6 +169,9 @@ version shows its section.
   thread uses its own world, two plugins whose handlers call each other in two worlds (one of the
   calls was dropped before), and WebAssembly plugins in the same places. For WebAssembly plugins this
   also needs the next version of the WebAssembly layer; the current one keeps working as before.
+- The server no longer hangs when a native plugin creates a world and uses it before it is ready.
+  Such a call answers `NotFound` now, only the world's spawn can be read; `event::WorldLoad` tells
+  when the world is ready.
 - A world with a plugin's generator keeps the terrain that generator chose when another plugin
   registers a chunk populator (`slots::populator`). Before, such a world also got the server's
   surface, caves, decorations or structures its generator had turned off, and a plugin that replaces
