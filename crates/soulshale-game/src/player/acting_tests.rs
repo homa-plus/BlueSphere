@@ -214,10 +214,11 @@ impl GameHooks for Move {
         _: u32,
         _: &ItemStack,
         _: Option<crate::hooks::InteractBlock>,
-    ) -> bool {
+        click: crate::hooks::Click,
+    ) -> crate::hooks::Click {
         let moved = lent.teleport(crate::hooks::Place::looking(TO, 0.0, 0.0));
         self.answers.lock().unwrap().push((action, moved));
-        true
+        click
     }
 }
 

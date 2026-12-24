@@ -50,6 +50,7 @@ impl Server {
     /// Ends a tick that ran no world.
     pub(super) fn leave_held_tick(&mut self, started: u64) {
         let clock = self.global.ticking.clock;
+        self.global.ticking.tick_left.tick_ended(clock.now());
         self.step_save_rounds();
         self.commit_transfers(false);
         if self.global.diagnostics.stats.profiler.is_active() {

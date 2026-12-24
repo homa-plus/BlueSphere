@@ -1186,6 +1186,9 @@ mod hidden_players;
 #[path = "extra_worlds_tests/player_drops.rs"]
 mod player_drops;
 
+#[path = "extra_worlds_tests/tick_time_left.rs"]
+mod tick_time_left;
+
 #[path = "extra_worlds_tests/plugin_reads.rs"]
 mod plugin_reads;
 

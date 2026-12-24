@@ -816,6 +816,10 @@ impl ServerWorld {
     /// clients see: light and block changes, events, chunk sending, entity tracking and the
     /// connection tick.
     pub(crate) fn tick(&mut self, ctx: &mut TickContext<'_>) {
+        let (global, clock) = (ctx.global, ctx.global.ticking.clock);
+        if let Some(left) = self.tick_left(global) {
+            left.began(ctx.tick, self.input_time.is_some(), clock.now());
+        }
         let (started, input) = if let Some(elapsed) = self.input_time.take() {
             if self.profiling
                 && let Some(profile) = self.profile.as_deref_mut()
@@ -944,6 +948,9 @@ impl ServerWorld {
         self.between_until = Duration::from_nanos(left)
             .checked_sub(BETWEEN_TICKS_MARGIN)
             .map(|rest| soulshale_platform::time::now() + rest);
+        if let Some(left) = self.tick_left(global) {
+            left.ended(clock.now());
+        }
     }
 
     /// `applyEffectsFromBlocks` after the players' moves: pressure plates, tripwire and other

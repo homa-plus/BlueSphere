@@ -314,7 +314,9 @@ impl Events {
                     "dropping an event handler's data",
                 )),
                 id,
-                armed: Arc::new(AtomicBool::new(true)),
+                armed: Arc::new(AtomicBool::new(
+                    spec.flags & ev::subscribe_flag::RESTED == 0,
+                )),
             },
         );
         Ok(id)
@@ -356,6 +358,7 @@ impl Events {
         let mut table = Table::clone_of(&self.table.load());
         let list = table.list_mut(slot);
         let mut subscribers = list.to_vec();
+        let armed = subscriber.armed.load(Ordering::Relaxed);
         // After every subscriber with a lower or equal priority, and among equal priorities
         // after earlier plugins.
         let key = (subscriber.priority, subscriber.plugin);
@@ -368,7 +371,9 @@ impl Events {
         self.table.store(Arc::new(table));
         if let Some(bit) = slot.mask_bit() {
             self.mask.set(bit, true);
-            self.armed.set(bit, true);
+            if armed {
+                self.armed.set(bit, true);
+            }
         } else {
             self.custom_changed.store(true, Ordering::Release);
         }
@@ -466,18 +471,11 @@ impl Table {
 
 fn valid_flags(flags: u32) -> bool {
     use ev::subscribe_flag::{
-        BATCH, BATCH_ONCE, BATCH_STOPS, CONCURRENT, GENUINE, IGNORE_CANCELLED, NESTED, NOT_SOLE,
-        SOLE,
+        BATCH, BATCH_ONCE, BATCH_OWN, BATCH_STOPS, CONCURRENT, GENUINE, IGNORE_CANCELLED, NESTED,
+        NOT_SOLE, RESTED, SOLE,
     };
-    let known = IGNORE_CANCELLED
-        | NESTED
-        | CONCURRENT
-        | BATCH
-        | BATCH_ONCE
-        | BATCH_STOPS
-        | SOLE
-        | NOT_SOLE
-        | GENUINE;
+    let batch = BATCH | BATCH_ONCE | BATCH_STOPS | BATCH_OWN;
+    let known = IGNORE_CANCELLED | NESTED | CONCURRENT | batch | SOLE | NOT_SOLE | GENUINE | RESTED;
     let sole_conflicts = IGNORE_CANCELLED | NOT_SOLE | BATCH;
     flags & !known == 0 && (flags & SOLE == 0 || flags & sole_conflicts == 0)
 }
@@ -587,7 +585,7 @@ impl Inner {
         event: &mut dyn Fire,
     ) {
         self.fire_list(
-            &taker.list[..taker.count],
+            taker.subscribers(),
             kind,
             Scope::Local(world),
             None,
@@ -724,10 +722,13 @@ enum Take {
 
 /// The subscribers of a kind that take its events as a batch.
 pub struct BatchTaker {
-    list: Arc<[Subscriber]>,
+    /// The subscriptions of `slot` are theirs.
+    table: arc_swap::Guard<Arc<Table>>,
+    slot: Slot,
     /// The first so many get the batch.
     count: usize,
     stops: bool,
+    own: bool,
 }
 
 impl std::fmt::Debug for BatchTaker {
@@ -735,23 +736,44 @@ impl std::fmt::Debug for BatchTaker {
         f.debug_struct("BatchTaker")
             .field("count", &self.count)
             .field("stops", &self.stops)
+            .field("own", &self.own)
             .finish_non_exhaustive()
     }
 }
 
 impl BatchTaker {
-    /// Those of `list`; `None` when they are not of one plugin or one takes no batches.
-    pub(super) fn of(list: Arc<[Subscriber]>) -> Option<BatchTaker> {
+    /// Those of `slot`; `None` when they are not of one plugin or one takes no batches.
+    pub(super) fn of(events: &Events, slot: Slot) -> Option<BatchTaker> {
+        let table = events.table.load();
+        let list = table.list(slot)?;
         let count = batch_takers(list.iter().map(|s| (s.plugin, s.flags)))?;
-        let stops = |s: &Subscriber| s.flags & ev::subscribe_flag::BATCH_STOPS != 0;
-        let stops = list[..count].iter().all(stops);
-        Some(BatchTaker { list, count, stops })
+        let all = |flag: u32| list[..count].iter().all(|s| s.flags & flag != 0);
+        let stops = all(ev::subscribe_flag::BATCH_STOPS);
+        let own = stops && all(ev::subscribe_flag::BATCH_OWN);
+        Some(BatchTaker {
+            table,
+            slot,
+            count,
+            stops,
+            own,
+        })
+    }
+
+    fn subscribers(&self) -> &[Subscriber] {
+        let list = self.table.list(self.slot);
+        list.and_then(|l| l.get(..self.count)).unwrap_or_default()
     }
 
     /// Whether they end a batch after a write to the world
     /// ([`ev::subscribe_flag::BATCH_STOPS`]): only then they may get it writable.
     pub fn stops(&self) -> bool {
         self.stops
+    }
+
+    /// Whether their batches may end with the event of the changed block itself
+    /// ([`ev::subscribe_flag::BATCH_OWN`]).
+    pub fn takes_own(&self) -> bool {
+        self.own
     }
 }
 
@@ -926,7 +948,7 @@ mod tests {
             soulshale_abi::status::OK
         }
         let events = Events::default();
-        let add = |plugin, id, kind| {
+        let insert = |plugin, id, kind, armed: bool| {
             let slot = Slot::of(kind).expect("a built-in kind");
             events.insert(
                 slot,
@@ -937,10 +959,11 @@ mod tests {
                     callback: run,
                     user: std::sync::Arc::new(crate::user::UserData::none()),
                     id,
-                    armed: std::sync::Arc::new(true.into()),
+                    armed: std::sync::Arc::new(armed.into()),
                 },
             );
         };
+        let add = |plugin, id, kind| insert(plugin, id, kind, true);
         add(1, 1, ENTITY_DAMAGE);
         add(1, 2, ENTITY_DAMAGE);
         add(2, 3, ENTITY_TARGET);
@@ -958,6 +981,12 @@ mod tests {
         // Removing a resting handler keeps the others resting; a new handler is armed.
         assert!(events.remove_id(1, 1));
         assert!(!events.wants(ENTITY_DAMAGE));
+        insert(3, 5, ENTITY_DAMAGE, false);
+        assert!(
+            !events.wants(ENTITY_DAMAGE),
+            "a handler that starts at rest"
+        );
+        assert!(events.remove_id(3, 5));
         add(3, 4, ENTITY_DAMAGE);
         assert!(events.wants(ENTITY_DAMAGE));
         assert!(events.remove_id(3, 4));

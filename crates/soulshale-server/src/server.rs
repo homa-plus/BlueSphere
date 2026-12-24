@@ -487,7 +487,7 @@ impl Server {
             };
             let sprinting = this_tick == 0;
             self.next_tick += this_tick;
-            let tick_started = clock.now();
+            let tick_started = self.global.ticking.schedule(self.next_tick, this_tick);
             self.tick_server();
             let wait_started = clock.now();
             let idle = self.wait_until_next_tick(this_tick, sprinting);
@@ -613,6 +613,7 @@ impl Server {
         self.heartbeat.phase(ServerPhase::Post);
         self.global_post_phase();
 
+        self.global.ticking.tick_left.tick_ended(clock.now());
         let elapsed_nanos = clock.now().saturating_sub(started);
         if self.global.plugin.plugins.wants_ticks() {
             let interval = self.global.ticking.tick_rate().nanos_per_tick();
@@ -1009,6 +1010,7 @@ impl Server {
         let packet_time = self.global.world.level.game_time();
         let runs_normally = self.global.ticking.tick_rate().runs_normally();
         let deadline = self.next_tick;
+        self.global.ticking.worlds_began();
         // Worlds the plugins' tasks opened since get their slots.
         let slots = self.new_outboxes().len();
         if outboxes.len() < slots {
@@ -1017,6 +1019,8 @@ impl Server {
         match &mut self.worlds {
             Worlds::Sequential(worlds) => {
                 let _owned = crate::plugins::own_worlds(&self.global, worlds.iter().flatten());
+                let took = |world: &ServerWorld| world.tick_took(&self.global);
+                let mut to_come: u64 = worlds.iter().flatten().map(took).sum();
                 for (index, outbox) in outboxes.iter_mut().enumerate() {
                     let (before, rest) = worlds.split_at_mut(index);
                     let Some((world, after)) = rest.split_first_mut() else {
@@ -1025,6 +1029,8 @@ impl Server {
                     let Some(world) = world else {
                         continue;
                     };
+                    to_come = to_come.saturating_sub(took(world));
+                    self.global.ticking.tick_left.set_to_come(to_come);
                     // The other worlds wait for their turn: the tick and this thread's plugin
                     // calls reach them, one use at a time.
                     let others = crate::world::idle::IdleWorlds::new(before, after);
@@ -1077,6 +1083,7 @@ impl Server {
                 }
             }
         }
+        self.global.ticking.worlds_ended();
         let outboxes = outboxes.into_iter().flatten();
         outboxes.for_each(|(target, op)| self.run_in_world(target, op));
         self.travel_step();

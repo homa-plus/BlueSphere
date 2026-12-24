@@ -942,6 +942,17 @@ decl! {
             /// `<plugin id>:<name>`: only events that plugin fired reach the handler, not those
             /// another one fired under its name. No effect on other kinds.
             GENUINE = 256,
+            /// Since 1.67. The handler starts at rest, as if [`Events::set_armed`] had rested it
+            /// before the first event: the server builds no event for it until it is armed.
+            ///
+            /// [`Events::set_armed`]: crate::events::Events::set_armed
+            RESTED = 512,
+            /// Since 1.69. With [`BATCH_STOPS`]: a [`PhysicsBatchEvent`] of the neighbours of a
+            /// changed block may end with the event about that block itself, whose `source` is its
+            /// `pos` and whose source state is its `state` (as in a [`PhysicsEvent`]). Before the
+            /// handler delivers that entry it writes 1 to `own`: a change made there then runs its
+            /// updates at once, as in the single event.
+            BATCH_OWN = 1024,
         }
     }
     structs {

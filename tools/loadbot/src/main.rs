@@ -55,7 +55,7 @@
 //! `rate <joins per s> [<concurrent logins>]` changes the join rate (the concurrency can only
 //! grow), `say <text>` makes every joined bot send `<text>` once (a chat message, or a command
 //! when it starts with `/`; `@<name> <text>` only for that bot; `!dig <x> <y> <z>` starts
-//! breaking that block, `!use <x> <y> <z> [face]` right-clicks it with the held item,
+//! breaking that block, `!use <x> <y> <z> [face [main|off [yaw pitch]]]` right-clicks it with the held item,
 //! `!slot <0-8>` selects a hotbar slot), `quit` ends the process. With `--log-chat` every
 //! received chat message, action bar, title, tab list header/footer and kick goes to stdout as
 //! one JSON line `{"bot", "kind", "json"}` (the component as JSON; player chat also `name`), and

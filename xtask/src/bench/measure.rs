@@ -1,8 +1,8 @@
 //! Measuring scenarios: runs, repeats, startup, players and steps.
 
 use super::{
-    Ctx, Kind, Scenario, Step, built, commands, first_line, headline, median, pregen, protocol,
-    save, servers,
+    Ctx, Kind, Scenario, Step, built, commands, first_line, headline, judged, median, pregen,
+    protocol, save, servers,
 };
 use crate::Result;
 use crate::loadtest::{
@@ -162,8 +162,8 @@ fn deviation_percent(headlines: &[f64]) -> Option<f64> {
 /// steal, [`loadtest::load_window`]) is run again, and when 3 or more quiet runs differ by more
 /// than [`MAX_DEVIATION_PERCENT`] more runs follow; both within [`EXTRA_RUNS`] extra runs. The
 /// result is the quiet run with the median headline (all its numbers from one run); with more
-/// than one run it records them under `repeats` and is `noisy` when the quiet runs still differ
-/// too much.
+/// than one run it records them under `repeats` and is `noisy` when the [`judged`] values of the
+/// quiet runs still differ too much.
 pub(super) fn measure(ctx: &mut Ctx, scenario: &Scenario, server: &str, repeat: usize) -> Value {
     let mut runs: Vec<Value> = Vec::new();
     loop {
@@ -255,7 +255,10 @@ fn select_run(scenario: &Scenario, mut runs: Vec<Value>) -> Value {
         .filter_map(|(i, r)| r["headline"].as_f64().map(|h| (i, h)))
         .collect();
     quiet.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let values: Vec<f64> = quiet.iter().map(|(_, h)| *h).collect();
+    let values: Vec<f64> = quiet
+        .iter()
+        .filter_map(|(i, _)| judged(scenario, &runs[*i]).as_f64())
+        .collect();
     let deviation = deviation_percent(&values);
     // The median quiet run; without one the last run (marked by its own load).
     let pick = quiet
@@ -266,14 +269,17 @@ fn select_run(scenario: &Scenario, mut runs: Vec<Value>) -> Value {
     result["repeats"] = json!({
         "runs": headlines.len(),
         "headlines": headlines,
-        "quiet_runs": values.len(),
+        "quiet_runs": quiet.len(),
         "deviation_percent": round(deviation),
         "noisy": noisy,
     });
+    if scenario.name == "weak" {
+        result["repeats"]["p99"] = json!(values);
+    }
     println!(
         "   {} runs ({} quiet, spread {} %): median {} {}{}",
         result["repeats"]["runs"],
-        values.len(),
+        quiet.len(),
         show(&result["repeats"]["deviation_percent"]),
         show(&result["headline"]),
         scenario.headline.1,
@@ -921,6 +927,27 @@ mod tests {
                 .unwrap()
                 .starts_with("ssh: Broken pipe")
         );
+    }
+
+    #[test]
+    fn weak_scatter_is_judged_by_p99() {
+        let scenario = super::super::SCENARIOS
+            .iter()
+            .find(|s| s.name == "weak")
+            .unwrap();
+        let run = |max: f64, p99: f64| {
+            json!({"status": "ok", "max_mspt": max, "headline": max, "steps": [
+                {"mspt": {"p99": 5.0}}, {"mspt": {"p99": p99, "max": max}}
+            ]})
+        };
+        let one_spike = vec![run(9.0, 6.0), run(30.0, 6.3), run(8.0, 6.1)];
+        let result = summarize(scenario, one_spike);
+        assert_eq!(result["headline"], 9.0);
+        assert_eq!(result["repeats"]["headlines"], json!([9.0, 30.0, 8.0]));
+        assert_eq!(result["repeats"]["noisy"], false);
+        assert_eq!(super::super::highest_p99(&result), 6.1);
+        let slow = vec![run(9.0, 6.0), run(9.1, 9.0), run(8.9, 6.1)];
+        assert_eq!(summarize(scenario, slow)["repeats"]["noisy"], true);
     }
 
     #[test]

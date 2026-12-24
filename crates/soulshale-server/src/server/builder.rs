@@ -984,11 +984,7 @@ fn new_global(
             answers: Arc::default(),
             blocked: blocked.clone(),
         },
-        ticking: crate::global::Ticking {
-            clock,
-            tick_rate: std::sync::Mutex::new(TickRateManager::default()),
-            tick_times: std::sync::Mutex::new(crate::tick_rate::TickTimes::default()),
-        },
+        ticking: crate::global::Ticking::new(clock),
         diagnostics: crate::global::ServerDiagnostics {
             stats: crate::diagnostics::Diagnostics::new(),
             session: crate::session_recording::Recorder::new(
@@ -1466,6 +1462,8 @@ impl Server {
             &default_keys,
         );
         self.open_extra_worlds();
+        // Plugins may ask for the time left in the tick while they are enabled.
+        soulshale_server_state::tick_left::enter_server_thread();
         let global = Arc::clone(&self.global);
         global
             .plugin

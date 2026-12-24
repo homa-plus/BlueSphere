@@ -343,7 +343,8 @@ decl! {
             pub header: EventHeader,
             /// The world.
             pub world: WorldHandle,
-            /// The state of the block that changed (the `source_state` of every entry).
+            /// The state of the block that changed (the `source_state` of every entry, but of the
+            /// event about that block itself).
             pub source_state: BlockState,
             /// The events (at least 2); valid only during the call.
             pub entries: ItemsMut<PhysicsEntry>,
@@ -356,6 +357,10 @@ decl! {
             pub fired: u32,
             /// 0.
             pub reserved: u32,
+            /// Since 1.69. Null unless the last entry is the event about the changed block itself
+            /// ([`subscribe_flag::BATCH_OWN`](crate::events::subscribe_flag::BATCH_OWN)): the
+            /// handler writes 1 there before it delivers that entry; valid only during the call.
+            pub own: *mut u32,
         }
         /// One event of a [`PhysicsBatchEvent`]. Since 1.29.
         pub struct PhysicsEntry {
@@ -363,7 +368,8 @@ decl! {
             pub pos: BlockPos,
             /// Its state.
             pub state: BlockState,
-            /// The block that changed next to it; before 1.62 always `pos`.
+            /// The block that changed next to it; before 1.62 always `pos`. Since 1.69 `pos` for the
+            /// event about the changed block itself.
             pub source: BlockPos,
             /// Cancelled (in: 0; out: the handlers' decision): it keeps its state.
             pub cancelled: u32,
