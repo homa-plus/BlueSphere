@@ -1201,6 +1201,9 @@ mod plugin_builds;
 #[path = "extra_worlds_tests/entity_lists.rs"]
 mod entity_lists;
 
+#[path = "extra_worlds_tests/growth_blocks.rs"]
+mod growth_blocks;
+
 #[path = "extra_worlds_tests/permission_provider.rs"]
 mod permission_provider;
 

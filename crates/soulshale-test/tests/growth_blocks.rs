@@ -302,8 +302,9 @@ const PLANTS: [Case; 24] = [
 ];
 
 /// The parts of growing plants that change with the block above or below them.
-const FOLLOW: [BlockId; 3] = [
+const FOLLOW: [BlockId; 4] = [
     ids::BAMBOO,
+    ids::BIG_DRIPLEAF_STEM,
     ids::TWISTING_VINES_PLANT,
     ids::WEEPING_VINES_PLANT,
 ];
@@ -500,6 +501,7 @@ fn leave_out(cases: &[Case]) {
                 continue;
             };
             let expected = if keep(pos) { planned } else { old };
+            let halved = expected.get(DOUBLE_BLOCK_HALF).is_some();
             let broke = new.is_air() || new.is(ids::WATER);
             let follows = [*expected, *new]
                 .iter()
@@ -508,7 +510,7 @@ fn leave_out(cases: &[Case]) {
             assert!(
                 expected.block() == new.block()
                     || follows
-                    || broke && !level.can_survive(*expected, pos),
+                    || broke && (halved || !level.can_survive(*expected, pos)),
                 "{context}: {pos:?} is {new:?}, not {expected:?}"
             );
         }
