@@ -122,7 +122,7 @@ impl<'w, 'p> CallCtx<'w, 'p> {
     pub(crate) fn as_raw(&mut self) -> *mut abi::Context {
         let raw = std::ptr::from_mut(self);
         let world = self.world.as_deref().map(crate::api::Owned::handle);
-        LIVE.with_borrow_mut(|live| live.push((raw.addr(), world)));
+        LIVE.with_borrow_mut(|live| live.push((raw.cast(), world)));
         raw.cast()
     }
 }
@@ -131,7 +131,7 @@ impl Drop for CallCtx<'_, '_> {
     fn drop(&mut self) {
         let addr = std::ptr::from_mut(self).addr();
         LIVE.with_borrow_mut(|live| {
-            if let Some(i) = live.iter().rposition(|&(a, _)| a == addr) {
+            if let Some(i) = live.iter().rposition(|&(a, _)| a.addr() == addr) {
                 live.swap_remove(i);
             }
         });
@@ -176,7 +176,7 @@ pub(crate) fn forget_live(addr: Option<usize>) {
         return;
     };
     LIVE.with_borrow_mut(|live| {
-        if let Some(i) = live.iter().rposition(|&(a, _)| a == addr) {
+        if let Some(i) = live.iter().rposition(|&(a, _)| a.addr() == addr) {
             live.swap_remove(i);
         }
     });
@@ -196,8 +196,8 @@ pub(crate) fn live_here<R>(
         }
     }
     let addr = (!raw.is_null()).then(|| raw.addr());
-    if let Some(addr) = addr {
-        LIVE.with_borrow_mut(|live| live.push((addr, world)));
+    if addr.is_some() {
+        LIVE.with_borrow_mut(|live| live.push((raw, world)));
     }
     let _forget = Forget(addr);
     f()
@@ -262,7 +262,7 @@ pub(crate) fn thread_plugin(raw: *mut abi::Context) -> Option<Arc<Plugin>> {
 thread_local! {
     /// The contexts handed to callbacks of this thread that are still running ([`ctx`]), each
     /// with its world.
-    static LIVE: RefCell<Vec<(usize, Option<abi::WorldHandle>)>> =
+    static LIVE: RefCell<Vec<(*mut abi::Context, Option<abi::WorldHandle>)>> =
         const { RefCell::new(Vec::new()) };
     /// The contexts host functions of this thread hold right now ([`ctx`]), with the plugin
     /// and the callback each belongs to.
@@ -427,7 +427,7 @@ impl Drop for CtxRef<'_> {
 pub(crate) unsafe fn ctx<'a>(raw: *mut abi::Context) -> Option<CtxRef<'a>> {
     let addr = raw.addr();
     if raw.is_null()
-        || !LIVE.with_borrow(|live| live.iter().any(|&(a, _)| a == addr))
+        || !LIVE.with_borrow(|live| live.iter().any(|&(a, _)| a.addr() == addr))
         || IN_USE.with_borrow(|held| held.iter().any(|&(a, _)| a == addr))
     {
         return None;
@@ -439,6 +439,23 @@ pub(crate) unsafe fn ctx<'a>(raw: *mut abi::Context) -> Option<CtxRef<'a>> {
         ctx,
         _back: soulshale_handover::back(),
     })
+}
+
+/// Visits the contexts of the callbacks that run on this thread, the innermost first, for a
+/// read through the thread's own context: a plugin's callback asked another plugin through a
+/// host call without a context (a protection question in a damage event), and that one reads.
+/// A context a host function holds is left out, its worlds are in use. The reads count as the
+/// thread's own caller's.
+pub(crate) fn visit_enclosing(visitor: &mut dyn FnMut(&mut CallCtx<'_, '_>)) {
+    let live = LIVE.with_borrow(|live| live.iter().rev().map(|&(raw, _)| raw).collect::<Vec<_>>());
+    for raw in live {
+        // Refused for a context a host function holds: the next one is asked.
+        let _ = crate::api::with_context(raw, |ctx| {
+            let _calling = Calling::new(THREAD_CALLER.get());
+            visitor(ctx);
+            Ok(())
+        });
+    }
 }
 
 /// Runs a plugin's callback `call` with the context's pointer. A callback at a safe point of
