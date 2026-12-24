@@ -187,8 +187,8 @@ pub fn handle_generate(level: &mut Level, p: &JigsawGenerate, editor: &Editor<'_
     // `poolPiece.place(level, …, level.getRandom(), …)`: the pieces draw from the level
     // random itself.
     let mut random = soulshale_base::random::DecorationRandom::legacy(level.random().clone());
-    let mut area = crate::place_area::PlaceArea::copy(level, &generator, min, max);
-    area.run(&generator, |region| {
+    let mut area = crate::place_area::PlaceArea::copy_pieces(level, &generator, min, max);
+    area.run_pieces(level, &generator, |region| {
         wgp::place_jigsaw(
             &generator,
             &mut pieces,

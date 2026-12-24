@@ -1,0 +1,23 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:feature_pool_element",
+        "projection": "rigid",
+        "feature": {
+          "feature": "minecraft:oak",
+          "placement": [
+            {
+              "type": "minecraft:offset",
+              "x": 16,
+              "y": 0,
+              "z": 16
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

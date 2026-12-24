@@ -482,7 +482,8 @@ impl<'a> WorldGenRegion<'a> {
     }
 
     /// A block of a chunk outside the region: the live world's, else one of [`FarBlocks`]; like
-    /// Vanilla, that request fails beyond [`FAR_RADIUS`] or without the chunk.
+    /// Vanilla, that request fails without the chunk and, while a chunk generates, beyond
+    /// [`FAR_RADIUS`].
     #[cold]
     #[inline(never)]
     fn far_block(&self, pos: BlockPos) -> BlockState {
@@ -493,7 +494,9 @@ impl<'a> WorldGenRegion<'a> {
         let distance = (chunk_x - self.center.x)
             .abs()
             .max((chunk_z - self.center.z).abs());
-        match self.far.filter(|_| distance <= FAR_RADIUS) {
+        // A recorded placement (`/place`) has the whole level around it.
+        let reached = self.journal.is_some() || distance <= FAR_RADIUS;
+        match self.far.filter(|_| reached) {
             Some(far) => far
                 .far_block(pos)
                 .unwrap_or_else(|| self.unavailable(chunk_x, chunk_z)),
