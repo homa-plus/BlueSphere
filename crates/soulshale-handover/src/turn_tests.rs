@@ -23,33 +23,31 @@ struct Readers {
 }
 
 impl Readers {
-    fn start(slot: &Arc<Slot<Reads>>, count: usize) -> Readers {
+    fn start(slot: &Arc<Slot<Reads>>, count: usize) -> std::io::Result<Readers> {
         let stop = Arc::new(AtomicBool::new(false));
         let nested = Arc::new(AtomicU32::new(0));
         let read = |_| {
             let (slot, stop, nested) = (Arc::clone(slot), Arc::clone(&stop), Arc::clone(&nested));
-            soulshale_platform::thread::named("endless reader".into())
-                .spawn(move || {
-                    while !stop.load(Ordering::Relaxed) {
-                        let read = slot.call(false, |w, _| {
-                            *w += 1;
-                            let lender = slot.lease().and_then(|lease| lease.lender());
-                            let depth = lender.map_or(0, |l| l.lending.load(Ordering::SeqCst));
-                            nested.fetch_max(depth, Ordering::Relaxed);
-                        });
-                        if read.is_err() {
-                            break;
-                        }
+            soulshale_platform::thread::named("endless reader".into()).spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let read = slot.call(false, |w, _| {
+                        *w += 1;
+                        let lender = slot.lease().and_then(|lease| lease.lender());
+                        let depth = lender.map_or(0, |l| l.lending.load(Ordering::SeqCst));
+                        nested.fetch_max(depth, Ordering::Relaxed);
+                    });
+                    if read.is_err() {
+                        break;
                     }
-                })
-                .expect("spawn")
+                }
+            })
         };
-        let threads = (0..count).map(read).collect();
-        Readers {
+        let threads = (0..count).map(read).collect::<Result<_, _>>()?;
+        Ok(Readers {
             stop,
             nested,
             threads,
-        }
+        })
     }
 
     /// Ends them; the slot must be closed or served no more.
@@ -57,13 +55,14 @@ impl Readers {
         self.stop.store(true, Ordering::Relaxed);
         slot.close();
         for thread in self.threads {
-            thread.join().expect("a reader");
+            assert!(thread.join().is_ok(), "a reader panicked");
         }
         self.nested.load(Ordering::Relaxed)
     }
 }
 
-/// The mailbox of a world's thread: its waker's tasks and what else it is sent, in order.
+/// The owner takes its waker's tasks and its ticks from one mailbox, in order, as a world's
+/// thread does.
 #[test]
 fn an_owner_gets_to_its_other_work_while_threads_read_without_a_pause() {
     for count in [1, 4] {
@@ -73,21 +72,18 @@ fn an_owner_gets_to_its_other_work_while_threads_read_without_a_pause() {
         slot.wake_with(move || {
             let _ = wake.lock().expect("mailbox").send("serve");
         });
-        let readers = Readers::start(&slot, count);
+        let readers = Readers::start(&slot, count).expect("the readers");
         let (mut world, mut ticks, mut turns) = (0, 0, 0);
         mailbox.send("tick").expect("the mailbox");
         while ticks < 100 || turns < 100 {
             let message = messages.recv_timeout(Duration::from_secs(20));
-            match message.expect("the readers wake the owner") {
-                "tick" => {
-                    ticks += 1;
-                    slot.serve_in_tick(&mut world, true);
-                    mailbox.send("tick").expect("the mailbox");
-                }
-                _ => {
-                    turns += 1;
-                    slot.serve(&mut world, true);
-                }
+            if message.expect("the readers wake the owner") == "tick" {
+                ticks += 1;
+                slot.serve_in_tick(&mut world, true);
+                mailbox.send("tick").expect("the mailbox");
+            } else {
+                turns += 1;
+                slot.serve(&mut world, true);
             }
         }
         // One wake-up of the owner waits at most, so a tick comes after each turn.
@@ -167,7 +163,7 @@ fn a_new_turn_between_ticks_ends_the_rests() {
 #[test]
 fn a_host_call_gets_its_open_world_back_from_threads_that_read_without_a_pause() {
     let slot = Arc::new(Slot::<Reads>::new("a"));
-    let readers = Readers::start(&slot, 4);
+    let readers = Readers::start(&slot, 4).expect("the readers");
     let mut world = 0;
     slot.open(&mut world, true, || {
         away(|| {
