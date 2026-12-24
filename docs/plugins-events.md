@@ -33,7 +33,7 @@ load.on::<event::BlockBreak>()
 - **Resting**: `Subscription::set_armed` (`events.set_armed`, `soulshale.events` 1.40) rests a
   handler by what `handle` returned and arms it again, at any time. While every handler of a kind rests, the server builds no event
   of it, as if nobody had subscribed; a layer that subscribes for listeners of its own rests
-  its handlers while it has none.
+  its handlers while it has none. `rested()` before `handle` starts a handler at rest (events 1.67).
 - **Watched removals**: `entities.watch_removal` (`soulshale.entities` 1.22) makes the server
   fire `REMOVE_FROM_WORLD` of one entity also while every `ENTITY_WORLD_CHANGE` handler rests;
   a layer keeps the last state of the entities it handed out without hearing every removal.
@@ -63,6 +63,38 @@ harvests of berry bushes and cave vines, item frame changes, cookie answers
 (`event::CookieResponse`) and permission changes. Without a handler none of them costs more
 than a bit test. The crate
 documentation of `soulshale_plugin::event` lists every kind with its record.
+
+## Clicks: the block or the item
+
+A right click on a block asks two things: does the block react (a door opens), and does the item in
+the hand do something (a block is placed)? `PlayerInteract` with the action `USE_ON_BLOCK` lets a
+plugin refuse them apart (events 1.67):
+
+```rust
+load.on::<event::PlayerInteract>().handle(|this, _ctx, e| {
+    if e.action() == interact::USE_ON_BLOCK && this.is_protected(e.pos()) {
+        e.refuse_block(); // the door stays shut, the item is left alone
+    }
+    Ok(())
+})?;
+```
+
+| Call | The block | The item |
+| --- | --- | --- |
+| `e.refuse_block()` | does nothing | is not used on the block; the client's own use in the air right after still works |
+| `e.refuse_item()` | reacts | does nothing, also not in the air for this click |
+| `e.cancel()` | does nothing | does nothing on the block; a use in the air is asked again |
+
+- The server corrects the client for what is refused: the block, the stack in the hand, an item it
+  has begun to use.
+- Later handlers see what earlier ones refused (`e.refuses_block()`, `e.refuses_item()`, or the bits
+  of `e.refused()`, `click_part`), also across Java plugins of the Open Bukkit Layer.
+- **When does a refused block let the player eat?** When the client sends the item's use
+  (`USE_ITEM`) after the click. The game client does that only when it expects the block to do
+  nothing (stone, an iron door). It expects a wooden door or a chest to open and sends nothing more:
+  a plugin that wants the player to eat there starts the use itself (the entity property `ITEM_USE_START`).
+- For a left click (`LEFT_CLICK_BLOCK`), a refused item hits the block but does not dig it; a refused
+  block is the same as a cancelled click.
 
 ## When a handler panics
 

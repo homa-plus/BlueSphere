@@ -2410,6 +2410,16 @@ struct SoulInteractEvent {
      * Since 1.11. Whether `cursor` is set (only `USE_ON_BLOCK`).
      */
     SoulBool has_cursor;
+    /**
+     * Since 1.67. `USE_ON_BLOCK`, `LEFT_CLICK_BLOCK`: what of the click is refused, a
+     * set of `click_part`; changeable. Later handlers see what earlier ones refused.
+     * The client is corrected for what is refused. A cancelled event refuses all of
+     * it, whatever is set here. `ITEM` is set before the first handler while the item
+     * is on cooldown, `BLOCK` when a spectator clicks a block without a menu: taking
+     * these back changes nothing. 64 bits wide, so that a server without it is known by
+     * the record's size.
+     */
+    uint64_t refused;
 };
 
 /**
@@ -18442,6 +18452,7 @@ struct SoulInterop {
 #define SOUL_SUBSCRIBE_FLAG_NOT_SOLE 64u
 #define SOUL_SUBSCRIBE_FLAG_BATCH_STOPS 128u
 #define SOUL_SUBSCRIBE_FLAG_GENUINE 256u
+#define SOUL_SUBSCRIBE_FLAG_RESTED 512u
 
 /**
  * What a player does with an item frame (`ItemFrameChangeEvent::action`). Since 1.30.
@@ -18481,6 +18492,13 @@ struct SoulInterop {
 #define SOUL_INTERACT_LEFT_CLICK_BLOCK 2u
 #define SOUL_INTERACT_LEFT_CLICK_AIR 3u
 #define SOUL_INTERACT_PHYSICAL 4u
+
+/**
+ * What of a click is refused (`InteractEvent::refused`). Since 1.67.
+ */
+#define SOUL_CLICK_PART_BLOCK 1u
+#define SOUL_CLICK_PART_ITEM 2u
+#define SOUL_CLICK_PART_PASS 4u
 
 /**
  * Why a player is teleported (`PlayerTeleportEvent::cause`).

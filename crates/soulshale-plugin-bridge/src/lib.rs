@@ -1343,8 +1343,16 @@ impl GameHooks for Hooks<'_> {
         hand: u32,
         stack: &soulshale_game::item::ItemStack,
         block: Option<soulshale_game::hooks::InteractBlock>,
-    ) -> bool {
-        self.interact(|| self.view(world), player, (action, hand), stack, block)
+        click: soulshale_game::hooks::Click,
+    ) -> soulshale_game::hooks::Click {
+        self.interact(
+            || self.view(world),
+            player,
+            (action, hand),
+            stack,
+            block,
+            click,
+        )
     }
 
     fn player_interact_level(
@@ -1355,13 +1363,15 @@ impl GameHooks for Hooks<'_> {
         hand: u32,
         stack: &soulshale_game::item::ItemStack,
         block: Option<soulshale_game::hooks::InteractBlock>,
-    ) -> bool {
+        click: soulshale_game::hooks::Click,
+    ) -> soulshale_game::hooks::Click {
         self.interact(
             || self.play_view(lent),
             player,
             (action, hand),
             stack,
             block,
+            click,
         )
     }
 
@@ -1405,7 +1415,7 @@ impl GameHooks for Hooks<'_> {
 }
 
 impl Hooks<'_> {
-    /// `PLAYER_INTERACT`: `false` when a plugin cancelled it; `view` makes the world view its
+    /// `PLAYER_INTERACT`: what plugins refused of `click`; `view` makes the world view its
     /// handlers get (only when a plugin listens).
     fn interact<'v>(
         &'v self,
@@ -1414,12 +1424,13 @@ impl Hooks<'_> {
         (action, hand): (u32, u32),
         stack: &soulshale_game::item::ItemStack,
         block: Option<soulshale_game::hooks::InteractBlock>,
-    ) -> bool {
+        click: soulshale_game::hooks::Click,
+    ) -> soulshale_game::hooks::Click {
         if !self
             .host
             .wants(soulshale_abi::events::event::PLAYER_INTERACT)
         {
-            return true;
+            return click;
         }
         // Stepping on a block names no item.
         let item = if action == soulshale_abi::events::interact::PHYSICAL {
@@ -1434,7 +1445,7 @@ impl Hooks<'_> {
             state: state.as_deref().unwrap_or(""),
             cursor: cursor.map(|c| [c.x, c.y, c.z]),
         });
-        self.host.player_interact(
+        let (cancelled, refused) = self.host.player_interact(
             Some(&mut view()),
             self.world,
             player,
@@ -1443,7 +1454,9 @@ impl Hooks<'_> {
             item,
             &soulshale_game::hooks::item_snbt(stack),
             target,
-        )
+            (click.cancelled, click.refused),
+        );
+        soulshale_game::hooks::Click { cancelled, refused }
     }
 }
 

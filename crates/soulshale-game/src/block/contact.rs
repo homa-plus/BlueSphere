@@ -298,14 +298,16 @@ pub fn physical_cancelled(level: &Level, pos: BlockPos, entity: EntityId) -> boo
         .position(|&d| d == soulshale_base::Direction::Up)
         .and_then(|i| u32::try_from(i).ok())
         .unwrap_or(1);
-    !hooks.player_interact(
+    let click = hooks.player_interact(
         crate::hooks::HookWorld::of(level),
         uuid,
         crate::hooks::codes::interact::PHYSICAL,
         crate::hooks::codes::hand::MAIN,
         &crate::item::ItemStack::EMPTY,
         Some((pos, up, level.block(pos), None)),
-    )
+        crate::hooks::Click::default(),
+    );
+    click.refuses_block()
 }
 
 /// `FarmlandBlock.turnToBaseBlock(source, state, level, pos)`: dirt, entities on it pushed up

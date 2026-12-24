@@ -28,6 +28,7 @@ use std::marker::PhantomData;
 use soulshale_abi::{self as abi, EventHeader};
 
 mod chat;
+mod click;
 mod packs;
 #[rustfmt::skip]
 pub mod action;
