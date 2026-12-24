@@ -549,6 +549,9 @@ version shows its section.
 - Plugins can leave a data pack they put into the world folder at the start for the first reload
   (`defer_data_pack`, plugin ABI `soulshale.data` 1.10). A pack the world already uses still loads at
   the start.
+- **The server no longer hangs when a plugin's event handler waits for one of the plugin's own
+  threads.** With LevelledMobs, many mobs spawning at once could stop the server until the watchdog
+  ended it after 60 seconds.
 
 ### Tunnel
 
