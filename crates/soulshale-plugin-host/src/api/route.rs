@@ -270,7 +270,9 @@ fn push_write(
 /// callback wrote into that world: then it reads its own writes through the owner (a player
 /// between worlds, which none has, always answers from there). When the owner cannot answer
 /// (it refused, or neither its view nor the whole world could make the read), the player's
-/// last tick answers all the same ([`last_tick`]).
+/// last tick answers all the same ([`last_tick`]). A read through a thread's own context in the
+/// middle of a callback of this thread (a provider that callback's plugin asked) answers from
+/// that callback's worlds.
 pub(crate) fn read_on_owner(
     ctx: &mut CallCtx<'_, '_>,
     subject: &Subject,
@@ -373,6 +375,25 @@ fn read_elsewhere(ctx: &mut CallCtx<'_, '_>, subject: &Subject, f: &mut Call<'_>
         });
         if let Some(result) = result {
             return result;
+        }
+        if ctx.thread {
+            crate::context::visit_enclosing(&mut |ctx| {
+                if matches!(result, Some(Ok(()))) {
+                    return;
+                }
+                match ctx.world.as_deref_mut() {
+                    Some(world) if world.owns(subject) => result = Some(f(world)),
+                    None if ctx.worlds.is_some() => {
+                        result = Some(lent(ctx, subject, |world| f(world)));
+                    }
+                    _ => {}
+                }
+            });
+            match result {
+                Some(Err(e)) if matches!(e.code, status::UNSUPPORTED | status::WRONG_OWNER) => {}
+                Some(result) => return result,
+                None => {}
+            }
         }
     }
     let since = now();
