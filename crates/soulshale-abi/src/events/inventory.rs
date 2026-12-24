@@ -317,7 +317,10 @@ decl! {
             /// The experience; changeable.
             pub experience: i32,
         }
-        /// `INVENTORY_MOVE_ITEM`.
+        /// `INVENTORY_MOVE_ITEM`: a hopper, hopper minecart or dropper moves one item. Since 1.72
+        /// also a crafter that puts a stack it crafted (the result, then each remainder) into the
+        /// container in front: cancelled, the stack drops there; its ingredients are used up either
+        /// way.
         pub struct ItemMoveEvent {
             /// Header; cancellable.
             pub header: EventHeader,
@@ -333,6 +336,9 @@ decl! {
             /// copies and puts into the target. A hopper gives one item for it; a dropper keeps
             /// its item then.
             pub item: ItemStack,
+            /// Since 1.72. Whether the source moves it (a hopper, dropper or crafter that puts it
+            /// into the target), not a hopper that takes it out of the source.
+            pub pushed: Bool,
         }
         /// `ENCHANT_ITEM`.
         pub struct EnchantEvent {

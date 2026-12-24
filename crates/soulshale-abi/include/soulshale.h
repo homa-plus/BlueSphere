@@ -6359,7 +6359,10 @@ struct SoulBlockExpEvent {
 };
 
 /**
- * `INVENTORY_MOVE_ITEM`.
+ * `INVENTORY_MOVE_ITEM`: a hopper, hopper minecart or dropper moves one item. Since 1.72
+ * also a crafter that puts a stack it crafted (the result, then each remainder) into the
+ * container in front: cancelled, the stack drops there; its ingredients are used up either
+ * way.
  */
 struct SoulItemMoveEvent {
     /**
@@ -6388,6 +6391,11 @@ struct SoulItemMoveEvent {
      * its item then.
      */
     SoulItemStack item;
+    /**
+     * Since 1.72. Whether the source moves it (a hopper, dropper or crafter that puts it
+     * into the target), not a hopper that takes it out of the source.
+     */
+    SoulBool pushed;
 };
 
 /**
