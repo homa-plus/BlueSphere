@@ -145,6 +145,11 @@ impl Conn {
                         .send(&play::clientbound::PongResponse { time: p.time });
                 }
                 ServerboundPlay::Unhandled { .. } => {}
+                ServerboundPlay::CustomPayload(p)
+                    if p.channel.as_str() == soulshale_protocol::packets::common::MOD_LIST =>
+                {
+                    self.details.append_mods(&p.data.0)?;
+                }
                 packet => {
                     // Resource pack statuses are answered here; the world still gets them
                     // for the plugins' resource pack events.

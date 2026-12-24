@@ -1,4 +1,4 @@
-abi 1.6
+abi 1.7
 type PacketFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutPacketEvent)->Status
 type PacketSetFn = unsafeextern"C"fn(state:*mutc_void,body:Bytes)->Status
 type PacketInsertFn = unsafeextern"C"fn(state:*mutc_void,place:u32,body:Bytes)->Status
@@ -87,7 +87,7 @@ struct HttpEvent size=48 align=8
   connection: u64 @8
   address: Str @16
   data: Bytes @32
-struct Network size=200 align=8
+struct Network size=208 align=8
   subscribe(plugin:PluginId,spec:In<PacketSpec>)->u64 [host] @8
   unsubscribe(plugin:PluginId,listener:u64) [host] @16
   packet_id(plugin:PluginId,state:u32,direction:u32,name:Str)->i32 [host] @24
@@ -112,3 +112,4 @@ struct Network size=200 align=8
   unsubscribe_http(plugin:PluginId,handler:u64) [host] @176
   http_write(plugin:PluginId,connection:u64,data:Bytes) [host] @184
   http_close(plugin:PluginId,connection:u64) [host] @192
+  connection_mods(plugin:PluginId,connection:u64)->Each<ClientMod> [global] @200

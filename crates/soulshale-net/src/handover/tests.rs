@@ -22,6 +22,11 @@ fn long_host() -> String {
     format!("{:a<1024}:25565", "mc.example.org.?_o=")
 }
 
+/// A list with one mod, `a`, without properties.
+fn mods() -> crate::ClientMods {
+    crate::ClientMods::decode(&[1, 1, b'a', 0]).expect("a mod list")
+}
+
 fn handed(stream: TcpStream, write_cipher: Option<[u8; 32]>, threshold: i32) -> Handed {
     Handed {
         stream,
@@ -34,6 +39,7 @@ fn handed(stream: TcpStream, write_cipher: Option<[u8; 32]>, threshold: i32) -> 
         protocol: soulshale_protocol::PROTOCOL_VERSION,
         info: ClientInfo::default(),
         brand: Some("vanilla".to_owned()),
+        mods: Some(mods()),
         standing: Some(Standing::from_bits(1)),
         client_version: Some(776),
         threshold,
@@ -115,6 +121,7 @@ fn package_survives_encoding() {
     assert_eq!(c.address.to_string(), "203.0.113.7:51234");
     assert_eq!(c.info, ClientInfo::default());
     assert_eq!(c.brand.as_deref(), Some("vanilla"));
+    assert_eq!(c.mods, Some(mods()));
     assert_eq!(c.standing, Some(Standing::from_bits(1)));
     assert_eq!(c.client_version, Some(776));
     assert_eq!(c.threshold, 256);

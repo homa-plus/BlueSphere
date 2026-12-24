@@ -552,6 +552,8 @@ pub mod network {
         Value, Vec3, WorldHandle,
     };
 
+    use soulshale_abi::players::ClientMod;
+
     soulshale_abi::soulshale_network!(crate::raw::generate::sdk_interface { network; });
 }
 

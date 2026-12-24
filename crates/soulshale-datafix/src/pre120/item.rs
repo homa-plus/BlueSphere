@@ -35,7 +35,7 @@ fn namespace(id: &mut String) {
 }
 
 /// An item stack compound: its own fixes of every step, then its nested objects.
-fn stack(c: &mut Compound, cx: Ctx) {
+pub(super) fn stack(c: &mut Compound, cx: Ctx) {
     // The spawn egg fix reads the entity's id before the entity is walked.
     if let Some(tag) = compound_mut(c, "tag")
         && let Some(entity) = compound_mut(tag, "EntityTag")

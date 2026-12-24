@@ -1,4 +1,4 @@
-abi 1.0
+abi 1.1
 const trim_keep::NONE: u32 = 0
 const trim_keep::INHABITED: u32 = 1
 const trim_keep::BLOCK_ENTITY: u32 = 2
@@ -8,6 +8,9 @@ const trim_keep::SPAWN: u32 = 5
 const trim_keep::PLAYER: u32 = 6
 const trim_keep::UNKNOWN_DATA: u32 = 7
 const trim_keep::UNREADABLE: u32 = 8
+const trim_keep::LOADED: u32 = 9
+const trim_keep::CHANGED: u32 = 10
+const trim_keep::MISSING: u32 = 11
 const trim_folder::REGION: u32 = 0
 const trim_folder::POI: u32 = 1
 const trim_format::ANVIL: u32 = 0
@@ -52,7 +55,7 @@ struct TrimRun size=24 align=8
   size: u32 @0
   created: u64 @8
   bytes: u64 @16
-struct Trim size=152 align=8
+struct Trim size=160 align=8
   world(plugin:PluginId,world:WorldHandle)->TrimWorld [global] @8
   generator(plugin:PluginId,world:WorldHandle)->Str [global] @16
   dimension(plugin:PluginId,world:WorldHandle)->Str [global] @24
@@ -71,3 +74,4 @@ struct Trim size=152 align=8
   restore(plugin:PluginId,world:WorldHandle,run:Str,index:u32)->TrimRestored [global] @128
   backup(plugin:PluginId,label:Str) [global] @136
   busy(plugin:PluginId)->Bool [global] @144
+  remove_chosen(plugin:PluginId,world:WorldHandle,run:Str,chunks:Items<i64>,results:ItemsMut<u32>)->TrimRemoved [global] @152

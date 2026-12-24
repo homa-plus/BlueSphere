@@ -273,7 +273,7 @@ fn admin_bind(bind: &str, server_ip: &str, port: i32, what: &str) -> Option<Sock
     } else if let Ok(ip) = ip.parse() {
         ip
     } else {
-        log::warn!("Invalid address {ip:?} for {what}; it stays off");
+        log::warn!("The address for {what} is no IP address; it stays off");
         return None;
     };
     match u16::try_from(port) {

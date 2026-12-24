@@ -119,7 +119,7 @@ pub(crate) fn reserved_child_id(id: &str) -> bool {
 impl Manifest {
     /// Parses `plugin.toml`.
     pub fn parse(text: &str) -> Result<Manifest, String> {
-        let table: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+        let table = soulshale_toml::parse(text)?;
         let string = |key: &str| -> Result<Option<String>, String> {
             match table.get(key) {
                 None => Ok(None),

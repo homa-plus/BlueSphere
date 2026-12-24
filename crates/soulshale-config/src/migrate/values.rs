@@ -27,7 +27,7 @@ pub(super) fn convert(value: &Yaml, conv: Conv) -> Result<Option<toml::Value>, S
         _ => 0.0,
     };
     let vanilla = || T::String("vanilla".to_owned());
-    let expect_number = |s: &str| number(s).ok_or_else(|| format!("{s:?} is no number"));
+    let expect_number = |s: &str| number(s).ok_or_else(|| "it is no number".to_owned());
     if let Conv::Blocks = conv {
         let Yaml::List(items) = value else {
             return Err("expected a list".to_owned());
@@ -62,7 +62,7 @@ pub(super) fn convert(value: &Yaml, conv: Conv) -> Result<Option<toml::Value>, S
             Conv::Not => match s {
                 "true" => Ok(Some(T::Boolean(false))),
                 "false" => Ok(Some(T::Boolean(true))),
-                _ => Err(format!("{s:?} is no boolean")),
+                _ => Err("it is neither true nor false".to_owned()),
             },
             Conv::OrVanilla if default => Ok(Some(vanilla())),
             Conv::OrVanilla => {
@@ -101,7 +101,7 @@ pub(super) fn convert(value: &Yaml, conv: Conv) -> Result<Option<toml::Value>, S
             }
             Conv::Ticks => ticks(s)
                 .map(|t| Some(T::Integer(t)))
-                .ok_or_else(|| format!("{s:?} is no duration")),
+                .ok_or_else(|| "it is no duration".to_owned()),
             Conv::DisabledOr if s.eq_ignore_ascii_case("disabled") => {
                 Ok(Some(T::String("disabled".to_owned())))
             }
@@ -109,9 +109,11 @@ pub(super) fn convert(value: &Yaml, conv: Conv) -> Result<Option<toml::Value>, S
             Conv::Redstone => match s.to_ascii_uppercase().as_str() {
                 "VANILLA" => Ok(Some(T::String("vanilla".to_owned()))),
                 "ALTERNATE_CURRENT" => Ok(Some(T::String("alternate-current".to_owned()))),
-                other => Err(format!(
-                    "{other} has no equivalent (Soulshale has VANILLA and ALTERNATE_CURRENT)"
-                )),
+                "EIGENCRAFT" => Err(
+                    "EIGENCRAFT has no equivalent (Soulshale has VANILLA and ALTERNATE_CURRENT)"
+                        .to_owned(),
+                ),
+                _ => Err("it is neither VANILLA nor ALTERNATE_CURRENT".to_owned()),
             },
             Conv::Blocks => unreachable!("handled above"),
         }

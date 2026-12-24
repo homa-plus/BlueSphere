@@ -75,7 +75,7 @@ pub(crate) const CHANGES: &[(&str, &[&str])] = &[
         ],
     ),
     ("Structures", &["store", "forget"]),
-    ("Trim", &["remove", "restore"]),
+    ("Trim", &["remove", "restore", "remove_chosen"]),
     ("Worldgen", &["transform"]),
     (
         "Worlds",
@@ -177,6 +177,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "state_shape",
             "state_outline",
             "transform_states",
+            "upgrade_state",
         ],
     ),
     (
@@ -288,6 +289,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "key",
             "key_name",
             "game",
+            "upgrade_nbt",
+            "upgrade_biome",
         ],
     ),
     (
@@ -397,6 +400,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "send",
             "send_plugin_message",
             "send_connection",
+            "connection_mods",
             "set_login_profile",
             "subscribe",
             "unsubscribe",
@@ -453,6 +457,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "hidden_by_default",
             "can_see",
             "hidden_from",
+            "client_mods",
             "item_use_hand",
             "find_known",
             "lookup_profile",
