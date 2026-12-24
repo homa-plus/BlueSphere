@@ -515,14 +515,20 @@ pub const USAGE: &str = "usage:
       (SOULSHALE_AB_HOST, SOULSHALE_NIGHTLY_HOST outside its reserved window,
       or just the machine selected by --host). A and B always run on the
       same machine; the summary names it and its noise (A/A spread). <A> and <B> are git
-      revisions (built with release-fast in the worktree target/ab/tree on the build box through
+      revisions (built with release-fast, for a loadtest with the published allocator
+      (release-allocator), in the worktree target/ab/tree on the build box through
       buildbox-run, here when the box is not available, or taken from soulshale-bin, the
       machine's store of finished programs, where it exists; cached per commit in target/ab/bin) or
       server binaries. --a-rule/--b-rule add a server rule to one side only (loadtest --rule),
       so A and B may be the same build with different rules; --a-layer/--b-layer give one side
       an Open Bukkit Layer build (loadtest --layer, for its --bukkit plugins). A loadtest with
       --scenario plugin-writes also compares MSPT p99, the tick jitter and the plugin's callback
-      time, writes per second and failed writes. --until <pct> is the stopping
+      time, writes per second and failed writes. A loadtest pair compares the RAM of the servers
+      as released: jemalloc on x86-64. Its summary shows the RSS as measured and, since every run
+      loads another amount of chunks by chance, at equal loaded chunks (analysis of covariance
+      over the runs, with its 95 % interval; give at least --rounds 3; outside the --until
+      rule). Older summaries, those without an allocator line, measured glibc's RAM: not
+      comparable. --until <pct> is the stopping
       rule: after --rounds rounds (default 2), one more round at a time until the 95 %
       confidence interval of every compared value (B vs A) is within ±<pct> % of A, at most
       --max-rounds (default 8). Waits for every machine's benchmark lock at once and holds the

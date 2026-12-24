@@ -21,6 +21,7 @@
 mod micro;
 mod pregen;
 mod queue;
+mod ram;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -129,11 +130,12 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     )?);
     let [ra, rb] = o.rules.clone();
     // Pre-generation compares the published build (release, its allocator), like the
-    // measurements it continues; the others the quick release-fast build.
+    // measurements it continues; a load test, whose RAM depends on the allocator, the quick
+    // release-fast build with that allocator; the suite that build with the system's.
     let target = match (&pregen, &micro) {
-        (Some(_), _) => Target::Server("release"),
+        (Some(_), _) => Target::Server("release", true),
         (_, Some(m)) => Target::Micro(m),
-        _ => Target::Server("release-fast"),
+        _ => Target::Server("release-fast", kind == "loadtest"),
     };
     let mut sides = [
         side(root, "A", a, ra, target)?,
@@ -638,10 +640,12 @@ fn check_inner(inner: &[&str]) -> Result<&'static str> {
     Ok(kind)
 }
 
-/// What a side builds from a revision: the server with a profile, or a micro bench binary.
+/// What a side builds from a revision: the server, or a micro bench binary.
 #[derive(Clone, Copy)]
 enum Target<'a> {
-    Server(&'static str),
+    /// The profile, and whether with the allocator of the published builds
+    /// (`release-allocator`) instead of the system's.
+    Server(&'static str, bool),
     Micro(&'a micro::Args),
 }
 
@@ -682,8 +686,9 @@ fn side(
     )
     .map_err(|_| format!("{name}: neither a file nor a git revision"))?;
     let (dir, file) = match target {
-        Target::Server("release-fast") => (commit.clone(), "soulshale"),
-        Target::Server(p) => (format!("{commit}-{p}"), "soulshale"),
+        Target::Server("release-fast", false) => (commit.clone(), "soulshale"),
+        Target::Server(p @ "release", _) => (format!("{commit}-{p}"), "soulshale"),
+        Target::Server(p, _) => (format!("{commit}-{p}+release-allocator"), "soulshale"),
         Target::Micro(m) => (m.dir(&commit), "bench"),
     };
     let binary = root.join("target/ab/bin").join(dir).join(file);
@@ -703,7 +708,7 @@ fn side(
 /// `soulshale-bin` offers one: it builds each commit once for every checkout, with the same cargo
 /// arguments as [`build_args`]. False without it, or when it has none to give.
 fn kept(root: &Path, commit: &str, dest: &Path, target: Target) -> bool {
-    let Target::Server(profile) = target else {
+    let Target::Server(profile, allocator) = target else {
         return false;
     };
     let mut cmd = Command::new("soulshale-bin");
@@ -711,7 +716,7 @@ fn kept(root: &Path, commit: &str, dest: &Path, target: Target) -> bool {
         .args(["get", commit, "soulshale", "--profile", profile, "--to"])
         .arg(dest)
         .stdin(Stdio::null());
-    if profile != "release" {
+    if !allocator {
         cmd.arg("--plain");
     }
     cmd.status().is_ok_and(|status| status.success()) && dest.is_file()
@@ -736,10 +741,10 @@ fn build(root: &Path, commit: &str, dest: &Path, target: Target) -> Result<()> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let (script, what) = match target {
         // The remote command prints where the binary is, as its last line.
-        Target::Server(profile) => (
+        Target::Server(profile, allocator) => (
             format!(
                 "cargo {} >&2 && echo \"$(realpath \"${{CARGO_TARGET_DIR:-target}}\")/{profile}/soulshale\"",
-                build_args(profile).join(" ")
+                build_args(profile, allocator).join(" ")
             ),
             profile.to_owned(),
         ),
@@ -749,8 +754,8 @@ fn build(root: &Path, commit: &str, dest: &Path, target: Target) -> Result<()> {
         return Ok(());
     }
     println!("== building {commit} ({what}) in {tree_arg}");
-    let profile = match target {
-        Target::Server(profile) => profile,
+    let (profile, allocator) = match target {
+        Target::Server(profile, allocator) => (profile, allocator),
         Target::Micro(m) => {
             let built = m.build_local(&tree)?;
             std::fs::copy(&built, dest).map_err(|e| format!("{}: {e}", built.display()))?;
@@ -762,18 +767,17 @@ fn build(root: &Path, commit: &str, dest: &Path, target: Target) -> Result<()> {
         Command::new(cargo)
             .current_dir(&tree)
             .env_remove("CARGO_TARGET_DIR")
-            .args(build_args(profile)),
+            .args(build_args(profile, allocator)),
     )?;
     let built = tree.join("target").join(profile).join("soulshale");
     std::fs::copy(&built, dest).map_err(|e| format!("{}: {e}", built.display()))?;
     Ok(())
 }
 
-/// The cargo arguments of a side's build: release with the allocator of the published builds
-/// (`release-allocator`), release-fast without it.
-fn build_args(profile: &str) -> Vec<&str> {
+/// The cargo arguments of a side's build, with the `allocator` of the published builds or not.
+fn build_args(profile: &str, allocator: bool) -> Vec<&str> {
     let mut args = vec!["build", "--locked", "--profile", profile, "-p", "soulshale"];
-    if profile == "release" {
+    if allocator {
         args.extend(["--features", "release-allocator"]);
     }
     args
@@ -1003,6 +1007,15 @@ const SHARE: &str = "(% share)";
 /// stay out of the stopping rule, whose interval they would keep wide.
 const TAIL: &str = "(tail)";
 
+/// The name of a load test step: steps with the same players but other movements are told apart
+/// by the movement.
+fn step_name(step: &Value) -> String {
+    match step["movement"].as_str() {
+        Some(m) if !m.is_empty() => format!("{} players {m}", step["target"]),
+        _ => format!("{} players", step["target"]),
+    }
+}
+
 /// The compared numbers of one run: name, value.
 fn metrics(kind: &str, result: &Value) -> Vec<(String, Option<f64>)> {
     let mut out = Vec::new();
@@ -1014,11 +1027,7 @@ fn metrics(kind: &str, result: &Value) -> Vec<(String, Option<f64>)> {
     }
     if kind == "loadtest" {
         for s in result["steps"].as_array().into_iter().flatten() {
-            // Steps with the same players but other movements are told apart by the movement.
-            let n = match s["movement"].as_str() {
-                Some(m) if !m.is_empty() => format!("{} players {m}", s["target"]),
-                _ => format!("{} players", s["target"]),
-            };
+            let n = step_name(s);
             out.push((format!("{n}: MSPT p50"), s["mspt"]["p50"].as_f64()));
             out.push((format!("{n}: MSPT p95"), s["mspt"]["p95"].as_f64()));
             // Plugin scenarios (`--scenario plugin-writes`): the tail of the ticks and the
@@ -1128,8 +1137,12 @@ fn interval(a: &[f64], b: &[f64]) -> Option<(f64, f64)> {
     let squares = |v: &[f64], m: f64| v.iter().map(|x| (x - m).powi(2)).sum::<f64>();
     let pooled = (squares(a, ma) + squares(b, mb)) / df as f64;
     let se = (pooled * (1.0 / a.len() as f64 + 1.0 / b.len() as f64)).sqrt();
-    let t = T95.get(df - 1).copied().unwrap_or(1.96);
-    Some(((mb - ma) / ma * 100.0, t * se / ma.abs() * 100.0))
+    Some(((mb - ma) / ma * 100.0, t95(df) * se / ma.abs() * 100.0))
+}
+
+/// The two-sided 95 % quantile of Student's t for `df` (at least 1) degrees of freedom.
+fn t95(df: usize) -> f64 {
+    T95.get(df - 1).copied().unwrap_or(1.96)
 }
 
 /// The values of metric `name` of one side, run by run.
@@ -1185,8 +1198,13 @@ fn summary(
 ) -> String {
     let show = |v: Option<f64>| v.map_or("n/a".to_owned(), |v| format!("{v:.2}"));
     let pct = |v: Option<f64>| v.map_or("n/a".to_owned(), |v| format!("{v:+.1} %"));
+    let allocators = if kind == "loadtest" {
+        ram::allocators([0, 1].map(|i| ram::jemalloc(&sides[i].binary)))
+    } else {
+        String::new()
+    };
     let mut md = format!(
-        "# A/B: {kind}\n\n- {}\n- noise on this machine (A/A): {}\n- A: {}\n- B: {}\n- order: {}\n- {stop}\n- results only compare \
+        "# A/B: {kind}\n\n- {}\n- noise on this machine (A/A): {}\n- A: {}\n- B: {}\n{allocators}- order: {}\n- {stop}\n- results only compare \
          with runs on the same CPU model\n- B vs A (95 % CI): difference of the means with the half \
          width of its 95 % confidence interval; a difference inside ± that width is not shown to \
          be real\n\n| metric | A runs | B runs | A median | B median | B vs A | B vs A (95 % CI) | \
@@ -1226,6 +1244,9 @@ fn summary(
             spread(&va).map_or("-".to_owned(), |v| format!("{v:.1} %")),
             spread(&vb).map_or("-".to_owned(), |v| format!("{v:.1} %")),
         );
+    }
+    if kind == "loadtest" {
+        md.push_str(&ram::section(runs));
     }
     md
 }
