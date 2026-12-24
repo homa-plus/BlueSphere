@@ -1,4 +1,4 @@
-abi 1.1
+abi 1.2
 type PlaceholderFn = unsafeextern"C"fn(user:*mutc_void,player:*constUuid,params:Str,out:*constByteSink,)->Status
 type EconomyHasFn = unsafeextern"C"fn(user:*mutc_void,account:Uuid,out:*mutBool)->Status
 type EconomyCreateFn = unsafeextern"C"fn(user:*mutc_void,account:Uuid)->Status
@@ -9,6 +9,7 @@ type GroupsListFn = unsafeextern"C"fn(user:*mutc_void,player:*constUuid,world:St
 type GroupsValueFn = unsafeextern"C"fn(user:*mutc_void,player:*constUuid,group:Str,world:Str,kind:u32,key:Str,out:*constByteSink,)->Status
 type GroupsChangedFn = unsafeextern"C"fn(user:*mutc_void,player:*constUuid,group:Str)
 type ProtectionFn = unsafeextern"C"fn(user:*mutc_void,query:*constProtectionQuery,out:*mutu32,)->Status
+type ProtectionAreaFn = unsafeextern"C"fn(user:*mutc_void,query:*constProtectionAreaQuery,answer:*mutProtectionAreaAnswer,)->Status
 const service_priority::LOWEST: u32 = 0
 const service_priority::LOW: u32 = 1
 const service_priority::NORMAL: u32 = 2
@@ -42,9 +43,13 @@ const protection_action::BREAK: u32 = 2
 const protection_action::INTERACT: u32 = 3
 const protection_action::DAMAGE: u32 = 4
 const protection_action::ENTER: u32 = 5
+const protection_action::EDIT: u32 = 6
 const protection_answer::ABSTAIN: u32 = 0
 const protection_answer::ALLOW: u32 = 1
 const protection_answer::DENY: u32 = 2
+const protection_answer::MIXED: u32 = 3
+const protection_limits::MAX_MASK_VOLUME: u32 = 131072
+const protection_limits::MAX_CHECKED_VOLUME: u32 = 4096
 struct PlaceholderSpec size=48 align=8
   size: u32 @0
   priority: u32 @4
@@ -92,13 +97,29 @@ struct ProtectionSpec size=32 align=8
   user: *mutc_void @8
   drop: Option<DropFn> @16
   check: ProtectionFn @24
+struct ProtectionAreaQuery size=56 align=8
+  size: u32 @0
+  action: u32 @4
+  player: Uuid @8
+  world: WorldHandle @24
+  area: BlockBox @32
+struct ProtectionAreaAnswer size=40 align=8
+  size: u32 @0
+  answer: u32 @4
+  allow: ItemsMut<u64> @8
+  deny: ItemsMut<u64> @24
+struct ProtectionAreaSpec size=32 align=8
+  size: u32 @0
+  user: *mutc_void @8
+  drop: Option<DropFn> @16
+  check: ProtectionAreaFn @24
 struct ServiceProvider size=48 align=8
   size: u32 @0
   contract: u32 @4
   priority: u32 @8
   plugin: Str @16
   name: Str @32
-struct Services size=184 align=8
+struct Services size=200 align=8
   placeholder_register(plugin:PluginId,spec:In<PlaceholderSpec>) [host] @8
   placeholder_unregister(plugin:PluginId,namespace:Str) [host] @16
   placeholder_resolve(plugin:PluginId,player:Opt<Uuid>,text:Str,flags:u32)->Str [host] @24
@@ -121,3 +142,5 @@ struct Services size=184 align=8
   protection_unregister(plugin:PluginId) [host] @160
   may(plugin:PluginId,query:In<ProtectionQuery>)->Bool [host] @168
   providers(plugin:PluginId,contract:u32)->Each<ServiceProvider> [host] @176
+  protection_area_register(plugin:PluginId,spec:In<ProtectionAreaSpec>) [host] @184
+  may_area(plugin:PluginId,query:In<ProtectionAreaQuery>,denied:ItemsMut<u64>)->u32 [host] @192

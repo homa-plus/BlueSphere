@@ -130,3 +130,59 @@ fn clicks_into_a_plugin_container_follow_its_max_stack() {
     click(&mut level, -999, 2, ContainerInput::QuickCraft);
     assert_eq!(slots(), [4, 4, 0, 0, 4, 4, 4, 4]);
 }
+
+/// A workstation's screen over a plugin container: what players put in is there once and stays
+/// when the menu closes, and nothing is worked out of it.
+#[test]
+fn a_workstations_screen_only_keeps_what_is_put_in() {
+    let data = install_data();
+    let (mut level, _) = open_chest(&[]);
+    let mode = soulshale_config::GameMode::Survival;
+    let viewer = crate::block::spawner_tests::add_player(&mut level, Vec3::default(), mode);
+    for (name, item, slot) in [
+        ("crafting", "oak_log", 1),
+        ("anvil", "iron_sword", 0),
+        ("smithing", "dirt", 3),
+        ("stonecutter", "stone", 0),
+        ("enchantment", "iron_sword", 0),
+        ("loom", "white_banner", 0),
+        ("cartography_table", "paper", 1),
+        ("grindstone", "iron_sword", 0),
+        ("beacon", "diamond", 0),
+    ] {
+        let kind = super::plugin_kind(&format!("minecraft:{name}")).expect("kind");
+        let store = super::SharedContainer::new(kind.container_slots());
+        let inv = &mut level.entities.player_mut(viewer).expect("viewer").inventory;
+        inv.items.fill(crate::item::ItemStack::EMPTY);
+        inv.items[0] = stack(item, 1);
+        let title = soulshale_protocol::text::Component::text("plugin");
+        super::open_shared(&mut level, viewer, kind, title, &store).expect(name);
+        let mut players = level.entities.lend_players();
+        let row = level.entities.player_row(viewer).expect("row");
+        let inv = &mut players.get_mut(row).expect("viewer").inventory;
+        super::with_view(inv, &mut level, Vec3::default(), None, None, |view| {
+            let ctx = ClickContext { infinite: false };
+            let mut drops = Vec::new();
+            let hotbar = i16::try_from(kind.container_slots() + 27).expect("slot");
+            for slot in [hotbar, slot] {
+                let input = ContainerInput::Pickup;
+                super::container::click(Some(&data), view, slot, 0, input, ctx, &mut drops);
+            }
+            assert!(!view.button(Some(&data), 0, &mut drops), "{name}");
+            assert_eq!(drops.len(), 0);
+        });
+        level.entities.restore_players(players);
+        assert!(super::close_for(&mut level, viewer));
+        let inside: Vec<_> = store.lock().items.iter().map(|s| s.count).collect();
+        assert_eq!(inside.iter().sum::<i32>(), 1, "{name}");
+        assert_eq!(
+            store.get(usize::try_from(slot).expect("slot")),
+            Some(stack(item, 1))
+        );
+        let inv = &level.entities.player(viewer).expect("viewer").inventory;
+        assert!(
+            inv.items.iter().all(crate::item::ItemStack::is_empty),
+            "{name}"
+        );
+    }
+}

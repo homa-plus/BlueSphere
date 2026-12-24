@@ -90,6 +90,13 @@ decl! {
             query: *const ProtectionQuery,
             out: *mut u32,
         ) -> Status;
+        /// Since 1.2. Answers a protection query about a box: fills `answer`, whose `answer`
+        /// is [`protection_answer::ABSTAIN`] and whose masks are all 0 at the start.
+        pub type ProtectionAreaFn = unsafe extern "C" fn(
+            user: *mut c_void,
+            query: *const ProtectionAreaQuery,
+            answer: *mut ProtectionAreaAnswer,
+        ) -> Status;
     }
     consts {
         /// The order of providers of a contract, as Bukkit's `ServicePriority`: the highest
@@ -182,6 +189,10 @@ decl! {
             DAMAGE = 4,
             /// Entering the position.
             ENTER = 5,
+            /// Since 1.2. Changing the blocks of an area: breaking what is there and placing
+            /// something else. Only for `may_area`: `may` refuses it, and providers are asked
+            /// for `BREAK` and `PLACE`.
+            EDIT = 6,
         }
         /// A protection provider's answer.
         pub mod protection_answer: u32 {
@@ -191,6 +202,18 @@ decl! {
             ALLOW = 1,
             /// Denied.
             DENY = 2,
+            /// Since 1.2. Only for areas: not the same for every block, or not known without
+            /// the masks.
+            MIXED = 3,
+        }
+        /// Since 1.2. Limits of `may_area`.
+        pub mod protection_limits: u32 {
+            /// The most blocks of an area asked with a mask: a chunk column 512 blocks high.
+            MAX_MASK_VOLUME = 131_072,
+            /// The most blocks of an area for which providers without area answers are asked
+            /// block by block when there is no mask; above, such a provider makes the answer
+            /// [`protection_answer::MIXED`].
+            MAX_CHECKED_VOLUME = 4096,
         }
     }
     structs {
@@ -298,6 +321,48 @@ decl! {
             /// Answers a query.
             pub check: ProtectionFn,
         }
+        /// Since 1.2. A protection query about a box (`may_area`).
+        pub struct ProtectionAreaQuery {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// [`protection_action::PLACE`], [`protection_action::BREAK`] or, only from
+            /// callers of `may_area`, [`protection_action::EDIT`].
+            pub action: u32,
+            /// The player who acts; all zero for none.
+            pub player: Uuid,
+            /// The world.
+            pub world: WorldHandle,
+            /// The box, both corners inclusive.
+            pub area: BlockBox,
+        }
+        /// Since 1.2. A provider's answer about a box.
+        pub struct ProtectionAreaAnswer {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Out: one of [`protection_answer`] for the whole box.
+            pub answer: u32,
+            /// Out, read for [`protection_answer::MIXED`]: the blocks the provider allows, one
+            /// bit per block, lowest bit of the first word first, in the order of block arrays
+            /// over a [`BlockBox`]: block `((y - min.y) * size_z + (z - min.z)) * size_x +
+            /// (x - min.x)`. A block with neither its bit here nor in `deny` is one the
+            /// provider abstains for; one with both is denied. Empty when the caller wants no
+            /// mask.
+            pub allow: ItemsMut<u64>,
+            /// Out: the blocks the provider denies, like `allow` and as long.
+            pub deny: ItemsMut<u64>,
+        }
+        /// Since 1.2. Area answers of a plugin that is a protection provider
+        /// (`protection_area_register`).
+        pub struct ProtectionAreaSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Passed to `check`.
+            pub user: *mut c_void,
+            /// Frees `user` when the area answers go away; null: nothing to free.
+            pub drop: Option<DropFn>,
+            /// Answers a query about a box.
+            pub check: ProtectionAreaFn,
+        }
         /// A registered provider (`providers`).
         pub struct ServiceProvider {
             /// Size of this record in bytes.
@@ -318,7 +383,7 @@ output_by_pointer!(EconomyResult);
 
 interface! {
     /// Standard contracts between plugins: placeholders, economy, groups, protection.
-    pub interface Services = "soulshale.services" (1, 1), export soulshale_services {
+    pub interface Services = "soulshale.services" (1, 2), export soulshale_services {
         /// Registers a placeholder namespace; replaces the plugin's earlier provider of it.
         fn placeholder_register(plugin: PluginId, spec: In<PlaceholderSpec>) [host];
         /// Removes the plugin's provider of a namespace.
@@ -374,6 +439,38 @@ interface! {
         fn may(plugin: PluginId, query: In<ProtectionQuery>) -> Bool [host];
         /// The providers of a contract (one of [`contract`]), the one that answers first.
         fn providers(plugin: PluginId, contract: u32) -> Each<ServiceProvider> [host];
+        /// Since 1.2. Adds answers for whole boxes to the plugin's protection provider;
+        /// replaces its earlier ones. `may_area` then asks them instead of the provider's
+        /// per-block check, at the provider's priority, for [`protection_action::PLACE`] and
+        /// [`protection_action::BREAK`], from any thread and several at once. They may be
+        /// stricter than the per-block check (see `may_area`), never more lenient: they deny
+        /// every block it denies and allow only blocks it allows. They go away with the
+        /// provider, also when `protection_register` replaces it. [`status::DENIED`] without a
+        /// provider of the plugin.
+        fn protection_area_register(plugin: PluginId, spec: In<ProtectionAreaSpec>) [host];
+        /// Since 1.2. Whether the query's action is allowed in the whole box
+        /// ([`protection_answer::ALLOW`]), nowhere in it ([`protection_answer::DENY`]) or in
+        /// parts ([`protection_answer::MIXED`], without a mask also when it is not known).
+        /// Per block the providers are asked by the rule of `may`; [`protection_action::EDIT`] is
+        /// allowed where both `BREAK` and `PLACE` are. A question like `may`: nothing is
+        /// enforced.
+        ///
+        /// The question comes from tools that change many blocks at once for a player (a world
+        /// editor), and a provider may be stricter here than in `may`: it can let a player
+        /// build by hand and still refuse editing tools.
+        ///
+        /// `denied` is empty, or a mask of one bit per block (rounded up to whole words) that
+        /// gets the denied blocks, ordered like [`ProtectionAreaAnswer::allow`]:
+        /// [`status::LIMIT`] over more than [`protection_limits::MAX_MASK_VOLUME`] blocks,
+        /// [`status::INVALID_ARGUMENT`] for another length, and for a box whose corners are
+        /// not in order.
+        ///
+        /// A provider that fails or gives an unknown answer denies the blocks no provider
+        /// before it decided. One without area answers is asked per block: with a mask up to
+        /// `MAX_MASK_VOLUME` times per action (262,144 calls for `EDIT`), without one up to
+        /// [`protection_limits::MAX_CHECKED_VOLUME`] times. So ask for masks from a background
+        /// thread, never on a tick.
+        fn may_area(plugin: PluginId, query: In<ProtectionAreaQuery>, denied: ItemsMut<u64>) -> u32 [host];
     }
 }
 

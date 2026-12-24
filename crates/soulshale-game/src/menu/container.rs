@@ -768,7 +768,7 @@ fn built_menu(
         Some(PluginSlots::Shared(shared)) => (Vec::new(), Some(std::sync::Arc::clone(shared))),
         None => (initial_slots(kind), None),
     };
-    let data = match kind {
+    let data = match kind.shown() {
         // `DataSlot.standalone()` starts at 0; a changed input sets -1.
         MenuKind::Stonecutter | MenuKind::Loom | MenuKind::Anvil | MenuKind::Smithing => vec![0],
         MenuKind::Enchantment => vec![0, 0, 0, enchantment_seed, -1, -1, -1, -1, -1, -1],

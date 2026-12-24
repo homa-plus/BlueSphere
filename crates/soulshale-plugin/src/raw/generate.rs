@@ -228,6 +228,7 @@ plain_types! {
         In loot::LootParams,
         In maps::MapInfo,
         In menu_targets::MenuTarget,
+        In services::ProtectionAreaQuery,
         In services::ProtectionQuery,
         In structures::PlaceSpec,
         In worlds::BorderInfo,
@@ -315,8 +316,8 @@ conditions! {
         ApiSpec AudioSpec ChunkRequestSpec ClickCallbackSpec CommandSpec ContextGoalSpec
         DensityFunctionSpec EconomySpec GeneratorSpec GoalSpec GroupsListener GroupsSpec HangReport
         HttpSpec PacketSpec PermissionFn PermissionWithLocationFn PlaceholderSpec PlayerDataSpec
-        PopulatorSpec ProtectionSpec RegistryModifierSpec ReplySpec StructureTransformer
-        SubscribeSpec TaskSpec TransactionSpec
+        PopulatorSpec ProtectionAreaSpec ProtectionSpec RegistryModifierSpec ReplySpec
+        StructureTransformer SubscribeSpec TaskSpec TransactionSpec
     }
 }
 

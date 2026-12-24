@@ -3,9 +3,61 @@
 use crate::recipe::CookingKind;
 use soulshale_data::names;
 
-pub use crate::state::menu::container::kind::MenuKind;
+pub use crate::state::menu::container::kind::{MenuKind, Screen};
+
+impl Screen {
+    /// The menu whose screen it is.
+    pub fn kind(self) -> MenuKind {
+        match self {
+            Screen::Crafting => MenuKind::Crafting,
+            Screen::Anvil => MenuKind::Anvil,
+            Screen::Smithing => MenuKind::Smithing,
+            Screen::Stonecutter => MenuKind::Stonecutter,
+            Screen::Enchantment => MenuKind::Enchantment,
+            Screen::Loom => MenuKind::Loom,
+            Screen::CartographyTable => MenuKind::CartographyTable,
+            Screen::Grindstone => MenuKind::Grindstone,
+            Screen::Beacon => MenuKind::Beacon,
+        }
+    }
+
+    /// Whether every slot takes every stack, as Paper's `CraftContainer` sets these up itself;
+    /// the slots of the others take what the workstation's do.
+    pub fn takes_all(self) -> bool {
+        matches!(
+            self,
+            Screen::Crafting | Screen::Anvil | Screen::Smithing | Screen::Stonecutter
+        )
+    }
+}
 
 impl MenuKind {
+    /// The menu over a plugin container: a workstation's is only its screen.
+    #[must_use]
+    pub fn over_container(self) -> MenuKind {
+        MenuKind::Screen(match self {
+            MenuKind::Crafting => Screen::Crafting,
+            MenuKind::Anvil => Screen::Anvil,
+            MenuKind::Smithing => Screen::Smithing,
+            MenuKind::Stonecutter => Screen::Stonecutter,
+            MenuKind::Enchantment => Screen::Enchantment,
+            MenuKind::Loom => Screen::Loom,
+            MenuKind::CartographyTable => Screen::CartographyTable,
+            MenuKind::Grindstone => Screen::Grindstone,
+            MenuKind::Beacon => Screen::Beacon,
+            other => return other,
+        })
+    }
+
+    /// The menu the client shows: for a [`MenuKind::Screen`] its workstation's.
+    #[must_use]
+    pub fn shown(self) -> MenuKind {
+        match self {
+            MenuKind::Screen(screen) => screen.kind(),
+            other => other,
+        }
+    }
+
     /// The `minecraft:menu` registry id.
     pub fn type_id(self) -> i32 {
         if let MenuKind::Mount { .. } = self {
@@ -48,6 +100,7 @@ impl MenuKind {
             MenuKind::Beacon => names::menu::BEACON,
             MenuKind::Merchant => names::menu::MERCHANT,
             MenuKind::Mount { .. } => "minecraft:mount",
+            MenuKind::Screen(screen) => screen.kind().name(),
         }
     }
 
@@ -69,6 +122,7 @@ impl MenuKind {
             MenuKind::Crafter => 9,
             MenuKind::Lectern | MenuKind::Beacon => 1,
             MenuKind::Mount { columns } => 2 + usize::from(columns) * 3,
+            MenuKind::Screen(screen) => screen.kind().container_slots(),
         }
     }
 
@@ -88,7 +142,7 @@ impl MenuKind {
 
     /// Number of data slots.
     pub fn data_count(self) -> usize {
-        match self {
+        match self.shown() {
             MenuKind::Furnace(_) | MenuKind::BrewingStand => 4,
             MenuKind::Stonecutter
             | MenuKind::Anvil

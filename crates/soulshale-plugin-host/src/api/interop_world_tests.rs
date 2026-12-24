@@ -1,6 +1,6 @@
 //! Plugins on the threads of different worlds that call each other's functions
-//! (`soulshale.interop`): whoever waits lends its world, nothing hangs, and a call that ended
-//! busy did not run.
+//! (`soulshale.interop`): whoever waits lends its world, nothing hangs, a call that ended busy
+//! did not run, and one that did made way for another one.
 
 use soulshale_abi::interop::interop_status;
 
@@ -78,9 +78,10 @@ fn plugins_of_worlds_in_a_circle_call_each_other() {
             });
             let (ran, answered) = (ran.load(Ordering::Relaxed), answered.into_inner());
             assert_eq!(ran, answered, "a call that ended busy did not run");
-            assert!(ran > 0);
+            let calls = (worlds.len() * ROUNDS) as u64;
+            assert!(calls - ran <= ran, "{ran} of {calls} ran");
             if flags == NESTED {
-                assert_eq!(ran, (worlds.len() * ROUNDS) as u64);
+                assert_eq!(ran, calls);
             }
         }
     }
