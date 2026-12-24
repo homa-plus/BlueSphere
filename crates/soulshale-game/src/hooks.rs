@@ -28,8 +28,8 @@ use crate::state::block::container::access::ContainerRef;
 
 pub use crate::state::hooks::{
     BlockPlaced, Click, DamageReductions, DamageWorld, DamagedBy, GameHooks, HeldEntity, HookWorld,
-    InteractBlock, ItemUse, LentAttributes, LentLevel, LentMenu, LentPlay,
-    LentStats, LentWrites, PluginGoal, SeenConnection, Stands,
+    InteractBlock, ItemUse, LentAttributes, LentLevel, LentMenu, LentPlay, LentStats, LentWrites,
+    PluginGoal, SeenConnection, Stands,
 };
 pub use crate::state::player::lent::{LentConnection, Stand};
 
