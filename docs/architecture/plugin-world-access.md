@@ -409,7 +409,19 @@ flowchart TD
   as not found (`Owned::may_lack`): a player answers as its last tick left it, anything else
   waits like such a write. Events open worlds only for a plugin that hosts plugins, is hosted
   or has used a context on a thread of its own, so handlers of other plugins cost nothing more. A callback
-  inside a host call or a hold opens nothing. A host call that
+  inside a host call or a hold (the handler of an event the host call fires) opens the world it got
+  and those its thread has around it and does not use, all with the limits of an event handler's:
+  that call is a step of its world. It has a gate of its own, the one around the host call stays
+  shut. After a thread used the world, the handler's next host call applies the writes that wait
+  there first where its world can, so the handler finds them made. A join handler's world is
+  whole but keeps the writes of other threads in its queue all the same. A host call that waits
+  for the thread that uses its world names that thread in the wait chains (`Target::Taken`): when
+  that thread waits for a plugin lock the caller holds, it hands its call over (*Lock holders help*
+  below). What no open world can answer (it needs the whole world, or an entity the step has out)
+  and what the plugin code waits for would wait forever: a plugin's thread gives such a call up
+  (`Refused::Kept`, reason `kept`) after the same plugin code kept the world for 10 seconds,
+  in no host call meanwhile. The call did nothing, a read then has the answers of a refused one. A
+  host call that
   loads or unloads a world takes the open worlds off for the rest of the callback
   (`withdraw`), since that may move them. The other worlds a world's callback has idle
   meanwhile (a console command's Nether and End, sequential dimensions) are open with it; the

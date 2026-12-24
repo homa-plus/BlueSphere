@@ -1271,40 +1271,92 @@ fn a_host_call_takes_the_open_worlds_back() {
     assert_eq!(world, ["caller"]);
 }
 
+/// A thread whose call on `slot` ends with `done` set; the call notes whether it got the whole
+/// world and whether that is an event handler's.
+fn note_what_is_lent(
+    slot: &Arc<Slot<Log>>,
+    done: &Arc<AtomicBool>,
+) -> std::thread::JoinHandle<Result<(bool, bool), Refused>> {
+    let (slot, done) = (Arc::clone(slot), Arc::clone(done));
+    spawn(move || {
+        let result = slot.call(false, |w, whole| {
+            w.push("caller");
+            (whole, crate::in_event_world())
+        });
+        done.store(true, Ordering::Release);
+        result
+    })
+}
+
 #[test]
-fn a_world_opened_inside_a_hold_stays_with_its_holder() {
-    // A hold is a wait of a step (a plugin lock wait of an event): what the step holds is no
-    // safe point, so a world it opens there is not taken.
+fn a_world_opened_inside_a_hold_is_lent_as_an_event_handlers() {
+    // A hold is a wait of a step (a plugin lock wait of an event), and so is a host call: a
+    // handler that runs there lends the worlds it opens, but its step is not over.
+    let (slot, other) = (Arc::new(Slot::<Log>::new("a")), Slot::<Log>::new("b"));
+    let done = Arc::new(AtomicBool::new(false));
+    let caller = note_what_is_lent(&slot, &done);
+    let mut world = Vec::new();
+    other.hold(&mut Vec::new(), true, || {
+        slot.open(&mut world, true, || {
+            crate::away(|| assert!(plugin_wait(&done, std::time::Duration::from_secs(20))));
+        });
+    });
+    assert_eq!(caller.join().expect("caller"), Ok((false, true)));
+    assert_eq!(world, ["caller"]);
+}
+
+#[test]
+fn a_handler_inside_a_host_call_lends_its_world() {
+    // A plugin's command makes a host call whose event runs a handler of the plugin: it waits
+    // for a thread that needs the world the command opened.
     let slot = Arc::new(Slot::<Log>::new("a"));
-    let other = Slot::<Log>::new("b");
+    let done = Arc::new(AtomicBool::new(false));
+    let mut world = Vec::new();
+    slot.open(&mut world, true, || {
+        crate::away(|| {
+            let host_call = crate::back();
+            let caller = note_what_is_lent(&slot, &done);
+            let handled = slot.call(false, |w, whole| {
+                slot.open(w, whole, || {
+                    crate::away(|| {
+                        assert!(plugin_wait(&done, std::time::Duration::from_secs(20)));
+                        let nested = crate::back();
+                        assert!(nested.was_taken() && slot.is_free_here());
+                    });
+                });
+                w.push("host call");
+            });
+            assert_eq!(handled, Ok(()));
+            assert_eq!(caller.join().expect("caller"), Ok((false, true)));
+            assert!(!host_call.was_taken());
+        });
+    });
+    assert_eq!(world, ["caller", "host call"]);
+}
+
+#[test]
+fn a_caller_gives_up_a_world_plugin_code_keeps() {
+    // The handler waits for a thread whose call needs the whole world: neither goes on.
+    let slot = Arc::new(Slot::<Log>::new("a"));
     let done = Arc::new(AtomicBool::new(false));
     let caller = {
         let (slot, done) = (Arc::clone(&slot), Arc::clone(&done));
         spawn(move || {
-            let result = slot.call(false, |w, _| w.push("caller"));
-            end_leases();
+            let result = slot.call(true, |w, _| w.push("caller"));
             done.store(true, Ordering::Release);
             result
         })
     };
-    let mut step = Vec::new();
     let mut world = Vec::new();
-    other.hold(&mut step, true, || {
-        slot.open(&mut world, true, || {
-            crate::away(|| {
-                assert!(
-                    !plugin_wait(&done, std::time::Duration::from_millis(100)),
-                    "a caller took a world opened inside a hold"
-                );
-            });
-        });
+    let waited = crate::as_event(|| {
+        slot.open(&mut world, false, || {
+            crate::away(|| plugin_wait(&done, std::time::Duration::from_secs(20)))
+        })
     });
-    while !done.load(Ordering::Acquire) {
-        slot.serve(&mut world, true);
-        std::thread::yield_now();
-    }
-    assert_eq!(caller.join().expect("caller"), Ok(()));
-    assert_eq!(world, ["caller"]);
+    assert!(waited, "the caller still waits");
+    assert_eq!(caller.join().expect("caller"), Err(Refused::Kept));
+    slot.serve(&mut world, true);
+    assert!(world.is_empty(), "a call that gave up ran");
 }
 
 #[test]

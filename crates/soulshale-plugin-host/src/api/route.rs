@@ -447,9 +447,10 @@ fn or_published(
         Err(e) if e.code == status::WRONG_OWNER => {
             // The owner is this thread, in a use it cannot lend (a permission check while it
             // sends a command tree, which Paper builds off its main thread), or waits for the
-            // chunk this generator code makes: the player as its world published it last.
+            // chunk this generator code makes, or keeps it from this thread: the player as its
+            // world published it last.
             let why = refusal_of(&e);
-            let own = matches!(why, Some(Refused::Reentrant | Refused::Generator));
+            let own = matches!(why, Some(Refused::Reentrant | Refused::Generator | Refused::Kept));
             last_tick(ctx, subject, f)
                 .or_else(|| published(ctx, subject, f, own))
                 .unwrap_or_else(|| {
@@ -533,6 +534,8 @@ pub(crate) struct Counts {
     reentrant: AtomicU64,
     /// Calls another world's owner refused because it waits for this thread through others.
     cycle: AtomicU64,
+    /// Plugin code kept the owner's thread ([`Refused::Kept`]).
+    kept: AtomicU64,
 }
 
 /// How long a read of a callback may wait for another thread before it is reported.
@@ -822,7 +825,7 @@ thread_local! {
 const REENTRANT: &str = "this thread holds the world in a use it cannot lend";
 
 /// The reasons an owner refuses a call: (reason, what it means), by [`Refused`].
-const REASONS: [(Refused, &str, &str); 4] = [
+const REASONS: [(Refused, &str, &str); 5] = [
     (
         Refused::LockHolder,
         "lock_holder",
@@ -839,6 +842,12 @@ const REASONS: [(Refused, &str, &str); 4] = [
         "cycle",
         "its owner waits for this thread through other worlds and has no view that can \
          make the call",
+    ),
+    (
+        Refused::Kept,
+        "kept",
+        "plugin code on its owner's thread did not go on, as if it waited for this thread, and \
+         the owner has no view that can make the call",
     ),
 ];
 
@@ -874,6 +883,7 @@ fn report_refused(plugin: &Plugin, subject: &Subject, why: Refused) {
         Refused::LockHolder => &counts.lock_holder,
         Refused::Generator => &counts.generator,
         Refused::Cycle => &counts.cycle,
+        Refused::Kept => &counts.kept,
         Refused::Reentrant | Refused::Closed => &counts.reentrant,
     };
     let count = count.fetch_add(1, Ordering::Relaxed) + 1;

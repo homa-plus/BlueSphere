@@ -97,7 +97,23 @@
 //!    event handler ([`as_event`]) never opens its world as the whole world, and the taker
 //!    learns of it ([`in_event_world`]): the step around the event may have taken entities out
 //!    of the level, and a write that fires events could wait for a lock the handler holds.
-//!    [`Slot::open`] does nothing inside a hold or a host call.
+//!    So does plugin code inside a host call or a hold ([`nested`]: a handler of an event the
+//!    host call fires). It has a gate of its own: the one around the host call stays shut, and
+//!    the world it opens is the one the host call lent it, borrowed until the handler returns.
+//!    A host call that waits for a taker names the call that uses the world ([`Gate::taker`]).
+//!    When that call waits for a plugin's lock the holder has, it hands its own call over
+//!    (help, above); while it runs, the holder uses the taken world only through the frames
+//!    handed with it ([`Slot::own_open`] refuses it).
+//!
+//! # Kept worlds
+//!
+//! Plugin code may block on a thread whose call no world it has open can answer (one that needs
+//! the whole world, or an entity the step has out of it). Neither goes on then, and nothing
+//! shows the wait. So a thread that has no worlds itself gives up ([`Refused::Kept`]) once the
+//! same plugin code, in no host call meanwhile, kept the world for [`HANG_AFTER`]: its call did
+//! nothing and fails, and the plugin code goes on.
+//!
+//! [`HANG_AFTER`]: crate::HANG_AFTER
 //!
 //! The protocol is model-checked with loom (`RUSTFLAGS="--cfg loom" cargo test -p
 //! soulshale-handover --release`) and the thread tests run under Miri.
@@ -116,6 +132,8 @@ use crate::{IDLE_LEASE, Lend, Refused, Wait};
 
 pub(crate) use help::{Handed, Help, needs_help, offer, reclaim, run_helps};
 
+#[path = "handler.rs"]
+mod handler;
 #[path = "help.rs"]
 mod help;
 #[path = "open.rs"]
@@ -123,8 +141,10 @@ mod open;
 #[path = "turn.rs"]
 mod turn;
 
-pub use open::{Back, away, back, withdraw};
-use open::{Gate, OpenWorld};
+use handler::Kept;
+pub(crate) use open::Gate;
+use open::OpenWorld;
+pub use open::{Back, away, back, nested, withdraw};
 use turn::{Point, Rests, TURN};
 
 /// The state of a world's slot shared by its owner and its callers.
@@ -268,6 +288,8 @@ const DECLINED_LOAD: u8 = 4;
 /// The owner waits for the caller through a chain of waits and cannot lend what it needs
 /// ([`Refused::Cycle`]).
 const DECLINED_CYCLE: u8 = 5;
+/// Not a phase the owner sets: plugin code kept the world too long ([`Refused::Kept`]).
+const KEPT: u8 = 8;
 /// Not a phase the owner sets: the caller took a world its holder opened ([`Slot::open`]).
 const TOOK: u8 = 6;
 /// Not a phase the owner sets either: the world is the caller's own again ([`reclaim`]).
@@ -527,6 +549,8 @@ struct Local {
     away: Cell<bool>,
     /// How many host calls this thread is in ([`back`]).
     back: Cell<u32>,
+    /// Whether this thread runs plugin code outside host calls ([`handler::Handler`]).
+    plugin_code: Cell<bool>,
     /// The slots of the open worlds of other threads this thread uses now ([`Slot::call`]).
     took: RefCell<Vec<Arc<Core>>>,
 }
@@ -1184,6 +1208,7 @@ impl<L: Lend> Slot<L> {
             self.core.post(&request)?;
             let previous = local(|l| l.waiting.replace(Some(Arc::clone(&request)))).flatten();
             let mut took = None;
+            let mut kept = Kept::default();
             let phase = bell::wait_watched(watch, || match request.phase.load(Ordering::Acquire) {
                 // Its own world, back from the thread it handed a call to ([`reclaim`]).
                 WAITING if self.is_here() && self.core.take_back(&request) => Check::Done(HERE),
@@ -1192,6 +1217,13 @@ impl<L: Lend> Slot<L> {
                     Some(t) => {
                         took = Some(t);
                         Check::Done(TOOK)
+                    }
+                    // Others wait for the worlds of an owner: only a plugin's thread gives up.
+                    None if !request.owner
+                        && kept.too_long(&self.core)
+                        && self.core.take_back(&request) =>
+                    {
+                        Check::Done(KEPT)
                     }
                     None => Check::Sleep(crate::REPORT_AFTER),
                 },
@@ -1212,6 +1244,7 @@ impl<L: Lend> Slot<L> {
                 DECLINED_LOAD => return Err(Refused::Generator),
                 DECLINED_CYCLE => return Err(Refused::Cycle),
                 CLOSED => return Err(Refused::Closed),
+                KEPT => return Err(Refused::Kept),
                 HERE => return self.call(whole, f),
                 _ => {}
             }

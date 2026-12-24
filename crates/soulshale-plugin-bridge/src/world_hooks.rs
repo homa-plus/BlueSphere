@@ -110,6 +110,10 @@ impl GameHooks for WorldHooks {
         self.host.removal_watched(uuid)
     }
 
+    fn plugin_writes(&self) -> Option<&dyn std::any::Any> {
+        Some(&self.slot.writes)
+    }
+
     fn safe_point_flag(&self) -> Option<Arc<std::sync::atomic::AtomicBool>> {
         Some(Arc::clone(self.slot.due()))
     }

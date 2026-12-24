@@ -35,6 +35,9 @@ pub(crate) struct Doorbell {
     pub(crate) helping: AtomicU32,
     /// How many threads wait for a plugin's lock this thread holds ([`Awaited`]).
     pub(crate) awaited: AtomicU32,
+    /// Odd while the thread runs plugin code outside host calls (`lend`, kept worlds): advanced
+    /// when that starts and ends.
+    plugin_code: AtomicU64,
     sleep: Sleep,
     /// The thread's name, for the wait chains.
     thread: String,
@@ -71,6 +74,8 @@ pub(crate) enum Target {
     Thread(Arc<Doorbell>),
     /// The caller its world is lent to.
     Lent(Arc<Request>),
+    /// The caller that took one of its open worlds.
+    Taken(Arc<lend::Gate>),
 }
 
 impl Doorbell {
@@ -90,6 +95,7 @@ impl Doorbell {
             helps: Mutex::new(Vec::new()),
             helping: AtomicU32::new(0),
             awaited: AtomicU32::new(0),
+            plugin_code: AtomicU64::new(0),
             sleep: Sleep::default(),
             thread: std::thread::current()
                 .name()
@@ -708,6 +714,9 @@ impl Target {
             Target::World(request) => format!(" {}", request.core.name),
             Target::Thread(bell) => format!(" from '{}'", bell.thread),
             Target::Lent(request) => format!(" from '{}'", request.caller.thread),
+            Target::Taken(gate) => gate
+                .taker()
+                .map_or(String::new(), |r| format!(" from '{}'", r.caller.thread)),
         }
     }
 }
@@ -737,6 +746,10 @@ fn chain(start: &Arc<Doorbell>) -> (String, bool) {
         at = match target {
             Target::Thread(bell) => bell,
             Target::Lent(request) => Arc::clone(&request.caller),
+            Target::Taken(gate) => match gate.taker() {
+                Some(request) => Arc::clone(&request.caller),
+                None => break,
+            },
             Target::World(request) => {
                 let Some(holder) = request.core.holder() else {
                     out.push_str(" (its owner has not reached a safe point yet)");
@@ -808,6 +821,10 @@ fn walk(start: &Arc<Doorbell>) -> Chain {
                 break;
             }
             Some(Target::Lent(request)) => Arc::clone(&request.caller),
+            Some(Target::Taken(gate)) => match gate.taker() {
+                Some(request) => Arc::clone(&request.caller),
+                None => break,
+            },
             Some(Target::World(request)) => match request.core.holder() {
                 Some(holder) => {
                     if request.whole {
@@ -872,6 +889,36 @@ impl Chain {
     }
 }
 
+/// This thread starts or ends plugin code outside host calls ([`Doorbell::plugin_code`]).
+pub(crate) fn turn_plugin_code() {
+    let _ = BELL.try_with(|bell| {
+        // Only this thread writes it.
+        let turns = bell.plugin_code.load(Ordering::Relaxed);
+        bell.plugin_code.store(turns + 1, Ordering::Release);
+    });
+}
+
+/// The thread at the end of the wait chain from `start` and its [`Doorbell::plugin_code`], when
+/// it runs plugin code outside host calls now.
+pub(crate) fn plugin_code_behind(start: &Arc<Doorbell>) -> Option<(u64, u64)> {
+    let mut at = Arc::clone(start);
+    // Longer chains, and cycles, end in their own way.
+    for _ in 0..16 {
+        let Some(waiting) = lock(&at.waiting).clone() else {
+            let code = at.plugin_code.load(Ordering::Acquire);
+            return (code % 2 == 1).then_some((at.rank, code));
+        };
+        at = match waiting.target {
+            Some(Target::Thread(bell)) => bell,
+            Some(Target::Lent(request)) => Arc::clone(&request.caller),
+            Some(Target::Taken(gate)) => Arc::clone(&gate.taker()?.caller),
+            Some(Target::World(request)) => request.core.holder_or_owner()?,
+            None => waiting.helper.or(waiting.lock)?,
+        };
+    }
+    None
+}
+
 /// The last wait on the way to a thread ([`way_to`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Hop {
@@ -926,6 +973,7 @@ pub(crate) fn way_to(from: &Arc<Doorbell>, rank: u64) -> Option<Way> {
                 (Arc::clone(&request.caller), Hop::World)
             }
             Some(Target::Lent(request)) => (Arc::clone(&request.caller), Hop::Thread),
+            Some(Target::Taken(gate)) => (Arc::clone(&gate.taker()?.caller), Hop::Thread),
             Some(Target::World(request)) => (request.core.holder_or_owner()?, Hop::World),
             None => {
                 if waiting.helper.is_some() {
