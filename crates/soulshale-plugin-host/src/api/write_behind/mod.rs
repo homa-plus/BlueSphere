@@ -97,6 +97,9 @@ struct PluginWrites {
     drafts: rustc_hash::FxHashSet<u128>,
     /// The callbacks whose take came too late, while writes wait.
     too_late: TooLate,
+    /// Whether a write that waits may take an entity with what it carried
+    /// ([`WriteBehind::holds_back`]): only then the writes are searched for it.
+    carries: bool,
     /// The order number of the next write.
     next: u64,
 }
@@ -320,6 +323,7 @@ impl WriteBehind {
                 queue.overlay.clear();
                 queue.drafts.clear();
                 queue.too_late.clear();
+                queue.carries = false;
             }
             if stop {
                 return;
@@ -330,6 +334,7 @@ impl WriteBehind {
         queue.overlay.clear();
         queue.drafts.clear();
         queue.too_late.clear();
+        queue.carries = false;
         self.pending.store(false, Ordering::Relaxed);
         log::error!(
             "Plugins kept answering their own writes in events; {dropped} writes were dropped"
@@ -445,6 +450,7 @@ impl WriteBehind {
         let mut queue = self.lock();
         write.seq = queue.next;
         queue.next += 1;
+        queue.carries |= write.take.as_ref().is_some_and(|t| t.carried.is_some());
         for (aspect, seen) in seen {
             queue.overlay.set(aspect, seen, write.seq);
         }

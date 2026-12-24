@@ -51,6 +51,20 @@ pub(crate) fn mob_bucket_kind(id: soulshale_data::item::ItemId) -> Option<crate:
     }
 }
 
+/// The block that takes the fluid of the bucket the player empties at `place_pos`.
+fn emptying_block(
+    ctx: &PlayContext<'_>,
+    fluid: soulshale_data::block::BlockId,
+    place_pos: BlockPos,
+    clicked: (BlockPos, Direction),
+) -> Option<BlockPos> {
+    let Some(level) = ctx.level.level() else {
+        return Some(place_pos);
+    };
+    let (player, sneaking) = (ctx.actor.entity, ctx.actor.sneaking);
+    crate::block::dispenser::emptying_target(level, player, fluid, place_pos, clicked, sneaking)
+}
+
 /// `BucketItem.use` (and `MobBucketItem`).
 pub(super) fn bucket(
     ctx: &mut PlayContext<'_>,
@@ -95,13 +109,18 @@ pub(super) fn bucket(
     } else {
         ItemStack::new(items::BUCKET.0, 1)
     };
-    if content != Content::Empty {
+    // Paper asks once a block takes the fluid, and names that one.
+    let target = match fluid {
+        Some(fluid) => emptying_block(ctx, fluid, place_pos, (pos, face)),
+        None => (content != Content::Empty).then_some(place_pos),
+    };
+    if let Some(block) = target {
         let event = BucketUse {
             hooks,
             player: uuid,
             hand,
             fill: false,
-            block: place_pos,
+            block,
             clicked: (pos, face),
         };
         match event.fire(ctx.hook_world(), &stack, result) {
