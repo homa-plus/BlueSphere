@@ -1,6 +1,7 @@
 //! Event handlers that wait for threads of their plugin ([`crate::context::open_event`]): what
 //! those threads get of the handler's world meanwhile.
 
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 
@@ -65,9 +66,15 @@ struct Shared {
     entered: AtomicBool,
 }
 
-extern "C" fn enter_lock(user: *mut c_void, _: Ctx, _: *mut EventHeader) -> Status {
-    // SAFETY: the test keeps the state while the handler is subscribed.
-    let shared = unsafe { &*user.cast::<Shared>() };
+thread_local! {
+    /// The lock of the test on this thread, which fires the event.
+    static LOCK: RefCell<Option<Arc<Shared>>> = const { RefCell::new(None) };
+}
+
+extern "C" fn enter_lock(_: *mut c_void, _: Ctx, _: *mut EventHeader) -> Status {
+    let Some(shared) = LOCK.with_borrow(Clone::clone) else {
+        return status::NOT_FOUND;
+    };
     shared.waits.store(true, Ordering::Release);
     let start = Instant::now();
     while shared.locked.load(Ordering::Acquire) && start.elapsed() < shared.limit {
@@ -89,12 +96,13 @@ fn during_event<R: Send>(
     let mut server = Server::default();
     server.slots.push((OTHER.index, Slot::new("other")));
     let (host, plugin, server) = host_with(server);
-    let shared = Shared {
+    let shared = Arc::new(Shared {
         limit,
         locked: AtomicBool::new(true),
         waits: AtomicBool::new(false),
         entered: AtomicBool::new(false),
-    };
+    });
+    LOCK.set(Some(Arc::clone(&shared)));
     let spec = SubscribeSpec {
         size: size_of::<SubscribeSpec>(),
         kind: event::ENTITY_SPAWN,
@@ -102,7 +110,7 @@ fn during_event<R: Send>(
         flags: 0,
         run: enter_lock,
         drop: None,
-        user: std::ptr::from_ref(&shared).cast_mut().cast(),
+        user: std::ptr::null_mut(),
     };
     let api = crate::api::HostCall {
         inner: &host.inner,
@@ -150,7 +158,7 @@ fn step(behind: &WriteBehind, out: bool) -> Stepping<'_> {
 }
 
 /// A handler waits for a lock whose holder, a thread of the plugin, reads the handler's world
-/// (LevelledMobs in the spawn event): the thread reads in the step's view and gives the lock
+/// (`LevelledMobs` in the spawn event): the thread reads in the step's view and gives the lock
 /// back, so the event goes on, as on Paper. A mob that is gone is not found at once either.
 #[test]
 fn an_event_handler_waiting_for_a_lock_lends_its_step_to_the_holder() {
