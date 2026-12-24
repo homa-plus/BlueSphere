@@ -21,6 +21,7 @@ use soulshale_world::entity::EntityId;
 
 use super::{ClickContext, MenuSlots, MenuState};
 use crate::actions::{Game, PlayerActions};
+use crate::block::chest_loot::Looter;
 use crate::block::container as blocks;
 use crate::inventory::crafting::CraftingSlots;
 use crate::inventory::{Crafted, Drop, PlayerInventory};
@@ -607,6 +608,8 @@ pub struct Opener {
     pub disconnected: bool,
     /// The player's `enchantmentSeed`, which an enchanting table's menu starts with.
     pub enchantment_seed: i32,
+    /// `Player.getLuck()`, for the loot table of what it opens.
+    pub luck: f32,
 }
 
 /// `ServerPlayer.openMenu`: closes the open menu, opens the requested one and sends it.
@@ -636,12 +639,12 @@ pub fn open(
     open_with(inv, level, request, who, drops, sink, None);
 }
 
-/// Whether the loot of a container can be rolled for `player` now
+/// Whether the loot of a container can be rolled for `looter` now
 /// ([`crate::block::chest_loot::ready`]).
-pub(crate) fn loot_ready(level: &mut Level, storage: Storage, player: Option<EntityId>) -> bool {
+pub(crate) fn loot_ready(level: &mut Level, storage: Storage, looter: Option<Looter>) -> bool {
     let mut ready = true;
     for pos in blocks_of(storage).into_iter().flatten() {
-        ready &= crate::block::chest_loot::ready(level, pos, player);
+        ready &= crate::block::chest_loot::ready(level, pos, looter);
     }
     ready
 }
@@ -667,20 +670,24 @@ fn unpack_loot(
     level: &mut Level,
     storage: Storage,
     player: Option<EntityId>,
-    spectator: bool,
+    who: Opener,
     sink: &dyn PacketSink,
 ) -> bool {
     use crate::block::chest_loot;
-    if spectator && has_loot(level, storage) {
+    let looter = player.map(|player| Looter {
+        player,
+        luck: who.luck,
+    });
+    if who.spectator && has_loot(level, storage) {
         spectator_cant_open(sink);
         return false;
     }
     crate::hooks::acting::with_inventory(inv, level, false, |level| {
         for p in blocks_of(storage).into_iter().flatten() {
-            chest_loot::unpack(level, p, player);
+            chest_loot::unpack(level, p, looter);
         }
         if let Storage::Entity(id) = storage {
-            chest_loot::unpack_entity(level, id, player);
+            chest_loot::unpack_entity(level, id, looter);
         }
     });
     true
@@ -850,7 +857,7 @@ fn open_with(
     }
     // The player gets the menu only after its loot is there.
     let menu = inv.container.take_if(|m| m.state.container_id == id);
-    if !unlocked || !unpack_loot(inv, level, request.storage, opener, who.spectator, sink) {
+    if !unlocked || !unpack_loot(inv, level, request.storage, opener, who, sink) {
         return;
     }
     if menu.is_some() {
@@ -947,6 +954,7 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
             infinite: p.game_mode == soulshale_config::GameMode::Creative,
             disconnected: false,
             enchantment_seed: p.survival.xp.seed,
+            luck: crate::mob::attack::luck(&p.survival),
         };
         let sink = std::sync::Arc::clone(&p.connection.sink);
         let mut out = Vec::new();
@@ -997,6 +1005,7 @@ fn with_player<R>(
         infinite: p.game_mode == soulshale_config::GameMode::Creative,
         disconnected: false,
         enchantment_seed: p.survival.xp.seed,
+        luck: crate::mob::attack::luck(&p.survival),
     };
     let sink = std::sync::Arc::clone(&p.connection.sink);
     let result = p.acting(level, player, |p, level| {

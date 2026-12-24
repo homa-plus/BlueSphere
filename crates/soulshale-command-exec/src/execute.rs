@@ -827,15 +827,14 @@ fn summon_one(
         return spawned(env, id, reason, nbt);
     }
     if kind == ids::LIGHTNING_BOLT {
-        if !soulshale_game::lightning::may_strike(
-            env.level,
-            pos,
+        let bolt = soulshale_game::lightning::Bolt::of(
             false,
             soulshale_abi::events::lightning_cause::COMMAND,
-        ) {
-            return cancelled(made(env, kind, uuid), reason);
-        }
-        let id = soulshale_game::lightning::spawn(env.level, pos, false);
+        );
+        let id = match soulshale_game::lightning::strike_at(env.level, pos, bolt) {
+            Ok(id) => id,
+            Err(refused) => return cancelled(made(env, kind, refused), reason),
+        };
         return spawned(env, id, reason, nbt);
     }
     if kind == ids::LEASH_KNOT {

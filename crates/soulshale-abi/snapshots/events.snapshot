@@ -1,4 +1,4 @@
-abi 1.69
+abi 1.70
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -990,7 +990,7 @@ struct PickItemEvent size=96 align=8
   include_data: Bool @80
   target_slot: i32 @84
   source_slot: i32 @88
-struct EntityDamageEvent size=120 align=8
+struct EntityDamageEvent size=136 align=8
   header: EventHeader @0
   world: WorldHandle @12
   entity: Uuid @24
@@ -1006,6 +1006,9 @@ struct EntityDamageEvent size=120 align=8
   absorption: f32 @104
   helmet: Bool @108
   last_hurt: f32 @112
+  has_source: Bool @116
+  source: BlockPos @120
+  source_state: BlockState @132
 struct EntityDeathEvent size=64 align=8
   header: EventHeader @0
   world: WorldHandle @12
@@ -1310,13 +1313,15 @@ struct FluidFlowEvent size=52 align=4
   pos: BlockPos @32
   old_state: BlockState @44
   new_state: BlockState @48
-struct IgniteEvent size=72 align=8
+struct IgniteEvent size=88 align=8
   header: EventHeader @0
   world: WorldHandle @12
   pos: BlockPos @20
   cause: u32 @32
   entity: Uuid @40
   player: Uuid @56
+  has_source: Bool @72
+  source: BlockPos @76
 struct StructureGrowEvent size=56 align=8
   header: EventHeader @0
   world: WorldHandle @12

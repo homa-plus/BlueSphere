@@ -3,7 +3,7 @@
 
 use soulshale_abi::blocks::Light;
 use soulshale_abi::chunks::chunk_state;
-use soulshale_abi::entities::{EntityInfo, SpawnSpec};
+use soulshale_abi::entities::{EntityInfo, SpawnSpec, SpawnedEntity};
 use soulshale_abi::worlds::{BorderInfo, ExplosionSpec, RayHit, RaySpec, WeatherInfo, WorldInfo};
 use soulshale_abi::{self as abi, Aabb, BlockBox, BlockPos, Location, Uuid, Vec3, WorldHandle};
 
@@ -459,6 +459,33 @@ impl<'c> WorldMut<'c> {
         let spec = spawn_spec(kind, at, (yaw, pitch), nbt);
         // SAFETY: every pointer in the record is borrowed for the call.
         unsafe { raw::entities::spawn_prepared(self.ctx, self.world, draft, &spec) }
+    }
+
+    /// The entities of a box with their whole data and passengers as one list (binary NBT, form
+    /// and limits at [`raw::entities::read_box`](crate::raw::entities::read_box)), for a copy, a
+    /// move or an undo. An error instead of a part of them: `Limit` above `max` entities or
+    /// 16 MiB, `NotLoaded` while a chunk or its entities are missing.
+    pub fn read_entity_list(&self, area: Aabb, max: u32) -> Result<Vec<u8>> {
+        raw::entities::read_box(self.ctx, self.world, area, max)
+    }
+
+    /// Spawns the entities of a list moved by whole blocks and tells what became of each
+    /// ([`abi::entities::spawn_result`]). They get new UUIDs, or with
+    /// [`KEEP_UUIDS`](abi::entities::spawn_list_flag::KEEP_UUIDS) those of the list.
+    pub fn spawn_entity_list(
+        &self,
+        list: &[u8],
+        offset: BlockPos,
+        flags: u32,
+    ) -> Result<Vec<SpawnedEntity>> {
+        raw::values(|out| raw::entities::spawn_list(self.ctx, self.world, list, offset, flags, out))
+    }
+
+    /// Removes entities; how many there were. With
+    /// [`DISCARD_CONTENTS`](abi::entities::remove_list_flag::DISCARD_CONTENTS) chest minecarts
+    /// and chest boats drop nothing: what they hold is in the list read before.
+    pub fn remove_entity_list(&self, entities: &[Uuid], flags: u32) -> Result<u32> {
+        raw::entities::remove_list(self.ctx, self.world, entities, flags)
     }
 
     /// Entities within a radius (`kind` [`Key::NONE`] for every type).

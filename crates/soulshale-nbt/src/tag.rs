@@ -420,7 +420,7 @@ impl Compound {
 
     /// Leaves each name once, at its first place with its last value, as
     /// [`Self::insert`] of every entry would.
-    pub(crate) fn settle(&mut self) {
+    pub fn settle(&mut self) {
         let mut index = HashMap::with_capacity(self.0.len());
         let places: Vec<usize> = self
             .0

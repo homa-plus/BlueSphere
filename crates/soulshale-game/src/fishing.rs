@@ -1129,15 +1129,7 @@ fn fishing_loot(
         return Vec::new();
     };
     let table = names::loot_table::GAMEPLAY_FISHING;
-    let luck_attr = crate::mob::attack::player_attribute(
-        ents,
-        owner,
-        names::mob_effect::LUCK,
-        0.0,
-        -1024.0,
-        1024.0,
-    );
-    let luck = b.luck as f32 + luck_attr as f32;
+    let luck = b.luck as f32 + crate::mob::attack::player_luck(ents, owner);
     let at = BlockPos::containing(origin.x, origin.y, origin.z);
     let biome: Option<String> = level
         .climate()

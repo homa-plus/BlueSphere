@@ -263,7 +263,7 @@ fn step_on_below(t: &mut Tick<'_, '_>) {
                 .push(super::super::WorldAction::StepOn(on, t.id));
         } else if block == ids::MAGMA_BLOCK {
             // `MagmaBlock.stepOn`.
-            let source = DamageSource::of(t.env.types.hot_floor);
+            let source = DamageSource::of_block(t.env.types.hot_floor, on);
             hurt_self(t, source, 1.0);
         } else if block == ids::SLIME_BLOCK {
             // `SlimeBlock.stepOn`.
@@ -285,8 +285,8 @@ fn immediate_effects(
     kind: super::super::Kind,
     eyeblossom: bool,
 ) {
-    if inside.cactus {
-        let source = DamageSource::of(t.env.types.cactus);
+    if let Some(cactus) = inside.cactus {
+        let source = DamageSource::of_block(t.env.types.cactus, cactus);
         hurt_self(t, source, 1.0);
     }
     if let Some(grown) = inside.berry_bush
@@ -299,14 +299,14 @@ fn immediate_effects(
         if moved.x * moved.x + moved.z * moved.z > 0.0
             && (moved.x.abs() >= f64::from(0.003_f32) || moved.z.abs() >= f64::from(0.003_f32))
         {
-            let source = DamageSource::of(t.env.types.sweet_berry_bush);
+            let source = DamageSource::of_block(t.env.types.sweet_berry_bush, inside.grown_bush);
             hurt_self(t, source, 1.0);
         }
     }
-    if let Some(damage) = inside.campfire
+    if let Some((campfire, damage)) = inside.campfire
         && t.exists()
     {
-        let source = DamageSource::of(t.env.types.campfire);
+        let source = DamageSource::of_block(t.env.types.campfire, campfire);
         hurt_self(t, source, damage);
     }
     if inside.wither_rose && t.exists() && t.env.difficulty != crate::rules::Difficulty::Peaceful {
@@ -371,7 +371,7 @@ fn apply_step(
             let by = step.fire_pos.map_or(Combuster::Other, Combuster::Block);
             ignite_self(t, 160, by);
         }
-        let source = DamageSource::of(t.env.types.in_fire);
+        let source = DamageSource::of_block(t.env.types.in_fire, step.fire_pos);
         hurt_self(t, source, damage);
     }
     if !t.exists() {
@@ -381,7 +381,7 @@ fn apply_step(
         // `lavaIgnite` and `lavaHurt`.
         let by = step.lava_pos.map_or(Combuster::Other, Combuster::Block);
         ignite_self(t, 300, by);
-        let source = DamageSource::of(t.env.types.lava);
+        let source = DamageSource::of_block(t.env.types.lava, step.lava_pos);
         // The pitch comes from the mob's own random, drawn only for a sound that plays.
         if hurt_self(t, source, 4.0) && !t.mob_ref().silent {
             let pitch = 2.0 + t.mob().random.next_float() * 0.4;

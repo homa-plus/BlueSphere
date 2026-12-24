@@ -877,6 +877,14 @@ pub fn destroy_with_loot(level: &mut Level, d: LootVehicleDrop) {
 }
 
 impl Entities {
+    /// Empties a container entity and forgets its loot table, so that its removal drops nothing.
+    pub fn discard_contents(&mut self, id: EntityId) {
+        self.take_container_loot(id);
+        if let Some(slots) = self.container_items_mut(id) {
+            slots.fill(ItemStack::EMPTY);
+        }
+    }
+
     /// `remove(KILLED)` or `remove(DISCARDED)` of a container entity, before it goes: takes
     /// its contents out of it; [`Level::post_dismounts`] drops them.
     pub(crate) fn spill_contents(&mut self, id: EntityId) {

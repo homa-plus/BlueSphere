@@ -124,7 +124,6 @@ fn planned(level: &Level, settings: &PlaceSettings) -> Placement {
     level
         .draft_placement(&template, ORIGIN, settings)
         .plan(&template)
-        .in_parts()
 }
 
 fn settings(strict: bool) -> PlaceSettings {
@@ -227,4 +226,38 @@ fn stairs_beside_a_template_look_into_the_next_chunk() {
         level.block(stairs).get(STAIRS_SHAPE),
         Some(StairsShape::OuterLeft)
     );
+}
+
+/// `updateNeighborsAt` of the placed blocks: a rail whose ground the template takes away breaks
+/// and drops itself once, in one go and in parts.
+#[test]
+fn a_rail_the_template_breaks_drops_once() {
+    let blocks = [
+        (BlockPos::ZERO, BlockState::AIR),
+        (BlockPos::new(1, 0, 0), ids::STONE.default_state()),
+    ];
+    let blocks = blocks.map(|(pos, state)| StructureBlockInfo {
+        pos,
+        state,
+        nbt: None,
+    });
+    let template = StructureTemplate::filled(BlockPos::new(2, 1, 1), blocks.into(), Vec::new());
+    let rail = ORIGIN.offset(0, 1, 0);
+    for max in [None, Some(1)] {
+        let mut level = flat_level();
+        level.set_game_data(Some(soulshale_gamedata::test_support::vanilla_data()));
+        level.set_block(ORIGIN, ids::STONE.default_state(), update::CLIENTS);
+        level.set_block(rail, ids::RAIL.default_state(), update::CLIENTS);
+        match max {
+            None => assert!(level.place_structure(&template, ORIGIN, &settings(false))),
+            Some(max) => {
+                let mut placement = level
+                    .draft_placement(&template, ORIGIN, &settings(false))
+                    .plan(&template);
+                while !placement.place_part(&mut level, max) {}
+            }
+        }
+        assert_eq!(level.block(rail), BlockState::AIR);
+        assert_eq!(level.blocks_dropped, 1, "{max:?}");
+    }
 }

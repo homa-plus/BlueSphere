@@ -26,7 +26,8 @@ decl! {
             CAMPFIRE_COOKING = 7,
             /// `stonecutting`: one ingredient.
             STONECUTTING = 8,
-            /// `smithing_transform`: `ingredients` are template, base and addition.
+            /// `smithing_transform`: `ingredients` are template, base and addition; a template or
+            /// addition without choices is a slot that stays empty.
             SMITHING_TRANSFORM = 9,
             /// `smithing_trim`: `ingredients` are template, base and addition; `trim_pattern`.
             SMITHING_TRIM = 10,

@@ -213,6 +213,12 @@ impl crate::hooks::GameHooks for NoFire {
 
     fn event(&self, _: crate::hooks::HookWorld<'_>, event: &mut crate::hooks::Event) {
         assert_eq!((event.pos, event.player), (TARGET, 0));
+        let dispenser = crate::hooks::Place::at(crate::game_events::center(DISPENSER));
+        assert_eq!(
+            (event.flags, event.from),
+            (1, dispenser),
+            "lit by the dispenser"
+        );
         event.cancelled = true;
     }
 }

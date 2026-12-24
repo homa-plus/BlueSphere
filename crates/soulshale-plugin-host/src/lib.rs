@@ -80,7 +80,7 @@ pub use commands::{Arg, ArgValue, CommandNode, CommandTree, SUGGEST_PREFIX, Send
 pub use density::PluginDensity;
 pub use entity_views::EntityView;
 pub use events::{
-    BatchTaker, ChatLine, ChatRenderer, ConfiguringPlayer, DamageReductions, DeathSound,
+    BatchTaker, ChatLine, ChatRenderer, ConfiguringPlayer, DamageReductions, DamagedBy, DeathSound,
     EntityDying, EventWorlds, GameEvent, InteractTarget, LoginOutcome, NewText, OfferedPack,
     PingStatus, PlaceFacts, PlayerDeath, RespawnPlace, TextDecision, Victim, check_resource_pack,
 };
@@ -585,6 +585,9 @@ static HOSTS: CheckedRwLock<Vec<Weak<Inner>>> = CheckedRwLock::new("host.hosts",
 /// host.
 static LOADED: CheckedMutex<Vec<PathBuf>> = CheckedMutex::new("host.loaded", Vec::new());
 
+/// Whether [`PluginHost::load_linked`] ran in this process.
+static LINKED: AtomicBool = AtomicBool::new(false);
+
 impl Inner {
     /// The host and plugin of a plugin id from a C call.
     pub(crate) fn resolve(id: abi::PluginId) -> Option<(Arc<Inner>, Arc<Plugin>)> {
@@ -903,9 +906,15 @@ impl PluginHost {
 
     /// Loads a plugin that is linked into this program instead of a library of its own, by its
     /// entry function and the text of its `plugin.toml` (tests of the server's side with a
-    /// plugin written with the SDK).
+    /// plugin written with the SDK). Once per process: the SDK's statics keep the first host
+    /// and plugin id, so another plugin would register with those.
     #[doc(hidden)]
     pub fn load_linked(&self, manifest: &str, entry: abi::EntryFn) -> Result<(), String> {
+        if LINKED.swap(true, Ordering::AcqRel) {
+            return Err("this process loaded a linked plugin before: \
+                        a test with one needs a process of its own"
+                .to_owned());
+        }
         let package = loader::Package {
             path: self.inner.dir.clone(),
             manifest: loader::Manifest::parse(manifest)?,
