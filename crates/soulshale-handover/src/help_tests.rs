@@ -304,7 +304,8 @@ fn a_host_call_that_waits_for_its_open_world_runs_the_takers_call() {
                 std::thread::yield_now();
             }
             let host_call = crate::back();
-            slot.call(false, |w, _| w.push("host call")).expect("its own world");
+            slot.call(false, |w, _| w.push("host call"))
+                .expect("its own world");
             drop(host_call);
         });
     });

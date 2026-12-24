@@ -450,7 +450,10 @@ fn or_published(
             // chunk this generator code makes, or keeps it from this thread: the player as its
             // world published it last.
             let why = refusal_of(&e);
-            let own = matches!(why, Some(Refused::Reentrant | Refused::Generator | Refused::Kept));
+            let own = matches!(
+                why,
+                Some(Refused::Reentrant | Refused::Generator | Refused::Kept)
+            );
             last_tick(ctx, subject, f)
                 .or_else(|| published(ctx, subject, f, own))
                 .unwrap_or_else(|| {

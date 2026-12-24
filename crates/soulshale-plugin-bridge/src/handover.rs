@@ -252,9 +252,7 @@ fn open_again(slots: &[std::sync::Arc<WorldSlot>], f: &mut dyn FnMut()) {
     let mut ran = false;
     let opened = first.handover.call(false, |world, whole| {
         ran = true;
-        first
-            .handover
-            .open(world, whole, || open_again(rest, f));
+        first.handover.open(world, whole, || open_again(rest, f));
     });
     if opened.is_err() && !ran {
         open_again(rest, f);

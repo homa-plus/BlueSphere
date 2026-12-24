@@ -424,8 +424,9 @@ pub fn back() -> Back {
     let was_taken = shuts
         && local(|l| {
             let gate = l.gate.borrow();
-            gate.as_ref()
-                .is_some_and(|g| g.used.load(Ordering::Relaxed) && g.used.swap(false, Ordering::Relaxed))
+            gate.as_ref().is_some_and(|g| {
+                g.used.load(Ordering::Relaxed) && g.used.swap(false, Ordering::Relaxed)
+            })
         }) == Some(true);
     Back {
         shuts,

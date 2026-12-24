@@ -603,7 +603,9 @@ version shows its section.
   `createEntity`), for example more health. Before, that failed (with the next Open Bukkit Layer).
 - **The server no longer hangs when a plugin's event handler waits for one of the plugin's own
   threads.** With LevelledMobs, many mobs spawning at once could stop the server until the watchdog
-  ended it after 60 seconds.
+  ended it after 60 seconds. The same goes for a handler that waits while a player joins, and for one
+  that runs because the plugin itself caused the event. If such a wait can never end, the call of
+  the plugin's thread fails after 10 seconds and the server goes on.
 
 ### Tunnel
 
