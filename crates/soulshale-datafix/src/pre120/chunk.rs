@@ -291,6 +291,7 @@ fn remap_status(root: &mut Compound) {
 }
 
 pub(super) use crate::ensure_namespaced;
+pub(super) use structures::template_renames_of;
 
 /// A refusal of the chunk.
 fn refuse(what: impl Into<String>) -> Refusal {

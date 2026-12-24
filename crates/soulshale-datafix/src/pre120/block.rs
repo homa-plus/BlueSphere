@@ -69,8 +69,8 @@ fn renames(key: i32) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-/// `RenamedCoralFix.RENAMED_IDS` (1480).
-const CORAL: &[(&str, &str)] = &[
+/// `RenamedCoralFix.RENAMED_IDS` (1480), of blocks and items.
+pub(super) const CORAL: &[(&str, &str)] = &[
     ("minecraft:blue_coral", "minecraft:tube_coral_block"),
     ("minecraft:pink_coral", "minecraft:brain_coral_block"),
     ("minecraft:purple_coral", "minecraft:bubble_coral_block"),
@@ -94,7 +94,7 @@ const CORAL: &[(&str, &str)] = &[
 ];
 
 /// `EntityTheRenameningFix.RENAMED_BLOCKS` (1510).
-const RENAMENING: &[(&str, &str)] = &[
+pub(super) const RENAMENING: &[(&str, &str)] = &[
     ("minecraft:portal", "minecraft:nether_portal"),
     ("minecraft:oak_bark", "minecraft:oak_wood"),
     ("minecraft:spruce_bark", "minecraft:spruce_wood"),

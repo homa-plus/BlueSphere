@@ -24,9 +24,8 @@ pub(super) fn huge_page_memory() -> Option<u64> {
 
 #[cfg(not(any(target_os = "macos", windows)))]
 pub(super) fn process() -> ProcessStats {
-    let mut stats = std::fs::read_to_string("/proc/self/status")
-        .map(|s| parse_status(&s))
-        .unwrap_or_default();
+    let mut stats =
+        std::fs::read_to_string("/proc/self/status").map_or_default(|s| parse_status(&s));
     let ticks = clock_ticks_per_second();
     stats.cpu_seconds = std::fs::read_to_string("/proc/self/stat")
         .ok()

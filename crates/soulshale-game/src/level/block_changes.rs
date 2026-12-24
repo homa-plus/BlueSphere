@@ -133,6 +133,9 @@ impl Level {
         limit: i32,
     ) {
         let new_block = state.block();
+        let shapes = flags & update::KNOWN_SHAPE == 0 && limit > 0;
+        let physics = shapes && self.wants_hook(crate::hooks::EventKind::BlockPhysics);
+        let mut passed = None;
         if flags & update::CLIENTS != 0 {
             self.send_block_updated(pos);
             if old.collision_shape() != state.collision_shape() {
@@ -140,18 +143,35 @@ impl Level {
             }
         }
         if flags & update::NEIGHBORS != 0 {
-            self.update_neighbors_at(pos, old.block());
-            if Self::has_analog_output(state) {
+            let analog = Self::has_analog_output(state);
+            // Nothing happens between the neighbours' physics events and the block's own.
+            if physics
+                && !analog
+                && flags & update::NO_OWN_EVENT == 0
+                && !old.is(soulshale_data::block::ids::REDSTONE_WIRE)
+                && self.updates_idle()
+            {
+                let own = crate::hooks::PhysicsEntry {
+                    pos,
+                    state,
+                    source: pos,
+                    cancelled: false,
+                };
+                passed = self.update_neighbors_with_own(own, old.block());
+            } else {
+                self.update_neighbors_at(pos, old.block());
+            }
+            if analog {
                 self.update_neighbour_for_output_signal(pos, new_block);
             }
         }
-        if flags & update::KNOWN_SHAPE == 0 && limit > 0 {
+        if shapes {
             let own = update::LEND | update::NO_OWN_EVENT;
             let neighbour_flags = flags & !(update::NEIGHBORS | update::SUPPRESS_DROPS | own);
             self.update_indirect_neighbour_shapes(old, pos, neighbour_flags, limit - 1);
-            if !self.wants_hook(crate::hooks::EventKind::BlockPhysics)
-                || block::hook_events::changed(self, pos, old, state, flags)
-            {
+            if passed.unwrap_or_else(|| {
+                !physics || block::hook_events::changed(self, pos, old, state, flags)
+            }) {
                 self.update_neighbour_shapes(state, pos, neighbour_flags, limit - 1);
                 self.update_indirect_neighbour_shapes(state, pos, neighbour_flags, limit - 1);
             }

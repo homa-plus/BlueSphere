@@ -301,13 +301,18 @@ impl Digging {
         if ctx.actor.game_mode == GameMode::Spectator {
             return false;
         }
-        if !ctx.interact_event(crate::hooks::codes::interact::USE_ITEM, hand, None) {
+        let y_rot = soulshale_base::math::wrap_degrees_f(y_rot);
+        let x_rot = soulshale_base::math::wrap_degrees_f(x_rot);
+        let click = crate::hooks::Click {
+            cancelled: self.follows_refused_item(ctx, hand, (y_rot, x_rot)),
+            refused: 0,
+        };
+        let click = ctx.interact_event(crate::hooks::codes::interact::USE_ITEM, hand, None, click);
+        if click.cancelled {
             // A plugin cancelled the use: nothing uses the item.
             self.plugin_denied = true;
             return true;
         }
-        let y_rot = soulshale_base::math::wrap_degrees_f(y_rot);
-        let x_rot = soulshale_base::math::wrap_degrees_f(x_rot);
         match item_use::use_item(ctx, hand, y_rot, x_rot) {
             None => false,
             Some(item_use::UseAir::Done(result)) => {

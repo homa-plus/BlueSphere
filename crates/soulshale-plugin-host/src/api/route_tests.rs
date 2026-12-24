@@ -244,6 +244,10 @@ impl ServerHost for Server {
         Some(self)
     }
 
+    fn tick_time_left(&self, _: WorldHandle, own: bool) -> std::result::Result<u64, abi::Status> {
+        Ok(if own { 1 } else { 2 })
+    }
+
     fn request_chunk(
         &self,
         request: crate::ChunkRequest<'_>,
@@ -1490,3 +1494,6 @@ mod applied;
 
 #[path = "route_tests/chunk_holds.rs"]
 mod chunk_holds;
+
+#[path = "route_tests/tick_time_left.rs"]
+mod tick_time_left;

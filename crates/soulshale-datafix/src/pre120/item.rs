@@ -25,6 +25,7 @@ pub(super) fn item(tag: &mut Tag, cx: Ctx) {
 }
 
 pub(super) use crate::ensure_namespaced;
+pub(super) use fixes::attribute_name;
 
 /// Namespaces an id in place.
 fn namespace(id: &mut String) {
@@ -93,7 +94,7 @@ fn step(c: &mut Compound, key: i32) {
         2679_0.. => crate::legacy::item(c, key),
         _ => {
             if let Some(Tag::String(id)) = c.get_mut("id")
-                && let Some(new) = renames::renamed(id, renames::renames(key))
+                && let Some(new) = renames::renamed(id, key)
             {
                 new.clone_into(id);
             }

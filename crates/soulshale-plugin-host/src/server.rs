@@ -40,6 +40,17 @@ pub trait ServerHost: api::Server {
     fn take_fake_packet(&self, _player: u128) -> Result<Option<Vec<u8>>, soulshale_abi::Status> {
         Err(soulshale_abi::status::UNSUPPORTED)
     }
+    /// The nanoseconds a callback should use at most from now on in the tick of `world`
+    /// (`soulshale.worlds` 1.22 `tick_time_left`). `own`: it is a callback of that world; one
+    /// without a world gets `WRONG_OWNER` unless it runs on the server's tick thread. Must not
+    /// wait.
+    fn tick_time_left(
+        &self,
+        _world: soulshale_abi::WorldHandle,
+        _own: bool,
+    ) -> Result<u64, soulshale_abi::Status> {
+        Err(soulshale_abi::status::UNSUPPORTED)
+    }
     /// How a thread reaches a world it does not own (way H); `None` while the server offers
     /// none (such calls answer `WRONG_OWNER`).
     fn handover(&self) -> Option<&dyn Handover> {

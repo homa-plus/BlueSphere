@@ -26,6 +26,7 @@ Paper and Spigot plugins run too: see [Paper and Spigot plugins](#paper-and-spig
 | [Scheduler](plugins-scheduler.md) | Tasks on owners, periodic and background tasks. |
 | [Packets](plugins-packets.md) | Packet listeners, sending packets, plugin channels, services off the tick (voice, web), transactions, anti-cheat checks. |
 | [Providers and services](plugins-providers.md) | Chunk generators, populators, the permission provider, the standard contracts (placeholders, economy, groups, protection), services between plugins. |
+| [Functions other plugins call](plugins-calls.md) | Offering functions to plugins of every kind and calling theirs, open or restricted; what server owners allow. |
 | [C plugins](plugins-c.md) | Writing a plugin in C (or any language with a C interface). |
 | [Coming from Paper](plugins-paper.md) | Paper's API and its counterparts here. |
 | [Moving to SDK 2.0](plugins-sdk-2.md) | What to change when a Rust plugin is rebuilt with version 2.0 of the SDK. |
@@ -34,7 +35,7 @@ Paper and Spigot plugins run too: see [Paper and Spigot plugins](#paper-and-spig
 
 Examples, each about one topic, are in [`examples/`](../examples): `hello` (the smallest
 plugin), `commands`, `protect`, `shop-menu`, `world-edit`, `npc`, `generator`, `packets`,
-`anticheat`, `service` and `c-plugin`.
+`anticheat`, `service`, `shop-api` and `shop-client` (functions other plugins call) and `c-plugin`.
 
 To share a plugin, see [Publishing your plugin](#publishing-your-plugin).
 

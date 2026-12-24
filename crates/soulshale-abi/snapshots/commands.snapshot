@@ -1,4 +1,4 @@
-abi 1.11
+abi 1.12
 type CommandFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,invocation:*constCommandInvocation,result:*muti32,)->Status
 type SuggestFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constSuggestRequest,sink:*constListSink<Str>,)->Status
 const node::LITERAL: u32 = 0
@@ -135,7 +135,7 @@ struct SuggestRequest size=72 align=8
   yaw: f32 @52
   pitch: f32 @56
   start: *mutu32 @64
-struct Commands size=152 align=8
+struct Commands size=160 align=8
   add(plugin:PluginId,spec:In<CommandSpec>) [host] @8
   run_console(plugin:PluginId,line:Str) [global] @16
   update(plugin:PluginId,player:Uuid) [global] @24
@@ -154,3 +154,4 @@ struct Commands size=152 align=8
   release_answer(plugin:PluginId,hold:u64) [global] @128
   permission_state(plugin:PluginId,player:Uuid,node:Str)->u32 [host] @136
   taken_commands(plugin:PluginId)->Each<TakenCommand> [host] @144
+  permissions_changed(plugin:PluginId,player:Opt<Uuid>,commands:Bool) [host] @152

@@ -66,6 +66,12 @@ impl Server {
         if let Some(id) = command.strip_prefix("soulshale plugin reload ")
             && !blocked
         {
+            // The new build of a plugin that failed at the start may be the first that runs.
+            if self.config.server.plugins.development {
+                let mut worlds = lent::LentWorlds::new(self);
+                soulshale_plugin_host::GlobalWorlds::lend(&mut worlds);
+                worlds.attach_plugins();
+            }
             match self.global.plugin.plugins.reload(id.trim()) {
                 Ok(()) => {}
                 Err(e) => log::warn!("Reloading plugin {} failed: {e}", id.trim()),
