@@ -8245,6 +8245,25 @@ static SoulStatus conf_call_Trim_busy(ConfCall *c, const void *table) {
     return conf_done(c, t->busy(c->plugin, out));
 }
 
+static SoulStatus conf_call_Trim_remove_chosen(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStr a2;
+    a2 = conf_str(c);
+    SoulItems_i64 a3;
+    { int64_t *e5 = (int64_t *)conf_alloc(c, 1 * sizeof *e5);
+    e5[0] = (int64_t)conf_int(c, sizeof(int64_t));
+    a3.ptr = e5; a3.len = conf_count(c, 1); }
+    SoulItemsMut_u32 a4;
+    { uint32_t *e9 = (uint32_t *)conf_alloc(c, 4 * sizeof *e9);
+    a4.ptr = e9; a4.len = conf_count(c, 4); }
+    struct { SoulTrimRemoved v; uint8_t canary[CONF_CANARY]; } o;
+    SoulTrimRemoved *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_SIZED);
+    return conf_done(c, t->remove_chosen(c->plugin, a1, a2, a3, a4, out));
+}
+
 static SoulStatus conf_call_Services_placeholder_register(ConfCall *c, const void *table) {
     const SoulServices *t = (const SoulServices *)table;
     const SoulPlaceholderSpec *a1;
@@ -9425,6 +9444,7 @@ static const ConfFunction conf_functions[] = {
     {30, "restore", offsetof(SoulTrim, restore), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_restore},
     {30, "backup", offsetof(SoulTrim, backup), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Trim_backup},
     {30, "busy", offsetof(SoulTrim, busy), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, 0, conf_call_Trim_busy},
+    {30, "remove_chosen", offsetof(SoulTrim, remove_chosen), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_remove_chosen},
     {31, "placeholder_register", offsetof(SoulServices, placeholder_register), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Services_placeholder_register},
     {31, "placeholder_unregister", offsetof(SoulServices, placeholder_unregister), CONF_TIER_COMMON, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Services_placeholder_unregister},
     {31, "placeholder_resolve", offsetof(SoulServices, placeholder_resolve), CONF_TIER_COMMON, CONF_OWNER_HOST, CONF_F_STR_IN | CONF_F_STR_OUT, conf_call_Services_placeholder_resolve},

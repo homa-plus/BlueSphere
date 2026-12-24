@@ -17806,7 +17806,7 @@ struct SoulStructures {
 /* Tier: extension. */
 #define SOUL_TRIM_NAME "soulshale.trim"
 #define SOUL_TRIM_MAJOR 1
-#define SOUL_TRIM_MINOR 0
+#define SOUL_TRIM_MINOR 1
 struct SoulTrim {
     uint32_t size;
     uint16_t major;
@@ -17848,7 +17848,10 @@ struct SoulTrim {
      */
     SoulStatus (*poi_places)(SoulPluginId plugin, SoulWorldHandle world, int32_t x, int32_t z, int32_t protect_radius, const SoulListSink_TrimArea *out);
     /**
-     * Makes a new trim in the world's undo store and writes its id.
+     * Makes a new trim in the world's undo store and writes its id. It belongs to the
+     * plugin: for any other plugin it is not in `Trim::runs` and every function answers
+     * `status::NOT_FOUND`. Trims of servers before 1.1 belong to nobody and are
+     * everybody's.
      */
     SoulStatus (*run_create)(SoulPluginId plugin, SoulWorldHandle world, SoulStrBuf *out);
     /**
@@ -17866,7 +17869,7 @@ struct SoulTrim {
     SoulStatus (*run_read)(SoulPluginId plugin, SoulWorldHandle world, SoulStr run, const SoulByteSink *out);
     /**
      * Replaces a trim's `run.json` atomically with a JSON object (at most 64 MiB); the
-     * server keeps its own keys in it (`format`). `status::INVALID_ARGUMENT` for anything
+     * server keeps its own keys in it (`format`, `plugin`). `status::INVALID_ARGUMENT` for anything
      * but a JSON object.
      */
     SoulStatus (*run_write)(SoulPluginId plugin, SoulWorldHandle world, SoulStr run, SoulBytes json);
@@ -17892,7 +17895,8 @@ struct SoulTrim {
     SoulStatus (*undo_files)(SoulPluginId plugin, SoulWorldHandle world, SoulStr run, uint32_t *out);
     /**
      * Puts back the chunks of undo file `index` of trim `run` where the world holds none
-     * now, on the world's owner, where they are not loaded and have no player near.
+     * now, on the world's owner, where they are not loaded and have no player near. Each
+     * comes back once: the file does not hold it any more afterwards.
      * `status::ERROR` when the world's format changed since the trim.
      */
     SoulStatus (*restore)(SoulPluginId plugin, SoulWorldHandle world, SoulStr run, uint32_t index, SoulTrimRestored *out);
@@ -17907,6 +17911,27 @@ struct SoulTrim {
      * Whether the last ticks used most of their time: a trim waits then.
      */
     SoulStatus (*busy)(SoulPluginId plugin, SoulBool *out);
+    /**
+     * Since 1.1. Removes `chunks` (packed as in `Trim::remove`, all of one region, at most
+     * 1024) into trim `run` because an operator chose them, whatever they hold: buildings,
+     * containers, entities of players. Loaded chunks no ticket keeps are saved and unloaded
+     * first; then the chunk, entity and POI records go as in `Trim::remove`, into the
+     * undo store before anything is deleted.
+     *
+     * `results` (as many as `chunks`) gets a `trim_keep` for each chunk:
+     * `trim_keep::NONE` when it was removed, else `trim_keep::PLAYER` (within the view
+     * distance and two chunks), `trim_keep::LOADED`, `trim_keep::CHANGED`,
+     * `trim_keep::MISSING` or `trim_keep::UNREADABLE`. It has no meaning when
+     * `TrimRemoved::gone` is set: the chunks may be in the world, in the undo store or in
+     * both.
+     *
+     * The server asks nobody: a command that calls this needs a permission of its own and a
+     * confirmation that shows the number of chunks. Beds, last positions of players, lit
+     * portals and lodestones are not protected (`Trim::places`, `Trim::poi_places` name
+     * them). `status::INVALID_ARGUMENT` as for `Trim::remove`, and for a chunk named
+     * twice or `results` of another length.
+     */
+    SoulStatus (*remove_chosen)(SoulPluginId plugin, SoulWorldHandle world, SoulStr run, SoulItems_i64 chunks, SoulItemsMut_u32 results, SoulTrimRemoved *out);
 };
 
 /**
@@ -20761,6 +20786,9 @@ struct SoulInterop {
 #define SOUL_TRIM_KEEP_PLAYER 6u
 #define SOUL_TRIM_KEEP_UNKNOWN_DATA 7u
 #define SOUL_TRIM_KEEP_UNREADABLE 8u
+#define SOUL_TRIM_KEEP_LOADED 9u
+#define SOUL_TRIM_KEEP_CHANGED 10u
+#define SOUL_TRIM_KEEP_MISSING 11u
 
 /**
  * The record folders of a dimension (`Trim::regions`).
