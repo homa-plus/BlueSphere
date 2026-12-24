@@ -1003,6 +1003,16 @@ impl PluginHost {
             .collect()
     }
 
+    /// Whether the plugin `id` runs and hosts plugins (`set_hosted_plugins`).
+    pub fn hosts_plugins(&self, id: &str) -> bool {
+        let Some(plugin) = self.inner.native(id).filter(|p| p.runs()) else {
+            return false;
+        };
+        let hosted = self.inner.hosted.read();
+        let hosted = hosted.unwrap_or_else(PoisonError::into_inner);
+        hosted.iter().any(|(host, _)| *host == plugin.local)
+    }
+
     /// Whether an enabled plugin holds an empty server awake right now
     /// (`lifecycle.keep_awake`, work in progress that a sleep would interrupt).
     pub fn holds_awake(&self) -> bool {
@@ -1201,6 +1211,22 @@ impl PluginHost {
         let info = entry::open(&copy, &package.manifest, self.inner.settings.data_version)?;
         self.keep_package(&package);
         self.replace(&old, &package, info)
+    }
+
+    /// Enables a plugin loaded with [`Self::load_linked`] on a running server, as the end of
+    /// [`Self::turn_on`] does.
+    #[doc(hidden)]
+    pub fn enable_linked(&self, id: &str, worlds: &mut dyn GlobalWorlds) -> Switched {
+        let Some(plugin) = self.inner.native(id) else {
+            return Switched::Failed("no such plugin".to_owned());
+        };
+        let package = loader::Package {
+            path: self.inner.dir.clone(),
+            manifest: plugin.manifest.clone(),
+            library: PathBuf::new(),
+            sha256: String::new(),
+        };
+        self.finish_start(Ok(plugin), &package, worlds)
     }
 
     /// [`Self::reload`] of a plugin that is linked into this program ([`Self::load_linked`]):

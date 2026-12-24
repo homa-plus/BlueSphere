@@ -582,7 +582,7 @@ impl ServerWorld {
                 // The world of the death decides, not this one: `keep_inventory` may differ.
                 let died_in = global.world.values(traveller.from);
                 let keep = died_in.rules.bool(Rule::KEEP_INVENTORY);
-                if traveller.asked || global.world.level.java_plugins() {
+                if traveller.asked || crate::plugins::java_plugins(global) {
                     data.restore_all_but_inventory(keep);
                 } else {
                     data.restore_after_death(keep);
@@ -680,7 +680,7 @@ impl ServerWorld {
                 // `isChangingDimension` until the client accepts the teleport below.
                 data.connection
                     .movement
-                    .start_changing_dimension(global.world.level.java_plugins());
+                    .start_changing_dimension(crate::plugins::java_plugins(global));
                 let portal = &mut data.survival.portal;
                 let main_to = main_dimension(global, self.id);
                 let to_nether = main_to == Some(names::dimension::THE_NETHER);
