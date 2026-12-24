@@ -3,7 +3,8 @@
 
 use super::earlier::{Earlier, SpanLimits, keyed, method_change, step_value};
 use super::{
-    BASE_RUNS, Better, RESULTS, SCENARIOS, baseline, comparison_base, metrics_of, storm_invalid,
+    BASE_RUNS, Better, RESULTS, SCENARIOS, baseline, comparison_base, judged, metrics_of,
+    storm_invalid,
 };
 use super::{noise_floor, unreliable};
 use crate::Result;
@@ -610,8 +611,15 @@ fn result(
             return;
         }
     }
-    let new = r["headline"].as_f64();
-    let base = old["headline"]
+    if name == "weak" {
+        println!(
+            "gate: {at}: slowest tick of each run {} ms, MSPT p99 {} ms",
+            r["repeats"].get("headlines").unwrap_or(&r["headline"]),
+            judged(scenario, r)
+        );
+    }
+    let new = judged(scenario, r).as_f64();
+    let base = judged(scenario, old)
         .as_f64()
         .filter(|_| !unchecked_profile(server, old));
     let band = limits.band(name);
@@ -1057,8 +1065,8 @@ fn known_limits_are_reported_but_only_their_own_finding_is_excepted() {
     let small = json!({"profile": "1c1g"});
     let spread = json!({"status": "ok", "limits": small, "headline": 8.52, "profile": "balanced",
     "repeats": {"deviation_percent": 36.74}, "steps": [
-        {"target": 1, "players": 1, "movement": "straight:sprint"},
-        {"target": 1, "players": 1, "movement": "straight:10"}
+        {"target": 1, "players": 1, "movement": "straight:sprint", "mspt": {"p99": 5.2}},
+        {"target": 1, "players": 1, "movement": "straight:10", "mspt": {"p99": 5.9}}
     ]});
     assert_eq!(
         findings("weak", "soulshale-paper", &spread, &spread),
@@ -1068,9 +1076,12 @@ fn known_limits_are_reported_but_only_their_own_finding_is_excepted() {
     let mut other = spread.clone();
     other["limits"]["profile"] = json!("4c8g");
     assert_eq!(findings("weak", "soulshale-paper", &other, &other), (0, 1));
-    // The spread is excepted, a change beyond the band is not.
+    // The spread is excepted, a change of the p99 beyond the band is not. The slowest tick has
+    // no band, `regressions` judges it.
     let mut moved = spread.clone();
     moved["headline"] = json!(20.0);
+    assert_eq!(findings("weak", "soulshale-paper", &moved, &spread), (1, 0));
+    moved["steps"][1]["mspt"]["p99"] = json!(9.0);
     assert_eq!(findings("weak", "soulshale-paper", &moved, &spread), (1, 1));
 
     let step = |target: u64, stopped: bool| {
@@ -1167,4 +1178,30 @@ fn reloads_are_judged_by_the_span_and_other_methods_are_not_compared() {
             .any(|f| f.contains("the measuring method changed on")),
         "{few:?}"
     );
+}
+
+#[test]
+fn weak_is_red_for_a_tick_that_comes_back_and_for_slower_ticks() {
+    use serde_json::json;
+
+    let limits = limits(&crate::repo_root()).unwrap();
+    let findings = |slowest: f64, p99: f64| {
+        let history: Vec<Value> = [8.5, 8.0, 9.0]
+            .map(|max| {
+                json!({"date": "20261223T020005Z", "baseline": "b",
+                    "headline": {"weak": {"soulshale": max}},
+                    "metrics": {"weak": {"soulshale": {"mspt_p99": 6.0}}}})
+            })
+            .to_vec();
+        let run = json!({"date": "20261224T020005Z", "hardware": {"baseline": "b"},
+            "scenarios": {"weak": {"results": {"soulshale": {"status": "ok", "headline": slowest,
+                "repeats": {"p99": [p99, p99, p99]}}}}}});
+        let mut findings = Vec::new();
+        let earlier = Earlier::new(Vec::new(), &run);
+        regressions(&limits, &run, (&history, &earlier), None, &mut findings);
+        findings.len()
+    };
+    assert_eq!(findings(11.0, 6.4), 0);
+    assert_eq!(findings(20.0, 6.0), 1);
+    assert_eq!(findings(9.0, 7.0), 1);
 }
