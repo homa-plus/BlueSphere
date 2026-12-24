@@ -313,7 +313,8 @@ impl PlayerHurt {
             HurtStage::Damage(damage) => {
                 if let Some(amount) = *damage {
                     let level = world.read().level;
-                    let by = crate::hooks::DamagedBy::of(&self.source, self.attackers, level);
+                    let state_at = |at| level.map(|l| l.block(at));
+                    let by = crate::hooks::DamagedBy::of(&self.source, self.attackers, state_at);
                     *damage = hooks.entity_damage(
                         world,
                         uuid,

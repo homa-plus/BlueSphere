@@ -328,16 +328,16 @@ pub struct DamagedBy {
 }
 
 impl DamagedBy {
-    /// What `source` names, with the UUIDs of its entities; `level` has the block.
+    /// What `source` names, with the UUIDs of its entities; `state_at` reads the block, where the
+    /// blocks are at hand.
     pub fn of(
         source: &crate::state::damage::DamageSource,
         (attacker, direct): (Option<u128>, Option<u128>),
-        level: Option<&crate::state::Level>,
+        state_at: impl FnOnce(BlockPos) -> Option<BlockState>,
     ) -> DamagedBy {
-        let block = source.event_block.map(|b| {
-            let state = b.gone.or_else(|| level.map(|l| l.block(b.pos)));
-            (b.pos, state)
-        });
+        let block = source
+            .event_block
+            .map(|b| (b.pos, b.gone.or_else(|| state_at(b.pos))));
         DamagedBy {
             attacker,
             direct,

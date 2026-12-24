@@ -114,7 +114,8 @@ fn damage_event(
     };
     let (uuid, name) = (e.uuid(), e.kind().name());
     let entities = (uuid_of(source.cause), uuid_of(source.event_direct()));
-    let by = crate::hooks::DamagedBy::of(source, entities, world.read().level);
+    let level = world.read().level;
+    let by = crate::hooks::DamagedBy::of(source, entities, |at| level.map(|l| l.block(at)));
     hooks.entity_damage(
         world,
         uuid,
