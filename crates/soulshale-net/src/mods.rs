@@ -2,7 +2,9 @@
 //! `ClientDebugInfo.appendModInfo`): modded clients send names and properties of their mods, a
 //! Vanilla client an empty list.
 
-use soulshale_protocol::codec::{Reader, write_len, write_str};
+use soulshale_protocol::codec::Reader;
+#[cfg(any(target_os = "linux", test))]
+use soulshale_protocol::codec::{write_len, write_str};
 use soulshale_protocol::types::Identifier;
 use soulshale_protocol::{Error, Result};
 use std::collections::BTreeMap;
@@ -82,7 +84,8 @@ impl ClientMods {
         Ok(())
     }
 
-    /// The list in the payload's form, for the handover to a new process.
+    /// The list in the payload's form, for the handover to a new process (Linux only).
+    #[cfg(any(target_os = "linux", test))]
     pub(crate) fn encode(&self) -> Vec<u8> {
         let mut out = Vec::new();
         write_len(&mut out, self.mods.len());
@@ -98,6 +101,7 @@ impl ClientMods {
     }
 
     /// Reads [`Self::encode`]'s list, which several payloads may have filled.
+    #[cfg(any(target_os = "linux", test))]
     pub(crate) fn decode(data: &[u8]) -> Result<Self> {
         let mut mods = Self::default();
         mods.add(read(&mut Reader::new(data), usize::MAX)?)?;
