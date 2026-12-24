@@ -189,6 +189,7 @@ impl Default for Villager {
             last_gossip_time: 0,
             last_gossip_decay: 0,
             sleeping_pos: None,
+            loaded_asleep: false,
             brain_baby: false,
             acquire_cache: Default::default(),
             bed_cache: Vec::new(),
@@ -871,11 +872,7 @@ pub fn start_sleeping(t: &mut Tick<'_, '_>, bed: BlockPos) -> bool {
         let id = t.id;
         Game::stop_riding(t.ents, t.env, id);
     }
-    let pos = Vec3::new(
-        f64::from(bed.x) + 0.5,
-        f64::from(bed.y) + h + 0.125,
-        f64::from(bed.z) + 0.5,
-    );
+    let pos = pos_in_bed(bed, h);
     if let Some(occupied) = state.with(OCCUPIED, true) {
         t.cx.actions.push(WorldAction::SetBlock(
             bed,
@@ -893,6 +890,15 @@ pub fn start_sleeping(t: &mut Tick<'_, '_>, bed: BlockPos) -> bool {
     e.set_flags(EntityFlags::HAS_IMPULSE, true);
     e.mark_data_dirty();
     true
+}
+
+/// `LivingEntity.setPosToBed` for a bed of this sleep height.
+pub fn pos_in_bed(bed: BlockPos, height: f64) -> Vec3 {
+    Vec3::new(
+        f64::from(bed.x) + 0.5,
+        f64::from(bed.y) + height + 0.125,
+        f64::from(bed.z) + 0.5,
+    )
 }
 
 /// `LivingEntity.stopSleeping`.

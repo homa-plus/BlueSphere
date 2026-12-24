@@ -1,0 +1,3 @@
+tick = 6134
+cause = "Recording 30100/2026-12-22_18-11-16 s3_p1 and s4_p1: its server saved a golem with Slowness without the effect's attribute modifier (`minecraft:effect.slowness`), which Vanilla saves and does not add again on load. In the checkpoint Vanilla's golem walks at full speed, Soulshale's slowed (motion 0.7225 = 0.85 squared). Soulshale saves the modifier now; remove this entry once the recording is gone."
+owner = "test-scenario-developer"
