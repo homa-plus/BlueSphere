@@ -28,6 +28,7 @@ use soulshale_base::random::{
 use soulshale_chunk::slots::{CarverRule, FeatureFactors};
 use soulshale_data::registry::{HolderSetRef, qualify};
 use soulshale_datapack::LoadedPacks;
+use soulshale_platform::thread::lock_briefly;
 
 use crate::Error;
 use crate::feature::MAX_FEATURE_FACTORS;
@@ -372,7 +373,7 @@ pub struct CarverPlans {
 /// The plans by packed source position, per carver list (the list comes from a biome lookup
 /// that may differ between target chunks in rare ties), and how many cuts they hold.
 #[derive(Debug, Default)]
-struct PlanCache {
+pub(crate) struct PlanCache {
     sources: FxHashMap<i64, Vec<PlanEntry>>,
     cuts: usize,
 }
@@ -383,7 +384,7 @@ impl CarverPlans {
     /// Chunks (on each axis) from the chunk being carved within which sources stay.
     const KEEP_RANGE: i32 = SOURCE_RANGE + 4;
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, PlanCache> {
+    pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, PlanCache> {
         self.plans.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -416,7 +417,8 @@ impl CarverPlans {
         context: &WorldGenerationContext,
     ) -> Option<Arc<CarverPlan>> {
         let key = source.as_long();
-        if let Some(entries) = self.lock().sources.get(&key)
+        if let Some(cache) = lock_briefly(&self.plans)
+            && let Some(entries) = cache.sources.get(&key)
             && let Some((_, plan)) = entries.iter().find(|(ids, _)| **ids == *carvers)
         {
             return plan.clone();
@@ -434,7 +436,9 @@ impl CarverPlans {
         plan.cuts.shrink_to_fit();
         let cuts = plan.cuts.len();
         let plan = (!random.drew_gaussian).then(|| Arc::new(plan));
-        let mut cache = self.lock();
+        let Some(mut cache) = lock_briefly(&self.plans) else {
+            return plan;
+        };
         if cache.cuts + cuts > Self::MAX_CUTS {
             let near = |key: &i64| {
                 let pos = ChunkPos::from_long(*key);

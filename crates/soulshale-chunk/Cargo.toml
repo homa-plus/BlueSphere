@@ -12,6 +12,7 @@ publish = false
 
 [dependencies]
 soulshale-base.workspace = true
+soulshale-platform.workspace = true
 soulshale-data.workspace = true
 lz4_flex.workspace = true
 zstd.workspace = true

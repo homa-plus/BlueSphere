@@ -53,6 +53,8 @@ mod memo;
 mod neighbours;
 pub mod regions;
 mod retrogen;
+#[cfg(test)]
+mod shared_cache_tests;
 pub use column::NoiseColumn;
 pub use flat::FlatSettings;
 use flat::FlatTerrain;

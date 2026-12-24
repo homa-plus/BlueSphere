@@ -6,10 +6,11 @@
 
 use soulshale_base::jcast;
 use std::fmt;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
 use rustc_hash::FxHashMap;
 use serde_json::Value;
+use soulshale_platform::thread::lock_briefly;
 
 use super::rtree::{RTree, RankSearch};
 use crate::Error;
@@ -235,18 +236,18 @@ pub(crate) fn distance(space: &[Parameter; 7], target: &[i64; 7]) -> i64 {
 /// (hint, result) pairs: neighbouring chunks query the columns in the same order and mostly
 /// repeat them. Sharded so threads rarely meet; a full shard is cleared.
 pub struct ClimateCache {
-    shards: Box<[Mutex<ClimateShard>]>,
+    pub(crate) shards: Box<[Mutex<ClimateShard>]>,
     /// Columns per shard before it is cleared.
     max_per_shard: usize,
 }
 
 /// Climates and recent searches by quart column.
-type ClimateShard = FxHashMap<(i32, i32), ClimateEntry>;
+pub(crate) type ClimateShard = FxHashMap<(i32, i32), ClimateEntry>;
 
 /// A cached column: its climate and its last two searches as `(hint + 1 or 0, result)`
 /// (`u32::MAX` hints mark unused slots).
 #[derive(Clone, Copy)]
-struct ClimateEntry {
+pub(crate) struct ClimateEntry {
     target: TargetPoint,
     searches: [(u32, u32); 2],
 }
@@ -292,11 +293,7 @@ impl ClimateCache {
         let shard = &self.shards[(hash >> 59) as usize % Self::SHARDS];
         let key = (quart_x, quart_z);
         let hint_key = hint_key(hint);
-        let cached = shard
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&key)
-            .copied();
+        let cached = lock_briefly(shard).and_then(|shard| shard.get(&key).copied());
         let target = match cached {
             Some(entry) => {
                 if let Some(&(_, result)) = entry.searches.iter().find(|s| s.0 == hint_key) {
@@ -307,7 +304,9 @@ impl ClimateCache {
             None => sample(),
         };
         let result = search(&target, hint);
-        let mut map = shard.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(mut map) = lock_briefly(shard) else {
+            return result;
+        };
         if map.len() >= self.max_per_shard && !map.contains_key(&key) {
             map.clear();
         }
