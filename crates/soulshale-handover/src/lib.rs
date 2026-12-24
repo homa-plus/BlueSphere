@@ -73,8 +73,8 @@ pub use bell::{
     owner_wait_or_help, owner_wait_or_refuse, thread_token, waker,
 };
 pub use lend::{
-    Back, Owned, Slot, as_generator, as_job, as_part, as_server, away, back, end_leases,
-    generating, withdraw,
+    Back, Owned, Slot, as_event, as_generator, as_job, as_part, as_server, away, back, end_leases,
+    generating, in_event_world, withdraw,
 };
 
 use sync::Duration;

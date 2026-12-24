@@ -482,7 +482,8 @@ pub(crate) fn open_call(
 }
 
 /// [`open_call`] of an event handler of the host `inner`, whose world a step may hold: a taker
-/// gets the view of the step then. Only a plugin with threads of its own gets its worlds
+/// reads there only what the step has not taken out of it, and its writes wait
+/// ([`soulshale_handover::in_event_world`]). Only a plugin with threads of its own gets its worlds
 /// opened, no other thread waits for one while the handler waits for that thread.
 pub(crate) fn open_event(
     inner: &crate::Inner,
@@ -492,7 +493,7 @@ pub(crate) fn open_event(
     if !ctx.plugin.threads.load(Ordering::Relaxed) {
         return call(ctx.as_raw());
     }
-    open_call_on(Some(inner), ctx, call)
+    soulshale_handover::as_event(|| open_call_on(Some(inner), ctx, call))
 }
 
 fn open_call_on(

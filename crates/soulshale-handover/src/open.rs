@@ -38,6 +38,8 @@ pub(super) struct OpenWorld {
     world: AtomicPtr<()>,
     /// Whether it is the whole world, not a view of a step.
     whole: bool,
+    /// Whether an event handler opened it ([`super::as_event`]).
+    event: bool,
     gate: Arc<Gate>,
 }
 
@@ -46,8 +48,8 @@ impl<L: Lend> Slot<L> {
     /// inside `f` ([`away`]) outside host calls ([`back`]), a thread that waits for the world
     /// takes it for its call itself, so plugin code that blocks on such a thread (a Java
     /// plugin waiting for its own threads to end, or for a lock one of them holds) does not
-    /// hang. Inside a hold or a host call it only runs `f`. `whole` as for [`Slot::serve`]: an
-    /// event handler inside a step opens the step's view, not the whole world.
+    /// hang. Inside a hold or a host call it only runs `f`. `whole` as for [`Slot::serve`]; an
+    /// event handler ([`super::as_event`]) never opens the whole world.
     pub fn open<R>(&self, world: &mut L::World<'_>, whole: bool, f: impl FnOnce() -> R) -> R {
         let gate = local(|l| {
             let nested = l.away.get() || l.back.get() > 0 || !l.holds.borrow().is_empty();
@@ -66,11 +68,13 @@ impl<L: Lend> Slot<L> {
         let Some(gate) = gate else {
             return f();
         };
+        let event = local(|l| l.event.get()) == Some(true);
         let mut world = world;
         let address: *mut () = (&raw mut world).cast();
         lock(&self.core.state).open.push(OpenWorld {
             world: AtomicPtr::new(address),
-            whole,
+            whole: whole && !event,
+            event,
             gate,
         });
         local(|l| l.opened.borrow_mut().push(Arc::clone(&self.core)));
@@ -107,9 +111,10 @@ impl<L: Lend> Slot<L> {
                     .compare_exchange(AWAY, TAKEN, Ordering::Acquire, Ordering::Relaxed)
                     .is_ok()
         })?;
-        let (world, lent_whole, gate) = (
+        let (world, lent_whole, event, gate) = (
             open.world.load(Ordering::Relaxed),
             open.whole,
+            open.event,
             Arc::clone(&open.gate),
         );
         if let Some(at) = queued_at {
@@ -119,7 +124,9 @@ impl<L: Lend> Slot<L> {
             }
         }
         drop(state);
-        Some(self.took(world, lent_whole, gate, whole, false))
+        let took = self.took(world, lent_whole, gate, whole, false);
+        took.request.event.store(event, Ordering::Relaxed);
+        Some(took)
     }
 }
 
