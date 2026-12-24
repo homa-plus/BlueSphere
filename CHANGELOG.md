@@ -224,6 +224,8 @@ version shows its section.
 - Items no longer get lost when plugins write the same slot of a player in two events of one action
   (one moves the item away, the next puts another one there). The writes apply in their order, and
   the second event sees what the first one wrote.
+- A plugin's call on its own world is no longer refused now and then (`reason=reentrant`) when several
+  worlds and plugins call each other at the same moment.
 - The server stops cleanly when a native plugin's `disable` waits for a thread of its own that uses
   a world. Before, the stop could hang when a Bukkit plugin was installed too, or with the `vanilla`
   profile. Calls on worlds in `enable` and `disable` work there now as well.
