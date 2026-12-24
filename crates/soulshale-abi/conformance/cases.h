@@ -1806,6 +1806,28 @@ static SoulStatus conf_call_Data_game(ConfCall *c, const void *table) {
     return conf_done(c, t->game(c->plugin, out));
 }
 
+static SoulStatus conf_call_Data_upgrade_nbt(ConfCall *c, const void *table) {
+    const SoulData *t = (const SoulData *)table;
+    uint32_t a1;
+    a1 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    int32_t a2;
+    a2 = (int32_t)conf_int(c, sizeof(int32_t));
+    SoulBytes a3;
+    a3 = conf_bytes(c);
+    const SoulByteSink *out = conf_bytesink(c);
+    return conf_done(c, t->upgrade_nbt(c->plugin, a1, a2, a3, out));
+}
+
+static SoulStatus conf_call_Data_upgrade_biome(ConfCall *c, const void *table) {
+    const SoulData *t = (const SoulData *)table;
+    int32_t a1;
+    a1 = (int32_t)conf_int(c, sizeof(int32_t));
+    SoulStr a2;
+    a2 = conf_str(c);
+    SoulStrBuf *out = conf_strbuf(c);
+    return conf_done(c, t->upgrade_biome(c->plugin, a1, a2, out));
+}
+
 static SoulStatus conf_call_Events_subscribe(ConfCall *c, const void *table) {
     const SoulEvents *t = (const SoulEvents *)table;
     const SoulSubscribeSpec *a1;
@@ -5422,6 +5444,18 @@ static SoulStatus conf_call_Blocks_transform_states(ConfCall *c, const void *tab
     return conf_done(c, t->transform_states(c->plugin, a1, a2, a3, a4));
 }
 
+static SoulStatus conf_call_Blocks_upgrade_state(ConfCall *c, const void *table) {
+    const SoulBlocks *t = (const SoulBlocks *)table;
+    int32_t a1;
+    a1 = (int32_t)conf_int(c, sizeof(int32_t));
+    SoulStr a2;
+    a2 = conf_str(c);
+    struct { SoulBlockState v; uint8_t canary[CONF_CANARY]; } o;
+    SoulBlockState *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->upgrade_state(c->plugin, a1, a2, out));
+}
+
 static SoulStatus conf_call_Chunks_state(ConfCall *c, const void *table) {
     const SoulChunks *t = (const SoulChunks *)table;
     SoulWorldHandle a1;
@@ -8763,6 +8797,8 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {1, "attribute", offsetof(SoulData, attribute), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Data_attribute},
     {1, "modify_registry", offsetof(SoulData, modify_registry), CONF_TIER_CORE, CONF_OWNER_HOST, 0, conf_call_Data_modify_registry},
     {1, "game", offsetof(SoulData, game), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Data_game},
+    {1, "upgrade_nbt", offsetof(SoulData, upgrade_nbt), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_BYTES_OUT, conf_call_Data_upgrade_nbt},
+    {1, "upgrade_biome", offsetof(SoulData, upgrade_biome), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_STR_OUT, conf_call_Data_upgrade_biome},
     {2, "subscribe", offsetof(SoulEvents, subscribe), CONF_TIER_CORE, CONF_OWNER_HOST, 0, conf_call_Events_subscribe},
     {2, "unsubscribe", offsetof(SoulEvents, unsubscribe), CONF_TIER_CORE, CONF_OWNER_HOST, 0, conf_call_Events_unsubscribe},
     {2, "kind_of", offsetof(SoulEvents, kind_of), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Events_kind_of},
@@ -9104,6 +9140,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {11, "update_state", offsetof(SoulBlocks, update_state), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Blocks_update_state},
     {11, "state_outline", offsetof(SoulBlocks, state_outline), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Blocks_state_outline},
     {11, "transform_states", offsetof(SoulBlocks, transform_states), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Blocks_transform_states},
+    {11, "upgrade_state", offsetof(SoulBlocks, upgrade_state), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Blocks_upgrade_state},
     {12, "state", offsetof(SoulChunks, state), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Chunks_state},
     {12, "load", offsetof(SoulChunks, load), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Chunks_load},
     {12, "set_force_loaded", offsetof(SoulChunks, set_force_loaded), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Chunks_set_force_loaded},

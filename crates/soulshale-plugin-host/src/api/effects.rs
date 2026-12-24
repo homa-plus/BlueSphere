@@ -177,6 +177,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "state_shape",
             "state_outline",
             "transform_states",
+            "upgrade_state",
         ],
     ),
     (
@@ -288,6 +289,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "key",
             "key_name",
             "game",
+            "upgrade_nbt",
+            "upgrade_biome",
         ],
     ),
     (

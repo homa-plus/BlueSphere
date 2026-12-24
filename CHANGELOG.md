@@ -428,6 +428,10 @@ version shows its section.
 - Plugins place large structure templates in parts, so the world no longer has to wait for the whole
   template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
   same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
+- Plugins can upgrade what they saved themselves with an older Minecraft version, back to 1.12: block
+  states, biomes, block entities, entities and items from schematics, kits or shops (`DataVersion`
+  in the Rust SDK, plugin ABI `soulshale.blocks` 1.18 and `soulshale.data` 1.9). More in
+  [Data of older versions](docs/plugins-worlds.md#data-of-older-versions).
 - Plugins of every kind can offer functions to each other: a native, a WebAssembly and a Java plugin
   can work together, and each of them can be turned off or reloaded meanwhile (plugin ABI
   `soulshale.interop` 1.0). The Rust SDK has it in `calls`, with the same source for native and
