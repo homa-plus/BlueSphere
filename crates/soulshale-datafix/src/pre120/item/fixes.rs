@@ -424,7 +424,7 @@ const ATTRIBUTES: &[(&str, &str)] = &[
 ];
 
 /// The 2523 name of an attribute (`createRenamerNoNamespace`: exact names only).
-pub(super) fn attribute_name(name: &str) -> Option<&'static str> {
+pub(in crate::pre120) fn attribute_name(name: &str) -> Option<&'static str> {
     ATTRIBUTES
         .iter()
         .find(|(old, _)| *old == name)

@@ -255,6 +255,10 @@ let cancelled = ctx.fire(kind, &payload)?;
 
 Handlers of a plugin event run on the firing context, so they may touch what it owns.
 
+`ctx.publish("economy:paid", data!({ "amount": 5 }))` and `load.on_plugin_event("economy:paid", ..)`
+do the same with named fields, for plugins of every kind, and only the plugin `economy` can publish
+that event: [Functions other plugins call](plugins-calls.md#tell-other-plugins-that-something-happened).
+
 ### Only when somebody listens
 
 Some events are costly to prepare, such as "a player enters a region", which needs work for every

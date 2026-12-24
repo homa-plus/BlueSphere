@@ -1,0 +1,10 @@
+# The package description the server reads before it loads the library.
+id = "shop-client"
+name = "shop-client"
+version = "1.0.0"
+# Plugin API version the plugin needs.
+api = "1.0"
+# Base name of the library: libsoulshale_example_shop_client.so, soulshale_example_shop_client.dll, ...
+library = "soulshale_example_shop_client"
+# Loads after `shop-api` when that is there. It also runs without it.
+soft-depends = ["shop-api"]

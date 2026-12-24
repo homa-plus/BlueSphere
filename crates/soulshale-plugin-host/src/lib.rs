@@ -857,11 +857,7 @@ impl PluginHost {
     /// The loaded packages that are data packs too (`pack.mcmeta` at their root): plugin id
     /// and package (directory or `.soul` file). The server enables them as `plugin/<id>`.
     pub fn data_packs(&self) -> Vec<(String, PathBuf)> {
-        self.inner
-            .data_packs
-            .lock()
-            .map(|p| p.clone())
-            .unwrap_or_default()
+        self.inner.data_packs.lock().map_or_default(|p| p.clone())
     }
 
     /// Lists a package that did not load as disabled, unless it is listed already (its `load`

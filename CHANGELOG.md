@@ -155,8 +155,11 @@ version shows its section.
   [When a name is taken](docs/plugins-commands.md#when-a-name-is-taken).
 - A native plugin that brings a command with the name of a Vanilla command, such as `/tp`, gets the
   name, as on Paper. The server's command stays as `/minecraft:tp`, and functions of data packs keep
-  running it. Before, the plugin's command had no name while `commands.bukkit-commands` was on. That
-  is still so for the commands that run the server, such as `/stop`, `/op` and `/ban`.
+  running it. Before, the plugin's command had no name while `commands.bukkit-commands` was on. This
+  includes `/stop`, `/op` and `/ban`: if a plugin takes `/stop`, let your panel send `minecraft:stop`
+  ([Names plugins take](docs/commands.md#names-plugins-take)).
+- Stopping the Java process of the server jar (SIGTERM, Ctrl-C) stops the server also when a plugin
+  has `/stop` or `commands.blocked` lists it.
 - A native plugin that fails to start no longer keeps the names of its commands from other plugins.
 - `soulshale plugin reload <id>` (development) leaves nothing of the old build behind: its recipes,
   granted permissions, chunk tickets, boss bars and structure templates go before the new build
@@ -413,11 +416,12 @@ version shows its section.
   template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
   same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
 - Plugins of every kind can offer functions to each other: a native, a WebAssembly and a Java plugin
-  can work together, and each of them can be turned off or reloaded meanwhile. This version brings
-  the server's part (plugin ABI `soulshale.interop` 1.0); the plugin SDKs and the layers follow.
-  A WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
+  can work together, and each of them can be turned off or reloaded meanwhile (plugin ABI
+  `soulshale.interop` 1.0). The Rust SDK has it in `calls`, with the same source for native and
+  WebAssembly plugins. The author says for every function whether it is open or restricted. A
+  WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
   console names the command that gives it. More in
-  [Functions other plugins call](docs/plugins-providers.md#functions-other-plugins-call).
+  [Functions other plugins call](docs/plugins-calls.md).
 - Plugins read and change health, food, inventory and other data of every player in more moments, as on
   Paper: when a chest minecart or chest boat opens or closes, when a block drops its items and
   experience, when a player drops an item or takes experience, when a menu closes because its block is

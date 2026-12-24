@@ -48,8 +48,8 @@ jobs:
               plugins=${GITHUB_REPOSITORY##*-}
               [[ "$GITHUB_REF" == refs/heads/main ]]
               # The head of dev or of a release branch release/<version>.
-              git ls-remote "https://github.com/$repo.git" refs/heads/dev 'refs/heads/release/*' \
-                | cut -f1 | grep -qx "$SERVER"
+              heads=$(git ls-remote "https://github.com/$repo.git" refs/heads/dev 'refs/heads/release/*' | cut -f1)
+              grep -qx "$SERVER" <<< "$heads"
               ;;
             *)
               # The server's release dry run checks all packages together.

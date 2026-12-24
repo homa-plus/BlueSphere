@@ -129,9 +129,10 @@ fn template_renames(start: &mut Compound) -> Fix {
     Ok(())
 }
 
-/// The piece id and template renames of a structure id of 1.13.
+/// `ChunkStructuresTemplateRenameFix.RENAMES`: the piece id and its template renames of a
+/// structure id of 1.13.
 #[allow(clippy::type_complexity, reason = "a table")]
-fn template_renames_of(
+pub(in crate::pre120) fn template_renames_of(
     structure: &str,
 ) -> Option<(&'static str, &'static [(&'static str, &'static str)])> {
     Some(match structure {

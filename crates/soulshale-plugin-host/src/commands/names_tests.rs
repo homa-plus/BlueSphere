@@ -104,13 +104,36 @@ fn a_plugin_learns_which_names_it_did_not_get() {
 }
 
 #[test]
-fn the_server_keeps_what_runs_it_while_it_has_the_namespaced_name_too() {
-    let hosted = server("kept");
+fn a_plugin_gets_the_commands_that_run_the_server_until_it_goes() {
+    let hosted = server("stop");
     let first = plugin_named(&hosted.host, "builder", None);
     hosted.command(&first, "stop");
     hosted.command(&first, "op");
-    assert_eq!(taken(&hosted, &first), ["stop  "]);
-    assert_eq!(names(hosted.host.command_trees()), ["op builder"]);
+    assert_eq!(taken(&hosted, &first), [] as [&str; 0]);
+    assert_eq!(losses(&hosted), [] as [&str; 0]);
+    let trees = names(hosted.host.command_trees());
+    assert_eq!(trees, ["stop builder", "op builder"]);
+    assert_eq!(hosted.host.command_owners().get("minecraft:stop"), None);
+
+    hosted.host.inner.unload(&first);
+    assert!(hosted.host.take_commands_rebuild(), "the names go back");
+    assert_eq!(names(hosted.host.command_trees()), [] as [&str; 0]);
+}
+
+/// WebAssembly plugins run as children of their layer: none of them replaces a command of the
+/// server, whether that has its `minecraft:<name>` (`stop`) or not (`op`).
+#[test]
+fn a_child_never_gets_the_commands_that_run_the_server() {
+    let hosted = server("child-stop");
+    let shop = hosted.child("shop");
+    for name in ["stop", "op", "minecraft:stop"] {
+        hosted.command(&shop, name);
+    }
+    let trees = names(hosted.host.command_trees());
+    assert_eq!(
+        trees,
+        ["shop:stop shop", "shop:op shop", "shop:minecraft:stop shop"]
+    );
 }
 
 #[test]

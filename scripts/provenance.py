@@ -330,11 +330,12 @@ def update_ref(root, ref, cache):
     net = ["git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"]
     if not dest.exists():
         print(f"cloning {ref['name']} ...", flush=True)
-        if subprocess.run([*net, "clone", "-q", "--depth", "1", ref["url"], str(dest)]).returncode:
+        if subprocess.run([*net, "clone", "-q", "--depth", "1", ref["url"], str(dest)],
+                          check=False).returncode:
             print(f"warning: {ref['name']} not obtainable, skipped")
         return
     if subprocess.run([*net, "-C", str(dest), "fetch", "-q", "--depth", "1", "origin",
-                       "HEAD"]).returncode:
+                       "HEAD"], check=False).returncode:
         print(f"warning: {ref['name']} not updated, its last state is used")
         return
     git(dest, "reset", "-q", "--hard", "FETCH_HEAD")
@@ -369,7 +370,7 @@ def write_index(path, src, k, modulo, pool):
     files, found = [], []
     names = sorted(source_files(src))
     for name, (_, fps) in zip(names, pool.map(ref_job, [(str(src / n), k, modulo) for n in names],
-                                         chunksize=64)):
+                                         chunksize=64), strict=True):
         found.extend((h, len(files), i) for h, i in fps)
         files.append(name)
     found.sort()
@@ -433,7 +434,7 @@ def ref_indexes(root, policy, cache, extra, max_age):
             updated = True
             if not old:
                 with concurrent.futures.ProcessPoolExecutor() as pool:
-                    for name, src, path in unread:
+                    for _, src, path in unread:
                         if not path.exists():
                             write_index(path, src, k, modulo, pool)
         missing = [n for n, s in states.items() if not s]
