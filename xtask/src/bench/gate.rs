@@ -1295,5 +1295,8 @@ fn one_long_tick_in_any_repeated_run_is_red() {
         ]})
     };
     assert!(long_ticks(&limits, "paths", "soulshale-paper", &paths(2528.8)).is_some());
-    assert_eq!(long_ticks(&limits, "paths", "soulshale-paper", &paths(510.6)), None);
+    assert_eq!(
+        long_ticks(&limits, "paths", "soulshale-paper", &paths(510.6)),
+        None
+    );
 }
