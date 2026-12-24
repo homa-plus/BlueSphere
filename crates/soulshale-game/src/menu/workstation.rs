@@ -722,23 +722,6 @@ impl ContainerView<'_> {
         }
     }
 
-    /// What a grindstone at its place gives for a taken result: experience and its sound.
-    fn grindstone_reward(&mut self, game_data: Option<&soulshale_gamedata::GameData>) {
-        let pos = self.menu.pos;
-        let mut xp = grindstone_experience(game_data, self);
-        if let Some(hooks) = self.level.hooks_for(crate::hooks::EventKind::BlockExp) {
-            xp = super::crafting::block_exp(&*hooks, self, xp);
-        }
-        let at = crate::block::furnace::center(pos);
-        let cause = crate::output::orb_cause(
-            crate::hooks::codes::xp_orb_reason::GRINDSTONE,
-            0,
-            self.menu.player,
-        );
-        self.level.award_experience_by(at, xp, cause);
-        self.level.level_event(None, 1042, pos, 0);
-    }
-
     /// The `onTake` of a workstation's result slot.
     pub(super) fn workstation_take(
         &mut self,
@@ -998,7 +981,7 @@ fn remove_non_curses(e: &Enchanting, mut stack: ItemStack) -> ItemStack {
 }
 
 /// The experience the grindstone gives for its inputs.
-fn grindstone_experience(
+pub(super) fn grindstone_experience(
     data: Option<&soulshale_gamedata::GameData>,
     view: &mut ContainerView<'_>,
 ) -> i32 {
