@@ -65,6 +65,9 @@ version shows its section.
 
 ### Plugins
 
+- **Plugins can be written in C++.** `soulshale.h` used words that C++ reserves, so no C++ compiler
+  took it. In C++ the field `namespace` of `SoulPlaceholderSpec` is now `namespace_`; C plugins build
+  as before. More in [C and C++ plugins](docs/plugins-c.md#c).
 - **Protection plugins see every block a sticky piston pulls.** The event of a retracting piston
   named no blocks. Now it names exactly those that move or break.
 - **Plugins can keep an ender dragon from destroying blocks.** The blocks it flies through come as

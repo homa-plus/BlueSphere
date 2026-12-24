@@ -12985,7 +12985,11 @@ struct SoulPlaceholderSpec {
      * The namespace: 1 to 64 bytes of ASCII letters, digits, `-` and `.`, compared
      * without case (`%<namespace>_<params>%`).
      */
+#ifdef __cplusplus
+    SoulStr namespace_;
+#else
     SoulStr namespace;
+#endif
     /**
      * Passed to `resolve`.
      */
@@ -17538,7 +17542,7 @@ struct SoulStructures {
      * The structure file of a template, gzip compressed as `.nbt` files are, with the
      * server's data version.
      */
-    SoulStatus (*save)(SoulPluginId plugin, uint64_t template, const SoulByteSink *out);
+    SoulStatus (*save)(SoulPluginId plugin, uint64_t template_, const SoulByteSink *out);
     /**
      * The template the server knows by a key, e.g. `minecraft:igloo/top`: one stored with
      * `Structures::store`, one in `generated/` of the main world, then the data packs'
@@ -17563,22 +17567,22 @@ struct SoulStructures {
      * 0.3 to 0.6 µs per block: `Structures::place_begin` places a large template in
      * parts.
      */
-    SoulStatus (*place)(SoulContext *ctx, SoulWorldHandle world, uint64_t template, const SoulPlaceSpec *spec, SoulBool *out);
+    SoulStatus (*place)(SoulContext *ctx, SoulWorldHandle world, uint64_t template_, const SoulPlaceSpec *spec, SoulBool *out);
     /**
      * What a template holds.
      */
-    SoulStatus (*info)(SoulPluginId plugin, uint64_t template, SoulTemplateInfo *out);
+    SoulStatus (*info)(SoulPluginId plugin, uint64_t template_, SoulTemplateInfo *out);
     /**
      * Frees a template's handle.
      */
-    SoulStatus (*release)(SoulPluginId plugin, uint64_t template);
+    SoulStatus (*release)(SoulPluginId plugin, uint64_t template_);
     /**
      * Makes a template the one the server knows by a key (Bukkit's
      * `registerStructure`), for `Structures::find`, `/place template`, structure
      * blocks and jigsaws, until it is forgotten or the server stops; with
      * `store_flag::SAVE` also writes its file. The handle stays the plugin's.
      */
-    SoulStatus (*store)(SoulPluginId plugin, SoulStr key, uint64_t template, uint32_t flags);
+    SoulStatus (*store)(SoulPluginId plugin, SoulStr key, uint64_t template_, uint32_t flags);
     /**
      * The server forgets what it knows by a key (the next `find` reads the files again);
      * with `forget_flag::DELETE` also deletes its file in `generated/`.
@@ -17592,7 +17596,7 @@ struct SoulStructures {
      * world does not change yet. Fails as `Structures::place` does, and with
      * `status::LIMIT` while too many placements are held.
      */
-    SoulStatus (*place_begin)(SoulContext *ctx, SoulWorldHandle world, uint64_t template, const SoulPlaceSpec *spec, uint64_t *out);
+    SoulStatus (*place_begin)(SoulContext *ctx, SoulWorldHandle world, uint64_t template_, const SoulPlaceSpec *spec, uint64_t *out);
     /**
      * Since 1.1. Places the next part of a placement in its world: about `max_blocks`
      * blocks, or entities once the blocks are done. Writes whether the placement is
@@ -17748,7 +17752,7 @@ struct SoulServices {
     /**
      * Removes the plugin's provider of a namespace.
      */
-    SoulStatus (*placeholder_unregister)(SoulPluginId plugin, SoulStr namespace);
+    SoulStatus (*placeholder_unregister)(SoulPluginId plugin, SoulStr namespace_);
     /**
      * Replaces the placeholders in `text` (`%<namespace>_<params>%`, with
      * `placeholder_flag::BRACKETS` `{<namespace>_<params>}`) for `player` (null: none).
@@ -17758,7 +17762,7 @@ struct SoulServices {
     /**
      * The value of one placeholder; `status::NOT_FOUND` when nobody resolves it.
      */
-    SoulStatus (*placeholder_value)(SoulPluginId plugin, SoulStr namespace, SoulStr params, const SoulUuid *player, SoulStrBuf *out);
+    SoulStatus (*placeholder_value)(SoulPluginId plugin, SoulStr namespace_, SoulStr params, const SoulUuid *player, SoulStrBuf *out);
     /**
      * Becomes an economy provider; replaces the plugin's earlier one.
      */
