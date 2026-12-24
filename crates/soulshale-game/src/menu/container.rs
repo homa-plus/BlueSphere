@@ -28,6 +28,7 @@ use crate::item::{self, ItemStack};
 use crate::level::{BlockEntity, Level};
 use crate::recipe::{CookingKind, CraftingInput};
 use crate::sink::PacketSink;
+use crate::state::Entities;
 
 pub mod data;
 mod detached;
@@ -153,15 +154,16 @@ pub struct ContainerView<'a> {
     pub acting: bool,
 }
 
-/// `getSlot(slot).getItem()` of an open container menu.
+/// `getSlot(slot).getItem()` of an open container menu. An event may lend the entities apart from
+/// their level.
 fn slot_item<'a>(
     menu: &'a ContainerMenu,
     inv: &'a PlayerInventory,
-    level: &'a Level,
+    (level, ents): (&'a Level, &'a Entities),
     slot: usize,
 ) -> &'a ItemStack {
     match menu.source(slot) {
-        Some(Source::Container(i)) => container_item(menu, inv, level, i),
+        Some(Source::Container(i)) => container_item(menu, inv, (level, ents), i),
         Some(Source::Inv(i)) => inv.get(i),
         // The `local` slots of a plugin's crafter menu are the grid.
         Some(Source::CrafterResult) if menu.plugin => &menu.preview,
@@ -293,7 +295,7 @@ impl ContainerView<'_> {
 fn container_item<'a>(
     menu: &'a ContainerMenu,
     inv: &'a PlayerInventory,
-    level: &'a Level,
+    (level, ents): (&'a Level, &'a Entities),
     i: usize,
 ) -> &'a ItemStack {
     let empty = &ItemStack::EMPTY;
@@ -326,11 +328,10 @@ fn container_item<'a>(
                 .and_then(|items| items.get(i))
                 .unwrap_or(empty)
         }
-        Storage::Player(id, ender) if level.entities.menu_slots.0 == Some((id, ender)) => {
-            level.entities.menu_slots.1.get(i).unwrap_or(empty)
+        Storage::Player(id, ender) if ents.menu_slots.0 == Some((id, ender)) => {
+            ents.menu_slots.1.get(i).unwrap_or(empty)
         }
-        Storage::Player(id, ender) => level
-            .entities
+        Storage::Player(id, ender) => ents
             .player(id)
             .and_then(|owner| {
                 if ender {
@@ -342,9 +343,8 @@ fn container_item<'a>(
             .unwrap_or(empty),
         Storage::Ender(_) => inv.ender_chest.get(i).unwrap_or(empty),
         Storage::Local | Storage::Merchant(_) => menu.local.get(i).unwrap_or(empty),
-        Storage::Mount(id) => super::mount::mount_item_in(level, id, i),
-        Storage::Entity(id) => level
-            .entities
+        Storage::Mount(id) => super::mount::mount_item_in(ents, id, i),
+        Storage::Entity(id) => ents
             .container_items(id)
             .and_then(|items| items.get(i))
             .unwrap_or(empty),
@@ -768,7 +768,7 @@ fn built_menu(
         Some(PluginSlots::Shared(shared)) => (Vec::new(), Some(std::sync::Arc::clone(shared))),
         None => (initial_slots(kind), None),
     };
-    let data = match kind {
+    let data = match kind.shown() {
         // `DataSlot.standalone()` starts at 0; a changed input sets -1.
         MenuKind::Stonecutter | MenuKind::Loom | MenuKind::Anvil | MenuKind::Smithing => vec![0],
         MenuKind::Enchantment => vec![0, 0, 0, enchantment_seed, -1, -1, -1, -1, -1, -1],

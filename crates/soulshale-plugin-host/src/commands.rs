@@ -430,7 +430,7 @@ pub struct CommandTree {
     pub hosted: bool,
     /// The top-level command: always a literal, with the name it has on this server
     /// ([`Settings::server_commands`](crate::Settings::server_commands) tells which names the
-    /// server has itself). A built-in command of that name becomes `minecraft:<name>`. Trees
+    /// server has itself). A built-in command of that name stays as `minecraft:<name>`. Trees
     /// whose name another plugin or the server keeps are left out.
     pub root: CommandNode,
 }

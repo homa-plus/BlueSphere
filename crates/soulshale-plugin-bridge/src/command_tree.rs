@@ -5,10 +5,14 @@ use soulshale_abi::commands::arg;
 use soulshale_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
 use soulshale_plugin_host::{CommandNode, CommandTree};
 
+/// The namespaces a built-in command whose name a plugin takes may move to, in this order.
+const NAMESPACES: [&str; 3] = [soulshale_data::registry::MINECRAFT, "bukkit", "soulshale"];
+
 /// Adds the plugins' trees to `dispatcher`; `key` maps a plugin command key to the
 /// dispatcher's. The host decided the names ([`CommandTree::root`]): a plugin's top-level name
-/// replaces a built-in command of that name (renamed to `minecraft:<name>`), never one of a
-/// plugin that runs inside another one.
+/// replaces a built-in command of that name, never one of a plugin that runs inside another one.
+/// The built-in one stays as `minecraft:<name>`; where that is a different command (Bukkit's
+/// `version` beside Vanilla's) as `bukkit:<name>`.
 pub fn register<C: Copy>(
     dispatcher: &mut Dispatcher<C>,
     trees: &[CommandTree],
@@ -19,8 +23,7 @@ pub fn register<C: Copy>(
         if dispatcher.child(Dispatcher::<C>::ROOT, name).is_some() {
             // Like Paper's command map: a plugin's command takes the label of a Vanilla one,
             // which stays reachable as `minecraft:<label>`.
-            let namespaced = format!("{}:{name}", soulshale_data::registry::MINECRAFT);
-            if tree.hosted || !dispatcher.rename_command(name, &namespaced) {
+            if tree.hosted || !dispatcher.free_name(name, &NAMESPACES) {
                 log::debug!(
                     "[{}] The command /{name} already exists; the plugin's one is skipped",
                     tree.plugin
@@ -282,6 +285,76 @@ mod tests {
                 .ok(),
             Some(99)
         );
+    }
+
+    #[test]
+    fn a_plugin_takes_the_names_of_the_servers_commands() {
+        use soulshale_command_exec::syntax::CommandId;
+
+        for bukkit in [true, false] {
+            let mut config = soulshale_config::Config::from_parts(
+                soulshale_config::ServerProperties::default(),
+                soulshale_config::toml::Table::new(),
+                &soulshale_config::EnvOverrides::default(),
+            )
+            .expect("the default configuration");
+            config.server.commands.bukkit_commands = bukkit;
+            let limits = soulshale_command::limits::Limits::default;
+            let server = soulshale_command_exec::build_dispatcher(limits(), &config);
+            let mut dispatcher = server.clone();
+            let trees = [
+                tree("tp", 0),
+                tree("teleport", 1),
+                tree("time", 2),
+                tree("version", 3),
+            ];
+            register(&mut dispatcher, &trees, CommandId::Plugin);
+            let run = |line: &str| dispatcher.parse_command(line, &Op).map(|p| p.command).ok();
+            let plugin = |number: u64| Some(CommandId::Plugin(number << 16 | 1));
+            for (number, name) in (0..).zip(["tp", "teleport", "time", "version"]) {
+                assert_eq!(run(&format!("{name} x")), plugin(number), "{name}");
+            }
+            for line in ["tp 1 2 3", "teleport 1 2 3", "time set day"] {
+                let vanilla = server.parse_command(line, &Op).expect("parses");
+                let moved = run(&format!("minecraft:{line}"));
+                assert_eq!(moved, Some(vanilla.command), "{line}");
+                // A data pack means the server's command, also behind `execute`.
+                for line in [line.to_owned(), format!("execute as @s run {line}")] {
+                    let parsed = dispatcher.parse_function_line(&line, &Op);
+                    let parsed = parsed.expect("parses in a function");
+                    assert_eq!(parsed.command, vanilla.command, "{line}");
+                    let before = server.parse_function_line(&line, &Op).expect("parses");
+                    assert_eq!(parsed.args, before.args);
+                    assert_eq!(parsed.stages, before.stages);
+                }
+            }
+            assert_eq!(
+                run("bukkit:version"),
+                bukkit.then_some(CommandId::BukkitVersion)
+            );
+            assert!(run("minecraft:version").is_some());
+
+            // The client gets the arguments of the commands that moved.
+            let names = dispatcher.command_names();
+            assert_eq!(names.iter().filter(|n| *n == "minecraft:tp").count(), 1);
+            let sent = dispatcher.to_tree(&Op);
+            for name in ["minecraft:tp", "minecraft:teleport", "minecraft:time"] {
+                let node = sent.nodes.iter().find(|n| {
+                    matches!(&n.kind, soulshale_protocol::commands::NodeKind::Literal(l) if l == name)
+                });
+                let node = node.expect("the client has the command");
+                assert!(
+                    node.redirect.is_some() || !node.children.is_empty(),
+                    "{name}"
+                );
+            }
+
+            // An entry of `commands.blocked` is meant for both.
+            soulshale_command_exec::block(&mut dispatcher, &["time".to_owned()]);
+            for line in ["time x", "minecraft:time set day"] {
+                assert!(dispatcher.parse_command(line, &Op).is_err(), "{line} runs");
+            }
+        }
     }
 
     #[test]

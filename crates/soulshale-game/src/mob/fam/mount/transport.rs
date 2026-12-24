@@ -140,7 +140,7 @@ fn has_valid_target(t: &mut Tick<'_, '_>, s: &mut Transport) -> bool {
     let unchanged = t.level.block(pos).block() == state.block()
         && matches!(t.level.block_entity(pos), Some(BlockEntity::Container(_)));
     if !(wanted_block(t, state) && unchanged)
-        || crate::block::container::chest_blocked_with(t.level, t.ents, pos)
+        || crate::block::container::chest_blocked(t.level, t.ents, pos)
     {
         return false;
     }
@@ -405,14 +405,14 @@ fn target_container(t: &Tick<'_, '_>, pos: BlockPos, state: BlockState) -> Optio
             kind_of(state.block()),
             Some(ContainerKind::Chest | ContainerKind::TrappedChest)
         )
-        || crate::block::container::chest_blocked_with(level, t.ents, pos)
+        || crate::block::container::chest_blocked(level, t.ents, pos)
     {
         return None;
     }
     let Some(other) = crate::block::container::double_chest_partner(level, state, pos) else {
         return Some(ContainerRef::Block(pos));
     };
-    if crate::block::container::chest_blocked_with(level, t.ents, other) {
+    if crate::block::container::chest_blocked(level, t.ents, other) {
         return None;
     }
     Some(if state.get(CHEST_TYPE) == Some(ChestType::Right) {

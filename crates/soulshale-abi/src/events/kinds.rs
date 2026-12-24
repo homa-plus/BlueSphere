@@ -207,6 +207,9 @@ decl! {
             /// A mob is about to change its target ([`EntityTargetEvent`](crate::events::EntityTargetEvent)); cancellable.
             ENTITY_TARGET = 0x205,
             /// An explosion is about to happen ([`ExplodeEvent`](crate::events::ExplodeEvent)); cancellable.
+            /// Since 1.67 also for the blocks an ender dragon is about to fly through (`mobGriefing`), with the
+            /// dragon as the source and a radius of 0: up to three times per tick while it touches
+            /// blocks, once per part of its body. Cancelled, the blocks stay and its flight goes on.
             ENTITY_EXPLODE = 0x206,
             /// An entity picks up an item, arrow or trident ([`PickupEvent`](crate::events::PickupEvent)); cancellable.
             /// Since 1.64 also for a mob that does not want the item: then it arrives cancelled, and
@@ -459,7 +462,8 @@ decl! {
             /// A sapling or mushroom grows into a tree or huge mushroom
             /// ([`StructureGrowEvent`](crate::events::StructureGrowEvent)); cancellable.
             STRUCTURE_GROW = 0x50D,
-            /// A piston extends or retracts ([`PistonEvent`](crate::events::PistonEvent)); cancellable.
+            /// A piston extends or retracts ([`PistonEvent`](crate::events::PistonEvent)); cancellable:
+            /// it stays as it is.
             BLOCK_PISTON = 0x50E,
             /// A player changes a sign's text ([`SignChangeEvent`](crate::events::SignChangeEvent)); cancellable.
             SIGN_CHANGE = 0x50F,
@@ -515,7 +519,8 @@ decl! {
             /// Since 1.7. A redstone component's power changes ([`RedstoneEvent`](crate::events::RedstoneEvent)): wire,
             /// torches, lamps, buttons, levers, pressure plates, tripwire hooks, detector rails.
             BLOCK_REDSTONE = 0x521,
-            /// Since 1.7. An entity forms a block: snow golems' snow, frost walker's ice
+            /// Since 1.7. An entity forms a block: snow golems' snow, frost walker's ice, the rose
+            /// of a wither's victim (cancelled, the rose drops as an item)
             /// ([`EntityBlockFormEvent`](crate::events::EntityBlockFormEvent)); cancellable.
             ENTITY_BLOCK_FORM = 0x522,
             /// Since 1.7. A sculk catalyst is about to bloom ([`SculkBloomEvent`](crate::events::SculkBloomEvent));
@@ -541,7 +546,8 @@ decl! {
             /// ([`BreakProgressEvent`](crate::events::BreakProgressEvent)).
             BLOCK_BREAK_PROGRESS = 0x52A,
             /// Since 1.7. A dispenser or dropper found nothing to dispense
-            /// ([`PlayerBlockEvent`](crate::events::PlayerBlockEvent), no player).
+            /// ([`PlayerBlockEvent`](crate::events::PlayerBlockEvent), no player). Since 1.67
+            /// cancellable: its click does not play.
             BLOCK_FAILED_DISPENSE = 0x52B,
             /// Since 1.7. A dispenser or dropper chose the slot it dispenses from
             /// ([`PreDispenseEvent`](crate::events::PreDispenseEvent)); cancellable.
@@ -668,13 +674,15 @@ decl! {
             /// ([`AnvilDamageEvent`](crate::events::AnvilDamageEvent)); cancellable.
             ANVIL_DAMAGE = 0x624,
             /// Since 1.5. A player is about to take the book from a lectern
-            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
+            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable. Also in a menu a
+            /// plugin opened.
             LECTERN_TAKE = 0x625,
             /// Since 1.5. A player is about to put a book on a lectern
             /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
             LECTERN_INSERT = 0x626,
             /// Since 1.5. A player turns a lectern's page
-            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable.
+            /// ([`LecternEvent`](crate::events::LecternEvent)); cancellable. Also in a menu a
+            /// plugin opened.
             LECTERN_PAGE = 0x627,
             /// Since 1.39. A merchant menu computed its result
             /// ([`ResultPrepareEvent`](crate::events::ResultPrepareEvent), `menu_type`

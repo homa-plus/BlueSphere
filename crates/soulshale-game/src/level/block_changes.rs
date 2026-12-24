@@ -4,8 +4,9 @@ use crate::actions::{Game, MobActions};
 
 use super::{BlockEntity, Level, UPDATE_LIMIT, game_event, neighbors, update};
 use crate::block;
-use soulshale_base::{BlockPos, ChunkPos, Direction, SectionPos};
+use soulshale_base::{BlockMask, BlockPos, ChunkPos, Direction, SectionPos};
 use soulshale_block::{self as shared, StateExt};
+use soulshale_chunk::SectionWrite;
 use soulshale_data::block::property::POTENT_SULFUR_STATE;
 use soulshale_data::block::values::PotentSulfurState;
 use soulshale_data::block::{BlockId, BlockState};
@@ -201,18 +202,55 @@ impl Level {
         section_y: i32,
         new: impl FnMut(usize) -> Option<u16>,
     ) -> Option<usize> {
-        let mut changes = Vec::new();
-        if !self
-            .chunks
-            .set_section_blocks(chunk, section_y, new, |pos, old, new| {
-                changes.push((pos, BlockState(old), BlockState(new)));
-            })
-        {
-            return None;
+        let section = SectionPos::new(chunk.x, section_y, chunk.z);
+        let mut write = SectionWrite::default();
+        let had_attached = self.may_have_attached(section);
+        let count = self.chunks.set_section_blocks(section, new, &mut write)?;
+        if count == 0 {
+            return Some(0);
         }
-        let skip = update::SKIP_BLOCK_ENTITY_SIDEEFFECTS;
-        for &(pos, old, new) in &changes {
+        if had_attached || self.may_have_attached(section) {
+            self.attached_data_follows(section, &write);
+        }
+        // `send_block_updated` for each.
+        let sent = self.output.changed.entry(section).or_default();
+        if write.is_bulk() {
+            sent.insert_all(section, write.changed());
+        } else {
+            for pos in write.changed().positions(section) {
+                sent.insert(pos);
+            }
+        }
+        self.flush_poi_changes();
+        Some(count)
+    }
+
+    /// Whether a block of `section` may have a block entity or be a point of interest (always
+    /// for a section without a palette).
+    fn may_have_attached(&self, section: SectionPos) -> bool {
+        let Some(chunk) = self.chunks.chunk(section.chunk()) else {
+            return false;
+        };
+        let chunk = &chunk.chunk;
+        usize::try_from(section.y - chunk.min_section())
+            .ok()
+            .filter(|&index| index < chunk.section_count())
+            .is_some_and(|index| {
+                chunk.section_blocks(index).may_contain(|state| {
+                    let state = BlockState(state);
+                    state.block().info().block_entity != u16::MAX
+                        || crate::poi::PoiType::has_poi(state)
+                })
+            })
+    }
+
+    /// Block entities and points of interest after a section write, block by block.
+    fn attached_data_follows(&mut self, section: SectionPos, write: &SectionWrite) {
+        for (index, old, new) in write.changes() {
+            let (old, new) = (BlockState(old), BlockState(new));
+            let pos = BlockMask::position(section, index);
             if old.block().info().block_entity != u16::MAX {
+                let skip = update::SKIP_BLOCK_ENTITY_SIDEEFFECTS;
                 self.block_entity_removed(old, new, pos, skip, None);
             }
             self.block_entity_placed(new, pos);
@@ -224,20 +262,6 @@ impl Level {
                 self.poi_changes.push((pos, old_poi, new_poi));
             }
         }
-        if !changes.is_empty() {
-            // `send_block_updated` for each.
-            let section = SectionPos {
-                x: chunk.x,
-                y: section_y,
-                z: chunk.z,
-            };
-            let sent = self.output.changed.entry(section).or_default();
-            for &(pos, ..) in &changes {
-                sent.insert(pos);
-            }
-        }
-        self.flush_poi_changes();
-        Some(changes.len())
     }
 
     /// Applies the POI changes of block changes to the POI manager (`remove`, then `add`, as

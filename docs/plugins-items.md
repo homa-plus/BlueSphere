@@ -176,13 +176,16 @@ Since `soulshale.inventories` 1.2:
 
 - `open_menu` also opens the workstations `anvil`, `crafting`, `grindstone`, `stonecutter`,
   `smithing`, `loom` and `cartography_table` without their block: they work as at the block
-  and give their inputs back when they close (they take no `container`). `enchantment` works the
-  same way.
+  and give their inputs back when they close. `enchantment` works the same way.
+- With a `container` these menus and `beacon` are only a screen: the slots keep what players put in,
+  also after the menu closes, and nothing is crafted, enchanted or paid (Bukkit's
+  `Server.createInventory` with a workstation's type).
 - **What a player pays in such a menu, plugins can refuse as at the block.** The same events fire:
   `EnchantPrepare` for the offers and `EnchantItem` before levels and lapis lazuli are taken,
   `AnvilPrepare` and `PrepareResult` for results, `MenuSelect` for a stonecutter recipe or loom
   pattern, `BeaconEffect` before a beacon's payment is used up, `TradeSelect` and `PlayerTrade` with
-  a plugin's merchant (its `merchant` is nil). Cancelled, nothing is taken. Without a block, their
+  a plugin's merchant (its `merchant` is nil), `LecternPage` and `LecternTake` for a lectern's
+  buttons. Cancelled, nothing is taken. Without a block, their
   `pos` is the block the player stood in when the menu opened. The bookshelves around it count.
 - `menu_data` and `set_menu_data` read and change the data slots of any open menu
   (`ContainerData`: a furnace's burn and cook times, an anvil's level cost, an enchanting table's

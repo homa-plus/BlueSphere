@@ -100,6 +100,7 @@ mod realclients;
 mod robustness;
 mod roundtrip;
 mod size;
+mod split_reads;
 mod unsafe_count;
 mod vectors;
 mod version;

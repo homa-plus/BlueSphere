@@ -445,20 +445,7 @@ mod pistons {
         BlockPos::new(x, Y, 0)
     }
 
-    #[test]
-    fn piston_event_names_the_moved_blocks_and_lends_the_level() {
-        let mut level = level();
-        let hooks = std::sync::Arc::new(super::hook_reads::Reads::default());
-        level.set_hooks(hooks.clone());
-        level.set_block_and_update(at(0), piston(ids::PISTON, Direction::East));
-        level.set_block_and_update(at(1), ids::STONE.default_state());
-        level.set_block_and_update(BlockPos::new(0, Y, 1), ids::REDSTONE_BLOCK.default_state());
-        run(&mut level, 4);
-        let seen = hooks.seen(crate::hooks::EventKind::BlockPiston);
-        let (state, text) = seen.first().expect("piston event");
-        assert!(state.is_some_and(|s| s.is(ids::PISTON)), "{state:?}");
-        assert_eq!(text, &format!("1,{Y},0"));
-    }
+    mod events;
 
     #[test]
     fn piston_extends_and_retracts() {
@@ -1240,11 +1227,15 @@ fn section_write_keeps_block_entity_nbt() {
     assert!(level.block_entity_nbt(pos).is_none());
 }
 
+mod damagers;
+
 mod hook_reads;
 /// Containers with a loot table: what stays of it once it was rolled.
 mod loot;
 /// Plugin hooks that read the world they are lent while the level fires its events.
 mod ridden_vehicles;
+/// Many blocks of a section written at once.
+mod section_write;
 
 /// Microbenchmark of a TNT chain like `cargo xtask bench`'s `tnt` scenario: a 16 × 10 × 16
 /// block of TNT ignited once; prints the tick times. Run with

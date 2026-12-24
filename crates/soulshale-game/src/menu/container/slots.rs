@@ -1,6 +1,7 @@
 //! The slot behaviour of container menus (`MenuSlots`): access, placement, pickup and quick moves.
 
 use super::super::{ClickContext, MenuSlots, MenuState};
+use super::kind::Screen;
 use super::{ContainerView, MenuKind, Source, Storage, data, is_shulker_box, slot_item};
 use crate::advancements::award::Award;
 use crate::block::container as blocks;
@@ -97,7 +98,12 @@ impl MenuSlots for ContainerView<'_> {
     }
 
     fn item(&self, slot: usize) -> &ItemStack {
-        slot_item(self.menu, self.inv, self.level, slot)
+        slot_item(
+            self.menu,
+            self.inv,
+            (self.level, &self.level.entities),
+            slot,
+        )
     }
 
     fn item_mut(&mut self, slot: usize) -> Option<&mut ItemStack> {
@@ -313,7 +319,12 @@ impl MenuSlots for ContainerView<'_> {
         let Some(Source::Container(i)) = source else {
             return true;
         };
-        match self.menu.kind {
+        if let MenuKind::Screen(screen) = self.menu.kind
+            && screen.takes_all()
+        {
+            return true;
+        }
+        match self.menu.kind.shown() {
             // `ShulkerBoxSlot`: `canFitInsideContainerItems`.
             MenuKind::ShulkerBox => !is_shulker_box(stack),
             MenuKind::Crafting => i != 0,
@@ -349,7 +360,7 @@ impl MenuSlots for ContainerView<'_> {
     }
 
     fn slot_max(&self, slot: usize) -> i32 {
-        match (self.menu.kind, self.menu.source(slot)) {
+        match (self.menu.kind.shown(), self.menu.source(slot)) {
             (MenuKind::BrewingStand, Some(Source::Container(0..=2)))
             | (
                 MenuKind::Enchantment | MenuKind::Lectern | MenuKind::Beacon,
@@ -411,7 +422,7 @@ impl MenuSlots for ContainerView<'_> {
         }
         if let (MenuKind::BrewingStand, Some(Source::Container(0..=2)))
         | (MenuKind::Enchantment | MenuKind::Beacon, Some(Source::Container(0))) =
-            (self.menu.kind, self.menu.source(slot))
+            (self.menu.kind.shown(), self.menu.source(slot))
         {
             return 1;
         }
@@ -506,7 +517,7 @@ impl MenuSlots for ContainerView<'_> {
             MenuKind::Lectern => ItemStack::EMPTY,
             MenuKind::Merchant => self.merchant_quick_move(game_data, index, ctx, drops),
             MenuKind::Mount { .. } => self.mount_quick_move(game_data, index, ctx, drops),
-            MenuKind::Beacon => {
+            MenuKind::Beacon | MenuKind::Screen(Screen::Beacon) => {
                 let payment_free = self.item(0).is_empty();
                 let moved = if index == 0 {
                     super::super::move_to(game_data, self, &mut stack, 1, 37, true)
@@ -592,6 +603,9 @@ impl MenuSlots for ContainerView<'_> {
             | MenuKind::Enchantment
             | MenuKind::Loom
             | MenuKind::CartographyTable => ItemStack::EMPTY,
+            // Paper's menus of these ignore a quick move or lose the stack.
+            MenuKind::Screen(screen) if screen.takes_all() => ItemStack::EMPTY,
+            MenuKind::Screen(_) => self.workstation_quick_move(game_data, index, ctx, drops),
             MenuKind::BrewingStand => {
                 self.brewing_quick_move(game_data, index, ctx, drops, &original, stack)
             }

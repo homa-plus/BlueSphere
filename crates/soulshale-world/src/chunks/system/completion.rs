@@ -10,7 +10,7 @@ use soulshale_chunk::light::{ChunkLight, LightNibbles};
 use soulshale_chunk::slots::{Decoded, RecordMeta, StoreResult, TooOldRecord};
 use soulshale_chunk::{ChunkStatus, ProtoChunk};
 
-use super::{ChunkSystem, LivePort};
+use super::{ChunkSystem, LivePort, ProtoHolder};
 use crate::chunks::order::{NOT_URGENT, WANTED, job_priority, urgency};
 use crate::chunks::relight_queue::RelightBlocks;
 use crate::chunks::{LoadedRecords, MAX_LEVEL, finished, guard};
@@ -225,18 +225,13 @@ impl ChunkSystem {
         let poi_upgraded = poi.upgraded;
         chunk.poi = poi.value;
         let mut dirty = upgraded || chunk.status == ChunkStatus::Empty;
-        // Stored light that is not trusted is computed again (Vanilla: `isLightOn`): the
-        // chunk runs the light steps again, the holder keeps its stored status.
-        let mut relit_from = None;
-        let retrogen = chunk.biome_retrogen;
-        // So does a chunk whose biomes per block wait for the noise biomes around it (stored
-        // before 26.4): the light step, which has them, zooms its biomes.
-        if chunk.status > ChunkStatus::Features && (!chunk.light_on || chunk.biome_retrogen) {
-            relit_from = Some(chunk.status);
-            chunk.status = ChunkStatus::Features;
-            // Its light is initialised again: the light the lit chunks around carried into it
-            // before it was stored is gone, its light step gathers it.
-            chunk.chunk.light_mut().set_gathers_lit_neighbours(true);
+        let Some(holder) = self.protos.get_mut(&pos) else {
+            return;
+        };
+        holder.retrogen = chunk.biome_retrogen;
+        let relit = ProtoHolder::lights_again(&chunk);
+        if relit {
+            holder.light_again(&mut chunk);
             dirty = true;
         } else if chunk.retrogen.is_some() {
             // Its light is made from scratch once its depth is there.
@@ -247,15 +242,10 @@ impl ChunkSystem {
             chunk.chunk.light_mut().reset_sky_sources();
         }
         let full = chunk.status == ChunkStatus::Full;
-        let Some(holder) = self.protos.get_mut(&pos) else {
-            return;
-        };
         holder.chunk = Some(Arc::new(chunk));
         holder.job_done();
         holder.saved.entities_stored = entities_stored;
-        holder.relit_from = relit_from;
-        holder.light_read = lit || relit_from.is_some();
-        holder.retrogen = retrogen;
+        holder.light_read = lit || relit;
         if dirty {
             holder.touch(pos, port);
         }
@@ -421,6 +411,7 @@ impl ChunkSystem {
                             current.noise_biomes.clone_from(&target.noise_biomes);
                         }
                         current.status = ChunkStatus::Light;
+                        holder.stored_light = None;
                         holder.job_done();
                         holder.touch(pos, port);
                     }

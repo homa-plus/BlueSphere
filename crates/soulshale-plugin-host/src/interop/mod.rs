@@ -574,12 +574,15 @@ impl Inner {
         });
     }
 
-    /// Tells the others of the APIs of a plugin that was enabled or disabled; the calls that
-    /// wait for one that was disabled end.
+    /// Tells the others of the APIs of a plugin that was enabled or disabled, and of the plugins
+    /// it hosts, which run only while it does; the calls that wait for one that was disabled end.
     pub(crate) fn tell_apis(&self, local: u32, added: bool) {
         let directory = self.interop.directory.load_full();
-        let changed =
-            |a: &&Arc<Api>| a.provider.plugin.local == local && a.provider.runs() == added;
+        let changed = |a: &&Arc<Api>| {
+            let plugin = &a.provider.plugin;
+            let hosted = plugin.parent.as_ref().is_some_and(|p| p.local == local);
+            (plugin.local == local || hosted) && a.provider.runs() == added
+        };
         let apis: Vec<Arc<Api>> = directory
             .numbers
             .values()

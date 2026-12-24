@@ -163,7 +163,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
                         .map(|(_, u, _)| *u)
                 })
             };
-            (uuid_of(source.cause), uuid_of(source.direct))
+            (uuid_of(source.cause), uuid_of(source.event_direct()))
         } else {
             (None, None)
         };
@@ -1303,6 +1303,9 @@ fn spread_cobwebs(t: &mut Tick<'_, '_>, pos: Vec3) {
     }
     let cobweb = soulshale_data::block::ids::COBWEB.default_state();
     for p in chosen {
+        if !t.may_change_block(p, cobweb) {
+            continue;
+        }
         t.cx.actions.push(WorldAction::SetBlock(p, cobweb, 3));
         t.cx.actions.push(WorldAction::LevelEvent(3018, p, 0));
     }

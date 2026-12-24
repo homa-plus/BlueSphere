@@ -1327,6 +1327,7 @@ impl EntitiesWrite for LevelView<'_> {
                 yaw: to.yaw,
                 pitch: to.pitch,
             })
+            .ok_or_else(Error::wrong_owner)?
             .then_some(())
             .ok_or_else(|| err(soulshale_abi::status::ERROR))
     }

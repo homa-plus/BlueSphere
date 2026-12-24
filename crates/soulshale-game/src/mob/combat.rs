@@ -114,7 +114,7 @@ fn damage_event(
     };
     let (uuid, name) = (e.uuid(), e.kind().name());
     let cause = uuid_of(source.cause);
-    let direct = uuid_of(source.event_damager.or(source.direct));
+    let direct = uuid_of(source.event_direct());
     hooks.entity_damage(
         world,
         uuid,
@@ -257,10 +257,7 @@ pub fn hurt(
     let hit = super::attack::PlayerHit::of(ents, env, target, &source);
     let attackers = if player::wants_attackers(env.hooks) {
         let uuid_of = |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map(|e| e.uuid());
-        (
-            uuid_of(source.cause),
-            uuid_of(source.event_damager.or(source.direct)),
-        )
+        (uuid_of(source.cause), uuid_of(source.event_direct()))
     } else {
         (None, None)
     };
@@ -385,7 +382,7 @@ pub(super) fn after_player_hit(
         }
         // `ServerPlayer.die` → `createWitherRose(killer)`.
         if let Some(pos) = ents.store.get(target).map(|e| e.pos()) {
-            create_wither_rose(level, ents, env, cx, pos, credit);
+            create_wither_rose(level, ents, env, cx, (target, pos), credit);
         }
     }
     Game::apply_pending_teleports(ents, env, target);

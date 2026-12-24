@@ -444,11 +444,21 @@ impl crate::hooks::LentPlay for PlayLoan<'_, '_> {
         true
     }
 
-    fn teleport(&mut self, to: crate::hooks::Place) -> bool {
+    fn teleport(&mut self, to: crate::hooks::Place) -> Option<bool> {
         let ctx = &mut *self.ctx;
-        let (Some(motion), Some(id)) = (&mut self.motion, ctx.actor.entity) else {
-            return false;
+        let loaded = |ctx: &PlayContext<'_>, pos: soulshale_base::Vec3| {
+            ctx.level
+                .is_loaded(BlockPos::containing(pos.x, pos.y, pos.z))
         };
+        // Without the packet's own movement the move waits for the player's world; so does one
+        // to a place that is not loaded.
+        let (Some(motion), Some(id)) = (&mut self.motion, ctx.actor.entity) else {
+            return None;
+        };
+        ctx.level.level()?.entities.store.get(id)?;
+        if !loaded(ctx, to.vec()) {
+            return None;
+        }
         let Some(place) = crate::player::teleport_event(
             Some(ctx.hooks),
             ctx.hook_world(),
@@ -456,24 +466,20 @@ impl crate::hooks::LentPlay for PlayLoan<'_, '_> {
             crate::hooks::codes::teleport_cause::PLUGIN,
             to,
         ) else {
-            return false;
+            return Some(false);
         };
         let Some((pos, yaw, pitch)) = crate::player::movement::checked_place(&place) else {
-            return false;
+            return Some(false);
         };
-        if place.world.is_some()
-            || !ctx
-                .level
-                .is_loaded(BlockPos::containing(pos.x, pos.y, pos.z))
-        {
-            return false;
+        if place.world.is_some() || !loaded(ctx, pos) {
+            return Some(false);
         }
         let Some(mut entity) = ctx
             .level
             .level_mut()
             .and_then(|l| l.entities.store.get_mut(id))
         else {
-            return false;
+            return Some(false);
         };
         let body = &mut *motion.body;
         motion.movement.teleport(body, pos, yaw, pitch, motion.sink);
@@ -502,7 +508,7 @@ impl crate::hooks::LentPlay for PlayLoan<'_, '_> {
             soulshale_world::entity::EntityFlags::ON_GROUND,
             body.on_ground,
         );
-        true
+        Some(true)
     }
 
     /// Only for the events of a packet's own handler, which hands the mode on to the player.

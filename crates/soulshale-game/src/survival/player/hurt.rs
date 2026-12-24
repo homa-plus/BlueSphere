@@ -61,6 +61,28 @@ pub fn hurt(
     )
 }
 
+/// [`hurt`] by a source without entities, whose damage event names the entity `damager`
+/// (`DamageSource::event_damager`).
+pub fn hurt_shown_by(
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    source: DamageSource,
+    amount: f32,
+    damager: u128,
+) -> bool {
+    hurt_with(
+        entity,
+        player,
+        env,
+        source,
+        amount,
+        HitFacts::default(),
+        (None, Some(damager).filter(|&d| d != 0)),
+        SourceNames::default(),
+    )
+}
+
 /// Whether the plugins' damage or death events need the UUIDs of a player's attackers.
 pub fn wants_attackers(hooks: &dyn crate::hooks::GameHooks) -> bool {
     hooks.wants(crate::hooks::EventKind::EntityDamage)

@@ -15,7 +15,6 @@ use soulshale_abi::{ItemStack as Handle, Key, Uuid, status};
 use soulshale_data::registry::qualify;
 use soulshale_game::entities::Entities;
 use soulshale_game::item::ItemStack;
-use soulshale_game::level::Level;
 use soulshale_game::menu::{self, MenuSlots, SharedContainer};
 use soulshale_game::mob::Kind;
 use soulshale_plugin_host::api::{
@@ -182,11 +181,8 @@ pub(super) fn open_menu(
     let kind = menu::plugin_kind(&name)
         .ok_or_else(|| Error::invalid(format!("{menu_type} is no plugin menu type")))?;
     if let Some(shared) = shared {
-        if kind.is_workstation() || kind == menu::MenuKind::Crafting {
-            return Err(Error::invalid("a workstation menu has its own slots"));
-        }
-        if shared.size() != kind.container_slots() {
-            return Err(Error::invalid("the container's size is not the menu's"));
+        if shared.size() < kind.container_slots() {
+            return Err(Error::invalid("the container is smaller than the menu"));
         }
         let id = player(w.0.entities(), uuid)?;
         let title = super::component(title);
@@ -208,10 +204,11 @@ pub(super) fn open_menu(
 }
 
 /// The stack in a slot of a player's open menu.
-pub(super) fn menu_stack(level: &Level, uuid: u128, slot: u32) -> Result<ItemStack> {
-    let id = player(&level.entities, uuid)?;
+pub(super) fn menu_stack(w: &impl ReadWorld, uuid: u128, slot: u32) -> Result<ItemStack> {
+    let entities = w.entities()?;
+    let id = player(entities, uuid)?;
     let slot = usize::try_from(slot).map_err(|_| Error::invalid("slot out of range"))?;
-    menu::open_menu_item(level, id, slot)
+    menu::open_menu_item(w.level()?, entities, id, slot)
         .ok_or_else(|| Error::invalid("the open menu has no such slot"))
 }
 
@@ -295,10 +292,10 @@ fn set_menu_cursor(w: &mut PluginWorld<'_>, uuid: u128, stack: ItemStack) -> Res
 
 /// The stack on a player's cursor as a new handle.
 fn cursor_handle(stacks: &Stacks, w: &impl ReadWorld, uuid: Uuid) -> Result<Handle> {
-    let level = w.level()?;
-    let id = player(&level.entities, uuid.to_u128())?;
-    let stack =
-        menu::cursor(level, id).ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let entities = w.entities()?;
+    let id = player(entities, uuid.to_u128())?;
+    let stack = menu::cursor(entities, id)
+        .ok_or_else(|| Error::not_found("no such player in this world"))?;
     stacks.insert(stack)
 }
 
@@ -314,27 +311,27 @@ pub(super) fn close_menu(w: &mut PluginWorld<'_>, uuid: u128) -> Result<()> {
 
 /// A data slot of a player's open menu.
 fn menu_data(w: &impl ReadWorld, uuid: Uuid, index: u32) -> Result<i32> {
-    let level = w.level()?;
-    let id = player(&level.entities, uuid.to_u128())?;
-    if menu::open_container(level, id).is_none() {
+    let entities = w.entities()?;
+    let id = player(entities, uuid.to_u128())?;
+    if menu::open_container(entities, id).is_none() {
         return Err(Error::not_found("the player has no open menu"));
     }
-    menu::open_menu_data(level, id, index as usize)
+    menu::open_menu_data(w.level()?, entities, id, index as usize)
         .ok_or_else(|| Error::invalid("the open menu has no such data slot"))
 }
 
 /// The name typed into a player's open anvil menu.
 fn anvil_text(w: &impl ReadWorld, uuid: Uuid) -> Result<String> {
-    let level = w.level()?;
-    let id = player(&level.entities, uuid.to_u128())?;
-    menu::anvil_text(level, id).ok_or_else(|| Error::not_found("the player has no open anvil"))
+    let entities = w.entities()?;
+    let id = player(entities, uuid.to_u128())?;
+    menu::anvil_text(entities, id).ok_or_else(|| Error::not_found("the player has no open anvil"))
 }
 
 /// The anvil fields of a player's open anvil menu.
 fn anvil_state(w: &impl ReadWorld, uuid: Uuid) -> Result<AnvilState> {
-    let level = w.level()?;
-    let id = player(&level.entities, uuid.to_u128())?;
-    let f = menu::anvil_fields(level, id)
+    let entities = w.entities()?;
+    let id = player(entities, uuid.to_u128())?;
+    let f = menu::anvil_fields(entities, id)
         .ok_or_else(|| Error::not_found("the player has no open anvil"))?;
     Ok(AnvilState {
         size: u32::try_from(size_of::<AnvilState>()).unwrap_or(u32::MAX),
@@ -351,7 +348,7 @@ fn slot_handle(stacks: &Stacks, w: &impl ReadWorld, holder: Uuid, slot: &str) ->
 
 /// A slot of a player's open menu as a new handle.
 fn menu_handle(stacks: &Stacks, w: &impl ReadWorld, player: Uuid, slot: u32) -> Result<Handle> {
-    stacks.insert(menu_stack(w.level()?, player.to_u128(), slot)?)
+    stacks.insert(menu_stack(w, player.to_u128(), slot)?)
 }
 
 impl InventoriesRead for PluginWorld<'_> {
@@ -392,23 +389,14 @@ impl InventoriesRead for PluginWorld<'_> {
     }
 
     fn holder_size(&self, holder: &Holder) -> Result<u32> {
-        let n = holders::size(
-            self.0.level(),
-            &self.1.plugin().item_stacks,
-            holders::checked(holder)?,
-        )?;
+        let stacks = &self.1.plugin().item_stacks;
+        let n = holders::size(self, stacks, holders::checked(holder)?)?;
         u32::try_from(n).map_err(|_| Error::code(status::ERROR))
     }
 
     fn slots(&self, holder: &Holder, first: u32, out: &mut [Handle]) -> Result<()> {
         let stacks = &self.1.plugin().item_stacks;
-        let items = holders::read(
-            self.0.level(),
-            stacks,
-            holders::checked(holder)?,
-            first,
-            out.len(),
-        )?;
+        let items = holders::read(self, stacks, holders::checked(holder)?, first, out.len())?;
         holders::deliver(stacks, items, out)
     }
 
@@ -427,13 +415,7 @@ impl InventoriesRead for PluginWorld<'_> {
 
     fn slot_contents(&self, holder: &Holder, first: u32, out: &mut [SlotContent]) -> Result<()> {
         let stacks = &self.1.plugin().item_stacks;
-        let items = holders::read(
-            self.0.level(),
-            stacks,
-            holders::checked(holder)?,
-            first,
-            out.len(),
-        )?;
+        let items = holders::read(self, stacks, holders::checked(holder)?, first, out.len())?;
         holders::deliver_contents(stacks, items, out)
     }
 
@@ -443,7 +425,7 @@ impl InventoriesRead for PluginWorld<'_> {
         first: u32,
         out: &mut [SlotContent],
     ) -> Result<()> {
-        holders::rolled(self.0.level(), holders::checked(holder)?, first, out.len())?;
+        holders::rolled(self, holders::checked(holder)?, first, out.len())?;
         self.slot_contents(holder, first, out)
     }
 
@@ -759,9 +741,7 @@ impl InventoriesRead for LevelView<'_> {
             let slot = lent_menu_slot(lent, slot)?;
             return self.stacks.insert(lent.slots().item(slot).clone());
         }
-        if let Some(inventory) = self.menu_inventory(player.to_u128())
-            && inventory.container.is_none()
-        {
+        if let Some(inventory) = self.own_menu(player.to_u128()) {
             let slot = usize::try_from(slot)
                 .ok()
                 .filter(|&s| s < inventory.slot_count())
@@ -777,13 +757,6 @@ impl InventoriesRead for LevelView<'_> {
         }
         if let Some(inventory) = self.menu_inventory(player.to_u128()) {
             return self.stacks.insert(inventory.carried().clone());
-        }
-        // Events of a player whose data is in its world, some without the level.
-        if let Ok(entities) = self.entities()
-            && let Some(id) = entities.player_by_uuid(player.to_u128())
-            && let Some(data) = entities.player(id)
-        {
-            return self.stacks.insert(data.inventory.carried().clone());
         }
         cursor_handle(self.stacks, self, player)
     }
@@ -820,7 +793,8 @@ impl InventoriesRead for LevelView<'_> {
         let n = match self.lent_holder(holder) {
             Some(Lent::Inventory(_)) => PLAYER_INVENTORY_SLOTS,
             Some(Lent::Menu(lent)) => lent.slots().slot_count(),
-            None => holders::size(self.level()?, self.stacks, holder)?,
+            Some(Lent::OwnMenu(inventory)) => inventory.slot_count(),
+            None => holders::size(self, self.stacks, holder)?,
         };
         u32::try_from(n).map_err(|_| Error::code(status::ERROR))
     }
@@ -847,7 +821,7 @@ impl InventoriesRead for LevelView<'_> {
                     return Err(Error::code(status::WRONG_PHASE));
                 }
                 Some(_) => {}
-                None => holders::rolled(self.level()?, holder, first, out.len())?,
+                None => holders::rolled(self, holder, first, out.len())?,
             }
         }
         self.slot_contents(holder, first, out)
@@ -909,6 +883,9 @@ impl LevelView<'_> {
             Some(Lent::Menu(lent)) if slots.end <= lent.slots().slot_count() => {
                 slots.map(|i| lent.slots().item(i).clone()).collect()
             }
+            Some(Lent::OwnMenu(inventory)) if slots.end <= inventory.slot_count() => {
+                slots.map(|i| inventory.item(i).clone()).collect()
+            }
             Some(_) => return Err(Error::invalid("the slots go beyond the holder")),
             None => match self.lent_container(holder) {
                 Some((entities, id)) => entities
@@ -916,7 +893,7 @@ impl LevelView<'_> {
                     .and_then(|items| items.get(slots))
                     .ok_or_else(|| Error::invalid("the slots go beyond the holder"))?
                     .to_vec(),
-                None => holders::read(self.level()?, self.stacks, holder, first, len)?,
+                None => holders::read(self, self.stacks, holder, first, len)?,
             },
         })
     }
@@ -1022,7 +999,7 @@ impl LevelView<'_> {
 const PLAYER_INVENTORY_SLOTS: usize = 41;
 
 /// Whether the loot table of the container entity `id` is not rolled yet.
-fn loot_waits(entities: &Entities, id: EntityId) -> bool {
+pub(super) fn loot_waits(entities: &Entities, id: EntityId) -> bool {
     let loot = entities.container_loot(id).flatten();
     loot.is_some_and(|l| l.unrolled().is_some())
 }
@@ -1031,6 +1008,8 @@ fn loot_waits(entities: &Entities, id: EntityId) -> bool {
 enum Lent<'a> {
     Inventory(&'a PlayerInventory),
     Menu(&'a dyn LentMenu),
+    /// The player's own inventory menu: it has no other open.
+    OwnMenu(&'a PlayerInventory),
 }
 
 impl LevelView<'_> {
@@ -1041,23 +1020,32 @@ impl LevelView<'_> {
             soulshale_abi::inventories::holder::ENTITY => {
                 self.player_inventory(uuid).map(Lent::Inventory)
             }
-            soulshale_abi::inventories::holder::MENU => self.lent_ref(uuid).map(Lent::Menu),
+            soulshale_abi::inventories::holder::MENU => match self.lent_ref(uuid) {
+                Some(lent) => Some(Lent::Menu(lent)),
+                None => self.own_menu(uuid).map(Lent::OwnMenu),
+            },
             _ => None,
         }
     }
 
-    // Block picks lend the inventory separately, entity picks lend the entity store.
+    /// The inventory of `player` with its cursor: lent (unless its open menu is out of it), or
+    /// from the entities the view reads.
     fn menu_inventory(&self, player: u128) -> Option<&PlayerInventory> {
-        if self.entities().is_ok_and(Entities::menu_out) {
-            return None;
+        let entities = self.entities().ok();
+        if !entities.is_some_and(Entities::menu_out)
+            && let Some(inventory) = self.player_inventory(player)
+        {
+            return Some(inventory);
         }
-        self.player_inventory(player).or_else(|| {
-            if self.picker != Some(player) {
-                return None;
-            }
-            let entities = self.entities().ok()?;
-            Some(&entities.player(entities.player_by_uuid(player)?)?.inventory)
-        })
+        let entities = entities?;
+        Some(&entities.player(entities.player_by_uuid(player)?)?.inventory)
+    }
+
+    /// The inventory of `player` when no container is open: the slots of its inventory menu,
+    /// which need no level.
+    fn own_menu(&self, player: u128) -> Option<&PlayerInventory> {
+        self.menu_inventory(player)
+            .filter(|inventory| inventory.container.is_none())
     }
 
     fn pick_menu(&mut self, player: u128) -> Result<&mut PlayerInventory> {

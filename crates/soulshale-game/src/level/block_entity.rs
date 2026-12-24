@@ -26,6 +26,7 @@ use crate::block::lectern::Lectern;
 use crate::block::sculk::SculkSensor;
 
 mod capture;
+pub use capture::stored_block_entity;
 mod chunk_tags;
 mod item_components;
 mod nbt;
@@ -944,28 +945,12 @@ impl Level {
         if kind == u16::MAX || modelled(state) {
             return None;
         }
-        let mut nbt = self
+        let stored = self
             .chunks
             .chunk(pos.chunk())
-            .and_then(|c| c.block_entities.iter().find(|d| d.pos == pos).cloned())
-            .filter(|d| d.kind == Some(kind))
-            .and_then(|d| {
-                let mut input = &d.nbt[..];
-                let mut budget = soulshale_nbt::Budget::record(input.len());
-                match soulshale_nbt::read::read_network(&mut input, &mut budget) {
-                    Ok(Some(Tag::Compound(c))) => Some(c),
-                    _ => None,
-                }
-            })
-            .unwrap_or_default();
-        let id = soulshale_data::registry::BLOCK_ENTITY_TYPE
-            .name(kind)
-            .unwrap_or(names::fluid::EMPTY);
-        nbt.insert("id", Tag::String(id.to_owned()));
-        nbt.insert("x", Tag::Int(pos.x));
-        nbt.insert("y", Tag::Int(pos.y));
-        nbt.insert("z", Tag::Int(pos.z));
-        Some(nbt)
+            .and_then(|c| c.block_entities.iter().find(|d| d.pos == pos))
+            .filter(|d| d.kind == Some(kind));
+        Some(capture::with_metadata(stored, kind, pos))
     }
 
     /// `BlockEntity.loadWithComponents(nbt)`, `setChanged` and `sendBlockUpdated` of the block

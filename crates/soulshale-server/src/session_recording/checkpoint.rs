@@ -194,7 +194,9 @@ fn write_checkpoint(
     for chunk in chunks {
         // Dropped as soon as it is encoded: the world thread copies a chunk it changes only
         // while this holds it.
-        let chunk = chunk.into_chunk();
+        let saved = chunk.to_chunk();
+        drop(chunk);
+        let chunk = saved;
         let records = [
             Some(codec.encode(&chunk)?),
             (!chunk.entities.is_empty())

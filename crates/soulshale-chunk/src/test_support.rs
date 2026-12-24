@@ -8,6 +8,7 @@ pub const WATER: u16 = 2;
 pub const TICKING: u16 = 3;
 pub const LEAVES: u16 = 4;
 pub const FLOWER: u16 = 5;
+pub const CAVE_AIR: u16 = 35_000;
 
 /// Same size as the 26.3 block state registry, so direct containers use 16 bits.
 pub const STATE_COUNT: usize = 35_723;
@@ -15,6 +16,7 @@ pub const STATE_COUNT: usize = 35_723;
 static FLAGS: [u8; STATE_COUNT] = {
     let mut flags = [facts::BLOCKS_MOTION | facts::BLOCKS_MOTION_NO_LEAVES; STATE_COUNT];
     flags[AIR as usize] = facts::AIR;
+    flags[CAVE_AIR as usize] = facts::AIR;
     flags[WATER as usize] = facts::FLUID | facts::FLUID_RANDOM_TICKING;
     flags[TICKING as usize] |= facts::RANDOM_TICKING;
     flags[LEAVES as usize] = facts::BLOCKS_MOTION | facts::RANDOM_TICKING;

@@ -498,7 +498,7 @@ impl ServerWorld {
         {
             p.survival.portal.cooldown = portal::PLAYER_PORTAL_COOLDOWN;
         }
-        mob::ender_pearl_land(entities, &mut env, id);
+        mob::ender_pearl_land(entities, &mut env, id, None);
         self.level.entities = taken;
         self.level.restore_random(random);
         self.survival.deliver(&mut self.level, global, frame);

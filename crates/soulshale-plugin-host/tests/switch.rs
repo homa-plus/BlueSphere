@@ -187,10 +187,20 @@ fn commands_come_and_go(test: &Test) {
     // A name it does not get: the plugin can tell who has it.
     assert_eq!(test.chat_calls("taken"), ["[]"]);
     test.chat("add help");
+    assert_eq!(
+        test.chat_calls("taken"),
+        ["[]"],
+        "the server's one gave way"
+    );
+    assert_eq!(test.commands(), ["switchy", "help"]);
+    test.chat("remove help");
+    test.chat("add minecraft:help");
+    test.chat("add help");
     let taken = r#"[TakenCommand { name: "help", owner: None, given: None }]"#;
     assert_eq!(test.chat_calls("taken"), [taken]);
-    assert_eq!(test.commands(), ["switchy"]);
+    assert_eq!(test.commands(), ["switchy", "minecraft:help"]);
     test.chat("remove help");
+    test.chat("remove minecraft:help");
     assert_eq!(test.chat_calls("listened switchy:own"), ["false"]);
 
     assert_eq!(test.chat_calls("wrong"), ["wrong Err(InvalidArgument)"; 2]);

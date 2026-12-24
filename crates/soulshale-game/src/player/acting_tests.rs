@@ -184,3 +184,115 @@ fn the_menu_of_a_chest_minecart_leaves_the_players_readable() {
     assert!(hooks.seen(EventKind::GenericGameEvent) >= 1);
     assert_eq!(*hooks.missing.lock().unwrap(), []);
 }
+
+/// A handler that teleports the clicking player, and whether a plugin refuses the move.
+#[derive(Default)]
+struct Move {
+    refuse: bool,
+    answers: Mutex<Vec<(u32, Option<bool>)>>,
+    fired: Mutex<usize>,
+}
+
+const TO: Vec3 = Vec3::new(9.5, -59.0, 9.5);
+
+impl GameHooks for Move {
+    fn wants(&self, kind: EventKind) -> bool {
+        matches!(kind, EventKind::PlayerInteract | EventKind::PlayerTeleport)
+    }
+
+    fn event(&self, _: HookWorld<'_>, event: &mut Event) {
+        let mut fired = self.fired.lock().unwrap();
+        *fired = fired.saturating_add(1);
+        event.cancelled = self.refuse;
+    }
+
+    fn player_interact_level(
+        &self,
+        lent: &mut dyn LentPlay,
+        _: u128,
+        action: u32,
+        _: u32,
+        _: &ItemStack,
+        _: Option<crate::hooks::InteractBlock>,
+    ) -> bool {
+        let moved = lent.teleport(crate::hooks::Place::looking(TO, 0.0, 0.0));
+        self.answers.lock().unwrap().push((action, moved));
+        true
+    }
+}
+
+/// `ctx.entity(player).teleport()` in `PlayerInteract`: a click on a block moves the player at
+/// once. A click in the air and a left click cannot, and answer that the move has to wait (the
+/// plugin's call then queues it) instead of a refusal; its event has not fired by then.
+#[test]
+fn a_teleport_in_every_click_moves_or_waits() {
+    use crate::hooks::codes::interact::{LEFT_CLICK_BLOCK, USE_ITEM, USE_ON_BLOCK};
+    use soulshale_protocol::packets::play::serverbound::{DigAction, Hand, UseItemOn};
+
+    for refuse in [false, true] {
+        let (level, _, [me, _]) = world();
+        let mut level = TestLevel::of(level);
+        let hooks = Move {
+            refuse,
+            ..Move::default()
+        };
+        let (mut movement, start) = (super::super::Movement::new(Vec3::ZERO), Vec3::ZERO);
+        let mut body = super::super::Body {
+            pos: start,
+            velocity: Vec3::ZERO,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            on_ground: true,
+            horizontal_collision: false,
+            fall_flying: false,
+        };
+        let sink = crate::player::NoSink;
+        let floor = BlockPos::new(4, -61, 4);
+        super::tests::with_hooks(
+            None,
+            &mut level,
+            GameMode::Survival,
+            ItemStack::EMPTY,
+            &hooks,
+            |ctx| {
+                ctx.actor.entity = Some(me);
+                ctx.actor.pos = Vec3::new(4.5, -60.0, 4.5);
+                let mut digging = super::Digging::new();
+                digging.use_item(ctx, Hand::MainHand, 1, 0.0, 0.0);
+                digging.handle_action(ctx, DigAction::StartDestroyBlock, floor, 1, 2, &sink);
+                assert_eq!(*hooks.fired.lock().unwrap(), 0);
+                let click = UseItemOn {
+                    hand: Hand::MainHand,
+                    pos: soulshale_protocol::types::BlockPos {
+                        x: floor.x,
+                        y: floor.y,
+                        z: floor.z,
+                    },
+                    face: 1,
+                    cursor_x: 0.5,
+                    cursor_y: 1.0,
+                    cursor_z: 0.5,
+                    inside: false,
+                    world_border_hit: false,
+                    sequence: 3,
+                };
+                let motion = super::PacketMotion {
+                    movement: &mut movement,
+                    body: &mut body,
+                    sink: &sink,
+                };
+                digging.handle_use_item_on(ctx, &click, &sink, false, Some(motion));
+            },
+        );
+        assert_eq!(
+            *hooks.answers.lock().unwrap(),
+            [
+                (USE_ITEM, None),
+                (LEFT_CLICK_BLOCK, None),
+                (USE_ON_BLOCK, Some(!refuse)),
+            ]
+        );
+        assert_eq!(*hooks.fired.lock().unwrap(), 1);
+        assert_eq!(body.pos, if refuse { start } else { TO });
+    }
+}

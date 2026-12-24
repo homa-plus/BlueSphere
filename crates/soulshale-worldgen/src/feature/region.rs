@@ -50,6 +50,8 @@ pub trait LiveLevel {
     fn schedule_block_tick(&mut self, pos: BlockPos, block: BlockId, delay: i32);
     /// `scheduleTick(pos, fluid, delay)`.
     fn schedule_fluid_tick(&mut self, pos: BlockPos, fluid: FluidTickKind, delay: i32);
+    /// The block at `pos`, for reads beyond the region's copies.
+    fn block(&self, pos: BlockPos) -> BlockState;
     /// The blocks the world changed since the last call, with their states now.
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>);
 }
@@ -439,11 +441,14 @@ impl<'a> WorldGenRegion<'a> {
         (column < side && row < side).then(|| (row * side + column) as usize)
     }
 
-    /// A block of a chunk outside the region ([`FarBlocks`]); like Vanilla, the request fails
-    /// beyond [`FAR_RADIUS`] or without the chunk.
+    /// A block of a chunk outside the region: the live world's, else one of [`FarBlocks`]; like
+    /// Vanilla, that request fails beyond [`FAR_RADIUS`] or without the chunk.
     #[cold]
     #[inline(never)]
     fn far_block(&self, pos: BlockPos) -> BlockState {
+        if let Some(live) = &self.live {
+            return live.block(pos);
+        }
         let (chunk_x, chunk_z) = (pos.x >> 4, pos.z >> 4);
         let distance = (chunk_x - self.center.x)
             .abs()
@@ -854,6 +859,7 @@ impl<'a> WorldGenRegion<'a> {
     /// `getBlockEntity(pos)`: the block entity data, created from a placeholder on first access
     /// (`DUMMY` becomes the block's block entity type).
     pub fn block_entity_mut(&mut self, pos: BlockPos) -> Option<&mut Compound> {
+        self.slot(pos.x >> 4, pos.z >> 4)?;
         let state = self.block(pos);
         let chunk = self.chunk_mut(pos);
         let tag = chunk.block_entity_mut(pos)?;
