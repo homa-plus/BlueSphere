@@ -9,8 +9,10 @@
 //!
 //! A taking write (an entity removed, an inventory slot replaced) records what it takes
 //! ([`Take`]) and that subject's stamp when it is called; when the rest of the step changed the
-//! subject before the apply point, the write fails and so does every later write of the same
-//! callback, with one error line naming the plugin: a plugin never hands out something for a
+//! subject before the apply point, the write fails with an error line naming the plugin, and so
+//! does what of the same callback could hand out the taken things again: for slots the writes that
+//! move the same items ([`refused`]), for an entity whose loot is not known every later write. A
+//! plugin never hands out something for a
 //! subject the game consumed first. After the removal of an entity the game took out itself, only
 //! what would copy what the game made of it is dropped, whether the callback wrote it before or after
 //! the removal ([`gone`]).
@@ -18,6 +20,7 @@
 mod gone;
 pub mod keep;
 pub mod overlay;
+mod refused;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,6 +32,7 @@ use crate::context::Caller;
 use crate::lockcheck::CheckedMutex;
 use gone::{Taken, TooLate};
 use keep::CallArgs;
+use refused::Moved;
 
 pub use gone::{Carried, Copies, Remains};
 pub use overlay::{Aspect, Seen};
@@ -59,7 +63,7 @@ struct Write {
     seq: u64,
     /// What it writes to.
     subject: Subject,
-    /// The plugin and the callback that made it: a failed take drops the callback's later writes
+    /// The plugin and the callback that made it: a failed take drops others of the callback
     /// ([`TooLate`]).
     caller: Option<Caller>,
     /// Whether the callback was a command that ran for a child plugin ([`super::run_sandboxed`]):
@@ -190,6 +194,7 @@ impl WriteBehind {
             stamp: Some(stamp),
             carried: None,
             parts: Vec::new(),
+            moved: None,
         });
         self.push_guarded("", subject, take, Vec::new(), seen, apply);
     }
@@ -260,14 +265,33 @@ impl WriteBehind {
             return Ok(());
         }
         let take = match take {
-            // A queued write before it took over the subject, or a queued spawn adds it.
-            Some(take)
-                if (!self.changed(&take.aspect()) || gone::removal_waits(self, &take))
-                    && !self.is_draft(&subject) =>
-            {
-                let stamp = world.stamp(&take).ok_or_else(super::Error::wrong_owner)?;
-                Some(Taken::new(world, take, stamp))
+            Some(take) if !self.is_draft(&subject) => {
+                // Without a stamp a queued write before it took over the subject.
+                let first = !self.changed(&take.aspect()) || gone::removal_waits(self, &take);
+                let stamp = first
+                    .then(|| world.stamp(&take).ok_or_else(super::Error::wrong_owner))
+                    .transpose()?;
+                if let Some(slots) = take.slots() {
+                    if seen.is_empty() {
+                        let base = |a: Aspect| {
+                            let now = overlay::aspect_stamp(world, &a);
+                            (a, now)
+                        };
+                        guard.extend(slots.map(base));
+                    }
+                    let moved = Moved::new(world, self, &guard, &seen);
+                    Some(Taken {
+                        take,
+                        stamp,
+                        carried: None,
+                        parts: Vec::new(),
+                        moved: Some(moved),
+                    })
+                } else {
+                    stamp.map(|stamp| Taken::new(world, take, stamp))
+                }
             }
+            // A queued spawn adds the subject.
             _ => None,
         };
         self.push_guarded(call, subject, take, guard, seen, write);
@@ -368,10 +392,8 @@ impl WriteBehind {
         whole: bool,
         held: Option<u128>,
     ) -> Option<Vec<Write>> {
-        // What the writes applied so far changed (their own changes are no game change), and what
-        // the game changed before a dropped write (later writes of it lose to the game as well).
+        // What the writes applied so far changed: their own changes are no game change.
         let mut written = rustc_hash::FxHashSet::default();
-        let mut lost = rustc_hash::FxHashSet::default();
         for taken in writes.iter_mut().filter_map(|w| w.take.as_mut()) {
             taken.settle(&*world, true);
         }
@@ -384,20 +406,32 @@ impl WriteBehind {
             if matches!(write.subject, Subject::Entity(e) if Some(e.to_u128()) == held) {
                 return Some(kept(write, writes, &*world, &written));
             }
-            if let Some(taken) = write.take.take_if(|t| !t.unchanged(&*world)) {
+            if let Some(taken) = write
+                .take
+                .take_if(|t| t.moved.is_none() && !t.unchanged(&*world))
+            {
                 too_late.add(&*world, write.plugin(), write.callback(), taken);
                 continue;
             }
-            if let Some(aspect) = game_changed(&write.guard, &*world, &written, &lost) {
+            if let Some(aspect) = game_changed(&write.guard, &*world, &written, &too_late.lost) {
+                if write.moves_slots() {
+                    too_late.refuse(&write, Some(aspect));
+                    continue;
+                }
                 log::debug!(
                     "Plugin {}: the game changed {aspect:?} after the plugin's write in an event; \
                      the write was dropped, the game's change stays",
                     plugin_name(write.plugin())
                 );
-                lost.extend(write.guard.iter().map(|(a, _)| a.clone()));
+                too_late
+                    .lost
+                    .extend(write.guard.iter().map(|(a, _)| a.clone()));
                 continue;
             }
-            if write.take.is_none()
+            if write
+                .take
+                .as_ref()
+                .is_none_or(|t| t.moved.is_some() && t.stamp.is_none())
                 && let Some(other) = other_world(&*world, &write)
             {
                 match self.hand_over(write, other) {
@@ -412,7 +446,10 @@ impl WriteBehind {
                 })
             };
             match result {
-                Ok(()) => written.extend(write.guard.iter().map(|(a, _)| a.clone())),
+                Ok(()) if write.was_seen() => {
+                    written.extend(write.guard.iter().map(|(a, _)| a.clone()));
+                }
+                Ok(()) => {}
                 Err(e) if e.code == abi::status::WRONG_OWNER && !whole => {
                     // Only a world with its ports makes it: it and every later write wait.
                     return Some(kept(write, writes, &*world, &written));
@@ -527,7 +564,7 @@ fn kept(
 /// The first aspect of a write's `guard` the game changed since the write was made: its stamp
 /// differs now, unless a write applied before changed it (`written`), or the game changed it
 /// before an earlier write of it (`lost`). An aspect the world cannot stamp now counts as
-/// unchanged.
+/// unchanged, but a slot that is gone as changed: what it held is elsewhere.
 fn game_changed<'a>(
     guard: &'a [(Aspect, Option<u64>)],
     world: &dyn World,
@@ -538,7 +575,10 @@ fn game_changed<'a>(
         let changed = lost.contains(aspect)
             || (!written.contains(aspect)
                 && base.is_some()
-                && overlay::aspect_stamp(world, aspect).is_some_and(|now| Some(now) != *base));
+                && match overlay::aspect_stamp(world, aspect) {
+                    None => matches!(aspect, Aspect::Slot(..) | Aspect::HolderSlot(..)),
+                    now => now != *base,
+                });
         changed.then_some(aspect)
     })
 }
@@ -570,6 +610,23 @@ impl Take {
             Take::Slots(holder, first, _) => Aspect::HolderSlot(holder.into(), *first),
             Take::Block(_, pos) => Aspect::block(*pos),
         }
+    }
+
+    /// The slots it takes; `None` for an entity or a block.
+    fn slots(&self) -> Option<impl Iterator<Item = Aspect> + use<>> {
+        let (name, numbers) = match self {
+            Take::Slot(..) => (Some(self.aspect()), None),
+            Take::Slots(holder, first, count) => {
+                let key = overlay::HolderKey::from(holder);
+                let slots = *first..first.saturating_add(*count);
+                (
+                    None,
+                    Some(slots.map(move |i| Aspect::HolderSlot(key.clone(), i))),
+                )
+            }
+            Take::Entity(_) | Take::Block(..) => return None,
+        };
+        Some(name.into_iter().chain(numbers.into_iter().flatten()))
     }
 }
 

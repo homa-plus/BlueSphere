@@ -10,6 +10,7 @@
 use soulshale_abi::{PluginId, Uuid};
 
 use super::super::{Subject, World};
+use super::refused::Moved;
 use super::{Aspect, QueuedWrite, Seen, Take, Write, WriteBehind, WriteCall};
 
 /// What the game left of an entity it took out of the world in a step ([`super::super::Owned::remains`]).
@@ -57,6 +58,8 @@ pub(super) struct Taken {
     pub(super) carried: Option<Vec<Carried>>,
     /// What the game took of that while the entity stayed (a hopper that took a part of a stack).
     pub(super) parts: Vec<Carried>,
+    /// For slots what the write moves ([`super::refused`]); their guard finds the game's changes.
+    pub(super) moved: Option<Moved>,
 }
 
 impl std::fmt::Debug for Copies {
@@ -71,15 +74,15 @@ impl std::fmt::Debug for Copies {
 
 impl Taken {
     pub(super) fn new(world: &dyn World, take: Take, stamp: u64) -> Taken {
-        let carried = match &take {
-            Take::Entity(entity) => world.carried(*entity),
-            _ => None,
-        };
+        let carried = matches!(take, Take::Entity(_))
+            .then(|| world.carried(&take))
+            .flatten();
         Taken {
             take,
             stamp: Some(stamp),
             carried,
             parts: Vec::new(),
+            moved: None,
         }
     }
 
@@ -91,13 +94,13 @@ impl Taken {
     /// Notes what the game took of the entity since this was noted, before writes that wait
     /// apply; `false` for `game` when a plugin's write changed it, not the game.
     pub(super) fn settle(&mut self, world: &dyn World, game: bool) {
-        if !self.unchanged(world) {
+        if self.carried.is_none() || !self.unchanged(world) {
             return;
         }
-        let (Take::Entity(entity), Some(before)) = (&self.take, &mut self.carried) else {
+        let (Take::Entity(_), Some(before)) = (&self.take, &mut self.carried) else {
             return;
         };
-        let Some(now) = world.carried(*entity) else {
+        let Some(now) = world.carried(&self.take) else {
             return;
         };
         if game {
@@ -143,9 +146,16 @@ impl Taken {
 }
 
 /// What a callback may no longer write after the game took what it was about to take.
-enum Barred {
+pub(super) enum Barred {
     /// Any write.
     All,
+    /// Of a dropped write to slots, or of a block: what hands out the items that are `elsewhere`,
+    /// and what takes away those the write did not put anywhere, `missing` now
+    /// ([`super::refused`]).
+    Slots {
+        elsewhere: Vec<Carried>,
+        missing: Vec<Carried>,
+    },
     /// What hands out these, as often as they were there. Writes to the entity they were do not.
     Copies(Uuid, Vec<Carried>),
 }
@@ -153,7 +163,11 @@ enum Barred {
 /// The callbacks with a taking write that came too late. It lasts as long as writes wait: a
 /// callback's later writes may apply at a later apply point.
 #[derive(Default)]
-pub(super) struct TooLate(Vec<(u64, Barred)>);
+pub(super) struct TooLate {
+    pub(super) barred: Vec<(u64, Barred)>,
+    /// What the game changed before a dropped write: later writes of it lose to the game as well.
+    pub(super) lost: rustc_hash::FxHashSet<Aspect>,
+}
 
 impl TooLate {
     /// Notes what the game took of the entities `writes` remove, before any of them applies: a
@@ -181,35 +195,56 @@ impl TooLate {
             taken.carried = carried;
             true
         });
+        self.note_slots(world, writes);
     }
 
     /// Whether `write` may not apply. A write that hands out copies and something else goes on
     /// without the copies.
     pub(super) fn bars(&mut self, world: &dyn World, write: &mut Write) -> bool {
+        if self.barred.is_empty() {
+            return false;
+        }
+        if self.refuse_linked(write) {
+            return true;
+        }
         let callback = write.callback();
-        for (_, barred) in self.0.iter_mut().filter(|(c, _)| *c == callback) {
-            let Barred::Copies(entity, carried) = barred else {
-                return true;
+        let slots = write.moves_slots();
+        let mut copied = false;
+        for (_, barred) in self.barred.iter_mut().filter(|(c, _)| *c == callback) {
+            let carried = match barred {
+                Barred::All => return true,
+                Barred::Copies(entity, carried) => {
+                    if matches!(write.subject, Subject::Entity(e) if e.to_u128() == entity.to_u128())
+                    {
+                        continue;
+                    }
+                    carried
+                }
+                // What it moves between slots was looked at above.
+                Barred::Slots { .. } if slots => continue,
+                Barred::Slots { elsewhere, .. } => elsewhere,
             };
-            if matches!(write.subject, Subject::Entity(e) if e.to_u128() == entity.to_u128()) {
-                continue;
-            }
             let copies = world.copies(&mut *write.apply, carried);
             if copies.names.is_empty() {
                 continue;
             }
             log::error!(
-                "Plugin {}: it removed an entity in an event and handed out again what the game had \
-                 made of it ({}); the copy was dropped",
+                "Plugin {}: it handed out again in an event what the game had taken or used ({}); \
+                 the copy was dropped",
                 super::plugin_name(write.plugin()),
                 copies.names.join(", ")
             );
-            match copies.rest {
-                Some(rest) => write.apply = rest,
-                None => return true,
-            }
+            let Some(rest) = copies.rest else {
+                copied = true;
+                break;
+            };
+            write.apply = rest;
         }
-        false
+        if copied && slots {
+            // What it takes out of its slots stays there.
+            self.refuse(write, None);
+        }
+        copied
     }
 
     /// Notes that the game changed what `taken` takes before the write of `callback` applied.
@@ -226,23 +261,34 @@ impl TooLate {
             self.copies(callback, entity, copies);
             return;
         }
+        if let Take::Block(..) = taken.take {
+            log::error!(
+                "Plugin {}: the game changed {:?} before the plugin's write of an event broke it; \
+                 the write was dropped, and so is what hands out items after it",
+                super::plugin_name(plugin),
+                taken.take
+            );
+            self.block_changed(callback);
+            return;
+        }
         log::error!(
             "Plugin {}: an event changed {:?} in the world before the plugin's write applied; the \
              write and the rest of the plugin's writes of that event were dropped",
             super::plugin_name(plugin),
             taken.take
         );
-        self.0.push((callback, Barred::All));
+        self.barred.push((callback, Barred::All));
     }
 
     fn copies(&mut self, callback: u64, entity: Uuid, copies: Vec<Carried>) {
         if !copies.is_empty() {
-            self.0.push((callback, Barred::Copies(entity, copies)));
+            self.barred.push((callback, Barred::Copies(entity, copies)));
         }
     }
 
     pub(super) fn clear(&mut self) {
-        self.0.clear();
+        self.barred.clear();
+        self.lost.clear();
     }
 }
 
@@ -270,6 +316,7 @@ impl WriteBehind {
             stamp: None,
             carried: Some(carried),
             parts: Vec::new(),
+            moved: None,
         };
         let (subject, apply) = (
             Subject::Entity(entity),
@@ -319,7 +366,11 @@ impl WriteBehind {
             .cloned()
             .collect();
         drop(queue);
-        carried.extend(taking.and_then(|e| world.carried(e)).unwrap_or_default());
+        carried.extend(
+            taking
+                .and_then(|e| world.carried(&Take::Entity(e)))
+                .unwrap_or_default(),
+        );
         if carried.is_empty() {
             return false;
         }

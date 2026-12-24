@@ -231,6 +231,13 @@ version shows its section.
   once. Before, the next read could still give the old item, block or entity value until the end of
   the step, so a plugin that moves items could lose or double them. A write made at once into a slot
   that an older write still waits for no longer loses to that older one.
+- What a plugin writes in an event that runs inside a scheduled task of its world is in the world
+  before the task goes on and before another thread gets the world, as on Paper. Before, all writes
+  of that event could be lost with an error line when the task or a thread wrote to one of the same
+  slots.
+- When the game itself changes a slot right after a plugin wrote it in an event, only that write is
+  dropped, and what moves the same items, so that nothing is doubled or lost. Before, everything
+  the plugin wrote after it in that event was dropped too.
 - The server stops cleanly when a native plugin's `disable` waits for a thread of its own that uses
   a world. Before, the stop could hang when a Bukkit plugin was installed too, or with the `vanilla`
   profile. Calls on worlds in `enable` and `disable` work there now as well.

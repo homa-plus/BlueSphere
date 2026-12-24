@@ -30,7 +30,14 @@ pub(crate) struct CallCtx<'w, 'p> {
 }
 
 impl<'w, 'p> CallCtx<'w, 'p> {
-    pub(crate) fn new(world: Option<&'w mut dyn crate::api::World>, plugin: &'p Plugin) -> Self {
+    /// The context of a callback on `world`, which has what plugins wrote before it.
+    pub(crate) fn new(
+        mut world: Option<&'w mut dyn crate::api::World>,
+        plugin: &'p Plugin,
+    ) -> Self {
+        if let Some(world) = world.as_deref_mut() {
+            world.apply_waiting();
+        }
         CallCtx {
             world,
             worlds: None,

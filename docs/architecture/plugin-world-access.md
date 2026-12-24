@@ -127,6 +127,11 @@ flowchart TD
   The whole world also applies it between two entity actions of the players
   (`WorldMobs::player_actions`): a client clicks an entity with both hands in one tick, and the
   second click must find what plugins did in the event of the first (a seat spawned and mounted).
+  A plugin callback that holds the whole world (a world's task, `PluginWorld`) keeps no queue: it
+  applies before the callback begins and after each of its writes (`Owned::apply_waiting`; two
+  relaxed loads while nothing waits). So what handlers write in the events of such a call is in
+  the world when the call returns, before the callback, or a thread that gets the world while it
+  waits, goes on, as on Paper.
   Events fired by the applied writes fire there, on the owner, as their own events. Writes the
   handlers of those events queue apply in the same apply point, at most 64 rounds; the rest is
   dropped with an error line.
@@ -191,11 +196,20 @@ flowchart TD
   `set_slots`, `set_slot_contents`, `entities.drop_slot`, `blocks.destroy`) records a stamp of what it takes
   when it is queued: the entity's id with its generation, the slots' contents, the block's state. A take of
   something an earlier queued write changed is covered by that write's stamp. At the apply point
-  a changed stamp drops the write and the remaining writes of the same callback, with one error
-  line naming the plugin. Without this guard a plugin could hand out a reward for a mob or an
+  a changed stamp drops the write with an error line naming the plugin, and what else of the
+  callback goes with it depends on what it takes (below). Without this guard a plugin could hand out a reward for a mob or an
   item the game had already used up. Sites where the rest of the step consumes subjects that
   plugins commonly take (item pickup, dispensing, death drops, entity interaction) move to L
   with re-validation. That keeps the guard a safety net that should rarely fire.
+- **A slot the game changed.** Its write is dropped, and of the callback's other writes, before
+  and after it, only those that move the same items (`write_behind::refused`): one that hands out
+  what the slot held, as the game may have used it, and one that takes away what the dropped write
+  was to put there, as it would be nowhere. Items count by name, whatever their data; a slot that
+  gets back what it held moves nothing. So a menu drawn slot by slot loses one slot, and a move or
+  a swap happens whole or not at all. What a plugin makes of an item (an ingot for its ore) is not
+  recognised as that item. Of a block the drops are not known: after a dropped `blocks.destroy`
+  no write of the callback hands out items or entities, the others apply. The plugin's call was
+  answered before the game's change, so the refusal is only logged.
 - **Removed by the plugin and by the game.** A plugin removes the entity of its event, and the
   game takes the same entity out later in the step, as it does without plugins (an arrow that hit,
   TNT that exploded, sand that landed). On Paper the removal and everything the plugin did after it
