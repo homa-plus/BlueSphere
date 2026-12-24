@@ -195,7 +195,7 @@ load.on::<event::PlayerChat>().handle(|_, ctx, e| {
 ## Growing trees and bone meal
 
 `event::GrowthBlocks` (events 1.71) fires before a tree, a huge mushroom or fungus, or bone meal
-changes the world. It names every block that would change and the state it would get: logs, leaves,
+changes the world. It names every block that would be set and the state it would get: logs, leaves,
 vines and bee nests, the ground below, the saplings of a 2 × 2 tree, and the grass, flowers, moss or
 corals that bone meal spreads. `keep` takes single blocks out, so a protected region stays as it is
 while the rest of the tree grows; `states` changes what a block becomes:
@@ -221,7 +221,8 @@ fungus it is, for example `minecraft:fancy_oak`:
 | Bone meal grows a tree, a huge mushroom or a huge fungus | yes | `PLAYER`, `DISPENSER` or `PLUGIN` | the tree or huge plant |
 | Bone meal on a sapling that only gets older | yes, one block | as above | empty |
 | Bone meal on grass, moss, nylium, crops, bamboo, vines and all other plants, or in water | yes | as above | empty |
-| Bone meal has no effect, or the tree has no room | no | | |
+| A tree or huge mushroom has no room | yes, only its saplings with the state they have | as above | the tree |
+| Bone meal has no effect | no | | |
 | Bone meal only drops an item (tall flowers, full flower beds) | no | | |
 | Farmer villagers, `place_feature`, `/place`, world generation | no | | |
 | A single plant grows on its own (`BlockGrow`, `BlockSpread`) | no | | |
@@ -230,6 +231,8 @@ fungus it is, for example `minecraft:fancy_oak`:
   there what needs no list. Bone meal on crops, stems, cocoa and pitcher crops then asks `BlockGrow`
   too, and the spread of a plant `BlockSpread`. Nothing has changed yet when `GrowthBlocks` fires, so the world still shows
   the blocks as they are.
+- **Blocks that stay the same** can be in the list, for example the dirt below a tree or the sapling of
+  a tree without room. Compare the state with the block in the world to see what really changes.
 - **Cancelled**, nothing grows, also not in the water next to the block. A player keeps the bone meal,
   a dispenser uses it up, and the plugin function `bone_meal` answers false. A sapling may try again
   later.

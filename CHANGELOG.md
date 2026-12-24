@@ -573,8 +573,11 @@ version shows its section.
 - **Protection plugins can let a tree grow up to the border of a region.** Before a tree or huge
   mushroom grows, or bone meal changes grass, moss, water or a plant, plugins see all blocks that will
   change and can take single ones out or change their states (`GROWTH_BLOCKS`, plugin ABI
-  `soulshale.events` 1.71). Before, they could only refuse the whole tree. More in
-  [Growing trees and bone meal](docs/plugins-events.md#growing-trees-and-bone-meal).
+  `soulshale.events` 1.71). Before, they could only refuse the whole tree. A tree without room is
+  asked about as well, with only its saplings in the list. More in
+  [Growing trees and bone meal](docs/plugins-events.md#growing-trees-and-bone-meal). With the next
+  Open Bukkit Layer `StructureGrowEvent` and `BlockFertilizeEvent` of Java plugins have the full list
+  too, as on Paper; before, it was empty.
 - Plugins can read an attribute they registered for a player or mob that does not have it by default.
   Before, `getAttribute` failed right after `registerAttribute` in Java plugins.
 - Plugins see whether an entity left because it moved to another world or because its chunk unloaded

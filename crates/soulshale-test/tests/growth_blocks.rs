@@ -425,9 +425,8 @@ fn keep_all(cases: &[Case]) {
         assert_eq!(plain.random, heard.random, "{name}, seed {seed}: random");
         assert_eq!(plain.used, heard.used, "{name}, seed {seed}: bone meal");
         let changed = heard.before != heard.after;
-        assert_eq!(
-            heard.seen.len(),
-            usize::from(changed),
+        assert!(
+            heard.seen.len() >= usize::from(changed),
             "{name}, seed {seed}"
         );
         *grew.lock().unwrap().entry(case.name).or_default() += usize::from(changed);
@@ -546,6 +545,31 @@ fn a_tree_that_grows_on_its_own_is_asked_about() {
     assert!(level.block(POS).is(ids::BIRCH_LOG));
     let birch = || (grow_cause::RANDOM_TICK, 0, "minecraft:birch".to_owned());
     assert_eq!(*hooks.0.lock().unwrap(), [birch(), birch()]);
+}
+
+/// A tree without room is asked about too: its list is the sapling, which stays or becomes what
+/// a listener says.
+#[test]
+fn a_tree_without_room_lists_its_sapling() {
+    const LOW: Case = Case {
+        name: "birch below a stone",
+        build: |l| {
+            sapling(l, ids::BIRCH_SAPLING, false);
+            fill(l, (4, 102, 4), (12, 102, 12), ids::STONE.default_state());
+        },
+    };
+    let gold = ids::GOLD_BLOCK.default_state();
+    for (keep, after) in [
+        (Keep::All, ids::BIRCH_SAPLING),
+        (Keep::Cancel, ids::BIRCH_SAPLING),
+        (Keep::Becomes(ids::BIRCH_SAPLING, gold), ids::GOLD_BLOCK),
+    ] {
+        let mut grown = grow(&LOW, 1, Some(keep));
+        let sapling = PlannedBlock::new(POS, ids::BIRCH_SAPLING.default_state().set(STAGE, 1));
+        assert_eq!(grown.seen.first(), Some(&vec![sapling]));
+        assert_eq!(grown.feature.as_deref(), Some("minecraft:birch"));
+        assert!(grown.world.level().block(POS).is(after));
+    }
 }
 
 /// How many bees the block at `pos` holds.
