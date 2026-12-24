@@ -449,10 +449,14 @@ pub(crate) unsafe fn ctx<'a>(raw: *mut abi::Context) -> Option<CtxRef<'a>> {
     // SAFETY: guaranteed by the caller; no host function of this thread holds it.
     let ctx = unsafe { raw.cast::<CallCtx<'a, 'a>>().as_mut() }?;
     IN_USE.with_borrow_mut(|held| held.push((addr, Some(Caller::of(ctx.plugin, ctx.serial)))));
-    Some(CtxRef {
-        ctx,
-        _back: soulshale_handover::back(),
-    })
+    let back = soulshale_handover::back();
+    if back.was_taken()
+        && let Some(world) = ctx.world.as_deref_mut()
+    {
+        // What the plugin's threads wrote there while its handler ran: made already on Paper.
+        world.apply_waiting();
+    }
+    Some(CtxRef { ctx, _back: back })
 }
 
 /// Visits the contexts of the callbacks that run on this thread, the innermost first, for a
@@ -473,16 +477,20 @@ pub(crate) fn visit_enclosing(visitor: &mut dyn FnMut(&mut CallCtx<'_, '_>)) {
 }
 
 /// Runs a plugin's callback `call` with the context's pointer. A callback that owns its worlds
-/// (a command, a scheduled task, a plugin's enable or disable, an event handler) and runs at the top
-/// of this thread, not inside a host call, gets them open: while the plugin runs its own code
-/// outside host calls (a Java plugin waiting for its own threads to end), a thread that waits
-/// for one of these worlds takes it for its call instead of waiting for this one
-/// ([`soulshale_handover::away`]).
+/// (a command, a scheduled task, a plugin's enable or disable, an event handler) gets them
+/// open: while the plugin runs its own code outside host calls (a Java plugin waiting for its own
+/// threads to end), a thread that waits for one of these worlds takes it for its call instead of
+/// waiting for this one ([`soulshale_handover::away`]). Inside a host call
+/// ([`soulshale_handover::nested`]: the event of an entity a command spawns) that call is a step
+/// of its world: they open as an event handler's ([`open_event`]).
 pub(crate) fn open_call(
     ctx: &mut CallCtx<'_, '_>,
     call: impl FnOnce(*mut abi::Context) -> abi::Status,
 ) -> abi::Status {
     let inner = crate::Inner::resolve(ctx.plugin.abi_id).map(|(inner, _)| inner);
+    if soulshale_handover::nested() {
+        return soulshale_handover::as_event(|| open_call_on(inner.as_deref(), ctx, call));
+    }
     open_call_on(inner.as_deref(), ctx, call)
 }
 
@@ -507,9 +515,6 @@ fn open_call_on(
     call: impl FnOnce(*mut abi::Context) -> abi::Status,
 ) -> abi::Status {
     let raw = ctx.as_raw();
-    if IN_USE.with_borrow(|held| !held.is_empty()) {
-        return call(raw);
-    }
     let mut call = Some(call);
     let mut out = None;
     let mut run = || {

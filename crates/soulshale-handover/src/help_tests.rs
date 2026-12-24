@@ -276,3 +276,40 @@ fn a_call_handed_to_a_lender_uses_the_idle_lent_world() {
         }
     }
 }
+
+/// A plugin's command holds the plugin's lock and has its world open; a thread that took the
+/// world waits for that lock (a block it sets fires an event of the plugin) when the command
+/// makes its next host call: that one waits for the world, and runs the thread's call meanwhile.
+#[test]
+fn a_host_call_that_waits_for_its_open_world_runs_the_takers_call() {
+    let slot = Arc::new(Slot::<Log>::new("a"));
+    let lock = Arc::new(HelpLock::default());
+    let took = Arc::new(AtomicBool::new(false));
+    lock.lock();
+    let holder = waker();
+    let taker = {
+        let (slot, lock, took) = (Arc::clone(&slot), Arc::clone(&lock), Arc::clone(&took));
+        spawn(move || {
+            slot.call(false, |w, _| {
+                w.push("taker's call");
+                took.store(true, Ordering::Release);
+                lock.run(&holder, || ())
+            })
+        })
+    };
+    let mut world = Vec::new();
+    slot.open(&mut world, true, || {
+        crate::away(|| {
+            while !took.load(Ordering::Acquire) {
+                std::thread::yield_now();
+            }
+            let host_call = crate::back();
+            slot.call(false, |w, _| w.push("host call"))
+                .expect("its own world");
+            drop(host_call);
+        });
+    });
+    lock.unlock();
+    assert_eq!(taker.join().expect("taker"), Ok(thread_token()));
+    assert_eq!(world, ["taker's call", "host call"]);
+}

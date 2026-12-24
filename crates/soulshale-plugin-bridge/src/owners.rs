@@ -160,9 +160,18 @@ impl Owned for PluginWorld<'_> {
         crate::last_tick::rewrite(self, entity);
     }
 
+    fn write_behind(&self) -> Option<&WriteBehind> {
+        // Whole, it writes at once. In another thread's event handler (a join) its writes wait:
+        // the events they fire could wait for a lock the handler holds.
+        if !soulshale_handover::in_event_world() {
+            return None;
+        }
+        self.0.level().hooks()?.plugin_writes()?.downcast_ref()
+    }
+
     fn apply_waiting(&mut self) {
         // Two relaxed loads while no write waits.
-        if !self.0.level().plugin_phase_due() {
+        if !self.0.level().plugin_phase_due() || soulshale_handover::in_event_world() {
             return;
         }
         let handle = self.handle();
