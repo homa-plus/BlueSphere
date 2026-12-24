@@ -519,6 +519,8 @@ pub(crate) struct Inner {
     pub(crate) permission_defaults: CheckedRwLock<HashMap<String, permissions::NodeDefault>>,
     /// The plugins' grants (`commands.grant`), answered before the provider.
     pub(crate) grants: permissions::Grants,
+    /// What the permission provider announced since the last tick.
+    pub(crate) announced_permissions: permissions::Announced,
     /// The loaded packages with a data pack ([`PluginHost::data_packs`]).
     pub(crate) data_packs: CheckedMutex<Vec<(String, PathBuf)>>,
     /// Cookie requests (`client.request_cookie`) the clients have not answered yet.
@@ -719,6 +721,7 @@ impl PluginHost {
             permission: CheckedRwLock::new("host.permission", None),
             permission_defaults: CheckedRwLock::new("host.permission_defaults", HashMap::new()),
             grants: permissions::Grants::default(),
+            announced_permissions: permissions::Announced::default(),
             cookie_requests: CheckedMutex::new("host.cookie_requests", Vec::new()),
             data_packs: CheckedMutex::new("host.data_packs", Vec::new()),
             services: CheckedRwLock::new("host.services", Vec::new()),

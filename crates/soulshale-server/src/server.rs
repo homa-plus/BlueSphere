@@ -238,6 +238,9 @@ pub struct Server {
     tick_count: u64,
     next_tick: u64,
     empty_ticks: u64,
+    /// Players who get their command tree in one of the next ticks: the permission provider
+    /// announced changes for many at once.
+    waiting_trees: std::collections::VecDeque<u128>,
     /// Ticks until the memory an empty server released is handed back to the system; 0 = no
     /// hand-back is due.
     memory_settle_ticks: u32,
@@ -724,6 +727,10 @@ impl Server {
             }
         }
         crate::plugins::permission_grants::expire(&*self.frame, tick);
+        // Not while the plugins are off: their answers would be missing in the trees.
+        if self.plugin_reload.is_none() {
+            crate::plugins::permission_grants::announced(&*self.frame, &mut self.waiting_trees);
+        }
         self.plugin_reload_tick();
         outboxes
     }

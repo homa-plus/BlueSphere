@@ -1413,6 +1413,7 @@ impl Server {
             tick_count: 0,
             next_tick: 0,
             empty_ticks: 0,
+            waiting_trees: std::collections::VecDeque::new(),
             memory_settle_ticks: 0,
             generators_released: true,
             sleep: idle::Sleep::new(parts.sleep),

@@ -1192,6 +1192,9 @@ mod plugin_reads;
 #[path = "extra_worlds_tests/plugin_builds.rs"]
 mod plugin_builds;
 
+#[path = "extra_worlds_tests/permission_provider.rs"]
+mod permission_provider;
+
 #[path = "extra_worlds_tests/join_placement.rs"]
 mod join_placement;
 

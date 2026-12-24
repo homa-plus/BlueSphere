@@ -727,6 +727,17 @@ pub fn permissions_changed(global: &Parts<'_>, frame: &dyn crate::CommandFrame, 
     else {
         return;
     };
+    listed_permissions_changed(global, frame, &entry);
+}
+
+/// [`permissions_changed`] for an entry of the player list: for many players at once, without
+/// a search in the list for each.
+pub fn listed_permissions_changed(
+    global: &Parts<'_>,
+    frame: &dyn crate::CommandFrame,
+    entry: &player_list::PlayerEntry,
+) {
+    let uuid = entry.uuid.0;
     sync_rate_exempt(global, uuid, entry.details.as_deref());
     let world = entry.world;
     frame.run_in_world(world, move |w| {

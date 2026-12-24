@@ -52,6 +52,10 @@ decl! {
             REVOKED = 1,
             /// The grant ran out.
             EXPIRED = 2,
+            /// Since 1.69. The permission provider announced a change
+            /// (`commands.permissions_changed`): any node of the player may have changed,
+            /// [`PermissionsEvent::node`] is empty.
+            ANNOUNCED = 3,
         }
         /// What a player does with a bucket ([`BucketEvent::action`]). Since 1.3.
         pub mod bucket_action: u32 {
@@ -874,7 +878,8 @@ decl! {
             pub header: EventHeader,
             /// The player.
             pub player: Uuid,
-            /// The node that changed.
+            /// The node that changed. Since 1.69 empty when any node may have changed
+            /// ([`permission_change::ANNOUNCED`]).
             pub node: Str,
             /// One of [`permission_change`].
             pub change: u32,
