@@ -302,6 +302,9 @@ struct Holder {
     poi_dirty: bool,
     /// Tick from which an unneeded chunk may be unloaded.
     unload_at: Option<u64>,
+    /// The game was told that the chunk unloads ([`Chunks::note_unload_told`]); cleared when it
+    /// is accessible again.
+    unload_told: bool,
     /// The chunk's stored entities are live (`ChunkLoadStatus.LOADED`); set by the entity
     /// storage at the end of the level tick, required for scheduled ticks.
     entities_loaded: bool,
@@ -1094,22 +1097,23 @@ impl Chunks {
     /// Applies finished jobs and ticket changes, starts new jobs and unloads unneeded chunks.
     /// With an inline executor this runs until nothing can make progress.
     pub fn tick(&mut self) {
-        Self::tick_runtime(self, |chunks| chunks, true, |_, _| {});
+        Self::tick_runtime(self, |chunks| chunks, true, |_, _| false);
     }
 
     /// [`Chunks::tick`] while the server prepares its levels (`prepareLevels`, before the first
     /// tick): chunks load and become full, but start ticking only with the first tick, like
     /// Vanilla's ticking chunks, so their stored ticks join the queues at its game time.
     pub fn prepare_tick(&mut self) {
-        Self::tick_runtime(self, |chunks| chunks, false, |_, _| {});
+        Self::tick_runtime(self, |chunks| chunks, false, |_, _| false);
     }
 
-    /// Like [`Chunks::tick`], lending the owning level read-only while the chunks selected
-    /// for removal are still live. The callback sees the same batch the runtime removes.
+    /// Like [`Chunks::tick`], lending the owning level while the chunks selected for removal
+    /// are still live. The callback says whether it may have changed something: a chunk of the
+    /// batch that something needs again, or whose light is computed again, then stays.
     pub fn tick_with_unloads<L>(
         level: &mut L,
         chunks: fn(&mut L) -> &mut Self,
-        before_unload: impl FnOnce(&L, &[ChunkPos]),
+        before_unload: impl FnOnce(&mut L, &[ChunkPos]) -> bool,
     ) {
         Self::tick_runtime(level, chunks, true, before_unload);
     }
@@ -1118,7 +1122,7 @@ impl Chunks {
         level: &mut L,
         chunks: fn(&mut L) -> &mut Self,
         start_ticking: bool,
-        before_unload: impl FnOnce(&L, &[ChunkPos]),
+        before_unload: impl FnOnce(&mut L, &[ChunkPos]) -> bool,
     ) {
         let runtime = chunks(level);
         runtime.tick += 1;
@@ -1141,11 +1145,14 @@ impl Chunks {
             system.start_relights(world);
             world.ready_to_unload(system)
         });
-        if let Some(Some((save_allowed, ready))) = batch {
-            if !ready.is_empty() {
-                before_unload(level, &ready);
-            }
-            chunks(level).with_system(|system, world| world.unload(system, save_allowed, ready));
+        if let Some(Some((save_allowed, mut ready))) = batch {
+            let changed = !ready.is_empty() && before_unload(level, &ready);
+            chunks(level).with_system(|system, world| {
+                if changed {
+                    ready.retain(|&pos| world.may_unload(system, save_allowed, pos));
+                }
+                world.unload(system, save_allowed, ready);
+            });
         }
         let runtime = chunks(level);
         runtime.check_visibility(false);
@@ -1188,6 +1195,7 @@ impl Chunks {
             .unwrap_or(Visibility::Hidden);
             if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
                 holder.accessible = new != Visibility::Hidden;
+                holder.unload_told &= !holder.accessible;
             }
             if old != new {
                 self.visibility_changes.push(VisibilityChange {

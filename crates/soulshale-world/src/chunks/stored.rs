@@ -205,21 +205,76 @@ impl Chunks {
         if self.no_save {
             return None;
         }
-        let now = self.tick;
         // Above the backlog limit changed chunks stay loaded until the IO threads caught up.
         let save_allowed = self.slots.store.backlog() <= self.settings.save.max_backlog;
         let mut ready = Vec::new();
         for &pos in &self.unload_candidates {
-            if let Some(holder) = self.holders.get(&pos)
-                && holder.level > MAX_LEVEL
-                && holder.unload_at.is_some_and(|at| at <= now)
-                && (save_allowed || !holder.unsaved())
-                && !system.relight_reaches(pos, &self.relight)
-            {
+            if self.may_unload(system, save_allowed, pos) {
                 ready.push(pos);
             }
         }
         Some((save_allowed, ready))
+    }
+
+    /// Whether the full chunk `pos` unloads now: no ticket needs it, its time came and its
+    /// light is the light of its blocks.
+    pub(super) fn may_unload(
+        &self,
+        system: &system::ChunkSystem,
+        save_allowed: bool,
+        pos: ChunkPos,
+    ) -> bool {
+        self.holders.get(&pos).is_some_and(|holder| {
+            holder.level > MAX_LEVEL
+                && holder.unload_at.is_some_and(|at| at <= self.tick)
+                && (save_allowed || !holder.unsaved())
+        }) && !system.relight_reaches(pos, &self.relight)
+    }
+
+    /// Whether the unload of a chunk was not told to the game yet: it went live, and it was not
+    /// told since it was last accessible ([`Chunks::note_unload_told`]).
+    pub fn unload_untold(&self, pos: ChunkPos) -> bool {
+        self.holders
+            .get(&pos)
+            .is_some_and(|h| !h.unpromoted && !h.unload_told)
+    }
+
+    /// The game told the unload of a chunk. A chunk whose unload then waits (its handlers
+    /// changed blocks, so its light is computed again) is not told a second time.
+    pub fn note_unload_told(&mut self, pos: ChunkPos) {
+        if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
+            holder.unload_told = true;
+        }
+    }
+
+    /// Makes a full chunk that is loaded but no longer accessible readable and writable like
+    /// one at the border of the loaded area, for the handlers of an event about its unload.
+    /// Returns the level to give back to [`Chunks::close_hidden`]; `None` (and no change) for a
+    /// chunk that is accessible, did not go live or is not loaded.
+    pub fn open_hidden(&mut self, pos: ChunkPos) -> Option<u8> {
+        if self.is_accessible(pos) {
+            return None;
+        }
+        let holder = self.holders.map_mut().get_mut(&pos)?;
+        if holder.unpromoted || holder.level <= FULL_LEVEL {
+            return None;
+        }
+        let level = std::mem::replace(&mut holder.level, FULL_LEVEL);
+        holder.accessible = true;
+        self.visibility.insert(pos, visibility_of_level(FULL_LEVEL));
+        Some(level)
+    }
+
+    /// Ends [`Chunks::open_hidden`]: the chunk is as its tickets say, also those the handlers
+    /// added.
+    pub fn close_hidden(&mut self, pos: ChunkPos, level: u8) {
+        self.visibility.remove(&pos);
+        let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
+            return;
+        };
+        holder.level = level;
+        holder.accessible = false;
+        self.with_system(|system, chunks| chunks.apply_level_change(pos, system));
     }
 
     pub(super) fn unload(

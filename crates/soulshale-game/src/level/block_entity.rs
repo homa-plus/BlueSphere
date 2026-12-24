@@ -1130,17 +1130,7 @@ impl Level {
         soulshale_world::chunks::Chunks::tick_with_unloads(
             self,
             |level| &mut level.chunks,
-            |level, ready| {
-                if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::ChunkUnload) {
-                    for &chunk in ready {
-                        let mut ev = crate::hooks::Event {
-                            pos: BlockPos::new(chunk.x, 0, chunk.z),
-                            ..crate::hooks::Event::new(crate::hooks::EventKind::ChunkUnload)
-                        };
-                        hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
-                    }
-                }
-            },
+            |level, ready| level.chunk_unload_events(ready),
         );
         for &chunk in &chunks {
             if !self.chunks.is_loaded_full(chunk) {
@@ -1151,6 +1141,47 @@ impl Level {
         self.finish_promotions(&mut chunks, crate::hooks::LentWrites::World);
         self.apply_visibility();
         self.chunk_scratch = chunks;
+    }
+
+    /// Fires `CHUNK_UNLOAD` for the chunks about to unload; returns whether handlers ran. As on
+    /// Paper they read and change the chunk's blocks and containers, and what they change is
+    /// saved with it.
+    fn chunk_unload_events(&mut self, ready: &[ChunkPos]) -> bool {
+        let Some(hooks) = self.hooks_for(crate::hooks::EventKind::ChunkUnload) else {
+            return false;
+        };
+        for &chunk in ready {
+            if !self.chunks.unload_untold(chunk) {
+                continue;
+            }
+            self.with_hidden_chunk(chunk, |level| {
+                let mut ev = crate::hooks::Event {
+                    pos: BlockPos::new(chunk.x, 0, chunk.z),
+                    ..crate::hooks::Event::new(crate::hooks::EventKind::ChunkUnload)
+                };
+                let mut lent = crate::hooks::LentLevel {
+                    writes: crate::hooks::LentWrites::World,
+                    ..crate::hooks::LentLevel::of(level)
+                };
+                hooks.event_level(&mut lent, &mut ev);
+            });
+            self.chunks.note_unload_told(chunk);
+            self.write_block_entities(chunk);
+        }
+        true
+    }
+
+    /// Runs `f` with a loaded chunk that is no longer accessible opened for reads and writes
+    /// ([`Chunks::open_hidden`]): the handlers of the events about its unload.
+    ///
+    /// [`Chunks::open_hidden`]: soulshale_world::chunks::Chunks::open_hidden
+    pub fn with_hidden_chunk<R>(&mut self, chunk: ChunkPos, f: impl FnOnce(&mut Self) -> R) -> R {
+        let opened = self.chunks.open_hidden(chunk);
+        let result = f(self);
+        if let Some(level) = opened {
+            self.chunks.close_hidden(chunk, level);
+        }
+        result
     }
 
     /// Lets chunks a player waits for go live between ticks ([`Chunks::promote_between_ticks`])

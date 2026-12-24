@@ -182,3 +182,74 @@ fn chunk_load_lends_the_world_outside_game_actions() {
     );
     assert_ne!(level.block(BlockPos::new(-632, -60, 648)), gold);
 }
+
+/// A plugin listening to `CHUNK_UNLOAD` of one chunk that reads and replaces a block of it, and
+/// asks for the chunk with a ticket if `keep`.
+struct OnChunkUnload {
+    pos: BlockPos,
+    keep: bool,
+    seen: Mutex<Vec<soulshale_data::block::BlockState>>,
+}
+
+impl GameHooks for OnChunkUnload {
+    fn wants(&self, kind: EventKind) -> bool {
+        kind == EventKind::ChunkUnload
+    }
+
+    fn event_level(&self, lent: &mut LentLevel<'_>, event: &mut Event) {
+        if (event.pos.x, event.pos.z) != (self.pos.x >> 4, self.pos.z >> 4) {
+            return;
+        }
+        assert_eq!(lent.writes, LentWrites::World);
+        let before = lent.level.loaded_block(self.pos).expect("readable");
+        (self.seen.lock())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(before);
+        let gold = ids::GOLD_BLOCK.default_state();
+        lent.level.set_block(self.pos, gold, update::CLIENTS);
+        assert_eq!(lent.level.loaded_block(self.pos), Some(gold));
+        if self.keep {
+            lent.level.chunks.add_ticket(chunk_of(self.pos), 33);
+        }
+    }
+}
+
+/// `ChunkUnloadEvent` handlers read and write the chunk's blocks, as on Paper. The changed chunk
+/// unloads once its light is right, without a second event; one a handler asked for stays.
+#[test]
+fn chunk_unload_lends_the_chunk_once() {
+    let pos = BlockPos::new(20 * 16 + 8, -60, 8);
+    let chunk = chunk_of(pos);
+    for keep in [false, true] {
+        let mut level = flat_level();
+        let ticket = level.chunks.add_ticket(chunk, 33);
+        for _ in 0..4 {
+            level.tick_chunk_runtime();
+        }
+        let stone = ids::STONE.default_state();
+        level.set_block(pos, stone, update::CLIENTS);
+        let hooks = Arc::new(OnChunkUnload {
+            pos,
+            keep,
+            seen: Mutex::new(Vec::new()),
+        });
+        level.set_hooks(hooks.clone());
+        level.chunks.remove_ticket(ticket);
+        for _ in 0..3 {
+            level.chunks.purge_stale_tickets();
+            level.tick_chunk_runtime();
+        }
+        assert_eq!(level.loaded_block(pos), None, "hidden before it unloads");
+        assert!(level.chunks.request_unload(chunk, true));
+        for _ in 0..8 {
+            level.chunks.end_tick();
+            level.chunks.purge_stale_tickets();
+            level.tick_chunk_runtime();
+        }
+        let seen = (hooks.seen.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert_eq!(*seen, [stone], "told once with the block as it was");
+        assert_eq!(level.chunks.is_loaded_full(chunk), keep);
+        let gold = keep.then(|| ids::GOLD_BLOCK.default_state());
+        assert_eq!(level.loaded_block(pos), gold);
+    }
+}
