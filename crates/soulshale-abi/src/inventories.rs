@@ -101,14 +101,16 @@ decl! {
             /// The menu type: `minecraft:generic_9x1` to `generic_9x6`, `generic_3x3`,
             /// `crafter_3x3`, `hopper`, `shulker_box`; since 1.2 also the workstations
             /// `anvil`, `crafting`, `grindstone`, `stonecutter`, `smithing`, `loom` and
-            /// `cartography_table`, which work as at their block (without a `container`).
+            /// `cartography_table`, which work as at their block. With a `container` they and
+            /// `enchantment` and `beacon` are only a screen over its slots: no results, prices
+            /// or buttons.
             pub menu_type: Str,
             /// The title.
             pub title: Text,
             /// The items (ignored with a `container`).
             pub items: Items<SlotItem>,
-            /// Since 1.1. A container of `create_container` whose slots the menu shows and
-            /// changes, shared with every other menu over it; 0: the menu's own `items`.
+            /// Since 1.1. A container of `create_container` whose first slots (at least as many
+            /// as the menu has) the menu shows and changes, shared with every other menu over it; 0: the menu's own `items`.
             pub container: u64,
             /// Since 1.3. The menu belongs to the workstation at `block` in the player's world
             /// (the workstations above and `minecraft:enchantment`): it works as one the block

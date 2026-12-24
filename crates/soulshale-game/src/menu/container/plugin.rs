@@ -267,7 +267,8 @@ pub fn open_plugin(
 }
 
 /// Opens a plugin menu over a plugin container (as [`open_plugin`]); `None` also when the
-/// container's size is not the menu's.
+/// container has fewer slots than the menu, which shows the first of them. A workstation's menu
+/// is only its screen ([`MenuKind::Screen`]).
 pub fn open_shared(
     level: &mut Level,
     player: EntityId,
@@ -275,15 +276,8 @@ pub fn open_shared(
     title: Component,
     container: &Arc<SharedContainer>,
 ) -> Option<i32> {
-    if kind.is_workstation()
-        || matches!(
-            kind,
-            MenuKind::Beacon | MenuKind::Crafting | MenuKind::Enchantment | MenuKind::Merchant
-        )
-    {
-        return None;
-    }
-    if container.size() != kind.container_slots() {
+    let kind = kind.over_container();
+    if kind == MenuKind::Merchant || container.size() < kind.container_slots() {
         return None;
     }
     open_plugin_menu(level, player, kind, title, PluginSlots::Shared(container))

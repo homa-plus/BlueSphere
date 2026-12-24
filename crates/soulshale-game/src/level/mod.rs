@@ -89,7 +89,7 @@ use crate::state::Entities;
 
 pub use crate::state::level::values::WorldValues;
 pub use crate::state::level::{EntitySession, OwnSpawn};
-pub use block_entity::{BlockEntities, BlockEntity};
+pub use block_entity::{BlockEntities, BlockEntity, stored_block_entity};
 pub use neighbors::NeighborUpdater;
 
 mod settings;

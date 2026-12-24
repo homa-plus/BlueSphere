@@ -424,7 +424,7 @@ fn stored_ticks_survive_light_updates_before_promotion() {
         assert_eq!(saved.fluid_ticks, [fluid]);
     };
     chunks.merge_light(&chunk);
-    check(&chunks.checkpoint(pos).unwrap().into_chunk());
+    check(&chunks.checkpoint(pos).unwrap().to_chunk());
     chunks
         .with_system(|system, world| {
             check(&world.capture(pos, system).unwrap().chunk);
@@ -436,7 +436,7 @@ fn stored_ticks_survive_light_updates_before_promotion() {
     let saved = chunks.encoding(pos).unwrap();
     check(&saved);
     match chunks.capture_for_reader(pos) {
-        super::ChunkCapture::Live(live) => check(&live.into_chunk()),
+        super::ChunkCapture::Live(live) => check(&live.to_chunk()),
         stored @ super::ChunkCapture::Stored { .. } => {
             panic!("the store does not have this save yet: {stored:?}")
         }
@@ -457,7 +457,7 @@ fn stored_ticks_survive_light_updates_before_promotion() {
     chunks.finish_updates();
     assert_eq!(chunks.relights().computed, 1);
     assert_eq!(chunks.scheduled_ticks(), (1, 1));
-    check(&chunks.checkpoint(pos).unwrap().into_chunk());
+    check(&chunks.checkpoint(pos).unwrap().to_chunk());
 }
 
 #[test]
