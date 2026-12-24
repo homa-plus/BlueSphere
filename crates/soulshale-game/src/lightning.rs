@@ -30,9 +30,7 @@ const THUNDER_CHANCE: i32 = 100_000;
 /// `findLightningRod`: the search radius of the `lightning_rod` points of interest.
 const ROD_RADIUS: i32 = 128;
 
-pub use crate::state::lightning::LightningData;
-
-pub use crate::state::lightning::StrikeInput;
+pub use crate::state::lightning::{Bolt, LightningData, StrikeInput};
 
 /// `ServerLevel.tickThunder(chunk)` of one spawning chunk in entity ticking range.
 pub fn tick_thunder(level: &mut Level, chunk: ChunkPos, input: StrikeInput) -> Option<EntityId> {
@@ -86,29 +84,6 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
     level
         .spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0)
         .then_some(id)
-}
-
-/// How a bolt of [`strike_at`] strikes.
-#[derive(Clone, Copy, Debug)]
-pub struct Bolt {
-    pub visual_only: bool,
-    /// From `lightning_cause`.
-    pub cause: u32,
-    /// The player who caused it.
-    pub by: Option<EntityId>,
-    /// Its UUID when that was given out before it strikes (a plugin's queued strike).
-    pub uuid: Option<u128>,
-}
-
-impl Bolt {
-    pub fn of(visual_only: bool, cause: u32) -> Self {
-        Bolt {
-            visual_only,
-            cause,
-            by: None,
-            uuid: None,
-        }
-    }
 }
 
 /// `ServerLevel.strikeLightning`: adds a bolt at `pos` unless plugins refuse it

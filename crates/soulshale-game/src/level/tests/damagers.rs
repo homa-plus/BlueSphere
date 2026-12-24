@@ -10,6 +10,8 @@ use crate::level::mob_env::with_mob_env;
 use soulshale_base::Vec3;
 use soulshale_world::entity::EntityId;
 
+type StateAt = (BlockPos, Option<BlockState>);
+
 /// Records the damage and ignite events; cancels all with `cancel`.
 #[derive(Default)]
 struct Seen {
@@ -17,7 +19,7 @@ struct Seen {
     /// Victim, attacker, direct entity.
     damage: Mutex<Vec<(u128, u128, u128)>>,
     /// The block that hurts and its state.
-    blocks: Mutex<Vec<Option<(BlockPos, Option<BlockState>)>>>,
+    blocks: Mutex<Vec<Option<StateAt>>>,
     /// Block, cause, entity.
     fire: Mutex<Vec<(BlockPos, u32, u128)>>,
 }
@@ -242,7 +244,7 @@ fn an_exploding_anchor_names_itself() {
     crate::block::bed::explode_anchor(&mut level, pos);
     assert!(level.block(pos).is_air());
     let hurts = &level.output.explosion_hurts;
-    assert!(!hurts.is_empty());
+    assert_ne!(hurts.len(), 0);
     assert!(
         hurts
             .iter()

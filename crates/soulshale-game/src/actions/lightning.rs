@@ -1,6 +1,5 @@
-use crate::lightning::Bolt;
 use crate::seeds::Seeds;
-use crate::state::lightning::StrikeInput;
+use crate::state::lightning::{Bolt, StrikeInput};
 use crate::state::{Entities, Level};
 use soulshale_base::{ChunkPos, Vec3};
 use soulshale_world::entity::{EntityId, NetworkIds};
