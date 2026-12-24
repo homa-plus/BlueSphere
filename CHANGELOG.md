@@ -547,7 +547,7 @@ version shows its section.
 - Plugins find an entity by the network id packets name it with (`by_network_id`, plugin ABI
   `soulshale.entities` 1.31).
 - Plugins can leave a data pack they put into the world folder at the start for the first reload
-  (`defer_data_pack`, plugin ABI `soulshale.data` 1.9). A pack the world already uses still loads at
+  (`defer_data_pack`, plugin ABI `soulshale.data` 1.10). A pack the world already uses still loads at
   the start.
 
 ### Tunnel
