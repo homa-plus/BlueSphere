@@ -40,6 +40,7 @@ const WHO: Opener = Opener {
     infinite: false,
     disconnected: false,
     enchantment_seed: 0,
+    luck: 0.0,
 };
 
 fn weight(s: &Scenario, id: u16) -> i64 {

@@ -254,6 +254,7 @@ fn closing_a_plugin_trade_lends_final_uses_and_returns_only_unspent_items() {
         infinite: false,
         disconnected: false,
         enchantment_seed: 0,
+        luck: 0.0,
     };
     super::close(&mut inv, &mut level, who, &mut drops, None);
     assert_eq!(capture.0.get(), Some(&1));

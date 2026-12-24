@@ -52,6 +52,10 @@ version shows its section.
   its files. If the power fails in that moment, the next start creates what is missing again.
 - `save-all` and backups wait up to ten seconds while a player or an entity is on its way between two
   worlds, instead of failing at once.
+- Luck counts for loot as in Vanilla: for chests, barrels, shulker boxes, chest minecarts and
+  chest boats a player opens or breaks, and for what a killed mob drops. Before, these rolled their
+  loot tables as if the player had no luck. Luck from a worn or held item counts too. Vanilla's own
+  chests and mobs hardly use luck, so this shows mostly with data packs.
 - Loot chests with a treasure map, cartographers and fed dolphins no longer stop the server while a
   structure is searched: such a chest opens a moment later, once the search is done. The structures
   are the same as before. `in-background = false` under `[performance.structure-searches]` searches

@@ -1366,6 +1366,8 @@ fn named_table_loot(
             attacker: source.cause,
             direct_attacker: source.direct,
             attacking_player,
+            attacking_player_luck: attacking_player
+                .map_or(0.0, |p| super::attack::player_luck(ents, p)),
         },
     };
     let origin = ents.store.get(target).map(|e| e.pos());
