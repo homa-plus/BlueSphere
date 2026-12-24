@@ -56,7 +56,6 @@ pub use crate::state::mob::fam::companion::panda::Goal;
 pub fn flags(g: &Goal) -> u8 {
     match g {
         Goal::Panic { .. } | Goal::Avoid(_) | Goal::Sit { .. } => flag::MOVE,
-        Goal::BreedCheck { .. } => flag::MOVE | flag::LOOK,
         Goal::Roll => flag::MOVE | flag::LOOK | flag::JUMP,
         Goal::LieOnBack { .. } | Goal::Sneeze => 0,
     }
@@ -203,12 +202,6 @@ pub fn register_goals(m: &mut MobData) {
     let g = &mut m.goals;
     g.add(0, G::Float);
     g.add(2, fam(FamGoal::Panda(Goal::Panic { pos: Vec3::ZERO })));
-    g.add(
-        2,
-        fam(FamGoal::Panda(Goal::BreedCheck {
-            unhappy_cooldown: 0,
-        })),
-    );
     g.add(2, G::breed(1.0));
     g.add(
         3,
@@ -288,9 +281,23 @@ pub fn ambient_sound(m: &MobData) -> Option<&'static str> {
     })
 }
 
-/// `PandaBreedGoal.canUse` after `super.canUse()`: not unhappy and bamboo near.
-pub(crate) fn breed_allowed(t: &Tick<'_, '_>) -> bool {
-    st(t.mob_ref()).unhappy == 0 && bamboo_nearby(t)
+/// `PandaBreedGoal.canUse` after `super.canUse()`: not unhappy and bamboo near; without bamboo
+/// it gets unhappy, at most every 600 ticks.
+pub(crate) fn breed_allowed(t: &mut Tick<'_, '_>) -> bool {
+    if st(t.mob_ref()).unhappy != 0 {
+        return false;
+    }
+    if bamboo_nearby(t) {
+        return true;
+    }
+    let now = t.mob_ref().tick_count;
+    let s = st_mut(t.mob());
+    if s.unhappy_cooldown <= now {
+        s.unhappy = 32;
+        s.unhappy_cooldown = now + 600;
+        t.core_mut().mark_data_dirty();
+    }
+    false
 }
 
 /// `Panda.tick` after `super.tick()`: worry in thunder, unhappiness, sneezing, rolling and
@@ -759,23 +766,6 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 None => false,
             }
         }
-        Goal::BreedCheck { unhappy_cooldown } => {
-            // Holds the breed goal back while no bamboo is near (it never runs itself).
-            // `super.canUse()`: in love with a free partner near.
-            if t.mob_ref().in_love <= 0 || crate::mob::animal::free_partner(t).is_none() {
-                return false;
-            }
-            let m = t.mob_ref();
-            if st(m).unhappy != 0 || bamboo_nearby(t) {
-                return false;
-            }
-            if *unhappy_cooldown <= m.tick_count {
-                st_mut(t.mob()).unhappy = 32;
-                *unhappy_cooldown = t.mob_ref().tick_count + 600;
-                t.core_mut().mark_data_dirty();
-            }
-            false
-        }
         Goal::Avoid(cg) => {
             kind_gene(t.mob_ref()) == gene::WORRIED
                 && can_perform(t)
@@ -878,7 +868,6 @@ pub fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
         }
         Goal::Sneeze => set(t, SNEEZING, true),
         Goal::Roll => set(t, ROLLING, true),
-        Goal::BreedCheck { .. } => {}
     }
 }
 

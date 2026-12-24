@@ -1,0 +1,58 @@
+{
+  "description": "A silverfish and an endermite climb on top of powder snow (ClimbOnTopOfPowderSnowGoal).",
+  "time": 18000,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -55,
+      15
+    ]
+  ],
+  "ticks": 80,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        2,
+        -60,
+        2
+      ],
+      "to": [
+        13,
+        -58,
+        13
+      ],
+      "block": "minecraft:powder_snow"
+    }
+  ],
+  "entities": [
+    {
+      "name": "silverfish",
+      "type": "minecraft:silverfish",
+      "pos": [
+        5.5,
+        -60.0,
+        7.5
+      ],
+      "seed": 11,
+      "finalize": false
+    },
+    {
+      "name": "endermite",
+      "type": "minecraft:endermite",
+      "pos": [
+        10.5,
+        -60.0,
+        7.5
+      ],
+      "seed": 12,
+      "finalize": false
+    }
+  ],
+  "tier": "fast"
+}

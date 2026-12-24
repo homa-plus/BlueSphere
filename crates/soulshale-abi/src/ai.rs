@@ -212,9 +212,9 @@ decl! {
         pub struct GoalInfo {
             /// Size of this record in bytes.
             pub size: u32,
-            /// Its key: a Vanilla goal's class name in snake case without `Goal`
-            /// (`minecraft:melee_attack`), a plugin goal's own key or `soulshale:plugin` for one
-            /// without.
+            /// Its key: a Vanilla goal's as Paper names it (`minecraft:melee_attack`,
+            /// `minecraft:iron_golem_defend_village`), a plugin goal's own key or
+            /// `soulshale:plugin` for one without.
             pub key: Key,
             /// A plugin goal's id; 0 for a Vanilla goal.
             pub id: u64,
@@ -282,6 +282,8 @@ interface! {
         fn goals(ctx: Ctx, mob: Uuid) -> Each<GoalInfo> [read(mob)];
         /// Since 1.1. Removes the mob's Vanilla goals with a key from both selectors
         /// (`MobGoals.removeGoal(mob, key)`), with its next AI tick (a running one stops then).
+        /// The key is the one `goals` gives; the class name in snake case without `Goal`
+        /// (`minecraft:hurt_by_target`) works too.
         /// [`status::NOT_FOUND`] when it has none with that key.
         fn remove_vanilla_goals(ctx: Ctx, mob: Uuid, key: Key) [write(mob)];
         /// Since 1.1. Finds a path of the mob to a position with its own navigation

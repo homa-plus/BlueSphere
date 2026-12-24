@@ -69,6 +69,8 @@ pub struct State {
     /// `DATA_ID_FLAGS` (2 sneezing, 4 rolling, 8 sitting, 16 on back).
     pub panda_flags: u8,
     pub unhappy: i32,
+    /// `PandaBreedGoal.unhappyCooldown`.
+    pub unhappy_cooldown: i32,
     pub sneeze: i32,
     pub eat: i32,
     pub roll_counter: i32,
@@ -267,8 +269,6 @@ pub(crate) mod panda {
     pub enum Goal {
         /// `PandaPanicGoal` (environmental causes; ends when sitting).
         Panic { pos: Vec3 },
-        /// `PandaBreedGoal`'s bamboo check before the shared breed goal.
-        BreedCheck { unhappy_cooldown: i32 },
         /// `PandaAvoidGoal` (worried pandas).
         Avoid(CommonGoal),
         /// `PandaSitGoal`.

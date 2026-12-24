@@ -444,7 +444,9 @@ navigation path and the state of the entity's random (`rng`) and of the level ra
 
 Adding a mob:
 
-1. Map its goals to Vanilla's class names in `goal_name` (`crates/soulshale-test/src/game_world.rs`).
+1. Give its goals their Vanilla class and Paper key in `class_of`
+   (`crates/soulshale-game/src/mob/goals/names.rs`). `mob_goals` in `tests/data_goldens.rs` compares
+   the goals of every new mob with Vanilla's.
 2. Write the scenario and record it: `cargo xtask golden regen mob_<what>` (JDK 25).
 3. Run `SOULSHALE_SCENARIO=mob_<what> cargo test -p soulshale-test --test parity`: it prints the
    first differences with expected and actual values. The first tick where `rng` differs is

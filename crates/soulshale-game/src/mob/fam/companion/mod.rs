@@ -1096,7 +1096,7 @@ impl FamilyHooks for Hooks {
 
 /// `ClimbOnTopOfPowderSnowGoal.canUse`: in powder snow (this or the last tick), a
 /// `#powder_snow_walkable_mobs` kind, with powder snow or no collision above.
-fn climb_powder_snow_can_use(t: &Tick<'_, '_>) -> bool {
+pub(crate) fn climb_powder_snow_can_use(t: &Tick<'_, '_>) -> bool {
     let m = t.mob_ref();
     if !(m.was_in_powder_snow || m.in_powder_snow)
         || !crate::status::entity_in_tag(
