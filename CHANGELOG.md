@@ -238,6 +238,9 @@ version shows its section.
 - When the game itself changes a slot right after a plugin wrote it in an event, only that write is
   dropped, and what moves the same items, so that nothing is doubled or lost. Before, everything
   the plugin wrote after it in that event was dropped too.
+- Items no longer get lost when plugins write the same slot of a player in two events of one action
+  (one moves the item away, the next puts another one there). The writes apply in their order, and
+  the second event sees what the first one wrote.
 - The server stops cleanly when a native plugin's `disable` waits for a thread of its own that uses
   a world. Before, the stop could hang when a Bukkit plugin was installed too, or with the `vanilla`
   profile. Calls on worlds in `enable` and `disable` work there now as well.

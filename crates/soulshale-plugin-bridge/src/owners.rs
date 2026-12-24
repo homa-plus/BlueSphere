@@ -250,6 +250,19 @@ impl Owned for LevelView<'_> {
         self.behind.filter(|_| self.entities().is_ok())
     }
 
+    fn apply_waiting(&mut self) {
+        // One relaxed load while no write waits.
+        let Some(behind) = self.behind.filter(|b| b.is_pending()) else {
+            return;
+        };
+        if let Some(player) = self.writable_player() {
+            // As at an apply point: what the view cannot make stays in the queue.
+            self.behind = None;
+            behind.apply_to_player(self, soulshale_abi::Uuid::from_u128(player));
+            self.behind = Some(behind);
+        }
+    }
+
     fn stamp(&self, take: &Take) -> Option<u64> {
         stamp(self, self.stacks, take)
     }

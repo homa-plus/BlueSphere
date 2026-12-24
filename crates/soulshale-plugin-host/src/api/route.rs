@@ -223,11 +223,11 @@ fn try_or_queue(
     }
 }
 
-/// Whether a write to slots of `subject` waits in the queue of `world`'s view. The game reads
-/// what the acting player holds right after the event: its writes never wait.
+/// Whether a write to slots of `subject` waits in the queue of `world`'s view. Those of the acting
+/// player applied already where the view can make them ([`super::Owned::apply_waiting`]): the game
+/// reads what it holds right after the event.
 fn slots_wait(world: &dyn World, subject: &Subject) -> bool {
     world.write_behind().is_some_and(|b| b.slots_wait(subject))
-        && !matches!(subject, Subject::Entity(e) if world.lends_player(*e))
 }
 
 /// Queues the write `queue` copies to the next apply point of `world`, whose view keeps its

@@ -135,6 +135,14 @@ flowchart TD
   Events fired by the applied writes fire there, on the owner, as their own events. Writes the
   handlers of those events queue apply in the same apply point, at most 64 rounds; the rest is
   dropped with an error line.
+- **The acting player's slots.** An event of a packet may lend the inventory of the player whose
+  packet it is read-only, and the next one of the same packet writable. The game reads what the
+  player holds right after such an event, so a write there cannot wait behind an older one, as a
+  write to a chest does. Instead the older ones apply first: before the handlers of an event that
+  lends the inventory writable run, and after each of their writes, whose own events may have queued
+  some (`Owned::apply_waiting`, `WriteBehind::apply_to_player`; one relaxed load while nothing
+  waits). Handlers then read and write what is there. A write that this event cannot make (a mob's
+  spawn) stays queued with all after it, except the ones to the slots of this player.
 - **Subjects that leave.** Writes that wait apply before their subject leaves the world with a copy
   of its data: before a player is saved at its quit (`WorldPlayers::leave_end`), and before a
   player or entity goes to another world (`ServerWorld::apply_waiting_writes`,

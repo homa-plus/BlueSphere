@@ -325,7 +325,8 @@ pub trait Owned {
     }
     /// Applies the writes that wait in the world's queue, when this is the whole world: a plugin
     /// that gets it, or goes on after a call whose events wrote, finds them made, as on Paper. A
-    /// view of a step leaves them to its next apply point.
+    /// view of a step leaves them to its next apply point, but those to the slots of an acting
+    /// player whose inventory it lends ([`write_behind::WriteBehind::apply_to_player`]).
     fn apply_waiting(&mut self) {}
     /// The stamp of what a taking write takes, as it is now (an entity's identity and
     /// generation, a slot's contents, a block's state); `None` when this world cannot tell.
