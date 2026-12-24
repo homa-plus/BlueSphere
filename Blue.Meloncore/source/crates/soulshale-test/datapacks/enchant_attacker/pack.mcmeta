@@ -1,7 +1,0 @@
-{
-  "pack": {
-    "description": "Soulshale parity test: enchantments whose entity requirements read the location",
-    "min_format": 121,
-    "max_format": 121
-  }
-}

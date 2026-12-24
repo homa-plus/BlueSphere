@@ -1,1 +1,0 @@
-{"type": "minecraft:location_check", "offsetY": -1, "predicate": {"position": {"y": {"min": -62, "max": -60}}, "dimension": "minecraft:overworld", "can_see_sky": true}}

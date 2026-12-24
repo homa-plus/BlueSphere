@@ -1,1 +1,0 @@
-{"type": "minecraft:set_written_book_pages", "pages": ["page one", {"text": "page two", "color": "red"}], "mode": "append"}

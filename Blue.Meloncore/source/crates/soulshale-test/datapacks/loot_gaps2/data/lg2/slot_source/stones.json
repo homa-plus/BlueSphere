@@ -1,1 +1,0 @@
-{"type": "minecraft:filtered", "slot_source": {"type": "minecraft:slot_range", "slots": "container.*"}, "item_filter": {"items": "minecraft:stone"}}

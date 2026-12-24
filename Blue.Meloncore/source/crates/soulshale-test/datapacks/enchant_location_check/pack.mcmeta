@@ -1,7 +1,0 @@
-{
-  "pack": {
-    "description": "Soulshale parity test: enchantments whose requirements are location checks",
-    "min_format": 121,
-    "max_format": 121
-  }
-}
