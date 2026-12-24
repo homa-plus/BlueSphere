@@ -221,7 +221,7 @@ impl PluginHost {
                         changed: changed.as_ptr().cast_const(),
                         fired: 0,
                         reserved: 0,
-                        own: own.map_or(std::ptr::null_mut(), |own| own.as_ptr()),
+                        own: own.map_or(std::ptr::null_mut(), std::sync::atomic::AtomicU32::as_ptr),
                     }
                 );
                 if taker.stops() && record.fired != 0 {
