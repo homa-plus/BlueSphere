@@ -827,22 +827,19 @@ impl<'a> WorldGenRegion<'a> {
 
     /// Starts recording the writes of a structure part for the plugins' transformers: its
     /// blocks are written as the part places them and its entities held back until
-    /// [`Self::apply_transform`]. The part is placed under the lock of its structure's pieces,
-    /// which other generation threads wait for; plugin code must not run under it.
+    /// [`Self::apply_transform`].
     pub fn record_structure_writes(&mut self) {
         self.structure_writes = Some(StructureWrites::default());
     }
 
     /// Ends the recording of [`Self::record_structure_writes`] and runs the recorded writes
-    /// through the plugins' transformers, outside the pieces' lock: each block write in the
-    /// order the part made it (`world` the block there before it, as the transformers changed
+    /// through the plugins' transformers: each block write in the order the part made it (`world` the block there before it, as the transformers changed
     /// it), the last one per position placed, then the held-back entities. The part itself
     /// read its own writes untransformed.
     pub fn apply_transform(
         &mut self,
         transform: &mut dyn soulshale_chunk::slots::StructureTransform,
     ) {
-        crate::structure::start::assert_no_pieces_held("a structure transformer");
         let Some(writes) = self.structure_writes.take() else {
             return;
         };

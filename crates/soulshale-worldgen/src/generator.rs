@@ -503,13 +503,16 @@ impl TerrainGenerator {
     /// `getOrigin(randomState)`: the chunk `NoiseSpawnFinder` picks for the settings'
     /// `spawn_target`, or chunk 0, 0 without one.
     pub fn origin(&self) -> ChunkPos {
-        *self.origin.get_or_init(|| {
-            if self.spawn_target.is_empty() {
-                ChunkPos::new(0, 0)
-            } else {
-                find_spawn_chunk(&self.program, &self.spawn_target)
-            }
-        })
+        if let Some(&origin) = self.origin.get() {
+            return origin;
+        }
+        // Not in the initialisation: others would wait for this thread's search.
+        let origin = if self.spawn_target.is_empty() {
+            ChunkPos::new(0, 0)
+        } else {
+            find_spawn_chunk(&self.program, &self.spawn_target)
+        };
+        *self.origin.get_or_init(|| origin)
     }
 
     /// The world seed.

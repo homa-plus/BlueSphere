@@ -748,6 +748,7 @@ mod tests {
                     rocket_hand: Vec3::ZERO,
                     network_id: 0,
                     lives: 0,
+                    luck: 0.0,
                 })
             }
         }

@@ -883,7 +883,7 @@ impl StructurePiece for MonumentRoom {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,

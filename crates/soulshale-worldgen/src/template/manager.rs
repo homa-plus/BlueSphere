@@ -5,14 +5,17 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use arc_swap::ArcSwap;
 use rustc_hash::{FxHashMap, FxHashSet};
 use soulshale_datapack::LoadedPacks;
 
 use super::structure::StructureTemplate;
 use crate::Error;
 use soulshale_data::registry::qualify;
+use soulshale_platform::thread::{lock_briefly, lock_within};
 
 /// A thread safe cache of structure templates read from the world's
 /// `generated/<ns>/structure/<path>.nbt` (when it has one) and then from
@@ -20,14 +23,17 @@ use soulshale_data::registry::qualify;
 /// Vanilla's resource manager).
 #[derive(Debug, Default)]
 pub struct StructureTemplateManager {
-    roots: RwLock<Vec<PathBuf>>,
+    // The maps are replaced as a whole and read without a lock: a world thread that generates a
+    // chunk or writes a template must not wait for a worker at the idle priority that reads or
+    // adds one.
+    roots: ArcSwap<Vec<PathBuf>>,
     /// The world's `generated` directory: read first, structure blocks save there.
     generated: Option<PathBuf>,
     /// Loaded templates; `None` for ids without a file.
-    cache: RwLock<FxHashMap<String, Entry>>,
+    cache: ArcSwap<Entries>,
     /// Outlines read by [`Self::outline`]: small (size and jigsaw blocks), so they stay and a
     /// generator that is built again does not read every template file again.
-    outlines: RwLock<FxHashMap<String, Arc<StructureTemplate>>>,
+    outlines: ArcSwap<Outlines>,
     /// The ids whose file the log called too old already.
     too_old: Mutex<FxHashSet<String>>,
     /// Held by [`Self::read_outlines`]: generators built at the same time read each file once.
@@ -38,6 +44,20 @@ pub struct StructureTemplateManager {
     clock: AtomicU64,
     /// `clock` at the last [`Self::trim_unused`].
     clock_at_trim: AtomicU64,
+}
+
+type Entries = FxHashMap<Arc<str>, Arc<Entry>>;
+type Outlines = FxHashMap<Arc<str>, Arc<StructureTemplate>>;
+
+/// How long a thread at the normal priority waits for another one that reads the outlines before
+/// it reads them itself: longer than that takes, unless the other one has no core.
+const OUTLINES_WAIT: Duration = Duration::from_secs(1);
+
+/// `map` as `change` leaves it, for [`ArcSwap::rcu`].
+fn changed<M: Clone>(map: &M, change: impl FnOnce(&mut M)) -> M {
+    let mut map = map.clone();
+    change(&mut map);
+    map
 }
 
 /// Default of [`StructureTemplateManager::set_cache_limit`].
@@ -97,10 +117,10 @@ impl StructureTemplateManager {
     /// A manager over pack directories (each contains `data/`), in load order.
     pub fn from_roots(roots: Vec<PathBuf>) -> Self {
         Self {
-            roots: RwLock::new(roots),
+            roots: ArcSwap::from_pointee(roots),
             generated: None,
-            cache: RwLock::new(FxHashMap::default()),
-            outlines: RwLock::new(FxHashMap::default()),
+            cache: ArcSwap::default(),
+            outlines: ArcSwap::default(),
             too_old: Mutex::new(FxHashSet::default()),
             reading: Mutex::new(()),
             cache_limit: AtomicUsize::new(DEFAULT_CACHE_LIMIT),
@@ -113,15 +133,18 @@ impl StructureTemplateManager {
     /// used ones are dropped (and read again when needed).
     pub fn set_cache_limit(&self, bytes: usize) {
         self.cache_limit.store(bytes, Ordering::Relaxed);
-        let mut cache = self.cache.write().unwrap_or_else(PoisonError::into_inner);
-        Self::evict(&mut cache, bytes);
+        self.cache
+            .rcu(|cache| changed(&**cache, |cache| Self::evict(cache, bytes)));
     }
 
     /// Drops every template that can be read again from its file (an idle server keeps none).
     pub fn trim(&self) {
-        let mut cache = self.cache.write().unwrap_or_else(PoisonError::into_inner);
-        cache.retain(|_, e| !e.reloadable);
-        cache.shrink_to_fit();
+        self.cache.rcu(|cache| {
+            changed(&**cache, |cache| {
+                cache.retain(|_, e| !e.reloadable);
+                cache.shrink_to_fit();
+            })
+        });
     }
 
     /// [`Self::trim`] if no template was asked for since the last call (called every 30 s:
@@ -134,12 +157,12 @@ impl StructureTemplateManager {
     }
 
     /// Drops least recently used file-loaded templates until they take at most `limit` bytes.
-    fn evict(cache: &mut FxHashMap<String, Entry>, limit: usize) {
+    fn evict(cache: &mut Entries, limit: usize) {
         let mut total: usize = cache.values().map(|e| e.bytes).sum();
         if total <= limit {
             return;
         }
-        let mut order: Vec<(u64, &String)> = cache
+        let mut order: Vec<(u64, &Arc<str>)> = cache
             .iter()
             .filter(|(_, e)| e.reloadable && e.bytes > 0)
             .map(|(id, e)| (e.used.load(Ordering::Relaxed), id))
@@ -151,7 +174,7 @@ impl StructureTemplateManager {
                 break;
             }
             total -= cache[id].bytes;
-            gone.push(id.clone());
+            gone.push(Arc::clone(id));
         }
         for id in gone {
             cache.remove(&id);
@@ -163,31 +186,19 @@ impl StructureTemplateManager {
     /// behave as in [`Self::get_or_create`].
     pub fn outline(&self, id: &str) -> Result<Arc<StructureTemplate>, Error> {
         let id = qualify(id).into_owned();
-        if let Some(entry) = self
-            .cache
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&id)
+        if let Some(entry) = self.cache.load().get(&*id)
             && let Some(template) = &entry.template
         {
             return Ok(Arc::clone(template));
         }
-        if let Some(outline) = self
-            .outlines
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&id)
-        {
+        if let Some(outline) = self.outlines.load().get(&*id) {
             return Ok(Arc::clone(outline));
         }
         match self.load(&id, true)? {
-            Some(template) => Ok(Arc::clone(
-                self.outlines
-                    .write()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .entry(id)
-                    .or_insert(template),
-            )),
+            Some(template) => {
+                self.add_outlines(&[(id.into(), Arc::clone(&template))]);
+                Ok(template)
+            }
             None => self.get_or_create(&id),
         }
     }
@@ -197,13 +208,12 @@ impl StructureTemplateManager {
     /// ([`Self::outline`]) instead of reading the files one by one. Ids without a file are left
     /// to that parse.
     pub fn read_outlines(&self, ids: &[String]) {
-        let _reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
+        let _reading = lock_within(&self.reading, OUTLINES_WAIT);
         let todo: Vec<&String> = {
-            let cache = self.cache.read().unwrap_or_else(PoisonError::into_inner);
-            let outlines = self.outlines.read().unwrap_or_else(PoisonError::into_inner);
+            let (cache, outlines) = (self.cache.load(), self.outlines.load());
             ids.iter()
-                .filter(|id| !outlines.contains_key(*id))
-                .filter(|id| cache.get(*id).is_none_or(|e| e.template.is_none()))
+                .filter(|id| !outlines.contains_key(id.as_str()))
+                .filter(|id| cache.get(id.as_str()).is_none_or(|e| e.template.is_none()))
                 .collect()
         };
         let threads = soulshale_platform::thread::cores()
@@ -214,21 +224,38 @@ impl StructureTemplateManager {
             return;
         }
         let next = AtomicUsize::new(0);
-        std::thread::scope(|scope| {
-            for _ in 0..threads {
-                scope.spawn(|| {
-                    while let Some(&id) = todo.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        // A file that fails to read is reported by the parse.
-                        if let Ok(Some(template)) = self.load(id, true) {
-                            self.outlines
-                                .write()
-                                .unwrap_or_else(PoisonError::into_inner)
-                                .entry(id.clone())
-                                .or_insert(template);
-                        }
-                    }
-                });
+        let read = || {
+            let mut read = Vec::new();
+            while let Some(&id) = todo.get(next.fetch_add(1, Ordering::Relaxed)) {
+                // A file that fails to read is reported by the parse.
+                if let Ok(Some(template)) = self.load(id, true) {
+                    read.push((Arc::from(id.as_str()), template));
+                }
             }
+            read
+        };
+        // Added together: each addition copies the map.
+        let read: Vec<_> = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..threads).map(|_| scope.spawn(read)).collect();
+            threads
+                .into_iter()
+                .filter_map(|t| t.join().ok())
+                .flatten()
+                .collect()
+        });
+        self.add_outlines(&read);
+    }
+
+    /// Adds outlines that are not there yet.
+    fn add_outlines(&self, read: &[(Arc<str>, Arc<StructureTemplate>)]) {
+        self.outlines.rcu(|outlines| {
+            changed(&**outlines, |outlines| {
+                for (id, template) in read {
+                    outlines
+                        .entry(Arc::clone(id))
+                        .or_insert_with(|| Arc::clone(template));
+                }
+            })
         });
     }
 
@@ -242,15 +269,9 @@ impl StructureTemplateManager {
 
     /// `onResourceManagerReload`: new pack directories, every cached template goes.
     pub fn reload(&self, roots: Vec<PathBuf>) {
-        *self.roots.write().unwrap_or_else(PoisonError::into_inner) = roots;
-        self.cache
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
-        self.outlines
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
+        self.roots.store(Arc::new(roots));
+        self.cache.store(Arc::default());
+        self.outlines.store(Arc::default());
     }
 
     /// The file of `id` below a `generated` directory (`<ns>/structure/<path>.nbt`).
@@ -270,10 +291,7 @@ impl StructureTemplateManager {
     pub fn put(&self, id: &str, template: StructureTemplate) {
         let id = qualify(id).into_owned();
         self.forget_outline(&id);
-        self.cache
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id, Entry::fixed(Some(Arc::new(template))));
+        self.insert(&id.into(), Entry::fixed(Some(Arc::new(template))));
     }
 
     /// `remove(id)`: drops the cached template, the next `get` reads the files again.
@@ -281,17 +299,25 @@ impl StructureTemplateManager {
         let id = qualify(id);
         self.forget_outline(&id);
         self.cache
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&*id);
+            .rcu(|cache| changed(&**cache, |cache| drop(cache.remove(&*id))));
+    }
+
+    /// Puts `entry` into the cache as `id`, whatever is there.
+    fn insert(&self, id: &Arc<str>, entry: Entry) {
+        let entry = Arc::new(entry);
+        self.cache.rcu(|cache| {
+            changed(&**cache, |cache| {
+                cache.insert(Arc::clone(id), Arc::clone(&entry));
+            })
+        });
     }
 
     /// The files of `id` may have changed: its outline is read again.
     fn forget_outline(&self, id: &str) {
-        self.outlines
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(id);
+        if self.outlines.load().contains_key(id) {
+            self.outlines
+                .rcu(|outlines| changed(&**outlines, |outlines| drop(outlines.remove(id))));
+        }
     }
 
     /// `save(id)`: writes the cached template of `id` to the world's `generated` directory.
@@ -299,13 +325,7 @@ impl StructureTemplateManager {
     /// error when writing fails.
     pub fn save(&self, id: &str) -> Result<bool, Error> {
         let id = qualify(id);
-        let Some(template) = self
-            .cache
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&*id)
-            .and_then(|e| e.template.clone())
-        else {
+        let Some(template) = self.cache.load().get(&*id).and_then(|e| e.template.clone()) else {
             return Ok(false);
         };
         let Some(file) = self
@@ -372,11 +392,7 @@ impl StructureTemplateManager {
                 StructureTemplate::from_gzip(bytes)
             }?;
             if let Some(reason) = template.too_old()
-                && self
-                    .too_old
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(id.to_owned())
+                && lock_briefly(&self.too_old).is_none_or(|mut told| told.insert(id.to_owned()))
             {
                 log::warn!("The structure file {id} {reason}");
             }
@@ -398,12 +414,7 @@ impl StructureTemplateManager {
                 Err(e) => return Err(Error::new(format!("{}: {e}", file.display()))),
             }
         }
-        let roots = self
-            .roots
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        for root in roots.iter().rev() {
+        for root in self.roots.load().iter().rev() {
             let Some(file) = Self::file(root, id) else {
                 return Ok(None);
             };
@@ -425,30 +436,31 @@ impl StructureTemplateManager {
     pub fn get(&self, id: &str) -> Result<Option<Arc<StructureTemplate>>, Error> {
         let id = qualify(id).into_owned();
         let now = self.clock.fetch_add(1, Ordering::Relaxed);
-        if let Some(entry) = self
-            .cache
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&id)
-        {
+        if let Some(entry) = self.cache.load().get(&*id) {
             entry.used.store(now, Ordering::Relaxed);
             return Ok(entry.template.clone());
         }
         let loaded = self.load(&id, false)?;
         let bytes = loaded.as_ref().map_or(0, |t| t.heap_size());
-        let mut cache = self.cache.write().unwrap_or_else(PoisonError::into_inner);
-        let template = cache
-            .entry(id)
-            .or_insert(Entry {
-                template: loaded,
-                bytes,
-                reloadable: true,
-                used: AtomicU64::new(now),
+        let entry = Arc::new(Entry {
+            template: loaded,
+            bytes,
+            reloadable: true,
+            used: AtomicU64::new(now),
+        });
+        let id: Arc<str> = id.into();
+        let limit = self.cache_limit.load(Ordering::Relaxed);
+        let before = self.cache.rcu(|cache| {
+            changed(&**cache, |cache| {
+                cache
+                    .entry(Arc::clone(&id))
+                    .or_insert_with(|| Arc::clone(&entry));
+                Self::evict(cache, limit);
             })
-            .template
-            .clone();
-        Self::evict(&mut cache, self.cache_limit.load(Ordering::Relaxed));
-        Ok(template)
+        });
+        // Another thread may have been first.
+        let kept = before.get(&*id).unwrap_or(&entry);
+        Ok(kept.template.clone())
     }
 
     /// `getOrCreate(id)`: like [`Self::get`], with an empty template for missing ids (placing it
@@ -458,13 +470,20 @@ impl StructureTemplateManager {
         if let Some(template) = self.get(&id)? {
             return Ok(template);
         }
-        let mut cache = self.cache.write().unwrap_or_else(PoisonError::into_inner);
-        let entry = cache.entry(id).or_insert_with(|| Entry::fixed(None));
-        if entry.template.is_none() {
-            // An empty template that is not backed by a file must stay.
-            *entry = Entry::fixed(Some(Arc::new(StructureTemplate::default())));
-        }
-        Ok(entry.template.clone().unwrap_or_default())
+        // An empty template that is not backed by a file must stay.
+        let id: Arc<str> = id.into();
+        let empty = Arc::new(Entry::fixed(Some(Arc::default())));
+        let found = |cache: &Entries| cache.get(&*id).and_then(|e| e.template.clone());
+        let before = self.cache.rcu(|cache| {
+            changed(&**cache, |cache| {
+                if found(cache).is_none() {
+                    cache.insert(Arc::clone(&id), Arc::clone(&empty));
+                }
+            })
+        });
+        Ok(found(&before)
+            .or_else(|| empty.template.clone())
+            .unwrap_or_default())
     }
 
     /// `listTemplates()`: the ids of every template file of the packs, sorted.
@@ -483,12 +502,7 @@ impl StructureTemplateManager {
                 }
             }
         }
-        let roots = self
-            .roots
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        for root in &roots {
+        for root in self.roots.load().iter() {
             let data = root.join("data");
             let Ok(namespaces) = soulshale_platform::fs::read_dir(&data) else {
                 continue;

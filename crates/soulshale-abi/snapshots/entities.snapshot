@@ -1,4 +1,4 @@
-abi 1.31
+abi 1.32
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3
@@ -390,7 +390,7 @@ struct ActionSpec size=64 align=8
   target: Uuid @16
   pos: BlockPos @32
   data: Str @48
-struct Entities size=488 align=8
+struct Entities size=520 align=8
   location(ctx:Ctx,entity:Uuid)->Location [read(entity)] @8
   kind(ctx:Ctx,entity:Uuid)->Key [read(entity)] @16
   teleport(ctx:Ctx,entity:Uuid,to:In<Location>) [write(entity)] @24
@@ -451,3 +451,7 @@ struct Entities size=488 align=8
   spawn_list(ctx:Ctx,world:WorldHandle,entities:Bytes,offset:BlockPos,flags:u32)->Each<SpawnedEntity> [write(world)] @464
   remove_list(ctx:Ctx,world:WorldHandle,entities:Items<Uuid>,flags:u32)->u32 [write(world)] @472
   by_network_id(ctx:Ctx,world:WorldHandle,id:i32)->Uuid [read(world)] @480
+  add_transient_modifier(ctx:Ctx,entity:Uuid,attribute:Key,modifier:In<AttributeModifier>) [write(entity)] @488
+  prepared_modifiers(plugin:PluginId,draft:u64,attribute:Key)->Each<AttributeModifier> [global] @496
+  add_prepared_modifier(plugin:PluginId,draft:u64,attribute:Key,modifier:In<AttributeModifier>,saved:Bool) [global] @504
+  remove_prepared_modifier(plugin:PluginId,draft:u64,attribute:Key,id:Str) [global] @512

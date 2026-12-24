@@ -258,6 +258,7 @@ pub fn publish(entities: &crate::state::Entities, world: u16, tick: u64) {
                 rocket_hand,
                 network_id: e.network_id().0,
                 lives: p.connection.presence.lives(),
+                luck: crate::mob::attack::luck(&p.survival),
             },
         );
     }
@@ -291,6 +292,7 @@ mod tests {
             rocket_hand: Vec3::ZERO,
             network_id: 0,
             lives: 0,
+            luck: 0.0,
         };
         p.publish(4, at(4.0));
         assert_eq!(p.read(5), Some(at(4.0)));

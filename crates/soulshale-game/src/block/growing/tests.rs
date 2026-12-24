@@ -100,7 +100,7 @@ fn a_refused_growth_changes_nothing() {
     let mut level = rooted_dirt();
     let listener = listen(&mut level, |_, event| event.cancelled = true);
     let used = bone_meal(&mut level, DIRT, by);
-    assert_eq!(used, (Fertilized::Cancelled, 2));
+    assert_eq!(used, (Fertilized::Cancelled(DIRT), 2));
     assert!(level.block(DIRT.below()).is_air());
     let water = DIRT.relative(Direction::North);
     assert!(level.block(water).is(ids::WATER));

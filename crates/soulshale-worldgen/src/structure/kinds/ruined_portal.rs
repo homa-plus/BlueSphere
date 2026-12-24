@@ -681,7 +681,7 @@ impl StructurePiece for RuinedPortalPiece {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
@@ -695,8 +695,13 @@ impl StructurePiece for RuinedPortalPiece {
             return;
         }
         chunk_bb.encapsulate(&bounding_box);
-        self.template
-            .place(ctx, chunk_bb, reference, |_, _, _, _| {});
+        self.template.place(
+            ctx,
+            chunk_bb,
+            self.template.template_position,
+            reference,
+            |_, _, _, _| {},
+        );
         let (level, random) = (&mut *ctx.level, &mut *ctx.random);
         self.spread_netherrack(random, level);
         self.add_netherrack_drip_columns_below_portal(random, level);

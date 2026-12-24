@@ -1,8 +1,10 @@
-//! [`lock_briefly`]: a lock no thread waits long for because of a thread at a lowered priority.
+//! [`lock_briefly`] and [`lock_within`]: a lock no thread waits long for because of a thread at
+//! a lowered priority.
 
 use std::cell::Cell;
 use std::hint;
 use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
+use std::time::Duration;
 
 /// How often [`lock_briefly`] looks again before it gives up: some microseconds, longer than a
 /// running thread holds the lock of a small pool or cache.
@@ -40,12 +42,27 @@ pub fn lock_briefly<T: ?Sized>(mutex: &Mutex<T>) -> Option<MutexGuard<'_, T>> {
     None
 }
 
+/// [`lock_briefly`] for a value that is dear to make: tries for up to `patience`, about as long
+/// as making it takes, before it gives `None` and the caller makes the value itself.
+pub fn lock_within<T: ?Sized>(mutex: &Mutex<T>, patience: Duration) -> Option<MutexGuard<'_, T>> {
+    let started = crate::time::now();
+    loop {
+        if let Some(guard) = lock_briefly(mutex) {
+            return Some(guard);
+        }
+        if started.elapsed() >= patience {
+            return None;
+        }
+        super::sleep(Duration::from_millis(1));
+    }
+}
+
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use std::sync::{Mutex, mpsc};
     use std::time::Duration;
 
-    use super::lock_briefly;
+    use super::{lock_briefly, lock_within};
     use crate::thread::{ThreadClass, nice, set_class};
 
     #[test]
@@ -53,6 +70,7 @@ mod tests {
         let mutex = Mutex::new(1);
         let held = mutex.lock().unwrap();
         assert!(lock_briefly(&mutex).is_none());
+        assert!(lock_within(&mutex, Duration::from_millis(5)).is_none());
         std::thread::scope(|scope| {
             let (tx, rx) = mpsc::channel();
             let mutex = &mutex;
@@ -67,5 +85,6 @@ mod tests {
             assert_eq!(rx.recv(), Ok(Some(1)));
         });
         assert_eq!(lock_briefly(&mutex).as_deref(), Some(&1));
+        assert_eq!(lock_within(&mutex, Duration::ZERO).as_deref(), Some(&1));
     }
 }

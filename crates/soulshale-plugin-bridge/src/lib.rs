@@ -13,7 +13,7 @@ use std::sync::{Arc, Weak};
 
 use soulshale_base::BlockPos;
 use soulshale_config::Config;
-use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::block::BlockState;
 use soulshale_game::block::ContainerRef;
 use soulshale_game::entities::Entities;
 use soulshale_game::hooks::{GameHooks, HookWorld, LentLevel, LentMenu, LentPlay, LentWrites};
@@ -35,6 +35,7 @@ pub use frame::{
 
 mod advancements;
 mod ai;
+mod attribute_writes;
 mod bedrock;
 mod bedrock_forms;
 mod biomes_light;
@@ -132,6 +133,7 @@ mod slot_moves;
 mod spawn_query_tests;
 #[cfg(test)]
 mod split_reads_tests;
+mod state_text;
 mod stored_writes;
 pub mod structure_hook;
 mod structures;
@@ -176,6 +178,7 @@ pub use player_events::{
     plugin_game_mode, virtual_host,
 };
 pub use populators::with_populators;
+pub use state_text::{parse_state, state_text};
 pub use trim::{StoredRun, TrimPorts};
 pub use world_hooks::WorldHooks;
 
@@ -283,46 +286,6 @@ pub fn grant_gate(plugin: &PluginParts, player: u128) -> soulshale_game::advance
         host.game_event(None, &mut event);
         !event.cancelled
     }))
-}
-
-/// A block state as text: `minecraft:oak_log[axis=y]`.
-pub fn state_text(state: BlockState) -> String {
-    let mut text = state.block().name().to_owned();
-    let mut properties = state.properties().peekable();
-    if properties.peek().is_some() {
-        text.push('[');
-        for (i, (name, value)) in properties.enumerate() {
-            if i > 0 {
-                text.push(',');
-            }
-            text.push_str(name);
-            text.push('=');
-            text.push_str(value);
-        }
-        text.push(']');
-    }
-    text
-}
-
-/// Parses a block state text (`stone`, `minecraft:oak_log[axis=x]`); unspecified properties
-/// keep their defaults.
-pub fn parse_state(text: &str) -> Option<BlockState> {
-    let text = text.trim();
-    let (name, properties) = match text.split_once('[') {
-        Some((name, rest)) => (name, Some(rest.strip_suffix(']')?)),
-        None => (text, None),
-    };
-    let block = BlockId::by_name(name)?;
-    let mut state = block.default_state();
-    for pair in properties
-        .into_iter()
-        .flat_map(|p| p.split(','))
-        .filter(|p| !p.trim().is_empty())
-    {
-        let (key, value) = pair.split_once('=')?;
-        state = state.with_by_name(key.trim(), value.trim())?;
-    }
-    Some(state)
 }
 
 // --- Fields of records a plugin passes ---------------------------------------------------------
@@ -1056,6 +1019,15 @@ impl GameHooks for Hooks<'_> {
         }
         let mut view = self.view(world);
         self.event_in(Some(&mut view), event);
+    }
+
+    fn item_damage(
+        &self,
+        world: HookWorld<'_>,
+        event: &mut soulshale_game::hooks::Event,
+        stack: &soulshale_game::item::ItemStack,
+    ) {
+        owners::wear(self, world, event, stack);
     }
 
     fn advancement_done(

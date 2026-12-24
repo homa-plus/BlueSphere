@@ -14,6 +14,7 @@ use soulshale_nbt::Compound;
 
 use crate::Error;
 use crate::structure::piece::{PieceContext, set_loot_table};
+use crate::structure::placed::Settled;
 use crate::structure::structure::on_top_of_chunk_center;
 use crate::structure::{
     GenerationContext, GenerationStub, PieceBase, PieceSettings, StructureParser, StructurePiece,
@@ -192,7 +193,7 @@ impl StructurePiece for IglooPiece {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
@@ -209,10 +210,16 @@ impl StructurePiece for IglooPiece {
         let height = ctx
             .level
             .height_at(HeightmapKind::WorldSurfaceWg, entrance.x, entrance.z);
-        let old_position = self.template.template_position;
-        self.template.template_position = old_position.offset(0, height - 90 - 1, 0);
+        // Vanilla moves `templatePosition` while it places the piece and back after it; only the
+        // box stays where it was placed.
+        let generated = self.template.template_position;
+        let position = generated.offset(0, height - 90 - 1, 0);
+        self.template.base.placed.settle(Settled {
+            height: generated.y,
+            ..self.template.settled_at(position)
+        });
         self.template
-            .place(ctx, chunk_bb, reference, |marker, pos, ctx, _| {
+            .place(ctx, chunk_bb, position, reference, |marker, pos, ctx, _| {
                 // `handleDataMarker`.
                 if marker == "chest" {
                     ctx.level.set_block_and_update(pos, BlockState::AIR);
@@ -231,14 +238,13 @@ impl StructurePiece for IglooPiece {
             });
         if self.part == IglooPart::Top {
             let relative = Template::calculate_relative_position(&place, BlockPos::new(3, 0, 5));
-            let trap_door = offset_by(self.template.template_position, relative);
+            let trap_door = offset_by(position, relative);
             let below = ctx.level.block(trap_door.relative(Direction::Down));
             if !below.is_air() && below.block() != ids::LADDER {
                 ctx.level
                     .set_block_and_update(trap_door, ids::SNOW_BLOCK.default_state());
             }
         }
-        self.template.template_position = old_position;
     }
 }
 

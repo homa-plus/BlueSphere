@@ -9,7 +9,7 @@
 //! ([`start_open`], [`stop_open`]): lid block events, sounds, the barrel's `open` state and the
 //! trapped chest's signal follow the viewer count like Vanilla's `ContainerOpenersCounter`.
 
-use crate::actions::{BlockNbt, Game, MobMount};
+use crate::actions::{BlockNbt, Game, MobMount, PlayerUse};
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
@@ -193,12 +193,6 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
             b.trigger_event = Some(trigger_event);
         }
         _ => {}
-    }
-    if matches!(
-        kind,
-        Kind::Chest | Kind::TrappedChest | Kind::EnderChest | Kind::Barrel
-    ) {
-        b.tick = Some(recheck_openers);
     }
     match kind {
         Kind::Chest
@@ -870,7 +864,7 @@ fn schedule_recheck(level: &mut Level, state: BlockState, pos: BlockPos) {
         kind_of(state.block()),
         Some(Kind::Chest | Kind::TrappedChest | Kind::Barrel | Kind::EnderChest)
     ) {
-        level.schedule_block_tick(pos, state.block(), 5);
+        level.schedule_block_tick(pos, state.block(), OPENERS_RECHECK_DELAY);
     }
 }
 
@@ -887,34 +881,22 @@ fn recheck_open(level: &mut Level, state: BlockState, pos: BlockPos) {
         _ => return,
     };
     // `getEntitiesWithContainerOpen`: the box of the block inflated by the interaction range
-    // (a player's 4.5) plus 4.
-    let range = 4.5 + 4.0;
-    let (min, max) = (
-        Vec3::new(
-            f64::from(pos.x) - range,
-            f64::from(pos.y) - range,
-            f64::from(pos.z) - range,
-        ),
-        Vec3::new(
-            f64::from(pos.x) + 1.0 + range,
-            f64::from(pos.y) + 1.0 + range,
-            f64::from(pos.z) + 1.0 + range,
-        ),
-    );
-    let near = |level: &Level, id: EntityId| {
+    // (`getContainerInteractionRange()`) plus 4.
+    let near = |level: &Level, id: EntityId, range: f64| {
+        let range = range + 4.0;
         level.entities.store.get(id).is_some_and(|e| {
             let b = e.aabb();
-            b.max_x > min.x
-                && b.min_x < max.x
-                && b.max_y > min.y
-                && b.min_y < max.y
-                && b.max_z > min.z
-                && b.min_z < max.z
+            b.max_x > f64::from(pos.x) - range
+                && b.min_x < f64::from(pos.x) + 1.0 + range
+                && b.max_y > f64::from(pos.y) - range
+                && b.min_y < f64::from(pos.y) + 1.0 + range
+                && b.max_z > f64::from(pos.z) - range
+                && b.min_z < f64::from(pos.z) + 1.0 + range
         })
     };
     let mut count = i32::from(plugin_open);
     for (id, p) in level.entities.all_players() {
-        if p.unseen() || !near(level, id) {
+        if p.unseen() {
             continue;
         }
         let viewing = p.inventory.container.as_ref().is_some_and(|m| {
@@ -923,12 +905,13 @@ fn recheck_open(level: &mut Level, state: BlockState, pos: BlockPos) {
                 .flatten()
                 .any(|v| v == pos)
         });
-        if viewing {
+        let range = || Game::interaction_ranges(level.game_data(), &p.inventory, p.game_mode).0;
+        if viewing && near(level, id, range()) {
             count += 1;
         }
     }
     for (id, m) in level.entities.all_mobs() {
-        if m.kind != crate::mob_kind::Kind::CopperGolem || !near(level, id) {
+        if m.kind != crate::mob_kind::Kind::CopperGolem || !near(level, id, 3.0) {
             continue;
         }
         let golem = Game::golem(m);
@@ -1035,20 +1018,6 @@ fn counts_viewers(state: BlockState) -> bool {
 
 /// The delay of `ContainerOpenersCounter.scheduleRecheck`.
 const OPENERS_RECHECK_DELAY: i32 = 5;
-
-/// The scheduled tick of chests, ender chests and barrels (`recheckOpen`): an open container
-/// checks its viewers again every five ticks. The viewer count here is kept exact by
-/// [`start_open`] and [`stop_open`], so only the next check is scheduled.
-fn recheck_openers(level: &mut Level, state: BlockState, pos: BlockPos) {
-    let open = match level.block_entity(pos) {
-        Some(BlockEntity::Container(c)) => c.openers > 0,
-        Some(BlockEntity::EnderChest { openers, .. }) => *openers > 0,
-        _ => false,
-    };
-    if open {
-        level.schedule_block_tick(pos, state.block(), OPENERS_RECHECK_DELAY);
-    }
-}
 
 /// `onOpen` / `onClose` / `openerCountChanged` of the kinds that count viewers.
 fn openers_changed(

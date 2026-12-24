@@ -1278,8 +1278,9 @@ impl<'a> GrowthBlocksEvent<'a> {
         self.lent.str(self.raw.feature)
     }
 
-    ///  The blocks that change, each once, in the order they are first set: the plants,
-    ///  the saplings and the ground they change.
+    ///  The blocks the growth sets, each once, in the order they are first set: the plants,
+    ///  the saplings and the ground they change. One may get the state it has: a tree
+    ///  without room is only its saplings, which stay.
     pub fn blocks(&self) -> &'a [abi::BlockPos] {
         self.lent.items(self.raw.blocks)
     }

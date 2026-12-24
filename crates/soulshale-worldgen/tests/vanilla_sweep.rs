@@ -631,7 +631,7 @@ fn our_starts(
                 .map(|p| {
                     json!([
                         p.base().kind,
-                        box_json(p.bounding_box()),
+                        box_json(&p.bounding_box()),
                         p.orientation().map(direction_name),
                         p.gen_depth()
                     ])

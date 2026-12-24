@@ -548,7 +548,7 @@ fn execute(
                 &mut stack,
                 super::GrowthCause::Dispenser,
             );
-            if used == Fertilized::Cancelled {
+            if matches!(used, Fertilized::Cancelled(_)) {
                 // As on Paper, a dispenser uses the bone meal up although nothing grows.
                 stack.shrink(1);
             }
