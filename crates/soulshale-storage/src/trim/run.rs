@@ -7,12 +7,14 @@
 //! write the ones to remove into the undo store and sync it, remove them where the world did
 //! not write them meanwhile, take those that stayed out of the undo store again, compact the
 //! region files. A crash at any point leaves each chunk in the world, in the undo store or in
-//! both; a resumed run redoes the region it was in.
+//! both; a note beside the undo file names the latter until it is settled, at the latest when
+//! the world opens again ([`settle`]), so that no old copy comes back once the chunk is removed
+//! another time. A resumed run redoes the region it was in.
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::{FxHashMap, FxHashSet};
@@ -25,6 +27,7 @@ use soulshale_chunk::store::{
 
 use super::rules::{self, Rules};
 use super::trash::{self, Entry, RunDir};
+use super::watch::Unsettled;
 use super::{Keep, Watch};
 
 /// A dimension to trim.
@@ -80,6 +83,12 @@ pub trait Guard {
     /// Runs `change` with those of `candidates` that may change now (not loaded, not being
     /// saved, no player near); `None` if the owner is gone.
     fn on_owner(&self, candidates: Vec<ChunkPos>, change: Change) -> Option<Owned>;
+
+    /// Saves the world with everything changed so far; whether its files have it now. For a
+    /// store that needs no more than its own commit there is nothing to do.
+    fn publish(&self) -> bool {
+        true
+    }
 }
 
 /// The guard of a stopped server: every chunk may change.
@@ -388,15 +397,19 @@ pub fn remove_region(
         }
         judge_one(target, rules, pos, records)
     };
-    claimed(target, (region, &positions), judge, run, guard)
+    claimed(target, (region, &positions), judge, run, (guard, false))
 }
 
 /// Removes the chunks `positions` of `region` like [`remove_region`], whatever they hold:
 /// only one with an unreadable record stays, which could not be put back. Entities and POI go
 /// also where no chunk is stored with them.
 ///
+/// The world is saved first: what the undo store gets must not be newer than what the world
+/// falls back to after a crash, or items carried into one of the chunks just before would be in
+/// the undo store and with their player again.
+///
 /// # Errors
-/// When the undo store cannot be written; nothing was removed then.
+/// When the world cannot be saved or the undo store not be written; nothing was removed then.
 pub fn remove_chosen(
     target: &Target,
     (region, positions): ((i32, i32), &[ChunkPos]),
@@ -409,25 +422,177 @@ pub fn remove_chosen(
         }
         decode_records(target, pos, records).map(|_| ())
     };
-    claimed(target, (region, positions), judge, run, guard)
+    claimed(target, (region, positions), judge, run, (guard, true))
 }
 
 /// Whether the records of a chunk may go; called once for each chunk, in order.
 type Judge<'a> = dyn FnMut(ChunkPos, &[StoreResult; 3]) -> Result<(), Keep> + 'a;
 
-/// [`remove_judged`] with the chunks claimed, one removal at a time.
+/// [`remove_judged`] with the chunks claimed, one removal at a time; `save_first`: the world is
+/// saved between the claim and the read.
 fn claimed(
     target: &Target,
     (region, positions): ((i32, i32), &[ChunkPos]),
     judge: &mut Judge<'_>,
     run: &RunDir,
-    guard: &dyn Guard,
+    (guard, save_first): (&dyn Guard, bool),
 ) -> io::Result<Option<Removed>> {
-    let _alone = target.watch.alone();
+    let mut unsettled = target.watch.alone();
+    settle_known(target, &mut unsettled, guard)?;
     target.watch.claim(positions);
-    let result = remove_judged(target, (region, positions), judge, run, guard);
+    let result = if save_first && !positions.is_empty() && !durable(target, guard) {
+        Err(io::Error::other("the world cannot be saved now"))
+    } else {
+        remove_judged(
+            target,
+            (region, positions),
+            judge,
+            run,
+            (guard, &mut unsettled),
+        )
+    };
     target.watch.release(positions);
     result
+}
+
+/// Whether the files of the world have everything changed so far.
+fn durable(target: &Target, guard: &dyn Guard) -> bool {
+    guard.publish()
+        && crate::blocking::commit(&*target.store)
+            .inspect_err(|e| log::warn!("Trim: {} was not saved: {e}", target.name))
+            .is_ok()
+}
+
+/// Settles the undo files whose chunks are known to be in the world or not, the world saved
+/// before. Nothing else is removed or put back before that: a chunk both in the world and in an
+/// undo file must not leave the world a second time.
+fn settle_known(
+    target: &Target,
+    unsettled: &mut Vec<Unsettled>,
+    guard: &dyn Guard,
+) -> io::Result<()> {
+    if unsettled.iter().any(|u| u.changed) && !durable(target, guard) {
+        return Err(io::Error::other(
+            "an earlier removal or undo in this world is not saved yet",
+        ));
+    }
+    while let Some(next) = unsettled.last() {
+        let settled = target
+            .watch
+            .files(|| trash::settle_batch(&next.file, &next.in_world));
+        // Of a closed world: settled when it opens again.
+        settled.unwrap_or(Ok(()))?;
+        unsettled.pop();
+    }
+    Ok(())
+}
+
+/// [`settle_known`] at the end of a removal or undo, which was done anyway: whether it
+/// worked; else the next one tries again.
+fn settle_now(target: &Target, unsettled: &mut Vec<Unsettled>, guard: &dyn Guard) -> bool {
+    settle_known(target, unsettled, guard)
+        .inspect_err(|e| {
+            log::warn!(
+                "Trim: an undo file of {} still has to be brought in line with the world, tried \
+                 again with the next trim or undo and when the world opens: {e}",
+                target.name
+            );
+        })
+        .is_ok()
+}
+
+/// What became of a change of chunks on their owner.
+struct Changed {
+    /// The chunks changed, all their records.
+    done: FxHashSet<ChunkPos>,
+    /// The chunks changed only in part: the store failed.
+    torn: FxHashSet<ChunkPos>,
+    /// Why the owner kept others.
+    held: FxHashMap<ChunkPos, Keep>,
+    /// The owner is gone; `done` is right all the same.
+    gone: bool,
+}
+
+/// Where a change stands that its owner may still run.
+enum Pending {
+    Waiting,
+    /// Nobody waits for it any more: it does nothing.
+    GivenUp,
+    Ran(Vec<ChunkPos>),
+}
+
+/// Submits the writes `ops_of` names for those of `candidates` that are free, on their owner,
+/// and waits for them.
+fn change_on_owner(
+    target: &Target,
+    candidates: Vec<ChunkPos>,
+    mut ops_of: impl FnMut(ChunkPos) -> Vec<StoreOp> + Send + 'static,
+    guard: &dyn Guard,
+) -> Changed {
+    let (to, inbox) = CompletionTarget::channel();
+    let watch = Arc::clone(&target.watch);
+    let pending = Arc::new(Mutex::new(Pending::Waiting));
+    let ran = Arc::clone(&pending);
+    let submitted = Arc::new(Mutex::new(FxHashMap::<ChunkPos, Vec<StoreOp>>::default()));
+    let kept_ops = Arc::clone(&submitted);
+    let change: Change = Box::new(move |free| {
+        let mut ran = lock(&ran);
+        if matches!(*ran, Pending::GivenUp) {
+            return Vec::new();
+        }
+        let changed = watch.change_untouched(
+            &free,
+            &mut |pos| {
+                let ops = ops_of(pos);
+                lock(&kept_ops).insert(pos, ops.clone());
+                ops
+            },
+            Token(0),
+            to,
+        );
+        *ran = Pending::Ran(changed.clone());
+        changed
+    });
+    let owned = guard.on_owner(candidates, change);
+    let gone = owned.is_none();
+    let held = owned.map(|o| o.held).unwrap_or_default();
+    let changed = match std::mem::replace(&mut *lock(&pending), Pending::GivenUp) {
+        Pending::Ran(changed) => changed,
+        Pending::Waiting | Pending::GivenUp => Vec::new(),
+    };
+    let mut submitted = std::mem::take(&mut *lock(&submitted));
+    let count = submitted.values().map(Vec::len).sum();
+    let mut torn = FxHashSet::default();
+    if wait(&inbox, count) > 0 {
+        for &pos in &changed {
+            let ops_of_chunk = submitted.remove(&pos).unwrap_or_default();
+            if !took_effect(target, &ops_of_chunk) {
+                torn.insert(pos);
+            }
+        }
+    }
+    Changed {
+        done: changed.into_iter().filter(|p| !torn.contains(p)).collect(),
+        torn,
+        held: held.into_iter().collect(),
+        gone,
+    }
+}
+
+/// Whether the store holds what the writes `list` say.
+fn took_effect(target: &Target, list: &[StoreOp]) -> bool {
+    let metas = list.iter().map(|op| StoreOp::Meta(op.key())).collect();
+    ops(&*target.store, metas)
+        .iter()
+        .zip(list)
+        .all(|(now, op)| match op {
+            StoreOp::Delete(_) => matches!(now, StoreResult::Missing),
+            _ => matches!(now, StoreResult::Meta(_) | StoreResult::Record(..)),
+        })
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Removes those of the claimed chunks `judge` lets go.
@@ -436,7 +601,7 @@ fn remove_judged(
     (region, positions): ((i32, i32), &[ChunkPos]),
     judge: &mut Judge<'_>,
     run: &RunDir,
-    guard: &dyn Guard,
+    (guard, unsettled): (&dyn Guard, &mut Vec<Unsettled>),
 ) -> io::Result<Option<Removed>> {
     let mut entries = Vec::new();
     let mut candidates = Vec::new();
@@ -471,51 +636,69 @@ fn remove_judged(
         return Ok(Some(Removed { kept, freed: 0 }));
     }
     // Durable before anything is removed.
-    let file = run.write_batch(region, &entries)?;
-    let (to, inbox) = CompletionTarget::channel();
-    let watch = Arc::clone(&target.watch);
-    let d = target.dimension;
-    let change: Change = Box::new(move |free| {
-        watch.change_untouched(
-            &free,
-            &mut |pos| {
-                vec![
-                    StoreOp::Delete(RecordKey::chunk(d, pos)),
-                    StoreOp::Delete(RecordKey::entities(d, pos)),
-                    StoreOp::Delete(RecordKey::poi(d, pos)),
-                ]
-            },
-            Token(0),
-            to,
-        )
+    let file = run.next_batch(region);
+    let written = target.watch.files(|| {
+        trash::mark_doubt(&file, &candidates)?;
+        trash::replace_batch(&file, &entries)
     });
-    let all = candidates.len();
-    let Some(Owned { changed, held }) = guard.on_owner(candidates, change) else {
-        return Ok(None);
+    drop(entries);
+    match written {
+        None => return Ok(None),
+        Some(Ok(())) => {}
+        Some(Err(e)) => {
+            // What was written of it holds chunks that are all in the world.
+            unsettled.push(Unsettled {
+                file,
+                in_world: candidates.into_iter().collect(),
+                changed: false,
+            });
+            settle_now(target, unsettled, guard);
+            return Err(e);
+        }
+    }
+    let d = target.dimension;
+    let delete = move |pos| {
+        vec![
+            StoreOp::Delete(RecordKey::chunk(d, pos)),
+            StoreOp::Delete(RecordKey::entities(d, pos)),
+            StoreOp::Delete(RecordKey::poi(d, pos)),
+        ]
     };
-    wait(&inbox, changed.len().saturating_mul(3));
-    let removed: FxHashSet<ChunkPos> = changed.into_iter().collect();
-    let held: FxHashMap<ChunkPos, Keep> = held.into_iter().collect();
+    let all: FxHashSet<ChunkPos> = candidates.iter().copied().collect();
+    let Changed {
+        done,
+        torn,
+        held,
+        gone,
+    } = change_on_owner(target, candidates, delete, guard);
     for (pos, keep) in positions.iter().zip(&mut kept) {
-        if keep.is_none() && !removed.contains(pos) {
-            *keep = Some(held.get(pos).copied().unwrap_or(Keep::Changed));
+        if keep.is_none() && !done.contains(pos) {
+            *keep = Some(if torn.contains(pos) {
+                Keep::Unreadable
+            } else {
+                held.get(pos).copied().unwrap_or(Keep::Changed)
+            });
         }
     }
-    if removed.len() < all {
-        // What stayed in the world must not come back from the undo store later, with items
-        // taken out of it meanwhile.
-        entries.retain(|e| removed.contains(&e.pos));
-        if let Err(e) = trash::replace_batch(&file, &entries) {
-            log::warn!(
-                "Trim: {} still holds chunks that stayed in the world: {e}",
-                file.display()
-            );
-        }
+    // What stayed in the world must not come back from the undo store later, with items taken
+    // out of it meanwhile. Of a chunk removed in part the undo store has the only whole copy.
+    unsettled.push(Unsettled {
+        file,
+        in_world: all
+            .into_iter()
+            .filter(|p| !done.contains(p) && !torn.contains(p))
+            .collect(),
+        changed: !done.is_empty() || !torn.is_empty(),
+    });
+    let settled = settle_now(target, unsettled, guard);
+    if gone {
+        return Ok(None);
     }
-    let freed = if removed.is_empty() {
-        0
-    } else {
+    // Compacted only once the world's files have the change.
+    let freed = if settled && !done.is_empty() {
         compact(target, region)
+    } else {
+        0
     };
     Ok(Some(Removed { kept, freed }))
 }
@@ -524,7 +707,8 @@ fn remove_judged(
 fn compact(target: &Target, region: (i32, i32)) -> u64 {
     let mut freed = 0u64;
     for stream in [Stream::Chunk, Stream::Entities, Stream::Poi] {
-        match target.store.compact(stream, region) {
+        let compacted = target.watch.files(|| target.store.compact(stream, region));
+        match compacted.unwrap_or(Ok(None)) {
             Ok(Some((before, after))) => {
                 freed = freed.saturating_add(before.saturating_sub(after));
             }
@@ -556,15 +740,16 @@ pub enum FileRestored {
     },
 }
 
-/// Puts back the chunks of one undo file where the world holds none now, commits them and
+/// Puts back the chunks of one undo file where the world holds none now, saves the world and
 /// takes them out of the file: put back again later, after a second removal, they would double
 /// what players took out of them.
 ///
 /// # Errors
-/// When the store fails or the file cannot be written again.
+/// When the store fails; the file still has what is not in the world then.
 pub fn restore_file(target: &Target, file: &Path, guard: &dyn Guard) -> io::Result<FileRestored> {
-    let _alone = target.watch.alone();
-    let mut entries = match trash::read_batch(file) {
+    let mut unsettled = target.watch.alone();
+    settle_known(target, &mut unsettled, guard)?;
+    let entries = match trash::read_batch(file) {
         Ok(entries) => entries,
         Err(e) => {
             log::error!("Trim undo: {e}; its chunks cannot be put back");
@@ -572,128 +757,208 @@ pub fn restore_file(target: &Target, file: &Path, guard: &dyn Guard) -> io::Resu
         }
     };
     let mut by_pos: FxHashMap<ChunkPos, Vec<Entry>> = FxHashMap::default();
-    for entry in &entries {
-        by_pos.entry(entry.pos).or_default().push(entry.clone());
+    for entry in entries {
+        by_pos.entry(entry.pos).or_default().push(entry);
     }
     let mut positions: Vec<ChunkPos> = by_pos.keys().copied().collect();
     positions.sort_unstable();
     target.watch.claim(&positions);
-    let result = restore(target, &positions, by_pos, guard);
+    let result = restore(target, (file, &positions), by_pos, (guard, &mut unsettled));
     target.watch.release(&positions);
     let Some(restored) = result? else {
         return Ok(FileRestored::Gone);
     };
-    if !restored.is_empty() {
-        crate::blocking::commit(&*target.store)?;
-        entries.retain(|e| !restored.contains(&e.pos));
-        trash::replace_batch(file, &entries).map_err(|e| {
-            io::Error::new(
-                e.kind(),
-                format!(
-                    "{} chunks are back in the world, but {} still holds them ({e}): delete this trim",
-                    restored.len(),
-                    file.display()
-                ),
-            )
-        })?;
-    }
-    let restored = restored.len() as u64;
     Ok(FileRestored::Done {
         restored,
         present: (positions.len() as u64).saturating_sub(restored),
     })
 }
 
-/// Puts back the claimed chunks of one undo file that are missing: which ones, `None` if the
+/// Puts back the claimed chunks of one undo file that are missing: how many, `None` if the
 /// owner is gone.
 fn restore(
     target: &Target,
-    positions: &[ChunkPos],
+    (file, positions): (&Path, &[ChunkPos]),
     by_pos: FxHashMap<ChunkPos, Vec<Entry>>,
-    guard: &dyn Guard,
-) -> io::Result<Option<FxHashSet<ChunkPos>>> {
+    (guard, unsettled): (&dyn Guard, &mut Vec<Unsettled>),
+) -> io::Result<Option<u64>> {
     let d = target.dimension;
-    let metas = positions
-        .iter()
-        .flat_map(|&p| {
-            [
-                StoreOp::Meta(RecordKey::chunk(d, p)),
-                StoreOp::Meta(RecordKey::entities(d, p)),
-                StoreOp::Meta(RecordKey::poi(d, p)),
-            ]
-        })
-        .collect();
     let mut missing = Vec::new();
-    let mut results = ops(&*target.store, metas).into_iter();
-    for &pos in positions {
-        let mut empty = true;
-        for _ in 0..3 {
-            match results.next() {
-                Some(StoreResult::Missing) => {}
-                Some(StoreResult::Failed(e)) => return Err(e),
-                _ => empty = false,
-            }
+    for (&pos, present) in positions.iter().zip(stored(&*target.store, d, positions)?) {
+        if present != [false; 3] {
+            continue;
         }
-        if empty {
-            // The undo file may predate a format switch.
-            for entry in &by_pos[&pos] {
-                match entry.stream {
-                    Stream::Chunk => {
-                        target.codec.decode(pos, &entry.meta, &entry.bytes)?;
-                    }
-                    Stream::Entities => {
-                        target
-                            .codec
-                            .decode_entities(pos, &entry.meta, &entry.bytes)?;
-                    }
-                    Stream::Poi => {
-                        target.codec.decode_poi(pos, &entry.meta, &entry.bytes)?;
-                    }
+        // The undo file may predate a format switch.
+        for entry in &by_pos[&pos] {
+            match entry.stream {
+                Stream::Chunk => {
+                    target.codec.decode(pos, &entry.meta, &entry.bytes)?;
+                }
+                Stream::Entities => {
+                    target
+                        .codec
+                        .decode_entities(pos, &entry.meta, &entry.bytes)?;
+                }
+                Stream::Poi => {
+                    target.codec.decode_poi(pos, &entry.meta, &entry.bytes)?;
                 }
             }
-            missing.push(pos);
+        }
+        missing.push(pos);
+    }
+    if missing.is_empty() {
+        return Ok(Some(0));
+    }
+    match target.watch.files(|| trash::mark_doubt(file, &missing)) {
+        None => return Ok(None),
+        Some(Ok(())) => {}
+        Some(Err(e)) => {
+            unsettled.push(Unsettled {
+                file: file.to_owned(),
+                in_world: FxHashSet::default(),
+                changed: false,
+            });
+            settle_now(target, unsettled, guard);
+            return Err(e);
         }
     }
-    let counts: FxHashMap<ChunkPos, usize> = by_pos.iter().map(|(p, e)| (*p, e.len())).collect();
-    let (to, inbox) = CompletionTarget::channel();
-    let watch = Arc::clone(&target.watch);
-    let change: Change = Box::new(move |free| {
-        watch.change_untouched(
-            &free,
-            &mut |pos| {
-                by_pos.get(&pos).map_or_else(Vec::new, |entries| {
-                    entries
-                        .iter()
-                        .map(|e| StoreOp::Put {
-                            key: RecordKey {
-                                dimension: d,
-                                pos,
-                                stream: e.stream,
-                            },
-                            meta: e.meta,
-                            bytes: Arc::clone(&e.bytes),
-                        })
-                        .collect()
+    let put = move |pos| {
+        by_pos.get(&pos).map_or_else(Vec::new, |entries| {
+            entries
+                .iter()
+                .map(|e| StoreOp::Put {
+                    key: RecordKey {
+                        dimension: d,
+                        pos,
+                        stream: e.stream,
+                    },
+                    meta: e.meta,
+                    bytes: Arc::clone(&e.bytes),
                 })
-            },
-            Token(0),
-            to,
-        )
-    });
-    let Some(Owned { changed, .. }) = guard.on_owner(missing, change) else {
-        return Ok(None);
+                .collect()
+        })
     };
-    let n = changed
-        .iter()
-        .map(|p| counts.get(p).copied().unwrap_or(0))
-        .sum();
-    let failed = wait(&inbox, n);
-    if failed > 0 {
+    let Changed {
+        done, torn, gone, ..
+    } = change_on_owner(target, missing, put, guard);
+    let restored = done.len() as u64;
+    unsettled.push(Unsettled {
+        file: file.to_owned(),
+        changed: !done.is_empty() || !torn.is_empty(),
+        in_world: done,
+    });
+    settle_now(target, unsettled, guard);
+    if gone {
+        return Ok(None);
+    }
+    if !torn.is_empty() {
         return Err(io::Error::other(format!(
-            "{failed} records could not be put back"
+            "{} chunks could not be put back",
+            torn.len()
         )));
     }
-    Ok(Some(changed.into_iter().collect()))
+    Ok(Some(restored))
+}
+
+/// Which records (chunk, entities, POI) of `positions` the store has.
+fn stored(
+    store: &dyn ChunkStore,
+    dimension: DimensionId,
+    positions: &[ChunkPos],
+) -> io::Result<Vec<[bool; 3]>> {
+    let metas = positions
+        .iter()
+        .flat_map(|&p| keys(dimension, p).map(StoreOp::Meta))
+        .collect();
+    let mut results = ops(store, metas).into_iter();
+    let mut out = Vec::with_capacity(positions.len());
+    for _ in positions {
+        let mut present = [false; 3];
+        for present in &mut present {
+            *present = match results.next() {
+                Some(StoreResult::Missing) => false,
+                Some(StoreResult::Failed(e)) => return Err(e),
+                _ => true,
+            };
+        }
+        out.push(present);
+    }
+    Ok(out)
+}
+
+/// The records of a chunk: chunk, entities, POI.
+fn keys(dimension: DimensionId, pos: ChunkPos) -> [RecordKey; 3] {
+    [
+        RecordKey::chunk(dimension, pos),
+        RecordKey::entities(dimension, pos),
+        RecordKey::poi(dimension, pos),
+    ]
+}
+
+/// Settles what a crash or a stop left of the trims of `dimension` (its runs are in the trim
+/// folder `root` under `name`), before the world of `store` loads its first chunk: a chunk that
+/// was on its way out of the world or back into it and is in the world leaves the undo file.
+/// Later nobody could tell a chunk that was never removed from new terrain in its place.
+///
+/// # Errors
+/// When a file cannot be read or written: no chunk may be removed or put back then.
+pub fn settle(
+    store: &dyn ChunkStore,
+    dimension: DimensionId,
+    root: &Path,
+    name: &str,
+) -> io::Result<()> {
+    for run in RunDir::list(root, name) {
+        for file in run.in_doubt()? {
+            let positions: Vec<ChunkPos> = trash::doubted(&file)?.into_iter().collect();
+            let with_chunk: FxHashSet<ChunkPos> = match trash::read_batch(&file) {
+                Ok(entries) => entries
+                    .iter()
+                    .filter(|e| e.stream == Stream::Chunk)
+                    .map(|e| e.pos)
+                    .collect(),
+                // The crash came before it was written, or nothing comes back from it.
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::InvalidData
+                    ) =>
+                {
+                    FxHashSet::default()
+                }
+                Err(e) => return Err(e),
+            };
+            let mut in_world = FxHashSet::default();
+            let mut rest = Vec::new();
+            for (&pos, present) in positions.iter().zip(stored(store, dimension, &positions)?) {
+                // A store without joint saves may have deleted or written the chunk's records
+                // only in part: the undo file has all of them.
+                if with_chunk.contains(&pos) && !present[0] {
+                    let left = keys(dimension, pos).into_iter().zip(present);
+                    rest.extend(left.filter(|(_, p)| *p).map(|(k, _)| StoreOp::Delete(k)));
+                } else if present != [false; 3] {
+                    in_world.insert(pos);
+                }
+            }
+            if !rest.is_empty() {
+                for result in ops(store, rest) {
+                    if let StoreResult::Failed(e) = result {
+                        return Err(e);
+                    }
+                }
+                crate::blocking::commit(store)?;
+            }
+            trash::settle_batch(&file, &in_world)?;
+            log::info!(
+                "Trim {} of {name} was interrupted: {} of its chunks are in the world, {} can be \
+                 put back",
+                run.id(),
+                in_world.len(),
+                positions.len().saturating_sub(in_world.len())
+            );
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

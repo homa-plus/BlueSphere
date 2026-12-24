@@ -497,8 +497,9 @@ loaded, puts the chunk, entity and POI records into the undo store and then dele
   be cut at the border, and generated chests have new loot.
 - **The End's exit portal does not come back.** Its chunks (around 0 0) are generated without it, and
   the dragon fight places it only when a dragon dies or is summoned again. Keep those chunks.
-- After a crash or a stop in the middle (`gone`), a chunk is in the world, in the undo store or in
-  both. `restore` never replaces a chunk the world has.
+- **A crash or a stop in the middle (`gone`) loses and doubles nothing.** The world is saved before
+  the undo store is written. A chunk that is in both afterwards is taken out of the undo store when
+  the world opens again, before anybody can change it.
 
 ## AI
 

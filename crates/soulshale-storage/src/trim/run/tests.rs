@@ -157,6 +157,17 @@ impl World {
         out
     }
 
+    /// What happens when the world opens.
+    fn opens(&self) {
+        settle(
+            &*self.target.store,
+            DimensionId(0),
+            &self.trash(),
+            "minecraft:overworld",
+        )
+        .unwrap();
+    }
+
     fn start(&self) -> RunDir {
         let run = RunDir::create(&self.trash(), "minecraft:overworld").unwrap();
         run.write_meta(&serde_json::json!({"format": "anvil"}))
@@ -741,14 +752,139 @@ fn killed_while_chosen_chunks_are_removed() {
         let runs = RunDir::list(&after.trash(), "minecraft:overworld");
         assert_eq!(runs.len(), 1);
         assert_eq!(World::trashed(&runs[0]), chunks);
+        after.opens();
+        // What is in the world does not come back from the undo store, now or later.
+        let back = if deleted { 3 } else { 0 };
+        assert_eq!(World::trashed(&runs[0]).len(), back);
+        after.check_nothing_lost();
         for pos in chunks {
             assert_eq!(after.chunk(pos).is_none(), deleted, "{pos:?}");
         }
-        let back = if deleted { (3, 0) } else { (0, 3) };
-        assert_eq!(after.undo(&runs[0]), back);
+        let later = after.start();
+        if !deleted {
+            after.choose(&chunks, &later, &Offline).unwrap();
+            assert_eq!(after.undo(&runs[0]), (0, 0), "an old copy");
+            assert_eq!(after.undo(&later), (3, 0));
+        }
+        assert_eq!(after.undo(&runs[0]), (back as u64, 0));
         for (pos, (bytes, _)) in &after.records {
             assert_eq!(after.chunk(*pos).as_ref(), Some(bytes), "{pos:?}");
         }
         assert!(after.has_entities(chunks[1]));
     }
+}
+
+/// A server killed after an undo put its chunks back and before the undo file was written
+/// again: the chunks leave the file when the world opens, but one that new terrain kept out of
+/// the undo stays in it.
+#[test]
+fn killed_while_chunks_are_put_back() {
+    let world = World::new("undo-killed");
+    let chunks = [0, 1, 2].map(|z| ChunkPos::new(3, z));
+    let run = world.start();
+    world.choose(&chunks, &run, &Offline).unwrap();
+    let terrain = (
+        RecordKey::chunk(DimensionId(0), chunks[0]),
+        world.records[&ChunkPos::new(0, 0)].0.clone(),
+    );
+    blocking::put(&*world.target.store, vec![terrain]);
+    let copy = world.dir.with_extension("copy");
+    let _ = soulshale_platform::fs::remove_dir_all(&copy);
+    let guard = KilledGuard {
+        world: &world,
+        copy: copy.clone(),
+        deleted: true,
+    };
+    let file = run.batches().unwrap().remove(0);
+    let done = restore_file(&world.target, &file, &guard).unwrap();
+    let expected = FileRestored::Done {
+        restored: 2,
+        present: 1,
+    };
+    assert_eq!(done, expected);
+    assert_eq!(World::trashed(&run), chunks[..1]);
+
+    let (pool, target) = World::open(&copy, WorldFormat::Anvil);
+    let after = World {
+        dir: copy,
+        pool,
+        target,
+        records: world.records.clone(),
+    };
+    let run = RunDir::list(&after.trash(), "minecraft:overworld").remove(0);
+    assert_eq!(World::trashed(&run), chunks);
+    after.opens();
+    assert_eq!(World::trashed(&run), chunks[..1]);
+    assert_eq!(after.undo(&run), (0, 1));
+}
+
+/// The world cannot be saved for a while.
+struct UnsavedGuard {
+    saves: Mutex<Vec<bool>>,
+}
+
+impl Guard for UnsavedGuard {
+    fn on_owner(&self, candidates: Vec<ChunkPos>, change: Change) -> Option<Owned> {
+        Some(change(candidates).into())
+    }
+
+    fn publish(&self) -> bool {
+        self.saves.lock().unwrap().pop().unwrap_or(false)
+    }
+}
+
+/// While the world cannot be saved nothing more is removed or put back, and what was removed
+/// stays noted until it can.
+#[test]
+fn an_unsaved_removal_is_settled_first() {
+    let world = World::new("chosen-unsaved");
+    let chunks = [0, 1].map(|z| ChunkPos::new(2, z));
+    let run = world.start();
+    let guard = UnsavedGuard {
+        saves: Mutex::default(),
+    };
+    remove_chosen(&world.target, ((0, 0), &chunks), &run, &guard).unwrap_err();
+    assert_eq!(run.batches().unwrap(), <[PathBuf; 0]>::default());
+    guard.saves.lock().unwrap().push(true);
+    assert_eq!(world.choose(&chunks, &run, &guard).unwrap(), [None, None]);
+    assert_eq!(run.in_doubt().unwrap().len(), 1);
+    let file = run.batches().unwrap().remove(0);
+    restore_file(&world.target, &file, &guard).unwrap_err();
+    assert_eq!(world.chunk(chunks[0]), None);
+    assert_eq!(world.undo(&run), (2, 0));
+    assert_eq!(run.in_doubt().unwrap(), <[PathBuf; 0]>::default());
+    world.check_nothing_lost();
+}
+
+/// The world is unloaded while its owner is asked: nothing changes any more, and the undo
+/// store is settled when it opens again.
+struct ClosingGuard<'a>(&'a World);
+
+impl Guard for ClosingGuard<'_> {
+    fn on_owner(&self, candidates: Vec<ChunkPos>, change: Change) -> Option<Owned> {
+        self.0.target.watch.close();
+        assert_eq!(change(candidates), []);
+        None
+    }
+}
+
+#[test]
+fn a_closed_world_keeps_its_chunks() {
+    let world = World::new("chosen-closed");
+    let chunks = [0, 1].map(|z| ChunkPos::new(2, z));
+    let run = world.start();
+    let region = (0, 0);
+    let gone = remove_chosen(
+        &world.target,
+        (region, &chunks),
+        &run,
+        &ClosingGuard(&world),
+    );
+    assert_eq!(gone.unwrap(), None);
+    assert_eq!(World::trashed(&run), chunks);
+    let gone = remove_chosen(&world.target, (region, &chunks), &run, &Offline);
+    assert_eq!(gone.unwrap(), None);
+    world.opens();
+    assert_eq!(World::trashed(&run), []);
+    world.check_nothing_lost();
 }

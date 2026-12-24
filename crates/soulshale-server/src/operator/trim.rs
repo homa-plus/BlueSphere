@@ -29,6 +29,11 @@ use soulshale_storage::trim::{self, Keep, Rules, Target, Watch};
 use super::lock;
 use crate::frame::Frame;
 use crate::world::WorldId;
+use soulshale_chunk::store::{ChunkStore, DimensionId};
+
+/// How long a call waits for the world's owner or another trim before it gives up; a plugin may
+/// call from the owner itself by mistake.
+const OWNER_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// The trims' state of the server: the watch of each world's store, the default world's
 /// folder, whether the server stops.
@@ -46,7 +51,7 @@ pub(crate) struct Trims {
 
 impl Trims {
     /// Keeps the watch of a world's store and its format.
-    pub(crate) fn register(&self, world: WorldId, watch: Arc<Watch>, format: WorldFormat) {
+    fn register(&self, world: WorldId, watch: Arc<Watch>, format: WorldFormat) {
         lock(&self.watches).insert(world, (watch, format));
     }
 
@@ -58,6 +63,14 @@ impl Trims {
     fn format(&self, world: WorldId) -> Result<WorldFormat> {
         let format = lock(&self.watches).get(&world).map(|&(_, format)| format);
         format.ok_or_else(|| Error::not_found("the world is not loaded"))
+    }
+
+    /// The world goes: its trims end, and no call touches its files after this.
+    pub(crate) fn close(&self, world: WorldId) {
+        let closed = lock(&self.watches).remove(&world);
+        if let Some((watch, _)) = closed {
+            watch.close();
+        }
     }
 
     pub(crate) fn stopping(&self) -> bool {
@@ -78,10 +91,38 @@ pub(crate) fn start(server: &crate::server::Server) {
     trims.backups.store(backups, Ordering::Relaxed);
 }
 
-/// When the server stops, before the plugins: calls waiting for a world's owner give up (what
-/// they wrote into the undo store stays in the world as well).
+/// When the server stops, before the plugins: calls waiting for a world's owner give up, and
+/// none changes a world any more. What they left is settled when the world opens again.
 pub(crate) fn stop(frame: &Frame) {
-    frame.operator.trim.stopping.store(true, Ordering::Relaxed);
+    let trims = &frame.operator.trim;
+    trims.stopping.store(true, Ordering::Relaxed);
+    let watches: Vec<_> = lock(&trims.watches)
+        .values()
+        .map(|(watch, _)| Arc::clone(watch))
+        .collect();
+    for watch in watches {
+        watch.close();
+    }
+}
+
+/// When a world opens, before its first chunk: settles its undo stores and lets trims work on
+/// it. When that fails the world opens all the same, but nothing is removed from it or put back.
+pub(crate) fn open(
+    frame: &Frame,
+    (world, dimension): (WorldId, &str),
+    store: &dyn ChunkStore,
+    watch: Arc<Watch>,
+    format: WorldFormat,
+) {
+    let root = frame.operator.dir().join(trim::DIR);
+    if let Err(e) = trim_run::settle(store, DimensionId(world.0), &root, dimension) {
+        log::error!(
+            "The undo stores of {dimension} could not be brought in line with the world after an \
+             interrupted trim; nothing can be trimmed or undone there until the next start: {e}"
+        );
+        watch.close();
+    }
+    frame.operator.trim.register(world, watch, format);
 }
 
 fn io_error(e: &std::io::Error) -> Error {
@@ -163,6 +204,17 @@ impl Frame {
             .into_iter()
             .find(|r| r.id() == run && owns(plugin, r))
             .ok_or_else(|| Error::not_found("no trim with that id"))
+    }
+
+    /// Refuses a trim of another world than `target`: the world of its handle was unloaded and
+    /// another one took its place meanwhile.
+    fn same_world(&self, run: &RunDir, target: &Target) -> Result<()> {
+        let folder = trim::trash::dimension_dir(&self.trim_root(), &target.name);
+        if run.path.parent() == Some(&folder) {
+            Ok(())
+        } else {
+            Err(Error::not_found("no trim with that id"))
+        }
     }
 
     fn guard(&self, world: WorldId) -> work::Online {
@@ -402,11 +454,12 @@ impl TrimPorts for Frame {
     }
 
     fn run_remove(&self, plugin: &str, world: WorldId, run: &str) -> Result<()> {
-        let watch = self.operator.trim.watch(world);
-        // Not under a removal: it deletes chunks because this store has them.
-        let _alone = watch.as_ref().map(|watch| watch.alone());
         let run = self.run_dir(plugin, world, run)?;
-        run.remove().map_err(|e| io_error(&e))
+        match self.operator.trim.watch(world) {
+            Some(watch) => watch.remove_run(&run, OWNER_WAIT),
+            None => run.remove(),
+        }
+        .map_err(|e| io_error(&e))
     }
 
     fn remove(
@@ -420,6 +473,7 @@ impl TrimPorts for Frame {
     ) -> Result<TrimRemoved> {
         let run = self.run_dir(plugin, world, run)?;
         let (target, _) = self.trim_target_changeable(world)?;
+        self.same_world(&run, &target)?;
         same_format(&run, self.operator.trim.format(world)?)?;
         let rules = Rules {
             max_inhabited_ticks,
@@ -442,6 +496,7 @@ impl TrimPorts for Frame {
         let id = run;
         let run = self.run_dir(plugin, world, id)?;
         let (target, _) = self.trim_target_changeable(world)?;
+        self.same_world(&run, &target)?;
         same_format(&run, self.operator.trim.format(world)?)?;
         let Some(mut kept) = work::unload(self, world, chunks) else {
             return Ok(removed_record(None));
@@ -487,6 +542,7 @@ impl TrimPorts for Frame {
     fn restore(&self, plugin: &str, world: WorldId, run: &str, index: u32) -> Result<TrimRestored> {
         let run = self.run_dir(plugin, world, run)?;
         let (target, _) = self.trim_target(world)?;
+        self.same_world(&run, &target)?;
         same_format(&run, self.operator.trim.format(world)?)?;
         let files = run.batches().map_err(|e| io_error(&e))?;
         let file = files

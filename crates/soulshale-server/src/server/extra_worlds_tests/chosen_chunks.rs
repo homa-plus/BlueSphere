@@ -350,3 +350,42 @@ fn a_trim_belongs_to_the_plugin_that_made_it() {
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// A server killed between the undo store and the world has a chunk in both: when it starts
+/// again the chunk leaves the undo store before anybody can empty its chests, so removing it
+/// once more and undoing the first removal does not bring them back full.
+#[test]
+fn an_interrupted_removal_is_settled_at_the_start() {
+    let toml = "[storage]\nworld-format = \"soulshale\"\n";
+    let (dir, mut server) = start("chosen-interrupted", toml);
+    let items = "{Items:[{Slot:0b,id:\"minecraft:diamond\",count:3}]}";
+    set_chest(&mut server, items);
+    let run = new_run(&mut server, EDITOR);
+    assert_eq!(choose(&mut server, &run, &[CHOSEN]).0, 1);
+    // In the world again, as if the server had not come to the deletion.
+    set_chest(&mut server, items);
+    let folder = server
+        .frame()
+        .operator
+        .dir()
+        .join(soulshale_storage::trim::DIR);
+    server.shutdown();
+    let runs = soulshale_storage::trim::trash::RunDir::list(
+        &folder,
+        soulshale_data::names::dimension::OVERWORLD,
+    );
+    let note = runs[0].path.join("r.1.1.doubt");
+    fs::write(&note, "[[40,40]]").unwrap();
+
+    let mut server = start_in(&dir, toml);
+    assert!(!note.exists());
+    assert!(chest(&mut server).contains("diamond"));
+    set_chest(&mut server, "{Items:[]}");
+    let second = new_run(&mut server, EDITOR);
+    assert_eq!(choose(&mut server, &second, &[CHOSEN]).0, 1);
+    assert_eq!(restore(&mut server, &run), (0, 0));
+    assert_eq!(restore(&mut server, &second), (1, 0));
+    assert!(!chest(&mut server).contains("diamond"));
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}

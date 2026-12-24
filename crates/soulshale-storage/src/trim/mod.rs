@@ -15,8 +15,9 @@
 //!   to chunks an operator chose, whatever the rules say; [`run::restore_file`] puts them back
 //!   where no chunk was generated since.
 //! - An undo file holds only what is not in the world: chunks that stayed after all and chunks
-//!   put back leave it, so nothing comes back twice. Only a crash or a stop between the undo
-//!   store and the world leaves a chunk in both.
+//!   put back leave it, so nothing comes back twice. A crash or a stop between the undo store
+//!   and the world leaves a chunk in both, with a note beside the file; [`run::settle`] takes it
+//!   out when the world opens.
 //!
 //! [`ChunkStore::compact`]: soulshale_chunk::store::ChunkStore::compact
 

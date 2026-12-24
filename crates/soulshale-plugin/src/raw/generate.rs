@@ -256,6 +256,7 @@ plain_types! {
         ItemsMut ItemStack,
         ItemsMut SlotContent,
         ItemsMut i32,
+        ItemsMut u32,
         ItemsMut u64,
         ItemsMut u8,
         Opt Uuid,

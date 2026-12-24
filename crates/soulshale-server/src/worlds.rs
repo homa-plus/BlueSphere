@@ -450,7 +450,7 @@ impl WorldFactory {
         let (store, codec) = self.chunk_storage(global, config, id, place, &info)?;
         // Trims (#715) watch what the world writes while they work.
         let (store, watch) = soulshale_storage::trim::WatchedStore::wrap(store);
-        frame.operator.trim.register(id, watch, place.format);
+        crate::operator::trim::open(frame, (id, dimension), &*store, watch, place.format);
         let generator = crate::generator_choice::create(
             &global.plugin.plugins,
             self.generator.as_ref(),

@@ -7,6 +7,12 @@
 //! their count and an xxh3 checksum of everything before it; it is written to a temporary
 //! file, synced and renamed, so it is complete or absent. A damaged batch is refused as a
 //! whole.
+//!
+//! While chunks of a batch are on their way out of the world or back into it, a note beside it
+//! (`r.<x>.<z>[.<n>].doubt`, their positions) says that they may be in both. It is on the disk
+//! before the world changes and goes once the world's files have the change and the batch holds
+//! only what the world does not. One that a crash left is settled when the world opens
+//! ([`super::run::settle`]).
 
 use soulshale_platform::fs;
 use soulshale_platform::time::UNIX_EPOCH;
@@ -15,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashSet;
 use soulshale_chunk::store::{RecordMeta, Stream};
 
 const MAGIC: &[u8; 8] = b"SSTRASH1";
@@ -23,6 +30,8 @@ const END: &[u8; 4] = b"END1";
 const ENTRY_HEAD: usize = 1 + 4 + 4 + 4 + 4 + 4 + 1 + 1 + 4;
 /// The file of a run's plan and progress.
 pub const RUN_FILE: &str = "run.json";
+/// The extension of the notes beside batch files ([`mark_doubt`]).
+const DOUBT: &str = "doubt";
 /// The keys of `run.json` only the server writes: the world format of the records and the
 /// plugin that made the run.
 pub const SERVER_KEYS: [&str; 2] = ["format", "plugin"];
@@ -244,14 +253,10 @@ impl RunDir {
         crate::files::write_atomic(&self.path.join(RUN_FILE), &text, false)
     }
 
-    /// Writes the records removed from one region, durably (synced, renamed, folder synced);
-    /// returns the file.
-    ///
-    /// # Errors
-    /// When the file cannot be written; then nothing may be removed.
-    pub fn write_batch(&self, region: (i32, i32), entries: &[Entry]) -> io::Result<PathBuf> {
+    /// The next free batch file of a region.
+    pub(crate) fn next_batch(&self, region: (i32, i32)) -> PathBuf {
         let mut n = 0u32;
-        let path = loop {
+        loop {
             let name = if n == 0 {
                 format!("r.{}.{}.trash", region.0, region.1)
             } else {
@@ -259,12 +264,26 @@ impl RunDir {
             };
             let path = self.path.join(name);
             if !path.exists() {
-                break path;
+                return path;
             }
             n = n.saturating_add(1);
-        };
-        replace_batch(&path, entries)?;
-        Ok(path)
+        }
+    }
+
+    /// The batch files with chunks that may be in the world as well ([`mark_doubt`]).
+    ///
+    /// # Errors
+    /// When the folder cannot be listed.
+    pub(crate) fn in_doubt(&self) -> io::Result<Vec<PathBuf>> {
+        let mut out = Vec::new();
+        for entry in fs::read_dir(&self.path)? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|e| e == DOUBT) {
+                out.push(path.with_extension("trash"));
+            }
+        }
+        out.sort();
+        Ok(out)
     }
 
     /// Its batch files, in the order they were written within each region.
@@ -317,11 +336,61 @@ impl RunDir {
 /// When the file cannot be written; an older version of it is still there then.
 pub fn replace_batch(path: &Path, entries: &[Entry]) -> io::Result<()> {
     crate::files::write_atomic(path, &encode(entries), false)?;
-    #[cfg(unix)]
-    if let Some(folder) = path.parent() {
-        fs::File::open(folder)?.sync_all()?;
+    crate::files::sync_parent(path)
+}
+
+/// Notes durably that the chunks `positions` of the batch file `batch` may be in the world as
+/// well from now on.
+///
+/// # Errors
+/// When the note cannot be written; then the world may not be changed.
+pub(crate) fn mark_doubt(batch: &Path, positions: &[ChunkPos]) -> io::Result<()> {
+    let positions: Vec<(i32, i32)> = positions.iter().map(|p| (p.x, p.z)).collect();
+    let text = serde_json::to_vec(&positions).map_err(io::Error::other)?;
+    let path = batch.with_extension(DOUBT);
+    crate::files::write_atomic(&path, &text, false)?;
+    crate::files::sync_parent(&path)
+}
+
+/// The chunks a note of [`mark_doubt`] names.
+///
+/// # Errors
+/// When it cannot be read.
+pub(crate) fn doubted(batch: &Path) -> io::Result<FxHashSet<ChunkPos>> {
+    let path = batch.with_extension(DOUBT);
+    let positions: Vec<(i32, i32)> =
+        serde_json::from_slice(&fs::read(&path)?).map_err(|e| invalid(&path, &e.to_string()))?;
+    Ok(positions
+        .into_iter()
+        .map(|(x, z)| ChunkPos::new(x, z))
+        .collect())
+}
+
+/// Takes the chunks `in_world` out of the batch file `batch` and then its note of
+/// [`mark_doubt`] away, durably. A batch file that was never written needs only the latter.
+///
+/// # Errors
+/// When a file cannot be read or written; the note is still there then.
+pub(crate) fn settle_batch(batch: &Path, in_world: &FxHashSet<ChunkPos>) -> io::Result<()> {
+    if !in_world.is_empty() && batch.try_exists()? {
+        match read_batch(batch) {
+            Ok(mut entries) => {
+                let all = entries.len();
+                entries.retain(|e| !in_world.contains(&e.pos));
+                if entries.len() < all {
+                    replace_batch(batch, &entries)?;
+                }
+            }
+            // Nothing comes back from a damaged file.
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => log::error!("Trim undo: {e}"),
+            Err(e) => return Err(e),
+        }
     }
-    Ok(())
+    let note = batch.with_extension(DOUBT);
+    match fs::remove_file(&note) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => crate::files::sync_parent(&note),
+    }
 }
 
 /// Reads a batch file.
@@ -357,8 +426,8 @@ mod tests {
                 bytes: Arc::from(vec![i; 100 + usize::from(i)]),
             })
             .collect();
-        run.write_batch((-1, 0), &entries).unwrap();
-        run.write_batch((-1, 0), &entries[..2]).unwrap();
+        replace_batch(&run.next_batch((-1, 0)), &entries).unwrap();
+        replace_batch(&run.next_batch((-1, 0)), &entries[..2]).unwrap();
         let files = run.batches().unwrap();
         assert_eq!(files.len(), 2, "{files:?}");
         assert_eq!(read_batch(&files[0]).unwrap(), entries);

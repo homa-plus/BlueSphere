@@ -76,7 +76,7 @@ pub(super) fn target(frame: &Frame, world: WorldId) -> Option<(Target, Facts)> {
     if !queued {
         return None;
     }
-    rx.recv_timeout(Duration::from_secs(60)).ok()
+    rx.recv_timeout(super::OWNER_WAIT).ok()
 }
 
 /// Whether a player of `players` is within `margin` chunks of `pos`.
@@ -109,6 +109,9 @@ pub(super) fn unload(
     let mut waiting: Vec<(usize, ChunkPos)> = chunks.iter().copied().enumerate().collect();
     let mut since = soulshale_platform::time::now();
     while !waiting.is_empty() {
+        if frame.operator.trim.stopping() {
+            return None;
+        }
         let before = waiting.len();
         let (tx, rx) = mpsc::channel();
         let asked = waiting;
@@ -194,8 +197,6 @@ pub(super) fn ticks_have_room(global: &Global) -> bool {
 impl Guard for Online {
     fn on_owner(&self, candidates: Vec<ChunkPos>, change: Change) -> Option<Owned> {
         let (tx, rx) = mpsc::channel();
-        let handle = self.frame.handle.get()?.clone();
-        let journaled = self.frame.global.world.level.writer().journal().is_some();
         let queued = self.frame.run_in_world(self.world, move |w| {
             let margin = player_margin(w);
             let players = player_chunks(w);
@@ -210,29 +211,31 @@ impl Guard for Online {
                     held.push((pos, Keep::Loaded));
                 }
             }
-            let owned = Owned {
-                changed: change(free),
-                held,
-            };
-            if journaled && !owned.changed.is_empty() {
-                // Compact or retire undo records only after the on-disk targets
-                // have caught up. Only the background trim caller waits.
-                handle.run_global(move |server| {
-                    server.publish_worlds(Some(Box::new(move |saved| {
-                        if saved.is_ok() {
-                            let _ = tx.send(owned);
-                        }
-                    })));
-                });
-            } else {
-                let _ = tx.send(owned);
-            }
+            let changed = change(free);
+            let _ = tx.send(Owned { changed, held });
         });
         if !queued {
             return None;
         }
-        // What a task removes after a stop is in the undo store already.
         answer(&rx, &self.frame)
+    }
+
+    /// The joint save of all worlds and players; without the journal the store's own commit is
+    /// enough.
+    fn publish(&self) -> bool {
+        if self.frame.global.world.level.writer().journal().is_none() {
+            return true;
+        }
+        let Some(handle) = self.frame.handle.get() else {
+            return false;
+        };
+        let (tx, rx) = mpsc::channel();
+        handle.run_global(move |server| {
+            server.publish_worlds(Some(Box::new(move |saved| {
+                let _ = tx.send(saved.is_ok());
+            })));
+        });
+        answer(&rx, &self.frame).unwrap_or(false)
     }
 }
 
