@@ -540,12 +540,21 @@ fn execute(
             stack
         }
         B::BoneMeal => {
-            if super::bonemeal::fertilize(level, target, &mut stack, 0)
-                || super::bonemeal::grow_water_plant(level, target, &mut stack)
-            {
+            use super::bonemeal::{Fertilized, fertilize};
+            let used = fertilize(
+                level,
+                target,
+                None,
+                &mut stack,
+                super::GrowthCause::Dispenser,
+            );
+            if used == Fertilized::Cancelled {
+                // As on Paper, a dispenser uses the bone meal up although nothing grows.
+                stack.shrink(1);
+            }
+            *success = used != Fertilized::No;
+            if *success {
                 level.level_event(None, PLANT_GROWTH, target, 15);
-            } else {
-                *success = false;
             }
             stack
         }

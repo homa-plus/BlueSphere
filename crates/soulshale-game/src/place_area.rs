@@ -6,10 +6,10 @@
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos};
-use soulshale_data::block::BlockId;
+use soulshale_data::block::{BlockId, BlockState};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_worldgen::feature::WorldGenRegion;
-use soulshale_worldgen::feature::region::{NewEntity, Write};
+use soulshale_worldgen::feature::region::{FarBlocks, NewEntity, Write};
 use soulshale_worldgen::generator::TerrainGenerator;
 use soulshale_worldgen::proto::ProtoChunk;
 
@@ -39,6 +39,19 @@ pub(crate) enum RecordedTick {
     Fluid(u16),
 }
 
+/// How many chunks around its pieces a placement copies. A feature piece is one block wide: its
+/// placement moves up to a chunk away (`in_square`) and the feature reaches a chunk from there.
+const PIECE_MARGIN: i32 = 2;
+
+/// The level's blocks, for reads beyond the copied chunks.
+struct Beyond<'l>(&'l Level);
+
+impl FarBlocks for Beyond<'_> {
+    fn far_block(&self, pos: BlockPos) -> Option<BlockState> {
+        Some(self.0.block(pos))
+    }
+}
+
 /// A square of chunks copied from a level for one placement.
 #[derive(Debug)]
 pub struct PlaceArea {
@@ -57,6 +70,19 @@ impl PlaceArea {
     /// Copies the chunks of the square around `min..=max` (chunk corners).
     pub fn copy(level: &Level, generator: &TerrainGenerator, min: ChunkPos, max: ChunkPos) -> Self {
         Self::copy_with(level, min, max, |pos| generator.new_chunk(pos))
+    }
+
+    /// [`Self::copy`] for pieces in `min..=max`, with the chunks around them that their features
+    /// may write to.
+    pub fn copy_pieces(
+        level: &Level,
+        generator: &TerrainGenerator,
+        min: ChunkPos,
+        max: ChunkPos,
+    ) -> Self {
+        let min = ChunkPos::new(min.x - PIECE_MARGIN, min.z - PIECE_MARGIN);
+        let max = ChunkPos::new(max.x + PIECE_MARGIN, max.z + PIECE_MARGIN);
+        Self::copy(level, generator, min, max)
     }
 
     /// Like [`Self::copy`] without a generator: chunks that are not loaded are empty.
@@ -115,7 +141,28 @@ impl PlaceArea {
         generator: &TerrainGenerator,
         f: impl FnOnce(&mut WorldGenRegion<'_>) -> R,
     ) -> R {
+        self.run_in(generator, None, f)
+    }
+
+    /// [`Self::run`] with the blocks of `level`, the one copied, beyond the copy: a feature of a
+    /// data pack may read anywhere.
+    pub fn run_pieces<R>(
+        &mut self,
+        level: &Level,
+        generator: &TerrainGenerator,
+        f: impl FnOnce(&mut WorldGenRegion<'_>) -> R,
+    ) -> R {
+        self.run_in(generator, Some(&Beyond(level)), f)
+    }
+
+    fn run_in<R>(
+        &mut self,
+        generator: &TerrainGenerator,
+        beyond: Option<&dyn FarBlocks>,
+        f: impl FnOnce(&mut WorldGenRegion<'_>) -> R,
+    ) -> R {
         let mut region = generator.region(self.chunks.iter_mut().collect(), self.radius);
+        region.set_far_blocks(beyond);
         region.record_writes();
         let result = f(&mut region);
         self.writes.extend(region.take_writes());

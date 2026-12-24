@@ -253,9 +253,11 @@ impl Level {
             entities,
             ..crate::hooks::Event::new(kind)
         };
-        let mut ents = self.lend_entities();
-        hooks.event_entities(Some(self), &mut ents, &mut ev);
-        self.return_entities(ents);
+        self.with_hidden_chunk(chunk, |level| {
+            let mut ents = level.lend_entities();
+            hooks.event_entities(Some(level), &mut ents, &mut ev);
+            level.return_entities(ents);
+        });
     }
 
     /// Whether the entities of a chunk are in the world (`areEntitiesLoaded`): its stored
