@@ -3,6 +3,7 @@
 
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::slots::BlockEntityData;
+use soulshale_data::names;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::chunks::ChunkCapture;
 
@@ -28,6 +29,36 @@ pub(super) fn record(pos: BlockPos, nbt: &Compound) -> Option<BlockEntityData> {
         kind,
         nbt: bytes.into(),
     })
+}
+
+/// `BlockEntity.saveWithFullMetadata` of the stored block entity `data` (`id`, `x`, `y`, `z`
+/// and its data); `None` for a type the server does not know.
+pub fn stored_block_entity(data: &BlockEntityData) -> Option<Compound> {
+    data.kind
+        .map(|kind| with_metadata(Some(data), kind, data.pos))
+}
+
+/// The stored `data` of a block entity of type `kind` at `pos`, empty without any, with its
+/// metadata.
+pub(super) fn with_metadata(data: Option<&BlockEntityData>, kind: u16, pos: BlockPos) -> Compound {
+    let mut nbt = data
+        .and_then(|d| {
+            let mut input = &d.nbt[..];
+            let mut budget = soulshale_nbt::Budget::record(input.len());
+            match soulshale_nbt::read::read_network(&mut input, &mut budget) {
+                Ok(Some(Tag::Compound(c))) => Some(c),
+                _ => None,
+            }
+        })
+        .unwrap_or_default();
+    let id = soulshale_data::registry::BLOCK_ENTITY_TYPE
+        .name(kind)
+        .unwrap_or(names::fluid::EMPTY);
+    nbt.insert("id", Tag::String(id.to_owned()));
+    nbt.insert("x", Tag::Int(pos.x));
+    nbt.insert("y", Tag::Int(pos.y));
+    nbt.insert("z", Tag::Int(pos.z));
+    nbt
 }
 
 impl Level {
