@@ -829,6 +829,10 @@ impl LiveLevel for LiveWorld<'_> {
         self.level.block(pos)
     }
 
+    fn update_neighbours(&mut self, pos: BlockPos, block: BlockId) {
+        self.level.update_neighbors_at(pos, block);
+    }
+
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>) {
         let chunks: &Chunks = &self.level.chunks;
         let changes = chunks.block_changes_since(self.mark);

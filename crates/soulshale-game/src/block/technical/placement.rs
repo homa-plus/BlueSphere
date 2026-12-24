@@ -9,8 +9,10 @@
 //! Loss and dupes between two parts: a block entity gets the template's data together with its
 //! block, once, so nobody finds it empty and nothing put into it later is replaced. The writes
 //! after the template's own blocks (fluids and shapes, also of blocks beside the template) were
-//! planned for the state the block had; if something else changed the block since, it keeps its
-//! new state and only its shape is updated, so a block taken in between does not come back.
+//! planned for the state the block had; if something else changed the block since, or it broke by
+//! the updates of the placement itself, it keeps its new state and only its shape is updated, so
+//! a block taken in between does not come back. The last step of every block of the template, its
+//! shape and `updateNeighborsAt`, is not planned but done on the level as it is then.
 
 use soulshale_base::BlockPos;
 use soulshale_base::hash::FxHashMap;
@@ -91,6 +93,16 @@ impl PlacementDraft {
             ticks,
             entities,
         } = self.area.into_recorded();
+        // What was there before the first write of the block, of whichever kind.
+        let later = writes[template_writes..].iter().filter(|w| !w.settles);
+        let mut expected: FxHashMap<_, _> = later.map(|w| (w.pos, w.old)).collect();
+        if !expected.is_empty() {
+            for write in writes.iter().rev() {
+                if let Some(old) = expected.get_mut(&write.pos) {
+                    *old = write.old;
+                }
+            }
+        }
         Placement {
             placed,
             writes,
@@ -99,7 +111,7 @@ impl PlacementDraft {
             block_entities,
             ticks: ticks.into_iter(),
             entities: entities.into_iter(),
-            expected: None,
+            expected,
         }
     }
 }
@@ -116,9 +128,9 @@ pub struct Placement {
     block_entities: FxHashMap<BlockPos, soulshale_nbt::Compound>,
     ticks: std::vec::IntoIter<(BlockPos, RecordedTick)>,
     entities: std::vec::IntoIter<soulshale_worldgen::feature::region::NewEntity>,
-    /// In parts: the blocks written after the template's own ones, with the state this
-    /// placement left (or found) them in. One something else changed is taken out.
-    expected: Option<FxHashMap<BlockPos, BlockState>>,
+    /// The blocks written after the template's own ones, with the state this placement left (or
+    /// found) them in. One something else changed or that broke is taken out.
+    expected: FxHashMap<BlockPos, BlockState>,
 }
 
 impl Placement {
@@ -132,23 +144,6 @@ impl Placement {
         self.next == self.writes.len()
             && self.ticks.as_slice().is_empty()
             && self.entities.as_slice().is_empty()
-    }
-
-    /// Readies the placement for [`Self::place_part`].
-    #[must_use]
-    pub fn in_parts(mut self) -> Self {
-        let later = &self.writes[self.template_writes..];
-        let mut expected: FxHashMap<_, _> = later.iter().map(|w| (w.pos, w.old)).collect();
-        if !expected.is_empty() {
-            // What was there before the first write of the block, of whichever kind.
-            for write in self.writes.iter().rev() {
-                if let Some(old) = expected.get_mut(&write.pos) {
-                    *old = write.old;
-                }
-            }
-        }
-        self.expected = Some(expected);
-        self
     }
 
     /// Places everything, right after the area was copied.
@@ -167,7 +162,7 @@ impl Placement {
             self.writes = Vec::new();
             (self.template_writes, self.next) = (0, 0);
             self.block_entities = FxHashMap::default();
-            self.expected = Some(FxHashMap::default());
+            self.expected = FxHashMap::default();
         }
         done
     }
@@ -223,30 +218,29 @@ impl Placement {
         {
             level.load_block_entity_nbt(pos, nbt);
         }
-        if let Some(expected) = self.expected.as_mut().and_then(|e| e.get_mut(&pos)) {
+        if let Some(expected) = self.expected.get_mut(&pos) {
             *expected = level.block(pos);
         }
         self.next += count;
         count
     }
 
-    /// The next write of a fluid or a shape.
+    /// The next write of a fluid or a shape, or the last step of a block.
     fn later_write(&mut self, level: &mut Level) {
         let write = self.writes[self.next];
         self.next += 1;
         let (pos, flags) = (write.pos, write.flags.cast_unsigned());
-        let Some(expected) = &mut self.expected else {
-            level.set_block(pos, write.state, flags);
+        if write.settles {
+            level.settle_template_block(pos, flags);
             return;
-        };
-        level.load_chunk(pos.chunk());
-        let now = level.block(pos);
-        if expected.get(&pos) == Some(&now) {
+        }
+        let now = level.block_loading(pos);
+        if self.expected.get(&pos) == Some(&now) {
             level.set_block(pos, write.state, flags);
             return;
         }
-        expected.remove(&pos);
-        let state = soulshale_block::update_from_neighbour_shapes(level, now, pos);
+        self.expected.remove(&pos);
+        let state = level.shape_from_neighbours(now, pos);
         if state != now {
             level.set_block(pos, state, flags);
         }
@@ -255,12 +249,17 @@ impl Placement {
     /// Takes over what this part itself changed on the level since `seen`, also by the side
     /// effects of its writes.
     fn follow_changes(&mut self, level: &Level, seen: &mut BlockChangeMark) {
-        let Some(expected) = self.expected.as_mut().filter(|e| !e.is_empty()) else {
+        if self.expected.is_empty() {
             return;
-        };
+        }
         for pos in level.chunks.block_changes_since(*seen) {
-            if let Some(state) = expected.get_mut(&pos) {
-                *state = level.block(pos);
+            if let Some(state) = self.expected.get_mut(&pos) {
+                let now = level.block(pos);
+                if now.block() == state.block() {
+                    *state = now;
+                } else {
+                    self.expected.remove(&pos);
+                }
             }
         }
         *seen = level.chunks.block_change_mark();
