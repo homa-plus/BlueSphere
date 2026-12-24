@@ -1130,7 +1130,7 @@ impl Level {
         soulshale_world::chunks::Chunks::tick_with_unloads(
             self,
             |level| &mut level.chunks,
-            |level, ready| level.chunk_unload_events(ready),
+            Level::chunk_unload_events,
         );
         for &chunk in &chunks {
             if !self.chunks.is_loaded_full(chunk) {
@@ -1169,6 +1169,24 @@ impl Level {
             self.write_block_entities(chunk);
         }
         true
+    }
+
+    /// Fires [`player_chunks`] with each chunk readable, also when it is about to unload.
+    ///
+    /// [`player_chunks`]: crate::gameplay_actions::player_chunks
+    pub fn player_chunk_events(
+        &mut self,
+        hooks: &dyn crate::hooks::GameHooks,
+        uuid: u128,
+        chunks: &[(ChunkPos, bool)],
+    ) {
+        for chunk in chunks {
+            self.with_hidden_chunk(chunk.0, |level| {
+                let world = crate::hooks::HookWorld::of(level);
+                let chunk = std::slice::from_ref(chunk);
+                crate::gameplay_actions::player_chunks(hooks, world, uuid, chunk);
+            });
+        }
     }
 
     /// Runs `f` with a loaded chunk that is no longer accessible opened for reads and writes
