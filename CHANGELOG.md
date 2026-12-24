@@ -61,6 +61,10 @@ version shows its section.
 
 ### Plugins
 
+- **Plugins can use a chunk while it unloads.** In the chunk unload event the blocks, light and
+  containers of the chunk are readable, and changes are saved with it, for Java, native and WASM
+  plugins (`ChunkUnloadEvent`). Before, reading failed there. Reading also works in
+  `EntitiesUnloadEvent` and `PlayerChunkUnloadEvent`.
 - **Protection plugins see every block a sticky piston pulls.** The event of a retracting piston
   named no blocks. Now it names exactly those that move or break.
 - **Plugins can keep an ender dragon from destroying blocks.** The blocks it flies through come as
