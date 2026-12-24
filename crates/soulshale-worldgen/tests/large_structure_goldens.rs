@@ -248,7 +248,7 @@ fn piece_diff(piece: &dyn StructurePiece, golden: &Value, out: &mut Vec<String>)
         out.push(format!("type {kind}, expected {}", golden[0]));
         return;
     }
-    let bb = box_json(piece.bounding_box());
+    let bb = box_json(&piece.bounding_box());
     if bb != golden[1] {
         out.push(format!("bb {bb}, expected {}", golden[1]));
     }

@@ -16,9 +16,10 @@
 
 use soulshale_base::jcast;
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use arc_swap::ArcSwap;
 use rustc_hash::FxHashMap;
 use soulshale_nbt::{Budget, Compound, List, Tag};
 
@@ -30,6 +31,7 @@ use soulshale_chunk::slots::{
 use soulshale_chunk::{Biomes, Chunk, Heightmap, HeightmapKind, PalettedContainer, Section};
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::registry::BLOCK_ENTITY_TYPE;
+use soulshale_platform::thread::lock_within;
 
 use crate::blending::Area;
 use crate::feature::mobs::StructureMobs;
@@ -44,11 +46,14 @@ use crate::{NeighbourBiomes, ProtoChunk, TerrainGenerator, TerrainJob};
 
 mod in_flight;
 use in_flight::{InFlight, Job};
+mod kept_starts;
+use kept_starts::KeptStarts;
 mod retrogen;
 
-/// Chunks whose starts the generator keeps at most; beyond, it forgets them all and regenerates
-/// them when they are needed again.
-const MAX_KEPT_STARTS: usize = 1 << 18;
+/// How long a thread at the normal priority waits for another one that builds the generator
+/// before it builds one itself: longer than a build takes, unless the builder is a worker at the
+/// idle priority that has no core.
+const BUILD_WAIT: Duration = Duration::from_secs(1);
 
 /// How long a stopping world waits for its ring searches to end.
 const STOP_WAIT: Duration = Duration::from_secs(2);
@@ -68,18 +73,15 @@ pub struct SharedTerrain(Arc<TerrainSlot>);
 
 struct TerrainSlot {
     build: Option<Build>,
-    /// Only held briefly: never while the generator is built, so releasing it or asking
-    /// whether it is there never waits for a build (a background build runs at the workers'
-    /// lower OS priority and can take long on a busy host).
-    /// Every chunk job and the world threads read it, so a reader never waits for another one.
-    current: RwLock<Option<Arc<TerrainGenerator>>>,
+    /// Read and replaced without a lock: every chunk job and the world threads read it, and
+    /// workers at the lower OS priority, which can lose their core at any time on a busy host,
+    /// replace it. A build replaces the empty state it started from and no other one: after
+    /// [`SharedTerrain::set_custom_biomes`] it is another one, and the build is not kept.
+    current: ArcSwap<Current>,
     /// Held while the generator is built, so one build runs at a time and the callers of
-    /// [`SharedTerrain::get`] that come meanwhile wait for it.
+    /// [`SharedTerrain::get`] that come meanwhile wait for it ([`BUILD_WAIT`]).
     building: Mutex<()>,
-    /// Changes (under `current`) when what a build must start from changes
-    /// ([`SharedTerrain::set_custom_biomes`]): a build that started before is not kept.
-    epoch: std::sync::atomic::AtomicU64,
-    memo: Mutex<TerrainMemo>,
+    memo: ArcSwap<TerrainMemo>,
     /// Where the memo is kept across starts ([`SharedTerrain::persist_memo`]).
     memo_file: Mutex<Option<MemoFile>>,
     /// A plugin's biome source ([`SharedTerrain::set_custom_biomes`]).
@@ -92,6 +94,10 @@ struct TerrainSlot {
     searching: Mutex<Option<Receiver<()>>>,
 }
 
+/// The generator, if it is in memory.
+#[derive(Default)]
+struct Current(Option<Arc<TerrainGenerator>>);
+
 impl TerrainSlot {
     fn new(build: Option<Build>, current: Option<TerrainGenerator>) -> Self {
         let control = Arc::<SearchControl>::default();
@@ -101,10 +107,9 @@ impl TerrainSlot {
         });
         Self {
             build,
-            current: RwLock::new(current),
+            current: ArcSwap::from_pointee(Current(current)),
             building: Mutex::default(),
-            epoch: std::sync::atomic::AtomicU64::new(0),
-            memo: Mutex::default(),
+            memo: ArcSwap::default(),
             memo_file: Mutex::default(),
             custom_biomes: std::sync::OnceLock::new(),
             structure_mobs: std::sync::OnceLock::new(),
@@ -183,28 +188,18 @@ impl SharedTerrain {
         reason = "documented: only a rebuildable generator is released, and it is rebuilt from the data that built it at startup"
     )]
     pub fn get(&self) -> Arc<TerrainGenerator> {
-        use std::sync::atomic::Ordering;
         loop {
             if let Some(generator) = self.current() {
                 return generator;
             }
-            let _building = self
-                .0
-                .building
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            let epoch = {
-                let current = self
-                    .0
-                    .current
-                    .read()
-                    .unwrap_or_else(PoisonError::into_inner);
-                // Built by the caller this one waited for.
-                if let Some(generator) = &*current {
-                    return Arc::clone(generator);
-                }
-                self.0.epoch.load(Ordering::Acquire)
-            };
+            // `None`: the builder has no core. This thread builds one too; the first one done
+            // is kept.
+            let _building = lock_within(&self.0.building, BUILD_WAIT);
+            let empty = self.0.current.load_full();
+            // Built by the caller this one waited for.
+            if let Some(generator) = &empty.0 {
+                return Arc::clone(generator);
+            }
             let build = self.0.build.as_ref().expect("only rebuildable is released");
             let generator = match build() {
                 Ok(mut generator) => {
@@ -213,21 +208,17 @@ impl SharedTerrain {
                 }
                 Err(e) => panic!("cannot build the terrain generator: {e}"),
             };
-            generator.restore(&self.0.memo.lock().unwrap_or_else(PoisonError::into_inner));
-            let mut current = self
-                .0
-                .current
-                .write()
-                .unwrap_or_else(PoisonError::into_inner);
-            if self.0.epoch.load(Ordering::Acquire) != epoch {
-                // A plugin's biomes came meanwhile: built again with them.
-                continue;
-            }
+            generator.restore(&self.0.memo.load());
             if let Some(biomes) = self.0.custom_biomes.get() {
                 generator.set_custom_biomes(Arc::clone(biomes));
             }
-            *current = Some(Arc::clone(&generator));
-            return generator;
+            let built = Arc::new(Current(Some(Arc::clone(&generator))));
+            let before = self.0.current.compare_and_swap(&empty, built);
+            if Arc::ptr_eq(&before, &empty) {
+                return generator;
+            }
+            // Another thread was faster, or a plugin's biomes came meanwhile: built again with
+            // them.
         }
     }
 
@@ -239,24 +230,16 @@ impl SharedTerrain {
         if self.0.custom_biomes.set(Arc::clone(&biomes)).is_err() {
             return;
         }
-        *self.0.memo.lock().unwrap_or_else(PoisonError::into_inner) = TerrainMemo::default();
+        self.0.memo.store(Arc::default());
         *self
             .0
             .memo_file
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = None;
-        let mut current = self
-            .0
-            .current
-            .write()
-            .unwrap_or_else(PoisonError::into_inner);
         if self.0.build.is_some() {
             // Built again with the plugin's biomes and nothing searched yet.
-            *current = None;
-            self.0
-                .epoch
-                .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-        } else if let Some(generator) = &*current {
+            self.0.current.store(Arc::default());
+        } else if let Some(generator) = self.current() {
             generator.set_custom_biomes(biomes);
         }
     }
@@ -331,6 +314,17 @@ impl SharedTerrain {
         self.0.control.gave_up()
     }
 
+    /// Adds what `generator` searched for to the memo; returns all of it.
+    fn merge_memo(&self, generator: &TerrainGenerator) -> TerrainMemo {
+        let found = generator.memo();
+        let merged = |memo: &TerrainMemo| {
+            let mut memo = memo.clone();
+            memo.merge(found.clone());
+            memo
+        };
+        merged(&self.0.memo.rcu(|memo| merged(memo)))
+    }
+
     /// Keeps what `generator` searched for: for the generator in memory now and later ones, and
     /// in the file of [`Self::persist_memo`].
     fn keep_searched(&self, generator: &TerrainGenerator) {
@@ -338,11 +332,7 @@ impl SharedTerrain {
             // Searched before the plugin's biomes came.
             return;
         }
-        let memo = {
-            let mut memo = lock(&self.0.memo);
-            memo.merge(generator.memo());
-            memo.clone()
-        };
+        let memo = self.merge_memo(generator);
         if let Some(current) = self.current() {
             current.restore(&memo);
         }
@@ -368,7 +358,7 @@ impl SharedTerrain {
             if let Some(generator) = self.current() {
                 generator.restore(&memo);
             }
-            *self.0.memo.lock().unwrap_or_else(PoisonError::into_inner) = memo;
+            self.0.memo.store(Arc::new(memo));
         }
         *self
             .0
@@ -407,20 +397,12 @@ impl SharedTerrain {
 
     /// The generator if it is in memory (without building it).
     pub fn current(&self) -> Option<Arc<TerrainGenerator>> {
-        self.0
-            .current
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.0.current.load().0.clone()
     }
 
     /// Whether the generator is in memory.
     pub fn is_built(&self) -> bool {
-        self.0
-            .current
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .is_some()
+        self.0.current.load().0.is_some()
     }
 
     /// Frees the generator if it can be built again; jobs that use it right now keep it until
@@ -429,16 +411,14 @@ impl SharedTerrain {
         if self.0.build.is_none() {
             return false;
         }
-        let mut current = self
-            .0
-            .current
-            .write()
-            .unwrap_or_else(PoisonError::into_inner);
-        let Some(generator) = current.take() else {
+        let current = self.0.current.load_full();
+        let Some(generator) = &current.0 else {
             return false;
         };
-        lock(&self.0.memo).merge(generator.memo());
-        true
+        // Before it goes: a thread that builds the next one starts from the memo.
+        self.merge_memo(generator);
+        let before = self.0.current.compare_and_swap(&current, Arc::default());
+        Arc::ptr_eq(&before, &current)
     }
 }
 
@@ -450,7 +430,7 @@ pub struct VanillaChunkGenerator {
     /// `WorldOptions.generateStructures`.
     structures: bool,
     /// The structure starts of chunks past `StructureStarts`, by chunk.
-    starts: Mutex<FxHashMap<ChunkPos, ChunkStarts>>,
+    starts: KeptStarts,
     /// Whether the settings allow mobs at generation, read once.
     original_mobs: std::sync::OnceLock<bool>,
     /// The plugins' structure hook of the world, set once when it starts.
@@ -467,7 +447,7 @@ impl VanillaChunkGenerator {
             terrain: generator.into(),
             world,
             structures: true,
-            starts: Mutex::default(),
+            starts: KeptStarts::default(),
             original_mobs: std::sync::OnceLock::new(),
             structure_hook: std::sync::OnceLock::new(),
             in_flight: InFlight::default(),
@@ -948,8 +928,8 @@ impl VanillaChunkGenerator {
         if let Some(state) = state(chunk) {
             return state.structure_starts().clone();
         }
-        if let Some(starts) = self.kept_starts().get(&chunk.pos) {
-            return starts.clone();
+        if let Some(starts) = self.starts.get(chunk.pos) {
+            return starts;
         }
         let stored = extra(chunk)
             .get("structures")
@@ -968,20 +948,7 @@ impl VanillaChunkGenerator {
         } else {
             ChunkStarts::new()
         };
-        self.keep_starts(chunk.pos, starts)
-    }
-
-    fn kept_starts(&self) -> std::sync::MutexGuard<'_, FxHashMap<ChunkPos, ChunkStarts>> {
-        self.starts.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Keeps the starts of a chunk; returns the kept ones (another job may have been first).
-    fn keep_starts(&self, pos: ChunkPos, starts: ChunkStarts) -> ChunkStarts {
-        let mut kept = self.kept_starts();
-        if kept.len() >= MAX_KEPT_STARTS {
-            kept.clear();
-        }
-        kept.entry(pos).or_insert(starts).clone()
+        self.starts.keep(chunk.pos, starts)
     }
 
     /// The start of `structure` in the chunk at `pos`, which is one of the targets or one of
@@ -1008,8 +975,8 @@ impl ChunkGenerator for VanillaChunkGenerator {
     fn release_memory(&self) {
         self.terrain.release();
         // Starts are a function of the seed and of what the chunks store: forgotten ones are
-        // made again when a chunk needs them (as beyond `MAX_KEPT_STARTS`).
-        *self.kept_starts() = FxHashMap::default();
+        // made again when a chunk needs them (as beyond their limit).
+        self.starts.clear();
     }
 
     fn tables_in_memory(&self) -> bool {
@@ -1088,7 +1055,7 @@ impl ChunkGenerator for VanillaChunkGenerator {
                             .generate_structure_starts(std::slice::from_mut(&mut proto));
                         let starts = proto.structure_starts().clone();
                         if !starts.is_empty() {
-                            self.keep_starts(target.pos, starts);
+                            self.starts.keep(target.pos, starts);
                         }
                     }
                     self.put(target, proto);
@@ -1171,7 +1138,7 @@ impl ChunkGenerator for VanillaChunkGenerator {
                     let Some(start) = self.start_at(targets, neighbours, at, structure) else {
                         continue;
                     };
-                    for piece in start.pieces().iter() {
+                    for piece in start.pieces() {
                         let b = piece.bounding_box();
                         if !b.intersects_xz(min_x, min_z, max_x, max_z) {
                             continue;

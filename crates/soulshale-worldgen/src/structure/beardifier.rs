@@ -82,11 +82,11 @@ impl Beardifier {
             if adjustment == TerrainAdjustment::None {
                 continue;
             }
-            for piece in start.pieces().iter() {
+            for piece in start.pieces() {
                 if !piece.is_close_to_chunk(chunk_pos, 12) {
                     continue;
                 }
-                let bx = *piece.bounding_box();
+                let bx = piece.bounding_box();
                 let Some(pool) = piece.pool_element() else {
                     rigids.push(Rigid {
                         bx,

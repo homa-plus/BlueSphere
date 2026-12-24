@@ -515,14 +515,14 @@ fn place_in(
                         log::warn!("place jigsaw {pool}: {e}");
                         failed()
                     })?;
-            let Some(mut pieces) = pieces else {
+            let Some(pieces) = pieces else {
                 return Err(failed());
             };
             let (min, max) = pieces_chunks(&pieces).unwrap_or((chunk, chunk));
             let mut random = placement_random(env);
             let mut area = PlaceArea::copy_pieces(env.level, &generator, min, max);
             area.run_pieces(env.level, &generator, |region| {
-                wgp::place_jigsaw(&generator, &mut pieces, region, &mut random, pos, false);
+                wgp::place_jigsaw(&generator, &pieces, region, &mut random, pos, false);
             });
             return_random(env, random);
             area.apply(env.level);
@@ -724,7 +724,7 @@ impl soulshale_game::map::Explorer for MapExplorer {
 fn pieces_chunks(
     pieces: &[Box<dyn soulshale_worldgen::structure::piece::StructurePiece>],
 ) -> Option<(ChunkPos, ChunkPos)> {
-    let mut boxes = pieces.iter().map(|p| *p.bounding_box());
+    let mut boxes = pieces.iter().map(|p| p.bounding_box());
     let first = boxes.next()?;
     let (mut min, mut max) = (
         (first.min_x(), first.min_z()),
