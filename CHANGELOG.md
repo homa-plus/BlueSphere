@@ -65,6 +65,10 @@ version shows its section.
 
 ### Plugins
 
+- **Plugin threads that read the world without a pause no longer hold it up.** Three threads that
+  read blocks one after another were enough to stop the ticks of a world, and the server could not
+  be stopped any more. Now the world always gets on with its tick and the stop, and the threads
+  share the time in between.
 - **Plugins can use a chunk while it unloads.** In the chunk unload event the blocks, light and
   containers of the chunk are readable, and changes are saved with it, for Java, native and WASM
   plugins (`ChunkUnloadEvent`). Before, reading failed there. Reading also works in
