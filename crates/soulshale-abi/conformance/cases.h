@@ -2084,6 +2084,17 @@ static SoulStatus conf_call_Commands_taken_commands(ConfCall *c, const void *tab
     return conf_done(c, t->taken_commands(c->plugin, out));
 }
 
+static SoulStatus conf_call_Commands_permissions_changed(ConfCall *c, const void *table) {
+    const SoulCommands *t = (const SoulCommands *)table;
+    const SoulUuid *a1;
+    { SoulUuid *p1 = (SoulUuid *)conf_alloc(c, sizeof *p1);
+    (*p1) = conf_uuid(c);
+    a1 = conf_opt(c, p1); }
+    SoulBool a2;
+    a2 = conf_bool(c);
+    return conf_done(c, t->permissions_changed(c->plugin, a1, a2));
+}
+
 static SoulStatus conf_call_Players_online(ConfCall *c, const void *table) {
     const SoulPlayers *t = (const SoulPlayers *)table;
     SoulListSink_Uuid sink = {(uint32_t)sizeof sink, c, conf_push_Uuid};
@@ -4856,6 +4867,16 @@ static SoulStatus conf_call_Worlds_unload_now(ConfCall *c, const void *table) {
     SoulBool a2;
     a2 = conf_bool(c);
     return conf_done(c, t->unload_now(conf_ctx(c), a1, a2));
+}
+
+static SoulStatus conf_call_Worlds_tick_time_left(ConfCall *c, const void *table) {
+    const SoulWorlds *t = (const SoulWorlds *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    struct { uint64_t v; uint8_t canary[CONF_CANARY]; } o;
+    uint64_t *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->tick_time_left(conf_ctx(c), a1, out));
 }
 
 static SoulStatus conf_call_Blocks_parse_state(ConfCall *c, const void *table) {
@@ -8710,7 +8731,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.interop", SOUL_INTEROP_MAJOR, SOUL_INTEROP_MINOR, sizeof(SoulInterop), CONF_TIER_COMMON},
 };
 
-#define CONF_FUNCTIONS 673
+#define CONF_FUNCTIONS 675
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -8770,6 +8791,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {3, "release_answer", offsetof(SoulCommands, release_answer), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Commands_release_answer},
     {3, "permission_state", offsetof(SoulCommands, permission_state), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Commands_permission_state},
     {3, "taken_commands", offsetof(SoulCommands, taken_commands), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Commands_taken_commands},
+    {3, "permissions_changed", offsetof(SoulCommands, permissions_changed), CONF_TIER_CORE, CONF_OWNER_HOST, 0, conf_call_Commands_permissions_changed},
     {4, "online", offsetof(SoulPlayers, online), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Players_online},
     {4, "find", offsetof(SoulPlayers, find), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Players_find},
     {4, "name", offsetof(SoulPlayers, name), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_OUT, conf_call_Players_name},
@@ -9039,6 +9061,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {10, "plan_feature", offsetof(SoulWorlds, plan_feature), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Worlds_plan_feature},
     {10, "save_now", offsetof(SoulWorlds, save_now), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_CTX | CONF_F_WORLD_IN, conf_call_Worlds_save_now},
     {10, "unload_now", offsetof(SoulWorlds, unload_now), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_CTX | CONF_F_WORLD_IN, conf_call_Worlds_unload_now},
+    {10, "tick_time_left", offsetof(SoulWorlds, tick_time_left), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_CTX | CONF_F_WORLD_IN, conf_call_Worlds_tick_time_left},
     {11, "parse_state", offsetof(SoulBlocks, parse_state), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Blocks_parse_state},
     {11, "state_text", offsetof(SoulBlocks, state_text), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_OUT, conf_call_Blocks_state_text},
     {11, "state_type", offsetof(SoulBlocks, state_type), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Blocks_state_type},

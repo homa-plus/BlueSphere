@@ -77,8 +77,15 @@ impl<'a> Conv<'a> {
         if text.is_empty() {
             return block_state::NONE;
         }
-        self.with(|server, caller| BlocksGlobal::parse_state(server, caller, text))
-            .unwrap_or(block_state::NONE)
+        let parse = |server: &dyn crate::api::Server, caller: &Caller<'_>| {
+            BlocksGlobal::parse_state(server, caller, text)
+        };
+        // As for a plugin's own call: the constants answer it where the server has some.
+        match (&self.inner.settings.constants, &self.resolved().1) {
+            (Some(constants), Some(plugin)) => parse(&*constants.0, &Caller::new(plugin)).ok(),
+            _ => self.with(parse),
+        }
+        .unwrap_or(block_state::NONE)
     }
 
     /// A stack made from SNBT for this dispatch; [`item_stack::EMPTY`] for none.

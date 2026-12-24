@@ -98,6 +98,11 @@ impl CommandsHost for HostCall<'_> {
         crate::permissions::permission_state(self.inner, player.to_u128(), node)
     }
 
+    fn permissions_changed(&self, player: Option<&Uuid>, commands: bool) -> Result<()> {
+        self.inner
+            .announce_permissions(self.plugin.local, player.map(|p| p.to_u128()), commands)
+    }
+
     fn remove(&self, name: &str) -> Result<bool> {
         Ok(self.inner.commands.remove(self.plugin.local, name))
     }

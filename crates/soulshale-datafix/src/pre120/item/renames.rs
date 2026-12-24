@@ -1,22 +1,26 @@
 //! The `ItemRenameFix` tables of the steps before 2679 (the later ones are in `legacy`).
 
 use super::ensure_namespaced;
+use crate::pre120::block::{CORAL, RENAMENING};
 
-/// The renamed id of `id` (`createRenamer`: looked up namespaced).
-pub(super) fn renamed(id: &str, renames: &[(&str, &'static str)]) -> Option<&'static str> {
+/// The id the version step `key` (before 2679) gives `id` (`createRenamer`: looked up namespaced).
+pub(super) fn renamed(id: &str, key: i32) -> Option<&'static str> {
     let id = ensure_namespaced(id);
-    renames
+    // `EntityTheRenameningFix.RENAMED_ITEMS` starts with all of its `RENAMED_BLOCKS`.
+    let blocks = if key == 1510_0 { RENAMENING } else { &[] };
+    blocks
         .iter()
+        .chain(renames(key))
         .find(|(old, _)| id == *old)
         .map(|(_, new)| *new)
 }
 
-/// The `ItemRenameFix` table of a version step before 2679.
-pub(super) fn renames(key: i32) -> &'static [(&'static str, &'static str)] {
+/// The `ItemRenameFix` table of a version step before 2679, for 1510 what it has beside the blocks.
+fn renames(key: i32) -> &'static [(&'static str, &'static str)] {
     match key {
         1474_0 => &[("minecraft:purple_shulker_box", "minecraft:shulker_box")],
         // `RenamedCoralFix.RENAMED_IDS`.
-        1480_0 => CORALS,
+        1480_0 => CORAL,
         // `EntityPufferfishRenameFix.RENAMED_IDS`.
         1483_0 => &[(
             "minecraft:puffer_fish_spawn_egg",
@@ -54,7 +58,7 @@ pub(super) fn renames(key: i32) -> &'static [(&'static str, &'static str)] {
             ),
         ],
         // `EntityTheRenameningFix.RENAMED_ITEMS`.
-        1510_0 => RENAMENING,
+        1510_0 => RENAMENING_ITEMS,
         // `DyeItemRenameFix.RENAMED_IDS`.
         1800_0 => &[
             ("minecraft:cactus_green", "minecraft:green_dye"),
@@ -88,59 +92,7 @@ pub(super) fn renames(key: i32) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-const CORALS: &[(&str, &str)] = &[
-    ("minecraft:blue_coral", "minecraft:tube_coral_block"),
-    ("minecraft:pink_coral", "minecraft:brain_coral_block"),
-    ("minecraft:purple_coral", "minecraft:bubble_coral_block"),
-    ("minecraft:red_coral", "minecraft:fire_coral_block"),
-    ("minecraft:yellow_coral", "minecraft:horn_coral_block"),
-    ("minecraft:blue_coral_plant", "minecraft:tube_coral"),
-    ("minecraft:pink_coral_plant", "minecraft:brain_coral"),
-    ("minecraft:purple_coral_plant", "minecraft:bubble_coral"),
-    ("minecraft:red_coral_plant", "minecraft:fire_coral"),
-    ("minecraft:yellow_coral_plant", "minecraft:horn_coral"),
-    ("minecraft:blue_coral_fan", "minecraft:tube_coral_fan"),
-    ("minecraft:pink_coral_fan", "minecraft:brain_coral_fan"),
-    ("minecraft:purple_coral_fan", "minecraft:bubble_coral_fan"),
-    ("minecraft:red_coral_fan", "minecraft:fire_coral_fan"),
-    ("minecraft:yellow_coral_fan", "minecraft:horn_coral_fan"),
-    ("minecraft:blue_dead_coral", "minecraft:dead_tube_coral"),
-    ("minecraft:pink_dead_coral", "minecraft:dead_brain_coral"),
-    ("minecraft:purple_dead_coral", "minecraft:dead_bubble_coral"),
-    ("minecraft:red_dead_coral", "minecraft:dead_fire_coral"),
-    ("minecraft:yellow_dead_coral", "minecraft:dead_horn_coral"),
-];
-
-const RENAMENING: &[(&str, &str)] = &[
-    ("minecraft:portal", "minecraft:nether_portal"),
-    ("minecraft:oak_bark", "minecraft:oak_wood"),
-    ("minecraft:spruce_bark", "minecraft:spruce_wood"),
-    ("minecraft:birch_bark", "minecraft:birch_wood"),
-    ("minecraft:jungle_bark", "minecraft:jungle_wood"),
-    ("minecraft:acacia_bark", "minecraft:acacia_wood"),
-    ("minecraft:dark_oak_bark", "minecraft:dark_oak_wood"),
-    ("minecraft:stripped_oak_bark", "minecraft:stripped_oak_wood"),
-    (
-        "minecraft:stripped_spruce_bark",
-        "minecraft:stripped_spruce_wood",
-    ),
-    (
-        "minecraft:stripped_birch_bark",
-        "minecraft:stripped_birch_wood",
-    ),
-    (
-        "minecraft:stripped_jungle_bark",
-        "minecraft:stripped_jungle_wood",
-    ),
-    (
-        "minecraft:stripped_acacia_bark",
-        "minecraft:stripped_acacia_wood",
-    ),
-    (
-        "minecraft:stripped_dark_oak_bark",
-        "minecraft:stripped_dark_oak_wood",
-    ),
-    ("minecraft:mob_spawner", "minecraft:spawner"),
+const RENAMENING_ITEMS: &[(&str, &str)] = &[
     ("minecraft:clownfish", "minecraft:tropical_fish"),
     (
         "minecraft:chorus_fruit_popped",

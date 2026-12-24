@@ -1186,6 +1186,9 @@ mod hidden_players;
 #[path = "extra_worlds_tests/player_drops.rs"]
 mod player_drops;
 
+#[path = "extra_worlds_tests/tick_time_left.rs"]
+mod tick_time_left;
+
 #[path = "extra_worlds_tests/plugin_reads.rs"]
 mod plugin_reads;
 
@@ -1194,6 +1197,9 @@ mod plugin_builds;
 
 #[path = "extra_worlds_tests/entity_lists.rs"]
 mod entity_lists;
+
+#[path = "extra_worlds_tests/permission_provider.rs"]
+mod permission_provider;
 
 #[path = "extra_worlds_tests/late_plugins.rs"]
 mod late_plugins;

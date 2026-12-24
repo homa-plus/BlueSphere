@@ -7,6 +7,107 @@ use soulshale_abi as abi;
 
 use crate::event::Event;
 
+///  `PLAYER_ADVANCEMENT_DONE`.
+///
+/// The record of [`PlayerAdvancementDone`](super::super::PlayerAdvancementDone), [`PlayerAdvancementRevoke`](super::super::PlayerAdvancementRevoke).
+#[derive(Debug)]
+pub struct AdvancementEvent<'a> {
+    raw: &'a mut abi::events::AdvancementEvent,
+    lent: crate::event::Lent,
+}
+
+impl<'a> Event<'a> for AdvancementEvent<'a> {
+    type Raw = abi::events::AdvancementEvent;
+
+    fn wrap(raw: &'a mut abi::events::AdvancementEvent, lent: crate::event::Lent) -> Self {
+        Self { raw, lent }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> AdvancementEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::AdvancementEvent {
+        self.raw
+    }
+
+    ///  The player.
+    pub fn player(&self) -> abi::Uuid {
+        self.raw.player
+    }
+
+    ///  The advancement, e.g. `minecraft:story/mine_stone`.
+    pub fn advancement(&self) -> &'a str {
+        self.lent.str(self.raw.advancement)
+    }
+
+    ///  Since 1.18. `PLAYER_ADVANCEMENT_DONE`: the chat announcement as a JSON text
+    ///  component; empty when none is shown.
+    pub fn message(&self) -> &'a str {
+        self.lent.str(self.raw.message)
+    }
+
+    ///  Since 1.18. `PLAYER_ADVANCEMENT_DONE`: replaces the announcement; an empty text
+    ///  shows none (null for the other kinds).
+    pub fn set_message(&mut self, text: &crate::Text) {
+        self.lent.set_text(self.raw.message_out, text);
+    }
+}
+
+///  `PLAYER_PLUGIN_MESSAGE`.
+///
+/// The record of [`PlayerPluginMessage`](super::super::PlayerPluginMessage).
+#[derive(Debug)]
+pub struct PluginMessageEvent<'a> {
+    raw: &'a mut abi::events::PluginMessageEvent,
+    lent: crate::event::Lent,
+}
+
+impl<'a> Event<'a> for PluginMessageEvent<'a> {
+    type Raw = abi::events::PluginMessageEvent;
+
+    fn wrap(raw: &'a mut abi::events::PluginMessageEvent, lent: crate::event::Lent) -> Self {
+        Self { raw, lent }
+    }
+
+    fn header(&self) -> &abi::EventHeader {
+        &self.raw.header
+    }
+
+    fn header_mut(&mut self) -> &mut abi::EventHeader {
+        &mut self.raw.header
+    }
+}
+
+impl<'a> PluginMessageEvent<'a> {
+    /// The record as the ABI passes it.
+    pub fn raw(&self) -> &abi::events::PluginMessageEvent {
+        self.raw
+    }
+
+    ///  The player.
+    pub fn player(&self) -> abi::Uuid {
+        self.raw.player
+    }
+
+    ///  The channel, e.g. `myplugin:sync`.
+    pub fn channel(&self) -> &'a str {
+        self.lent.str(self.raw.channel)
+    }
+
+    ///  The payload.
+    pub fn data(&self) -> &'a [u8] {
+        self.lent.bytes(self.raw.data)
+    }
+}
+
 ///  `PLAYER_CUSTOM_CLICK`. Since 1.1.
 ///
 /// The record of [`PlayerCustomClick`](super::super::PlayerCustomClick).

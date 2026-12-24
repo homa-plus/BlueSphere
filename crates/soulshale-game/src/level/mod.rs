@@ -272,6 +272,7 @@ impl Level {
         self.safe_point_due = hooks.safe_point_flag();
         self.phase_due = hooks.phase_flag();
         self.hooks = Some(hooks);
+        self.updater.batch_hooks.0 = None;
     }
 
     /// Whether plugins are attached to this level ([`Level::set_hooks`]).

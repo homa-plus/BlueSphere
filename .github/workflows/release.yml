@@ -353,7 +353,8 @@ jobs:
         run: |
           cargo xtask web-bundle "$RUNNER_TEMP/web"
           ls -l "$RUNNER_TEMP/web" && cat "$RUNNER_TEMP/web/$NAME-web.json"
-          tar -tzf "$RUNNER_TEMP/web/$NAME-web.tar.gz" | grep -qx "$NAME-web/manifest.json"
+          files=$(tar -tzf "$RUNNER_TEMP/web/$NAME-web.tar.gz")
+          grep -qx "$NAME-web/manifest.json" <<< "$files"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-bundle

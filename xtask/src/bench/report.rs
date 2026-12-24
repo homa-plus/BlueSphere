@@ -321,8 +321,9 @@ fn notes(sc: &Value) -> Vec<String> {
                 )
             });
             let noisy = (r["repeats"]["noisy"] == true).then(|| {
-                let runs: Vec<String> = r["repeats"]["headlines"]
+                let runs: Vec<String> = r["repeats"]["p99"]
                     .as_array()
+                    .or(r["repeats"]["headlines"].as_array())
                     .into_iter()
                     .flatten()
                     .map(num)

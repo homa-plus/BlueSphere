@@ -69,7 +69,7 @@ def setup(world):
                + [f"[Step {step}]" for step in range(1, 15)]
                + ["What do you want your world to be called?", None])
     return [("plotsquared setup " + a if a else "plotsquared setup", r)
-            for a, r in zip(answers, replies)]
+            for a, r in zip(answers, replies, strict=True)]
 
 
 def chunks_ready(world):
@@ -112,7 +112,8 @@ def stacks_on_hang():
                "-c", "!locks; ~*kn 60; q"]
     try:
         with open(target, "wb") as f:
-            subprocess.run(command, stdout=f, stderr=subprocess.STDOUT, timeout=300)
+            subprocess.run(command, stdout=f, stderr=subprocess.STDOUT, timeout=300,
+                           check=False)
         lines = target.read_text("utf-8", "replace").splitlines()
         print(f"hang: the native stacks are in {target.name}; its start:", flush=True)
         print("\n".join(lines[:200]), flush=True)

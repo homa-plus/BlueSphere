@@ -899,7 +899,7 @@ fn marking(
         marked: Vec::new(),
     }));
     let s = call();
-    let marked = MARKING.replace(outer).map(|c| c.marked).unwrap_or_default();
+    let marked = MARKING.replace(outer).map_or_default(|c| c.marked);
     (s, marked)
 }
 

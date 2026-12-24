@@ -48,8 +48,7 @@ impl Names {
             .map(|(registry, tags)| {
                 let mut names: Vec<String> = tags
                     .as_object()
-                    .map(|t| t.keys().cloned().collect())
-                    .unwrap_or_default();
+                    .map_or_default(|t| t.keys().cloned().collect());
                 names.sort_unstable();
                 (registry.clone(), names)
             })
@@ -59,17 +58,14 @@ impl Names {
 }
 
 fn strings(v: &Value) -> Vec<String> {
-    let mut s: Vec<String> = v
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(Value::as_str)
-                // Mob effects before 1.20.2 have an unnamed placeholder at id 0.
-                .filter(|e| !e.is_empty())
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut s: Vec<String> = v.as_array().map_or_default(|a| {
+        a.iter()
+            .filter_map(Value::as_str)
+            // Mob effects before 1.20.2 have an unnamed placeholder at id 0.
+            .filter(|e| !e.is_empty())
+            .map(str::to_owned)
+            .collect()
+    });
     s.sort_unstable();
     s.dedup();
     s

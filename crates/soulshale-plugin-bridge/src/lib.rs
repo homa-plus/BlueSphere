@@ -103,6 +103,7 @@ mod packet_bridge;
 mod paper_props;
 pub mod permission_grants;
 mod physics;
+mod physics_batch;
 mod placements;
 pub mod player_configure;
 pub mod player_data;
@@ -504,7 +505,13 @@ impl LevelWrite for LevelView<'_> {
         if let Some(changed) = self.changed {
             changed.store(1, std::sync::atomic::Ordering::Relaxed);
         }
+        let own = self
+            .own
+            .is_some_and(|own| own.load(std::sync::atomic::Ordering::Relaxed) != 0);
         let level = self.plugin_data_level()?;
+        if own {
+            level.end_batched_updates();
+        }
         level.note_plugin_write();
         Ok(level)
     }
@@ -634,6 +641,8 @@ pub struct LevelView<'a> {
     writes: LentWrites,
     /// Set to 1 with the first write through `level_mut` (a batch of events ends there).
     changed: Option<&'a std::sync::atomic::AtomicU32>,
+    /// Not 0 while a handler is at the last event of a batch, that of the changed block itself.
+    own: Option<&'a std::sync::atomic::AtomicU32>,
     spawn: Option<&'a SpawnReader>,
     /// The world's own spawn, for a view without the level.
     own_spawn: Option<&'a soulshale_game::level::OwnSpawn>,
@@ -666,6 +675,7 @@ impl<'a> LevelView<'a> {
             level_mut: None,
             writes: LentWrites::World,
             changed: None,
+            own: None,
             spawn: None,
             own_spawn: None,
             values: None,
@@ -1073,56 +1083,7 @@ impl GameHooks for Hooks<'_> {
         source: BlockState,
         entries: &mut [soulshale_game::hooks::PhysicsEntry],
     ) -> Option<usize> {
-        const EMPTY: soulshale_abi::events::PhysicsEntry = soulshale_abi::events::PhysicsEntry {
-            pos: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
-            state: 0,
-            source: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
-            cancelled: 0,
-        };
-        let taker = self.host.physics_batch_taker()?;
-        // Most batches are the neighbours of one position: only a wire's need the long one.
-        let (mut few, mut many);
-        let batch: &mut [_] = if entries.len() <= 6 {
-            few = [EMPTY; 6];
-            &mut few
-        } else {
-            many = [EMPTY; soulshale_game::hooks::MAX_PHYSICS_BATCH];
-            &mut many
-        };
-        let batch = batch.get_mut(..entries.len())?;
-        for (out, e) in batch.iter_mut().zip(entries.iter()) {
-            let at = |p: soulshale_base::BlockPos| soulshale_abi::BlockPos {
-                x: p.x,
-                y: p.y,
-                z: p.z,
-            };
-            *out = soulshale_abi::events::PhysicsEntry {
-                pos: at(e.pos),
-                state: u32::from(e.state.0),
-                source: at(e.source),
-                cancelled: 0,
-            };
-        }
-        let changed = std::sync::atomic::AtomicU32::new(0);
-        let mut lent = LentLevel::of(level);
-        let mut view = if taker.stops() && !read_only {
-            let mut view = self.lent_view(&mut lent);
-            view.changed = Some(&changed);
-            view
-        } else {
-            self.view(HookWorld::of(lent.level))
-        };
-        let fired = self.host.physics_batch(
-            &taker,
-            Some(&mut view),
-            (self.world, u32::from(source.0)),
-            &changed,
-            batch,
-        );
-        for (e, out) in entries.iter_mut().zip(batch.iter()) {
-            e.cancelled = out.cancelled != 0;
-        }
-        Some(fired)
+        self.fire_physics_batch(level, read_only, source, entries)
     }
 
     fn event_lent(
@@ -1344,8 +1305,16 @@ impl GameHooks for Hooks<'_> {
         hand: u32,
         stack: &soulshale_game::item::ItemStack,
         block: Option<soulshale_game::hooks::InteractBlock>,
-    ) -> bool {
-        self.interact(|| self.view(world), player, (action, hand), stack, block)
+        click: soulshale_game::hooks::Click,
+    ) -> soulshale_game::hooks::Click {
+        self.interact(
+            || self.view(world),
+            player,
+            (action, hand),
+            stack,
+            block,
+            click,
+        )
     }
 
     fn player_interact_level(
@@ -1356,13 +1325,15 @@ impl GameHooks for Hooks<'_> {
         hand: u32,
         stack: &soulshale_game::item::ItemStack,
         block: Option<soulshale_game::hooks::InteractBlock>,
-    ) -> bool {
+        click: soulshale_game::hooks::Click,
+    ) -> soulshale_game::hooks::Click {
         self.interact(
             || self.play_view(lent),
             player,
             (action, hand),
             stack,
             block,
+            click,
         )
     }
 
@@ -1406,7 +1377,7 @@ impl GameHooks for Hooks<'_> {
 }
 
 impl Hooks<'_> {
-    /// `PLAYER_INTERACT`: `false` when a plugin cancelled it; `view` makes the world view its
+    /// `PLAYER_INTERACT`: what plugins refused of `click`; `view` makes the world view its
     /// handlers get (only when a plugin listens).
     fn interact<'v>(
         &'v self,
@@ -1415,12 +1386,13 @@ impl Hooks<'_> {
         (action, hand): (u32, u32),
         stack: &soulshale_game::item::ItemStack,
         block: Option<soulshale_game::hooks::InteractBlock>,
-    ) -> bool {
+        click: soulshale_game::hooks::Click,
+    ) -> soulshale_game::hooks::Click {
         if !self
             .host
             .wants(soulshale_abi::events::event::PLAYER_INTERACT)
         {
-            return true;
+            return click;
         }
         // Stepping on a block names no item.
         let item = if action == soulshale_abi::events::interact::PHYSICAL {
@@ -1435,7 +1407,7 @@ impl Hooks<'_> {
             state: state.as_deref().unwrap_or(""),
             cursor: cursor.map(|c| [c.x, c.y, c.z]),
         });
-        self.host.player_interact(
+        let (cancelled, refused) = self.host.player_interact(
             Some(&mut view()),
             self.world,
             player,
@@ -1444,7 +1416,9 @@ impl Hooks<'_> {
             item,
             &soulshale_game::hooks::item_snbt(stack),
             target,
-        )
+            (click.cancelled, click.refused),
+        );
+        soulshale_game::hooks::Click { cancelled, refused }
     }
 }
 

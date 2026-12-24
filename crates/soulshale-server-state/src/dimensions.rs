@@ -20,6 +20,7 @@ use soulshale_game::level::WorldValues;
 
 use crate::WorldId;
 use crate::level::{DimensionFacts, DimensionTimelines};
+use crate::tick_left::WorldClock;
 
 /// Worlds per segment of the registry.
 const SEGMENT: usize = 16;
@@ -60,6 +61,8 @@ struct Dimension {
     /// Its own game rules, weather, clocks and difficulty once it was loaded, when each world
     /// has its own.
     own_values: OnceLock<Arc<WorldValues>>,
+    /// How far its tick is ([`Dimensions::tick_left`]).
+    tick_left: WorldClock,
 }
 
 /// Players of a world (UUIDs) and where their feet are.
@@ -232,6 +235,7 @@ impl Dimensions {
             players: PlayersAt::default(),
             building_spawn: arc_swap::ArcSwapOption::empty(),
             own_values: OnceLock::new(),
+            tick_left: WorldClock::default(),
         });
         self.0.len.store(len + 1, Ordering::Release);
         Ok(world)
@@ -315,6 +319,11 @@ impl Dimensions {
     pub fn generation(&self, world: WorldId) -> Option<u32> {
         self.get(world)
             .map(|d| d.generation.load(Ordering::Acquire))
+    }
+
+    /// How far the tick of world `world` is, for the time plugins have left in it.
+    pub fn tick_left(&self, world: WorldId) -> Option<&WorldClock> {
+        self.get(world).map(|d| &d.tick_left)
     }
 
     /// The number of slots, loaded or not: every [`WorldId`] is below it.
