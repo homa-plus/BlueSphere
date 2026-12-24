@@ -264,6 +264,9 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
         level.level_event(None, 1050, pos, 0);
         return;
     };
+    let grid = level
+        .wants_hook(crate::hooks::EventKind::CrafterCraft)
+        .then(|| c.items.clone());
     let mut result = data.recipes.assemble(level.game_data(), recipe, &input);
     let recipe_id = data
         .recipes
@@ -281,11 +284,21 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
         }
         if writes != level.plugin_writes() {
             // What the handlers left in the crafter is used up and leaves remainders, as the
-            // result stays the event's.
+            // result stays the event's. Without the ingredients there is no recipe: a handler
+            // may have handed them out (Paper crafts all the same, which doubles them).
             let Some(BlockEntity::Crafter(c)) = level.block_entity(pos) else {
                 return;
             };
-            input = c.craft_input();
+            let left = c.craft_input();
+            let kept = grid.is_some_and(|grid| {
+                let mut slots = grid.iter().zip(&c.items);
+                slots.all(|(was, now)| was.is_empty() || super::brewing::same_kind(now, was))
+            });
+            if !kept && !makes_the_same(level, &data, recipe, &input, &left) {
+                level.level_event(None, 1050, pos, 0);
+                return;
+            }
+            input = left;
             state = level.block(pos);
         }
     }
@@ -315,6 +328,21 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
     }
     super::container::set_changed(level, pos);
     level.block_entities.touch(pos.chunk());
+}
+
+/// Whether `left`, which plugins changed, still is the `recipe` of `input` and makes the same of
+/// it: moved or equal ingredients, but not an empty shulker box for a full one.
+fn makes_the_same(
+    level: &Level,
+    data: &soulshale_gamedata::GameData,
+    recipe: usize,
+    input: &CraftingInput,
+    left: &CraftingInput,
+) -> bool {
+    let recipes = &data.recipes;
+    let made = |input| recipes.assemble(level.game_data(), recipe, input);
+    recipes.crafting_for_in(left, &|m| crate::map::info(level, m).map(|i| i.scale)) == Some(recipe)
+        && made(left) == made(input)
 }
 
 /// `dispenseItem`: into the container in front, the rest as an item entity.

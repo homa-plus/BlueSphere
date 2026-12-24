@@ -247,6 +247,34 @@ fn a_crafter_goes_on_with_what_its_handler_left() {
     assert_eq!(removed, (ItemStack::EMPTY, 0));
 }
 
+#[test]
+fn a_crafter_without_its_ingredients_does_not_craft() {
+    let logs = |n| ItemStack::new(items::OAK_LOG.0, n);
+    let stone = || ItemStack::new(items::STONE.0, 2);
+    // Taken out, also with another result set: neither is made.
+    let taken = crafted(|level, _| put(level, 0, ItemStack::EMPTY));
+    assert_eq!(taken, (ItemStack::EMPTY, 0));
+    let set = crafted(|level, ev| {
+        put(level, 0, ItemStack::EMPTY);
+        let planks = ItemStack::new(items::OAK_PLANKS.0, 9);
+        ev.item_out = Some(crate::hooks::item_snbt(&planks));
+    });
+    assert_eq!(set, (ItemStack::EMPTY, 0));
+    // Something else in their place stays whole.
+    let swapped = crafted(|level, _| put(level, 0, ItemStack::new(items::STONE.0, 2)));
+    assert_eq!(swapped, (stone(), 0));
+    // One is enough, wherever it lies and whatever a handler put beside it.
+    let part = crafted(|level, _| put(level, 0, ItemStack::new(items::OAK_LOG.0, 1)));
+    assert_eq!(part, (ItemStack::EMPTY, 4));
+    let moved = crafted(|level, _| {
+        put(level, 0, ItemStack::EMPTY);
+        put(level, 4, ItemStack::new(items::OAK_LOG.0, 5));
+    });
+    assert_eq!(moved, (ItemStack::EMPTY, 4));
+    let added = crafted(|level, _| put(level, 4, ItemStack::new(items::STONE.0, 2)));
+    assert_eq!(added, (logs(4), 4));
+}
+
 /// The first slot of a campfire whose food just finished, handled by `on`, and how many items
 /// dropped.
 fn cooked(on: fn(&mut Level, &mut Event)) -> (ItemStack, usize) {

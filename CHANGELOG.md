@@ -507,6 +507,10 @@ version shows its section.
 - An item is no longer duplicated when a plugin removes it while a hopper, a hopper minecart or a
   player picks it up and drops the same item itself, before or after the removal. Everything else the
   plugin drops stays.
+- A crafter no longer crafts when a plugin takes the ingredients out of it in the crafter event
+  (`CrafterCraftEvent`), also when it sets a result there: nothing comes out, and what is left in the
+  crafter stays. Before, ingredients the plugin dropped were there beside the result, as on Paper.
+  Moved ingredients, a changed result and added items work as before.
 - When a plugin puts the items a hopper or hopper minecart is about to pick up into it itself, none is
   lost if several lie there.
 - A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone
