@@ -7,13 +7,13 @@ use std::sync::atomic::Ordering;
 use soulshale_abi::{Status, status};
 
 use crate::serial_lock::{self, SerialLock};
-use crate::{Inner, Plugin, context, crash, events, lockcheck};
+use crate::{Inner, Plugin, context, crash, events, lockcheck, no_wait};
 
 /// Why a function another plugin called did not run ([`Plugin::enter_function`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NotRun {
-    /// The plugin is in a call that waits for this one, or its lock's holder waits for this
-    /// thread.
+    /// The plugin is in a call that waits for this one, its lock's holder waits for this
+    /// thread, or it has a holder and this thread must not wait ([`no_wait`]).
     Busy,
     /// [`soulshale_abi::limits::MAX_CALL_DEPTH`] calls are nested already.
     TooDeep,
@@ -115,7 +115,7 @@ impl Plugin {
             None => {
                 self.run(held, f);
             }
-            Some(serial) if nested => {
+            Some(serial) if nested && !no_wait::active() => {
                 let mut call = Some((held, f));
                 match self.lock_or_help(serial, WHAT, Some((u32::MAX, true)), &mut call) {
                     Ok(_lock) => {

@@ -595,64 +595,6 @@ fn a_lent_read_asks_no_peer_and_reads_no_clock() {
     assert!(server.asked.lock().expect("asked").is_empty());
 }
 
-/// A callback that holds the plugin's lock writes into and reads from a world whose owner
-/// waits for that lock with the view of its step: the write waits in that world's queue (W),
-/// answered at once; a read the view cannot make would need the whole world, which the owner
-/// cannot lend before the lock is free, so it is refused and counted instead of hanging.
-#[test]
-fn a_world_waiting_for_the_lock_queues_writes_and_counts_what_it_cannot_serve() {
-    let mut server = Server::default();
-    server.slots.push((OTHER.index, Slot::new("other")));
-    let (_host, plugin, server) = host_with(server);
-    let behind = WriteBehind::new(Arc::new(AtomicBool::new(false)));
-    let holder = thread_token();
-    let free = AtomicBool::new(false);
-    let checks = AtomicU64::new(0);
-    let (wakers, waker_of_b) = std::sync::mpsc::channel();
-    std::thread::scope(|scope| {
-        let owner = scope.spawn(|| {
-            let slot = &server.slots[0].1;
-            let _owned = slot.own();
-            let mut step = Step {
-                handle: OTHER,
-                behind: &behind,
-            };
-            let world: &mut dyn World = &mut step;
-            slot.hold(world, false, || {
-                wakers.send(waker()).expect("send");
-                owner_wait_for(Wait::PluginLock, Some(holder), || {
-                    checks.fetch_add(1, Ordering::AcqRel);
-                    free.load(Ordering::Acquire).then_some(())
-                });
-            });
-        });
-        // A failed assertion below still ends the owner's wait, so the test fails instead of
-        // hanging in the scope's join.
-        let release = Free(&free, waker_of_b.recv().expect("waker"));
-        let mut ctx = CallCtx::new(None, &plugin);
-        let block = Subject::Block(OTHER, BlockPos { x: 1, y: 2, z: 3 });
-        let queued = on_owner_or_queue(&mut ctx, &block, port_write, |_, _| {
-            let write: QueuedWrite = Box::new(|_| Ok(()));
-            Ok(((), (None, Vec::new(), write)))
-        });
-        assert!(queued.is_ok());
-        assert!(behind.is_pending());
-        // The owner leaves the lend of its view and is back in its wait for the lock: a request
-        // it saw while still lending would be declined as a wait cycle instead.
-        let seen = checks.load(Ordering::Acquire);
-        soulshale_handover::end_leases();
-        release.1.wake();
-        while checks.load(Ordering::Acquire) == seen {
-            std::thread::yield_now();
-        }
-        let read = read_on_owner(&mut ctx, &Subject::World(OTHER), |w| Err(w.missing_write()));
-        assert_eq!(read.map_err(|e| e.code), Err(status::WRONG_OWNER));
-        assert_eq!(plugin.gate.lock_holder.load(Ordering::Relaxed), 1);
-        drop(release);
-        owner.join().expect("owner");
-    });
-}
-
 /// Ends an owner's wait for the lock when dropped.
 struct Free<'a>(&'a AtomicBool, soulshale_handover::Waker);
 
@@ -1497,3 +1439,6 @@ mod chunk_holds;
 
 #[path = "route_tests/tick_time_left.rs"]
 mod tick_time_left;
+
+#[path = "route_tests/queued_write_tests.rs"]
+mod queued_writes;
