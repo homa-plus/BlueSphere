@@ -142,8 +142,7 @@ impl TooLate {
             let before = writes.len();
             writes.retain(|write| {
                 if write.moves_slots()
-                    && let Some(aspect) =
-                        super::game_changed(&write.guard, world, &none, &self.lost)
+                    && let Some(aspect) = super::game_changed(write, world, &none, &self.lost)
                 {
                     self.refuse(write, Some(aspect));
                     return false;

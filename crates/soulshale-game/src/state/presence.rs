@@ -27,6 +27,8 @@ pub struct RemotePlayer {
     pub network_id: i32,
     /// [`Presence::lives`]: a respawn is a new player.
     pub lives: u32,
+    /// `getLuck()`.
+    pub luck: f32,
 }
 
 /// How many property values [`PlayerValues`] holds.

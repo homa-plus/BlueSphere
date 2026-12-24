@@ -1442,6 +1442,7 @@ mod tests {
             rocket_hand: Vec3::ZERO,
             network_id: 1,
             lives,
+            luck: 0.0,
         };
         let (mut from, mut to) = (Entities::new(), Entities::new());
         let new = |ents: &mut Entities, n: i32, uuid| {
