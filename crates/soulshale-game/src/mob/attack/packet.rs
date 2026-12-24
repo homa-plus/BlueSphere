@@ -56,7 +56,10 @@ impl PacketAttack {
                 victim,
                 source,
                 hit.total(),
-                (Some(uuid), Some(uuid)),
+                (
+                    Some(uuid),
+                    Some((uuid, soulshale_data::entity::ids::PLAYER)),
+                ),
                 names,
             ));
             let done = step_player_hurt(level, ents, env, &mut cx.lend_spares, target, &mut hurt)?;

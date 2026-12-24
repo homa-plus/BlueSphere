@@ -16,7 +16,7 @@
 
 use soulshale_base::jcast;
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use rustc_hash::FxHashMap;
@@ -71,7 +71,8 @@ struct TerrainSlot {
     /// Only held briefly: never while the generator is built, so releasing it or asking
     /// whether it is there never waits for a build (a background build runs at the workers'
     /// lower OS priority and can take long on a busy host).
-    current: Mutex<Option<Arc<TerrainGenerator>>>,
+    /// Every chunk job and the world threads read it, so a reader never waits for another one.
+    current: RwLock<Option<Arc<TerrainGenerator>>>,
     /// Held while the generator is built, so one build runs at a time and the callers of
     /// [`SharedTerrain::get`] that come meanwhile wait for it.
     building: Mutex<()>,
@@ -100,7 +101,7 @@ impl TerrainSlot {
         });
         Self {
             build,
-            current: Mutex::new(current),
+            current: RwLock::new(current),
             building: Mutex::default(),
             epoch: std::sync::atomic::AtomicU64::new(0),
             memo: Mutex::default(),
@@ -196,7 +197,7 @@ impl SharedTerrain {
                 let current = self
                     .0
                     .current
-                    .lock()
+                    .read()
                     .unwrap_or_else(PoisonError::into_inner);
                 // Built by the caller this one waited for.
                 if let Some(generator) = &*current {
@@ -216,7 +217,7 @@ impl SharedTerrain {
             let mut current = self
                 .0
                 .current
-                .lock()
+                .write()
                 .unwrap_or_else(PoisonError::into_inner);
             if self.0.epoch.load(Ordering::Acquire) != epoch {
                 // A plugin's biomes came meanwhile: built again with them.
@@ -247,7 +248,7 @@ impl SharedTerrain {
         let mut current = self
             .0
             .current
-            .lock()
+            .write()
             .unwrap_or_else(PoisonError::into_inner);
         if self.0.build.is_some() {
             // Built again with the plugin's biomes and nothing searched yet.
@@ -408,7 +409,7 @@ impl SharedTerrain {
     pub fn current(&self) -> Option<Arc<TerrainGenerator>> {
         self.0
             .current
-            .lock()
+            .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
@@ -417,7 +418,7 @@ impl SharedTerrain {
     pub fn is_built(&self) -> bool {
         self.0
             .current
-            .lock()
+            .read()
             .unwrap_or_else(PoisonError::into_inner)
             .is_some()
     }
@@ -431,7 +432,7 @@ impl SharedTerrain {
         let mut current = self
             .0
             .current
-            .lock()
+            .write()
             .unwrap_or_else(PoisonError::into_inner);
         let Some(generator) = current.take() else {
             return false;

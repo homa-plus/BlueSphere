@@ -481,7 +481,14 @@ pub fn land(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, pearl: Opt
         crate::advancements::tracking::reset_fall_distance(data);
         data.survival.impulse_impact = None;
         data.survival.impulse_grace = 0;
-        crate::survival::player::hurt_shown_by(e, data, env, source, 5.0, pearl);
+        crate::survival::player::hurt_shown_by(
+            e,
+            data,
+            env,
+            source,
+            5.0,
+            (pearl, soulshale_data::entity::ids::ENDER_PEARL),
+        );
     });
 }
 

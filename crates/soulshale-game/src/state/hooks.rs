@@ -322,17 +322,22 @@ pub struct DamagedBy {
     pub attacker: Option<u128>,
     /// The entity that hit, e.g. its projectile.
     pub direct: Option<u128>,
+    /// The type of [`Self::direct`], which can be gone (an end crystal).
+    pub direct_kind: Option<soulshale_data::entity::EntityTypeId>,
     /// The block that hurts (a cactus, lava, a conduit), and its state: as it was for a bed or
     /// respawn anchor that exploded, `None` where the blocks are not at hand.
     pub block: Option<(BlockPos, Option<BlockState>)>,
 }
 
 impl DamagedBy {
-    /// What `source` names, with the UUIDs of its entities; `state_at` reads the block, where the
+    /// What `source` names, with the UUIDs of its entities and the type of the one that hit; `state_at` reads the block, where the
     /// blocks are at hand.
     pub fn of(
         source: &crate::state::damage::DamageSource,
-        (attacker, direct): (Option<u128>, Option<u128>),
+        (attacker, direct): (
+            Option<u128>,
+            Option<(u128, soulshale_data::entity::EntityTypeId)>,
+        ),
         state_at: impl FnOnce(BlockPos) -> Option<BlockState>,
     ) -> DamagedBy {
         let block = source
@@ -340,7 +345,8 @@ impl DamagedBy {
             .map(|b| (b.pos, b.gone.or_else(|| state_at(b.pos))));
         DamagedBy {
             attacker,
-            direct,
+            direct: direct.map(|(uuid, _)| uuid),
+            direct_kind: direct.map(|(_, kind)| kind),
             block,
         }
     }

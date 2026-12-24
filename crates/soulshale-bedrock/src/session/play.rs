@@ -9,6 +9,7 @@ use soulshale_protocol::packets::play::clientbound::{self as pcb, GameMode};
 use soulshale_protocol::packets::play::serverbound::{self as psb, DigAction, Hand};
 use soulshale_protocol::types::BlockPos;
 
+use super::item_use::Click;
 use super::{EYE, Entity, Session, f3, rid, uid};
 use crate::data::{Blocks, WATERLOGGED};
 use crate::entity::{pet, shared};
@@ -213,24 +214,14 @@ impl Session {
                     0 if (0..6).contains(&face) => {
                         self.interacted = true;
                         self.note_use(super::container::Used::Block(pos));
-                        let sequence = self.next_sequence();
-                        let click = click.map(|c| c.clamp(0.0, 1.0));
-                        self.java_send(&psb::UseItemOn {
-                            hand: Hand::MainHand,
-                            pos: java_pos(pos),
-                            face,
-                            cursor_x: click[0],
-                            cursor_y: click[1],
-                            cursor_z: click[2],
-                            inside: false,
-                            world_border_hit: false,
-                            sequence,
-                        });
-                        self.offhand_after_block_use(sequence, pos, face, click);
+                        let at = click.map(|c| c.clamp(0.0, 1.0));
+                        self.use_on_block(Click { pos, face, at }, repeat, &held);
                     }
                     0 | 1 => {
                         self.interacted = true;
-                        self.use_in_air(repeat, &held);
+                        if !self.click_done() {
+                            self.use_in_air(repeat, &held);
+                        }
                     }
                     2 => {
                         let creative = self

@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::math::{floor_div, floor_mod};
 use soulshale_base::pos::BlockPos;
+use soulshale_platform::thread::lock_briefly;
 
 use super::function::{Axis, DistanceMetric, leaky_relu, squeeze};
 use super::program::{ContextField, GradientTiling, Op, OpIndex, Program};
@@ -149,7 +150,7 @@ pub const CORNER_CACHE_COLUMNS: usize = 4096;
 pub const SHARED_CORNER_NOISES: u16 = 8;
 
 #[derive(Debug, Default)]
-struct CornerColumns {
+pub(crate) struct CornerColumns {
     /// The program `slot_of` was made for.
     program: u64,
     /// Per instruction: the number (from 1) of its kept corners if it is a shared input.
@@ -203,12 +204,13 @@ impl CornerCache {
         self.len() == 0
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, CornerColumns> {
+    pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, CornerColumns> {
         self.columns.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The slot of the corners of `cells` of the interpolation `cell` of `program`, if they
-    /// are kept: a shared input and a lattice stepped by the cell size.
+    /// are kept: a shared input and a lattice stepped by the cell size, and the cache is not
+    /// locked for long.
     fn slot(
         &self,
         program: &Program,
@@ -218,7 +220,7 @@ impl CornerCache {
         if (cells.step_x, cells.step_y, cells.step_z) != (cell.size_xz, cell.size_y, cell.size_xz) {
             return None;
         }
-        let mut columns = self.lock();
+        let mut columns = lock_briefly(&self.columns)?;
         if columns.program != program.id || columns.slot_of.len() != program.ops.len() {
             columns.program = program.id;
             columns.slot_of = program.shared_corner_inputs(SHARED_CORNER_NOISES);

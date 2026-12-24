@@ -441,7 +441,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes, PlayerPosition);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (1, 28), export soulshale_players {
+    pub interface Players = "soulshale.players" (1, 29), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -478,8 +478,10 @@ interface! {
         /// The saved data of a player (`players/data/<uuid>.dat`, or `.dat_old` when that is
         /// missing or damaged), upgraded to this version's format, after the server's queued
         /// writes of it: uncompressed NBT with a named root compound. For an online player it
-        /// is the last save, not the live state. [`status::NOT_FOUND`] when the player has
-        /// none. Reads the file on the calling thread.
+        /// is the last save, not the live state. That save may still be on its way to the file,
+        /// so a server killed now can start with the one before: `data_on_disk` tells (since
+        /// 1.29). [`status::NOT_FOUND`] when the player has none. Reads the file on the calling
+        /// thread.
         fn saved_data(plugin: PluginId, player: Uuid) -> Bytes [global];
         /// Changes the saved data of an offline player: the top-level keys of `nbt`
         /// (uncompressed, a named root compound in this version's format) replace those of the
@@ -734,6 +736,16 @@ interface! {
         /// a Vanilla client does. [`status::NOT_FOUND`] when it sent no list, and for a player
         /// that is not online.
         fn client_mods(plugin: PluginId, player: Uuid) -> Each<ClientMod> [global];
+        /// Since 1.29. Whether the player's last save (its quit, `save_live`, `save_data`, an
+        /// autosave) is on disk, so it survives a kill of the server: 0 while it waits for its
+        /// write, also while a full disk refuses it. Answers at once and never waits. To
+        /// confirm a change, read `saved_data` first and see the change in it, then ask this
+        /// until it is 1: that state, or a newer one, is on disk then. Changes an online player
+        /// made since its last save are in neither, and the save of a player that quits is
+        /// queued before `online` stops listing it. It is about the player's data alone: chunks
+        /// are saved on their own after `/save-off`. With a `player-data` store of a plugin, 1
+        /// means that the store took the write.
+        fn data_on_disk(plugin: PluginId, player: Uuid) -> Bool [global];
     }
 }
 

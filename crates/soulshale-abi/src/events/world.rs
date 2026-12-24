@@ -15,7 +15,8 @@ decl! {
             TRIDENT = 2,
             /// A command.
             COMMAND = 3,
-            /// A skeleton trap.
+            /// A skeleton trap that springs. The strike of a thunderstorm that brings the trap
+            /// horse is `WEATHER`.
             TRAP = 4,
             /// A plugin.
             CUSTOM = 5,

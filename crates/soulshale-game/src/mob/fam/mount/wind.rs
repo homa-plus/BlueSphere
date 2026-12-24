@@ -179,9 +179,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     // `rotateTowardsMovement(this, 0.2)`.
     if let Some(mut e) = t.ents.store.get_mut(t.id) {
         let mut rot = e.as_ref().rot();
-        let target = rotation_of(velocity);
-        rot.y_rot += (target.y_rot - rot.y_rot) * 0.2;
-        rot.x_rot += (target.x_rot - rot.x_rot) * 0.2;
+        crate::mob::projectile::rotate_towards_movement(&mut rot, velocity);
         e.set_rot(rot);
         e.set_pos(new_pos);
     }

@@ -13,6 +13,7 @@ use soulshale_base::scratch::ScratchPool;
 use soulshale_chunk::BiomeId;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_datapack::LoadedPacks;
+use soulshale_platform::thread::lock_briefly;
 
 use super::context::MaterialRuleContext;
 use super::rule::{BelowSurface, FoldMode, FoldedRules, FoldedY, YBoundsInput};
@@ -712,14 +713,10 @@ impl MaterialSystem {
                 .map(|y| rules.fold_at(&self.rules, generation, ore_present, mode, y))
                 .collect()
         };
-        let cached = self
-            .fold_cache
-            .lock()
-            .ok()
-            .and_then(|cache| cache.get(&key).cloned());
+        let cached = lock_briefly(&self.fold_cache).and_then(|cache| cache.get(&key).cloned());
         cached.unwrap_or_else(|| {
             let tables = Arc::new((fold(FoldMode::BelowSurface), fold(FoldMode::DeepInStone)));
-            if let Ok(mut cache) = self.fold_cache.lock() {
+            if let Some(mut cache) = lock_briefly(&self.fold_cache) {
                 if cache.len() >= FOLD_CACHE_MAX {
                     cache.clear();
                 }

@@ -997,3 +997,104 @@ fn a_lit_sulfur_cube_flashes() {
     handle.stop();
     thread.join().unwrap();
 }
+
+#[test]
+fn a_bucket_is_emptied_and_filled() {
+    let version = Version::latest();
+    let mut builder = ServerBuilder::new(test_dir("bucket", version));
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    let server = builder.start().expect("server starts");
+    let bedrock_addr = server.bedrock_addr().expect("Bedrock frontend runs");
+    let handle = server.handle();
+    let thread = std::thread::spawn(move || server.run());
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let mut c = Client::connect_as(bedrock_addr, "2535400000000011", "Fisher", version)
+            .await
+            .expect("Bedrock login");
+        let start = c.recv(id::START_GAME).await.expect("start_game");
+        let (own_id, eye) = client::read_start_game(&start).unwrap();
+        c.send(id::REQUEST_CHUNK_RADIUS, &[8, 8]).await.unwrap();
+        until(&mut c, "spawn", id::PLAY_STATUS, |_| true).await;
+        let own = [u8::try_from(own_id).unwrap()];
+        c.send(id::SET_LOCAL_PLAYER_AS_INITIALIZED, &own)
+            .await
+            .unwrap();
+        // The look is somewhere else, as with a touch.
+        let input = |tick| AuthInput {
+            pitch: -30.0,
+            yaw: 90.0,
+            position: eye,
+            head_yaw: 90.0,
+            move_vector: [0.0; 2],
+            flags: 1 << input_flag::VERTICAL_COLLISION,
+            tick,
+            delta: [0.0; 3],
+        };
+        let mut tick = 0;
+        let mut wait = async |c: &mut Client| {
+            for _ in 0..12 {
+                tick += 1;
+                let body = client::auth_input(&input(tick), version);
+                c.send(id::PLAYER_AUTH_INPUT, &body).await.unwrap();
+            }
+        };
+        wait(&mut c).await;
+        for command in [
+            "gamemode survival .Fisher",
+            "item replace entity .Fisher hotbar.0 with water_bucket",
+        ] {
+            handle.console(command.into());
+        }
+        let item = |b: &[u8]| i16::from_le_bytes([b[4], b[5]]);
+        let slot = |b: &[u8]| b.get(..2) == Some(&[0, 0]);
+        let given = until(&mut c, "bucket given", id::INVENTORY_SLOT, |b| {
+            slot(b) && item(b) != 0
+        })
+        .await;
+        let full = item(&given);
+
+        let feet = [
+            eye[0].floor() as i32,
+            (eye[1] - 1.62).round() as i32,
+            eye[2].floor() as i32,
+        ];
+        let ground = [feet[0] + 2, feet[1] - 1, feet[2]];
+        let above = [ground[0], feet[1], ground[2]];
+        let air = client::air_runtime_id(version);
+        let click = |pos| client::use_item_on(version, pos, 1, 0, [0.5, 1.0, 0.5]);
+        c.send(id::INVENTORY_TRANSACTION, &click(ground))
+            .await
+            .unwrap();
+        until(&mut c, "water", id::UPDATE_BLOCK, |b| {
+            matches!(client::read_update_block(b), Some((p, rid, 0)) if p == above && rid != air)
+        })
+        .await;
+        let emptied = until(&mut c, "empty bucket", id::INVENTORY_SLOT, |b| {
+            slot(b) && item(b) != full
+        })
+        .await;
+        assert_ne!(item(&emptied), 0, "the bucket is left");
+
+        // Bedrock clicks the water itself.
+        wait(&mut c).await;
+        c.send(id::INVENTORY_TRANSACTION, &click(above))
+            .await
+            .unwrap();
+        until(&mut c, "water gone", id::UPDATE_BLOCK, |b| {
+            client::read_update_block(b) == Some((above, air, 0))
+        })
+        .await;
+        until(&mut c, "filled bucket", id::INVENTORY_SLOT, |b| {
+            slot(b) && item(b) == full
+        })
+        .await;
+    });
+
+    handle.stop();
+    thread.join().unwrap();
+}

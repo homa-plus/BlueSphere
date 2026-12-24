@@ -199,6 +199,10 @@ impl PlayerRecordStore for PlayerFiles {
         files::write_gzip_nbt(&self.path(uuid), data, true)
     }
 
+    fn on_disk(&self, uuid: u128) -> bool {
+        self.journal.as_ref().is_none_or(|j| !j.staged_player(uuid))
+    }
+
     fn read_json(&self, kind: JsonFile, uuid: u128) -> io::Result<Option<String>> {
         let path = self.json_path(kind, uuid);
         let bytes = match files::read_limited(&path, files::MAX_FILE) {
