@@ -375,8 +375,7 @@ impl LevelState {
         self.separate.is_some()
     }
 
-    /// Paper or Spigot plugins run on this server: what they expect of Paper applies where it
-    /// differs from Vanilla.
+    /// Paper or Spigot plugins ran when this server started.
     pub fn java_plugins(&self) -> bool {
         self.java_plugins
     }
