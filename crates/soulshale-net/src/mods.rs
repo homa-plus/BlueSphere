@@ -7,9 +7,6 @@ use soulshale_protocol::types::Identifier;
 use soulshale_protocol::{Error, Result};
 use std::collections::BTreeMap;
 
-/// The payload's channel.
-pub(crate) const CHANNEL: &str = "minecraft:mod_list";
-
 /// Vanilla's limits of one payload.
 const MAX_MODS: usize = 8192;
 const MAX_MOD_NAME: usize = 256;

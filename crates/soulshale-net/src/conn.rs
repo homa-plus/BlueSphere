@@ -1244,7 +1244,7 @@ impl Conn {
                             soulshale_protocol::codec::Reader::new(&p.data.0).string(128)
                     {
                         self.details.set_brand(brand);
-                    } else if p.channel.as_str() == crate::mods::CHANNEL {
+                    } else if p.channel.as_str() == soulshale_protocol::packets::common::MOD_LIST {
                         self.details.append_mods(&p.data.0)?;
                     }
                 }

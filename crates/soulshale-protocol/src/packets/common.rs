@@ -6,10 +6,13 @@ use crate::codec::{Decode, DecodeLimited, Encode, Reader, Result};
 use crate::types::{Identifier, VarIntList};
 use crate::varint_enum;
 
+/// The channel on which clients send the mods they have.
+pub const MOD_LIST: &str = "minecraft:mod_list";
+
 /// The longest payload of a client on `channel` in bytes: Vanilla's 32767, and any packet
 /// size for the mod list, which Vanilla reads as a payload of its own.
 pub fn payload_limit(channel: &Identifier) -> usize {
-    if channel.as_str() == "minecraft:mod_list" {
+    if channel.as_str() == MOD_LIST {
         1 << 23
     } else {
         32767

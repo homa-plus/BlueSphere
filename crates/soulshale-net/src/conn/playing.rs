@@ -145,7 +145,9 @@ impl Conn {
                         .send(&play::clientbound::PongResponse { time: p.time });
                 }
                 ServerboundPlay::Unhandled { .. } => {}
-                ServerboundPlay::CustomPayload(p) if p.channel.as_str() == crate::mods::CHANNEL => {
+                ServerboundPlay::CustomPayload(p)
+                    if p.channel.as_str() == soulshale_protocol::packets::common::MOD_LIST =>
+                {
                     self.details.append_mods(&p.data.0)?;
                 }
                 packet => {
