@@ -9,8 +9,8 @@ use soulshale_abi::structures::PlaceSpec;
 use soulshale_abi::{BlockBox, BlockPos, size_of};
 use soulshale_plugin::bossbar::{BarColor, BarStyle, BossBar};
 use soulshale_plugin::{
-    Command, Ctx, FakeEntity, ItemStack, Key, Load, Owner, Plugin, Recipe, TabEntry, World, event, raw,
-    scheduler,
+    Command, Ctx, FakeEntity, ItemStack, Key, Load, Owner, Plugin, Recipe, TabEntry, World, event,
+    raw, scheduler,
 };
 
 use super::*;
