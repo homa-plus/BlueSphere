@@ -277,7 +277,7 @@ fn place_begin<W: ReadWorld + HeldStacks + ?Sized>(
     let plugin = soulshale_plugin_host::api::calling_plugin_id().ok_or_else(Error::wrong_phase)?;
     view.stacks().placements.begin(&plugin, world, || {
         let draft = view.level()?.draft_placement(&template, pos, &settings);
-        Ok(Box::new(move || draft.plan(&template).in_parts()))
+        Ok(Box::new(move || draft.plan(&template)))
     })
 }
 

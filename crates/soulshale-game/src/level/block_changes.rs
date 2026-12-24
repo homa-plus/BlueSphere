@@ -505,6 +505,30 @@ impl Level {
         new
     }
 
+    /// `Block.updateFromNeighbourShapes(state, level, pos)`, whose `getBlockState` loads the
+    /// chunks of the neighbours.
+    pub fn shape_from_neighbours(&mut self, state: BlockState, pos: BlockPos) -> BlockState {
+        let chunk = pos.chunk();
+        for direction in shared::HORIZONTAL {
+            let beside = pos.relative(direction).chunk();
+            if beside != chunk {
+                self.load_chunk(beside);
+            }
+        }
+        shared::update_from_neighbour_shapes(self, state, pos)
+    }
+
+    /// The last step of a template's block at `pos` (`StructureTemplate.placeInWorld`): its
+    /// shape among its neighbours, then `updateNeighborsAt`.
+    pub(crate) fn settle_template_block(&mut self, pos: BlockPos, flags: u32) {
+        let state = self.block_loading(pos);
+        let shaped = self.shape_from_neighbours(state, pos);
+        if shaped != state {
+            self.set_block(pos, shaped, flags);
+        }
+        self.update_neighbors_at(pos, shaped.block());
+    }
+
     /// `state.canSurvive(level, pos)`.
     pub fn can_survive(&self, state: BlockState, pos: BlockPos) -> bool {
         shared::can_survive(self, state, pos)
