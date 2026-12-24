@@ -74,6 +74,7 @@ mod crate_map;
 mod data;
 mod devenv;
 mod docker;
+mod duplicates;
 mod egg;
 mod facade_check;
 mod golden;

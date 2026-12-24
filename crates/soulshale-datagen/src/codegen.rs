@@ -433,8 +433,7 @@ fn write_state_tables(
             .map(|b| {
                 let c: Vec<String> = b
                     .as_array()
-                    .map(|a| a.iter().map(f64_of).collect())
-                    .unwrap_or_default();
+                    .map_or_default(|a| a.iter().map(f64_of).collect());
                 format!("[{}]", c.join(", "))
             })
             .collect();
@@ -717,8 +716,7 @@ fn camel(s: &str) -> String {
         .map(|w| {
             let mut c = w.chars();
             c.next()
-                .map(|f| f.to_ascii_uppercase().to_string() + c.as_str())
-                .unwrap_or_default()
+                .map_or_default(|f| f.to_ascii_uppercase().to_string() + c.as_str())
         })
         .collect()
 }
