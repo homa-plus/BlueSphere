@@ -247,7 +247,136 @@ fn a_crafter_goes_on_with_what_its_handler_left() {
     assert_eq!(removed, (ItemStack::EMPTY, 0));
 }
 
+#[test]
+fn a_crafter_without_its_ingredients_does_not_craft() {
+    let logs = |n| ItemStack::new(items::OAK_LOG.0, n);
+    let stone = || ItemStack::new(items::STONE.0, 2);
+    // Taken out, also with another result set: neither is made.
+    let taken = crafted(|level, _| put(level, 0, ItemStack::EMPTY));
+    assert_eq!(taken, (ItemStack::EMPTY, 0));
+    let set = crafted(|level, ev| {
+        put(level, 0, ItemStack::EMPTY);
+        let planks = ItemStack::new(items::OAK_PLANKS.0, 9);
+        ev.item_out = Some(crate::hooks::item_snbt(&planks));
+    });
+    assert_eq!(set, (ItemStack::EMPTY, 0));
+    // Something else in their place stays whole.
+    let swapped = crafted(|level, _| put(level, 0, ItemStack::new(items::STONE.0, 2)));
+    assert_eq!(swapped, (stone(), 0));
+    // One is enough, wherever it lies and whatever a handler put beside it.
+    let part = crafted(|level, _| put(level, 0, ItemStack::new(items::OAK_LOG.0, 1)));
+    assert_eq!(part, (ItemStack::EMPTY, 4));
+    let moved = crafted(|level, _| {
+        put(level, 0, ItemStack::EMPTY);
+        put(level, 4, ItemStack::new(items::OAK_LOG.0, 5));
+    });
+    assert_eq!(moved, (ItemStack::EMPTY, 4));
+    let added = crafted(|level, _| put(level, 4, ItemStack::new(items::STONE.0, 2)));
+    assert_eq!(added, (logs(4), 4));
+}
+
 /// The first slot of a campfire whose food just finished, handled by `on`, and how many items
+/// The logs left in a crafter with five, its planks in the chest in front (`chest`) and those on
+/// the ground after a craft with the handler `on` of `kind`.
+fn ejected(kind: EventKind, chest: bool, on: fn(&mut Level, &mut Event)) -> (i32, i32, i32) {
+    let front = POS.relative(soulshale_base::Direction::North);
+    let mut level = level(blocks::CRAFTER, On(kind, on));
+    if chest {
+        level.set_block(front, blocks::CHEST.default_state(), update::ALL);
+    }
+    put(&mut level, 0, ItemStack::new(items::OAK_LOG.0, 5));
+    let state = level.block(POS);
+    crate::block::crafter::tick(&mut level, state, POS);
+    let ground: Vec<_> = level.entities.store.ids().collect();
+    let ground = ground.into_iter().filter_map(|id| level.entities.item(id));
+    let ground = ground.map(|i| i.stack.count).sum();
+    let count = |pos| {
+        let items = crate::block::container::items(&level, pos).unwrap_or_default();
+        items.iter().map(|s| s.count).sum()
+    };
+    (count(POS), count(front), ground)
+}
+
+#[test]
+fn a_crafter_asks_before_its_result_goes_into_a_container() {
+    use EventKind::InventoryMoveItem as Move;
+    let whole = ejected(Move, true, |_, ev| {
+        assert_eq!(ev.value, 1, "the crafter pushes");
+        let planks = ItemStack::new(items::OAK_PLANKS.0, 4);
+        assert_eq!(ev.item, crate::hooks::item_snbt(&planks));
+    });
+    assert_eq!(whole, (4, 4, 0));
+    // Cancelled it drops, as on Paper; another stack or none takes its place.
+    assert_eq!(ejected(Move, true, |_, ev| ev.cancelled = true), (4, 0, 4));
+    let changed = ejected(Move, true, |_, ev| {
+        ev.item_out = Some(crate::hooks::item_snbt(&ItemStack::new(items::STONE.0, 2)));
+    });
+    assert_eq!(changed, (4, 2, 0));
+    let emptied = ejected(Move, true, |_, ev| ev.item_out = Some("{}".to_owned()));
+    assert_eq!(emptied, (4, 0, 0));
+    // Without the container the result drops.
+    let gone = ejected(Move, true, |level, _| {
+        let front = POS.relative(soulshale_base::Direction::North);
+        level.set_block(front, blocks::AIR.default_state(), update::ALL);
+    });
+    assert_eq!(gone, (4, 0, 4));
+}
+
+#[test]
+fn a_composter_takes_one_item_of_what_a_crafter_ejects() {
+    use soulshale_block::PosExt;
+    use soulshale_data::block::property::{LEVEL, ORIENTATION};
+    use soulshale_data::block::values::FrontAndTop;
+    let mut level = level(blocks::CRAFTER, On(EventKind::InventoryMoveItem, |_, _| {}));
+    let state = blocks::CRAFTER.default_state();
+    let state = state.set(ORIENTATION, FrontAndTop::DownEast);
+    let mut data = (*crate::menu::tests::install_data()).clone();
+    let wheat = items::WHEAT.info().compostable.to_owned();
+    let one = crate::block::composter::IntProvider::Constant(1);
+    data.compostables.insert(wheat, one);
+    level.set_game_data(Some(Arc::new(data)));
+    level.set_block(POS, state, update::ALL);
+    level.set_block(POS.below(), blocks::COMPOSTER.default_state(), update::ALL);
+    put(&mut level, 0, ItemStack::new(items::HAY_BLOCK.0, 2));
+    crate::block::crafter::tick(&mut level, state, POS);
+    assert_eq!(level.block(POS.below()).get(LEVEL), Some(1));
+    let ground: Vec<_> = level.entities.store.ids().collect();
+    let ground = ground.into_iter().filter_map(|id| level.entities.item(id));
+    assert_eq!(ground.map(|i| i.stack.count).sum::<i32>(), 8);
+}
+
+/// A plugin that reads the crafter as its result spawns.
+struct AsItSpawns;
+
+impl GameHooks for AsItSpawns {
+    fn wants(&self, kind: EventKind) -> bool {
+        kind == EventKind::EntitySpawn
+    }
+
+    fn event(&self, world: crate::hooks::HookWorld<'_>, _: &mut Event) {
+        assert_eq!(slots(world.level.expect("level"))[0].count, 4);
+    }
+}
+
+#[test]
+fn a_crafter_whose_ingredients_go_as_it_ejects_doubles_nothing() {
+    use EventKind::InventoryMoveItem as Move;
+    let taken = ejected(Move, true, |level, _| put(level, 0, ItemStack::EMPTY));
+    assert_eq!(taken, (0, 0, 0));
+    let taken = ejected(Move, true, |level, ev| {
+        put(level, 0, ItemStack::EMPTY);
+        ev.cancelled = true;
+    });
+    assert_eq!(taken, (0, 0, 0));
+    // As the result spawns, only what the craft leaves is there to take.
+    let mut level = level(blocks::CRAFTER, On(EventKind::CrafterCraft, |_, _| {}));
+    level.set_hooks(Arc::new(AsItSpawns));
+    put(&mut level, 0, ItemStack::new(items::OAK_LOG.0, 5));
+    let state = level.block(POS);
+    crate::block::crafter::tick(&mut level, state, POS);
+    assert_eq!(slots(&level)[0].count, 4);
+}
+
 /// dropped.
 fn cooked(on: fn(&mut Level, &mut Event)) -> (ItemStack, usize) {
     let mut level = level(blocks::CAMPFIRE, On(EventKind::CampfireCook, on));

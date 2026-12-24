@@ -15,7 +15,9 @@ impl Server {
     /// the first tick, so it runs in the first tick like Vanilla's console input (a `tick
     /// freeze` then stops the game from the second tick on).
     pub(super) fn take_startup_messages(&mut self) {
-        while let Ok(msg) = self.receiver.try_recv() {
+        // Only what waits now: a task may queue the next one each time it runs.
+        let waiting: Vec<_> = std::iter::from_fn(|| self.receiver.try_recv().ok()).collect();
+        for msg in waiting {
             self.dispatch(msg);
         }
     }

@@ -620,7 +620,8 @@ decl! {
             FURNACE_BURN = 0x609,
             /// A player takes results out of a furnace ([`FurnaceExtractEvent`](crate::events::FurnaceExtractEvent)).
             FURNACE_EXTRACT = 0x60A,
-            /// A hopper or hopper minecart moves an item ([`ItemMoveEvent`](crate::events::ItemMoveEvent)); cancellable.
+            /// A hopper, hopper minecart or dropper moves an item, since 1.72 also a crafter what it
+            /// crafted ([`ItemMoveEvent`](crate::events::ItemMoveEvent)); cancellable.
             INVENTORY_MOVE_ITEM = 0x60B,
             /// A player enchants an item at an enchanting table ([`EnchantEvent`](crate::events::EnchantEvent)); cancellable:
             /// no level or lapis lazuli is taken. Also in a menu a plugin opened.

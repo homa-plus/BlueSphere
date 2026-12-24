@@ -225,6 +225,17 @@ pub(crate) fn block_entity(nbt: &mut Compound, data_version: i64) -> bool {
     known
 }
 
+/// Upgrades an item stack of `data_version` in place to 1.20.
+pub(crate) fn item(stack: &mut Compound, data_version: i64) {
+    item::stack(stack, Ctx::new(data_version));
+}
+
+/// Upgrades the namespaced biome `name` of `data_version` in place to 1.20; no later version
+/// renames one.
+pub(crate) fn biome(name: &mut String, data_version: i64) {
+    level::biome_name(name, Ctx::new(data_version));
+}
+
 /// Upgrades an entity with its passengers like [`block_entity`].
 pub(crate) fn entity(nbt: &mut Tag, data_version: i64) -> bool {
     let cx = Ctx::new(data_version);

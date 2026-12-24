@@ -501,6 +501,39 @@ fn a_call_from_another_thread_knows_its_plugin() {
     assert_eq!(key(), Err(status::WRONG_PHASE), "only during the call");
 }
 
+/// A provider another plugin's event handler asked reads the entity of the event through its
+/// thread's own context: from the handler's world, without asking an owner, which is this thread.
+#[test]
+fn a_provider_asked_in_an_event_reads_the_world_of_the_event() {
+    let (_host, plugin, server) = host();
+    let block = Subject::Block(OTHER, BlockPos { x: 1, y: 2, z: 3 });
+    let behind = WriteBehind::new(Arc::new(AtomicBool::new(false)));
+    let mut step = Step {
+        handle: OTHER,
+        behind: &behind,
+    };
+    let mut event = CallCtx::new(Some(&mut step), &plugin);
+    let raw = event.as_raw();
+    let read = || {
+        let mut read = None;
+        let own = crate::context::thread_ctx(&plugin);
+        let done = api::read(own, block, |w| {
+            read = Some((w.handle().index, api::persistent::key("points").is_ok()));
+            Ok(())
+        });
+        (read, done.is_ok())
+    };
+    assert_eq!(read(), (Some((OTHER.index, true)), true));
+    assert!(server.asked.lock().expect("asked").is_empty());
+    // A host function that holds the event's context has its world in use.
+    let held = api::with_context(raw, |_| {
+        read();
+        Ok(())
+    });
+    assert!(held.is_ok());
+    assert!(!server.asked.lock().expect("asked").is_empty());
+}
+
 /// A callback's read that waits long for another world's owner is counted (made as a critical
 /// call it could stop the JVM's safepoints); a read through a thread's context is not.
 #[test]

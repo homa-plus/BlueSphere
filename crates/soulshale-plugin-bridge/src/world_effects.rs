@@ -174,6 +174,7 @@ pub(super) fn explode(
     flags: u32,
     source: Option<u128>,
 ) -> Result<()> {
+    w.0.ports()?;
     let (source, indirect) = match source {
         Some(uuid) => {
             let entities = w.0.entities();
@@ -210,7 +211,7 @@ pub(super) fn explode(
         interaction,
         style,
     );
-    w.0.after_explosion();
+    w.0.ports_mut()?.after_explosion();
     Ok(())
 }
 

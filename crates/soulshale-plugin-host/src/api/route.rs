@@ -37,17 +37,29 @@ pub(super) fn applied<R>(
     result
 }
 
+/// [`applied`] for a host call: what plugins wrote in the events of `f` is in a whole world when
+/// the call returns, before the caller or another thread uses the world again.
+fn called<R>(
+    world: &mut dyn World,
+    subject: &Subject,
+    f: impl FnOnce(&mut dyn World) -> Result<R>,
+) -> Result<R> {
+    let result = applied(world, subject, f);
+    world.apply_waiting();
+    result
+}
+
 /// Runs the `[write]` call `f` on the world that owns `subject`, reached from `ctx`.
 pub(crate) fn on_owner<R>(
     ctx: &mut CallCtx<'_, '_>,
     subject: &Subject,
     mut f: impl FnMut(&mut dyn World) -> Result<R>,
 ) -> Result<R> {
-    let mut f = |world: &mut dyn World| applied(world, subject, &mut f);
+    let mut f = |world: &mut dyn World| called(world, subject, &mut f);
     if let Some(world) = ctx.world.as_deref_mut()
         && world.owns(subject)
     {
-        return f(world);
+        return on_whole(world, subject, &mut f).unwrap_or_else(|| f(world));
     }
     let answer = Cell::new(None);
     reach(
@@ -57,6 +69,22 @@ pub(crate) fn on_owner<R>(
         None,
     )?;
     answer.take().ok_or_else(Error::wrong_owner)
+}
+
+/// Runs `f` on the whole of `world` where its view lends it ([`super::Owned::lend_whole`]);
+/// `None` when it does not, or when the call needs what the server keeps beside the level: it
+/// changed nothing then, and the view answers.
+fn on_whole<R>(
+    world: &mut dyn World,
+    subject: &Subject,
+    f: &mut impl FnMut(&mut dyn World) -> Result<R>,
+) -> Option<Result<R>> {
+    if !world.lends_whole() {
+        return None;
+    }
+    let mut result = None;
+    world.lend_whole(subject, &mut |whole| result = Some(f(whole)));
+    result.filter(|r| !matches!(r, Err(e) if e.code == status::WRONG_OWNER))
 }
 
 /// A call on the way to another world's owner. Every call shares that way: it keeps its answer
@@ -125,7 +153,9 @@ fn try_on(
 /// context's own world tries it at once (L); when its view cannot make it now (`WRONG_OWNER`:
 /// the step lends the world read-only), the write waits for the world's next apply point (W):
 /// `queue` copies its arguments and answers from the view and the queued writes as the write
-/// will. Writes to an entity a queued spawn adds wait for it without trying. A write to another
+/// will. Writes to an entity a queued spawn adds wait for it without trying, and so does a write
+/// that an older one has to come before. The view of a plugin's command makes the others on the
+/// whole of its world ([`on_whole`]). A write to another
 /// world waits the same way in the queue of that world's step view it is handed (H).
 pub(crate) fn on_owner_or_queue<R>(
     ctx: &mut CallCtx<'_, '_>,
@@ -133,7 +163,7 @@ pub(crate) fn on_owner_or_queue<R>(
     mut f: impl FnMut(&mut dyn World) -> Result<R>,
     queue: impl FnOnce(&CallArgs, &dyn World) -> Result<(R, write_behind::Queued)>,
 ) -> Result<R> {
-    let mut f = |world: &mut dyn World| applied(world, subject, &mut f);
+    let mut f = |world: &mut dyn World| called(world, subject, &mut f);
     let answer = Cell::new(None);
     let call = std::any::type_name_of_val(&f);
     let mut queue = Some(queue);
@@ -150,14 +180,18 @@ pub(crate) fn on_owner_or_queue<R>(
             .is_some_and(|b| b.is_draft(subject) || w.owns(subject))
     }) {
         Some(world) => {
-            let held_back = !is_draft(world, subject)
-                && world
-                    .write_behind()
-                    .is_some_and(|b| b.holds_back(world, subject, &mut |w| f(w).map(drop)));
-            if held_back {
+            let waits = !is_draft(world, subject)
+                && world.write_behind().is_some_and(|b| {
+                    b.holds_back(world, subject, &mut |w| f(w).map(drop))
+                        || (world.lends_whole() && b.comes_first(subject, call))
+                });
+            if waits {
                 queue_write(world, subject, plugin, &mut queue)?;
             } else {
-                let f = &mut |w: &mut dyn World| f(w).map(|r| answer.set(Some(r)));
+                let f = &mut |w: &mut dyn World| {
+                    let done = on_whole(w, subject, &mut f).unwrap_or_else(|| f(w));
+                    done.map(|r| answer.set(Some(r)))
+                };
                 try_or_queue(world, subject, plugin, f, &mut queue)?;
             }
         }
@@ -211,11 +245,11 @@ fn try_or_queue(
     }
 }
 
-/// Whether a write to slots of `subject` waits in the queue of `world`'s view. The game reads
-/// what the acting player holds right after the event: its writes never wait.
+/// Whether a write to slots of `subject` waits in the queue of `world`'s view. Those of the acting
+/// player applied already where the view can make them ([`super::Owned::apply_waiting`]): the game
+/// reads what it holds right after the event.
 fn slots_wait(world: &dyn World, subject: &Subject) -> bool {
     world.write_behind().is_some_and(|b| b.slots_wait(subject))
-        && !matches!(subject, Subject::Entity(e) if world.lends_player(*e))
 }
 
 /// Queues the write `queue` copies to the next apply point of `world`, whose view keeps its
@@ -258,7 +292,9 @@ fn push_write(
 /// callback wrote into that world: then it reads its own writes through the owner (a player
 /// between worlds, which none has, always answers from there). When the owner cannot answer
 /// (it refused, or neither its view nor the whole world could make the read), the player's
-/// last tick answers all the same ([`last_tick`]).
+/// last tick answers all the same ([`last_tick`]). A read through a thread's own context in the
+/// middle of a callback of this thread (a provider that callback's plugin asked) answers from
+/// that callback's worlds.
 pub(crate) fn read_on_owner(
     ctx: &mut CallCtx<'_, '_>,
     subject: &Subject,
@@ -314,6 +350,9 @@ fn read_on(
         // What the view cannot make, its world's owner can (a callback of another thread
         // than the owner's, such as a plugin message's on the network thread).
         match f(world) {
+            Err(e) if world.lends_whole() && e.code == status::WRONG_OWNER => {
+                return on_whole(world, subject, &mut f).unwrap_or(Err(e));
+            }
             Err(e) if e.code == status::UNSUPPORTED => {}
             result => return result,
         }
@@ -361,6 +400,25 @@ fn read_elsewhere(ctx: &mut CallCtx<'_, '_>, subject: &Subject, f: &mut Call<'_>
         });
         if let Some(result) = result {
             return result;
+        }
+        if ctx.thread {
+            crate::context::visit_enclosing(&mut |ctx| {
+                if matches!(result, Some(Ok(()))) {
+                    return;
+                }
+                match ctx.world.as_deref_mut() {
+                    Some(world) if world.owns(subject) => result = Some(f(world)),
+                    None if ctx.worlds.is_some() => {
+                        result = Some(lent(ctx, subject, |world| f(world)));
+                    }
+                    _ => {}
+                }
+            });
+            match result {
+                Some(Err(e)) if matches!(e.code, status::UNSUPPORTED | status::WRONG_OWNER) => {}
+                Some(result) => return result,
+                None => {}
+            }
         }
     }
     let since = now();
@@ -566,6 +624,7 @@ fn lent<R>(
     let mut f = Some(f);
     let mut result = Err(Error::not_found("the world is not loaded"));
     worlds.with_world(index, &mut |world| {
+        world.apply_waiting();
         if let Some(f) = f.take() {
             result = if world.owns(subject) {
                 f(world)

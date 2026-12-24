@@ -211,12 +211,9 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     let mut text = crate::soulshale_toml(profile, &m.global_overrides(), &intro(kind));
     m.render_worlds(&mut text, &extra);
     // A migration never stops the server: an unloadable result falls back to the default.
-    let check = text
-        .parse::<toml::Table>()
-        .map_err(|e| e.to_string())
-        .and_then(|t| {
-            crate::Config::from_parts(properties.clone(), t, &EnvOverrides::default()).map(|_| ())
-        });
+    let check = soulshale_toml::parse(&text).and_then(|t| {
+        crate::Config::from_parts(properties.clone(), t, &EnvOverrides::default()).map(|_| ())
+    });
     if let Err(e) = check {
         let mut log = m.log;
         log.extend(broken.take());
@@ -1258,13 +1255,15 @@ impl Migrator {
             }
             Err(e) => self
                 .problems
-                .push(format!("{file}: {full} = {raw} is not migrated: {e}")),
+                .push(format!("{file}: {full} is not migrated: {e}")),
         }
     }
 
     /// Sets `keys` to `value` in `scope`; a value equal to the one below (the profile's, for a
     /// world the migrated defaults) removes an earlier entry.
     fn set(&mut self, scope: &Scope, keys: &[&str], value: &toml::Value, source: &str) {
+        // The source ends in the value, which belongs into the new file but not into the log.
+        let place = source.split_once(": ").map_or(source, |(place, _)| place);
         for &key in keys {
             let server_rule = ServerRules::RULES.iter().any(|r| r.key == key);
             match scope {
@@ -1290,7 +1289,7 @@ impl Migrator {
                         Ok(false) => {}
                         Err(e) => self
                             .problems
-                            .push(format!("{source} is not migrated to {key}: {e}")),
+                            .push(format!("{place} is not migrated to {key}: {e}")),
                     }
                 }
                 Scope::World(dimension) => {
@@ -1298,7 +1297,7 @@ impl Migrator {
                         let mut probe = self.server.clone();
                         if probe.set(key, value).is_ok() && probe.get(key) != self.server.get(key) {
                             self.problems.push(format!(
-                                "{source} is not migrated: {key} is server-wide in Soulshale, \
+                                "{place} is not migrated: {key} is server-wide in Soulshale, \
                                  the server keeps {}",
                                 self.server
                                     .get(key)
@@ -1330,7 +1329,7 @@ impl Migrator {
                         }
                         Ok(false) => {}
                         Err(e) => self.problems.push(format!(
-                            "{source} is not migrated to worlds.\"{dimension}\".{key}: {e}"
+                            "{place} is not migrated to worlds.\"{dimension}\".{key}: {e}"
                         )),
                     }
                 }
@@ -1359,9 +1358,9 @@ impl Migrator {
                 (false, _) => Some("disabled"),
                 (true, Some("2" | "3")) => Some("obfuscate"),
                 (true, Some("1") | None) => Some("hide"),
-                (true, Some(other)) => {
+                (true, Some(_)) => {
                     self.problems.push(format!(
-                        "{file}: anticheat.anti-xray.engine-mode = {other} is not migrated: \
+                        "{file}: anticheat.anti-xray.engine-mode is not migrated: \
                          Soulshale has the modes 1 (hide) and 2 (obfuscate)"
                     ));
                     None

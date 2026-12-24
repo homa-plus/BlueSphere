@@ -1,5 +1,6 @@
 //! `soulshale.trim`: the world storage a plugin needs to remove barely visited chunks with an
-//! undo store. The plugin finds the chunks and decides; only the server changes the world:
+//! undo store, or chunks an operator chose. The plugin finds the chunks and decides; only the
+//! server changes the world:
 //! it removes a chunk on the world's owner only when the chunk is not loaded, no player is near
 //! and its records are the ones the plugin looked at, after it wrote them durably into the
 //! undo store.
@@ -30,6 +31,14 @@ decl! {
             UNKNOWN_DATA = 7,
             /// A record of it could not be read.
             UNREADABLE = 8,
+            /// Since 1.1. A ticket keeps it loaded (a player's view, `/forceload`, a portal, a
+            /// plugin), or it did not unload in time ([`Trim::remove_chosen`]).
+            LOADED = 9,
+            /// Since 1.1. It was saved while it was being removed: try again
+            /// ([`Trim::remove_chosen`]).
+            CHANGED = 10,
+            /// Since 1.1. Nothing of it is stored ([`Trim::remove_chosen`]).
+            MISSING = 11,
         }
         /// The record folders of a dimension ([`Trim::regions`]).
         pub mod trim_folder: u32 {
@@ -156,7 +165,7 @@ interface! {
     /// the plugin's `run.json` (written through [`Trim::run_write`]) and the records the
     /// server wrote. Worlds whose chunks a plugin generator makes are refused with
     /// [`status::UNSUPPORTED`].
-    pub interface Trim = "soulshale.trim" (1, 0), export soulshale_trim {
+    pub interface Trim = "soulshale.trim" (1, 1), export soulshale_trim {
         /// Facts about a world for a trim.
         fn world(plugin: PluginId, world: WorldHandle) -> TrimWorld [global];
         /// The id of the plugin generator that makes the world's chunks; empty for the
@@ -179,7 +188,10 @@ interface! {
         /// The chunks that stay around the lit portals and lodestones of a POI region
         /// (`protect_radius`), and POI chunks that cannot be read (radius 0).
         fn poi_places(plugin: PluginId, world: WorldHandle, x: i32, z: i32, protect_radius: i32) -> Each<TrimArea> [global];
-        /// Makes a new trim in the world's undo store and writes its id.
+        /// Makes a new trim in the world's undo store and writes its id. It belongs to the
+        /// plugin: for any other plugin it is not in [`Trim::runs`] and every function answers
+        /// [`status::NOT_FOUND`]. Trims of servers before 1.1 belong to nobody and are
+        /// everybody's.
         fn run_create(plugin: PluginId, world: WorldHandle) -> Str [global];
         /// The ids of the trims in the world's undo store, oldest first, one per line (an id
         /// sorts by its start).
@@ -189,7 +201,7 @@ interface! {
         /// A trim's `run.json` (UTF-8 JSON); [`status::NOT_FOUND`] for an unknown trim.
         fn run_read(plugin: PluginId, world: WorldHandle, run: Str) -> Bytes [global];
         /// Replaces a trim's `run.json` atomically with a JSON object (at most 64 MiB); the
-        /// server keeps its own keys in it (`format`). [`status::INVALID_ARGUMENT`] for anything
+        /// server keeps its own keys in it (`format`, `plugin`). [`status::INVALID_ARGUMENT`] for anything
         /// but a JSON object.
         fn run_write(plugin: PluginId, world: WorldHandle, run: Str, json: Bytes) [global];
         /// Deletes a trim's undo store: its chunks can no longer be put back.
@@ -207,7 +219,8 @@ interface! {
         /// The number of undo files of trim `run` (one per region it removed chunks of).
         fn undo_files(plugin: PluginId, world: WorldHandle, run: Str) -> u32 [global];
         /// Puts back the chunks of undo file `index` of trim `run` where the world holds none
-        /// now, on the world's owner, where they are not loaded and have no player near.
+        /// now, on the world's owner, where they are not loaded and have no player near. Each
+        /// comes back once: the file does not hold it any more afterwards.
         /// [`status::ERROR`] when the world's format changed since the trim.
         fn restore(plugin: PluginId, world: WorldHandle, run: Str, index: u32) -> TrimRestored [global];
         /// Makes a named backup (`label`: `a-z`, `0-9`, `-`, at most 32 bytes) and returns once
@@ -217,6 +230,25 @@ interface! {
         fn backup(plugin: PluginId, label: Str) [global];
         /// Whether the last ticks used most of their time: a trim waits then.
         fn busy(plugin: PluginId) -> Bool [global];
+        /// Since 1.1. Removes `chunks` (packed as in [`Trim::remove`], all of one region, at most
+        /// 1024) into trim `run` because an operator chose them, whatever they hold: buildings,
+        /// containers, entities of players. Loaded chunks no ticket keeps are saved and unloaded
+        /// first; then the chunk, entity and POI records go as in [`Trim::remove`], into the
+        /// undo store before anything is deleted.
+        ///
+        /// `results` (as many as `chunks`) gets a [`trim_keep`] for each chunk:
+        /// [`trim_keep::NONE`] when it was removed, else [`trim_keep::PLAYER`] (within the view
+        /// distance and two chunks), [`trim_keep::LOADED`], [`trim_keep::CHANGED`],
+        /// [`trim_keep::MISSING`] or [`trim_keep::UNREADABLE`]. It has no meaning when
+        /// [`TrimRemoved::gone`] is set: the chunks may be in the world, in the undo store or in
+        /// both.
+        ///
+        /// The server asks nobody: a command that calls this needs a permission of its own and a
+        /// confirmation that shows the number of chunks. Beds, last positions of players, lit
+        /// portals and lodestones are not protected ([`Trim::places`], [`Trim::poi_places`] name
+        /// them). [`status::INVALID_ARGUMENT`] as for [`Trim::remove`], and for a chunk named
+        /// twice or `results` of another length.
+        fn remove_chosen(plugin: PluginId, world: WorldHandle, run: Str, chunks: Items<i64>, results: ItemsMut<u32>) -> TrimRemoved [global];
     }
 }
 

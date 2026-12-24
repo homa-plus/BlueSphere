@@ -9,6 +9,8 @@
 mod generator;
 mod world_gen;
 
+pub(super) use world_gen::biome_name;
+
 use soulshale_nbt::{Compound, List, Tag};
 
 use super::{Fix, steps};

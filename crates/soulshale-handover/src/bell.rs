@@ -33,6 +33,8 @@ pub(crate) struct Doorbell {
     pub(crate) helps: Mutex<Vec<Arc<Help>>>,
     /// How many such calls this thread runs now (nested): a wait for it ends with them.
     pub(crate) helping: AtomicU32,
+    /// How many threads wait for a plugin's lock this thread holds ([`Awaited`]).
+    pub(crate) awaited: AtomicU32,
     sleep: Sleep,
     /// The thread's name, for the wait chains.
     thread: String,
@@ -87,6 +89,7 @@ impl Doorbell {
             checks: AtomicU32::new(0),
             helps: Mutex::new(Vec::new()),
             helping: AtomicU32::new(0),
+            awaited: AtomicU32::new(0),
             sleep: Sleep::default(),
             thread: std::thread::current()
                 .name()
@@ -561,12 +564,32 @@ pub(crate) struct Watch {
     holder: Option<u64>,
     helper: Option<Arc<Doorbell>>,
     lock: Option<Arc<Doorbell>>,
+    /// Counts the wait at the lock's holder.
+    awaited: Option<Awaited>,
     since: Option<Instant>,
     /// How far the wait has been reported: 0 not yet, 1 at debug level, 2 as a warning.
     reported: u8,
     /// What the thread waited for before this wait (an outer wait this one is nested in, as a
     /// lend in a wait for a world): it shows in the wait chains again when this one ends.
     outer: Option<Waiting>,
+}
+
+/// Counts a wait for a plugin's lock at the lock's holder, whose calls on other worlds then go
+/// before those of threads nobody waits for (`lend`, turns).
+#[derive(Debug)]
+struct Awaited(Arc<Doorbell>);
+
+impl Awaited {
+    fn new(holder: &Arc<Doorbell>) -> Awaited {
+        holder.awaited.fetch_add(1, Ordering::Relaxed);
+        Awaited(Arc::clone(holder))
+    }
+}
+
+impl Drop for Awaited {
+    fn drop(&mut self) {
+        self.0.awaited.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl Watch {
@@ -595,6 +618,7 @@ impl Watch {
             wait,
             target,
             holder,
+            awaited: helper.as_ref().map(Awaited::new),
             helper,
             lock: None,
             since: None,
@@ -606,6 +630,7 @@ impl Watch {
     /// The wait is for the lock the thread of `holder` holds, by a call that cannot run there.
     fn lock_of(&mut self, holder: &Arc<Doorbell>) {
         self.lock = Some(Arc::clone(holder));
+        self.awaited = Some(Awaited::new(holder));
         if let Some(waiting) = lock(&self.bell.waiting).as_mut() {
             waiting.lock = Some(Arc::clone(holder));
         }

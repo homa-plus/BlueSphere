@@ -1,6 +1,7 @@
 //! `soulshale.network` for plugins: packets and plugin messages of players.
 
-use soulshale_abi::{Uuid, network::packet_send, status};
+use soulshale_abi::players::{ClientMod, ModProperty};
+use soulshale_abi::{Items, Str, Uuid, network::packet_send, status};
 use soulshale_plugin_host::api::{Caller, Error, NetworkGlobal, Result};
 
 use super::Services;
@@ -76,6 +77,29 @@ fn login_properties(json: &str) -> Result<Vec<soulshale_protocol::types::Propert
         .collect()
 }
 
+/// The mods a client sent as the records of `client_mods` and `connection_mods`.
+pub(super) fn each_mod(
+    mods: Option<&soulshale_net::ClientMods>,
+    out: &mut dyn FnMut(&ClientMod),
+) -> Result<()> {
+    let mods = mods.ok_or_else(|| Error::not_found("the client sent no mod list"))?;
+    for (name, properties) in mods.iter() {
+        let properties: Vec<ModProperty> = properties
+            .iter()
+            .map(|(key, value)| ModProperty {
+                key: Str::new(key),
+                value: Str::new(value),
+            })
+            .collect();
+        out(&ClientMod {
+            size: soulshale_abi::size_of::<ClientMod>(),
+            name: Str::new(name),
+            properties: Items::new(&properties),
+        });
+    }
+    Ok(())
+}
+
 impl Services {
     /// The open connections, once the network runs.
     pub(super) fn connections(&self) -> Result<soulshale_net::Connections> {
@@ -123,6 +147,19 @@ impl NetworkGlobal for Services {
         self.connections()?
             .release_configuration(caller.number(), connection)
             .map_err(connection_error)
+    }
+
+    fn connection_mods(
+        &self,
+        _caller: &Caller<'_>,
+        connection: u64,
+        out: &mut dyn FnMut(&ClientMod),
+    ) -> Result<()> {
+        let mods = self
+            .connections()?
+            .mods(connection)
+            .map_err(connection_error)?;
+        each_mod(mods.as_ref(), out)
     }
 
     fn send(&self, _caller: &Caller<'_>, player: Uuid, body: &[u8], flags: u32) -> Result<()> {

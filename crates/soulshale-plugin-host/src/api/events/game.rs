@@ -1227,7 +1227,8 @@ fn furnace(
                     from: v3(e.from.pos),
                     to: v3(e.to.pos),
                     minecart: player,
-                    item
+                    item,
+                    pushed: u32::from(e.value != 0)
                 }
             );
             // Only another stack counts: hoppers fire this too often to compare SNBT.

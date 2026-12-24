@@ -32,9 +32,7 @@ pub(super) fn parse(raw: &str) -> Result<Map<String, Value>, String> {
     }
     match serde_json::from_str::<Value>(raw) {
         Ok(Value::Object(map)) => Ok(map),
-        Ok(other) => Err(format!(
-            "generator-settings must be a JSON object, got {other}"
-        )),
+        Ok(_) => Err("generator-settings must be a JSON object".to_owned()),
         Err(e) => Err(format!("generator-settings is not valid JSON: {e}")),
     }
 }
@@ -57,13 +55,13 @@ pub(super) fn flat_generator(
     };
     let mut out = Vec::with_capacity(layers.len());
     let mut rows = 0u64;
-    for layer in layers {
+    for (i, layer) in layers.iter().enumerate() {
         match parse_layer(layer) {
             Ok((height, block)) => {
                 rows += height;
                 out.push(serde_json::json!({"height": height, "block": block}));
             }
-            Err(e) => log::error!("generator-settings: {e}"),
+            Err(e) => log::error!("generator-settings: layer {}: {e}", i + 1),
         }
     }
     if rows > Y_SIZE {
@@ -107,18 +105,16 @@ fn parse_layer(layer: &Value) -> Result<(u64, String), String> {
     let height = layer
         .get("height")
         .and_then(number)
-        .ok_or_else(|| format!("layer without a height: {layer}"))?;
+        .ok_or_else(|| "no height".to_owned())?;
     if !(0..=Y_SIZE as i64).contains(&height) {
-        return Err(format!(
-            "Value {height} outside of range [0:{Y_SIZE}]: {layer}"
-        ));
+        return Err(format!("height outside of range [0:{Y_SIZE}]"));
     }
     let block = layer
         .get("block")
         .and_then(Value::as_str)
         .and_then(identifier)
         .filter(|id| soulshale_data::block::BlockId::by_name(id).is_some())
-        .ok_or_else(|| format!("unknown block in layer {layer}"))?;
+        .ok_or_else(|| "unknown block".to_owned())?;
     Ok((height as u64, block))
 }
 

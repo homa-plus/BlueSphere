@@ -419,7 +419,9 @@ impl Server {
         // A panic of the server thread (sequential worlds included) ends the ticks. Unlike
         // Vanilla's, the stop then saves no world: the unwind may have dropped what a phase had
         // taken out of one, its entities for example.
-        let ticked = panic::catch_unwind(AssertUnwindSafe(|| self.tick_loop()));
+        let ticked = panic::catch_unwind(AssertUnwindSafe(|| {
+            soulshale_handover::as_server(|| self.tick_loop());
+        }));
         let crashed = match ticked {
             Ok(()) => !self.crashed.is_empty(),
             Err(payload) => {
@@ -1128,7 +1130,9 @@ impl Server {
         let clock = self.global.ticking.clock;
         let mut idle = 0u64;
         if sprinting {
-            while let Ok(msg) = self.receiver.try_recv() {
+            // Only what waits now: a task may queue the next one each time it runs.
+            let waiting: Vec<_> = std::iter::from_fn(|| self.receiver.try_recv().ok()).collect();
+            for msg in waiting {
                 self.dispatch(msg);
             }
             return idle;

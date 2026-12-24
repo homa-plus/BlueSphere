@@ -78,9 +78,7 @@ impl Worlds {
             .split_once('-')
             .and_then(|(a, b)| Some((a.trim().parse().ok()?, b.trim().parse().ok()?)))
             .filter(|(a, b): &(u16, u16)| *a > 0 && a <= b)
-            .ok_or_else(|| {
-                format!("worlds.ports must be a range such as \"26000-26099\", got {ports:?}")
-            })?;
+            .ok_or_else(|| "worlds.ports must be a range such as \"26000-26099\"".to_owned())?;
         let template = string(&mut t, "template", "")?;
         let days = int(&mut t, "delete-after-days", 0, 0, 36_500)?;
         let on_demand = match t.remove("on-demand") {

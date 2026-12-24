@@ -9,7 +9,8 @@ use soulshale_game::boss_bar::BossBar;
 use soulshale_game::level::{Level, VoidDamage};
 use soulshale_game::mob::{DragonFight, PluginAct};
 use soulshale_plugin_bridge::{
-    GlobalTask, MobPorts, PluginFrame, PluginParts, PluginPorts, PluginTask, PluginTickets,
+    GlobalTask, MobPorts, PluginFrame, PluginLevel, PluginParts, PluginPorts, PluginTask,
+    PluginTickets,
 };
 use soulshale_plugin_host::api::{Error, Result as ApiResult};
 use soulshale_protocol::packets::play::clientbound::{GameEvent, SetTime};
@@ -307,6 +308,20 @@ impl PluginFrame for Frame {
     }
 }
 
+impl PluginLevel for ServerWorld {
+    fn plugin_frame(&self) -> Arc<dyn PluginFrame> {
+        Arc::clone(ServerWorld::frame(self)) as Arc<dyn PluginFrame>
+    }
+
+    fn ports(&self) -> Result<&dyn PluginPorts, Status> {
+        Ok(self)
+    }
+
+    fn ports_mut(&mut self) -> Result<&mut dyn PluginPorts, Status> {
+        Ok(self)
+    }
+}
+
 impl PluginPorts for ServerWorld {
     fn break_as_player(&mut self, player: u128, pos: soulshale_base::BlockPos) -> bool {
         let Some(id) = self.level().entities.player_by_uuid(player) else {
@@ -319,10 +334,6 @@ impl PluginPorts for ServerWorld {
         let dimension = self.dimension().to_owned();
         let walk = self.players.walk(&frame.global, &dimension, self.level());
         walk.dig(self.level_mut(), id, Some(pos))
-    }
-
-    fn plugin_frame(&self) -> Arc<dyn PluginFrame> {
-        Arc::clone(ServerWorld::frame(self)) as Arc<dyn PluginFrame>
     }
 
     fn plugin_tickets(&mut self) -> &mut PluginTickets {

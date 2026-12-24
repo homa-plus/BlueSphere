@@ -606,6 +606,9 @@ pub struct Opener {
     pub infinite: bool,
     /// The player left: what the menu holds drops instead of going back into the inventory.
     pub disconnected: bool,
+    /// The player is dead: what the menu holds drops too, as its emptied inventory goes with the
+    /// dead body at the respawn.
+    pub dead: bool,
     /// The player's `enchantmentSeed`, which an enchanting table's menu starts with.
     pub enchantment_seed: i32,
     /// `Player.getLuck()`, for the loot table of what it opens.
@@ -953,6 +956,7 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
             spectator: p.game_mode == soulshale_config::GameMode::Spectator,
             infinite: p.game_mode == soulshale_config::GameMode::Creative,
             disconnected: false,
+            dead: false,
             enchantment_seed: p.survival.xp.seed,
             luck: crate::mob::attack::luck(&p.survival),
         };
@@ -1004,6 +1008,7 @@ fn with_player<R>(
         spectator: p.game_mode == soulshale_config::GameMode::Spectator,
         infinite: p.game_mode == soulshale_config::GameMode::Creative,
         disconnected: false,
+        dead: p.survival.is_dead_or_dying(),
         enchantment_seed: p.survival.xp.seed,
         luck: crate::mob::attack::luck(&p.survival),
     };
@@ -1314,7 +1319,7 @@ fn give_back(inv: &mut PlayerInventory, stack: ItemStack, who: Opener, drops: &m
     if stack.is_empty() {
         return;
     }
-    if who.disconnected {
+    if who.disconnected || who.dead {
         drops.push(Drop {
             stack,
             thrown: false,

@@ -704,7 +704,7 @@ fn write_distance(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> R
     use soulshale_protocol::packets::play::clientbound::{
         SetChunkCacheRadius, SetSimulationDistance,
     };
-    let world_view = w.0.view_distance();
+    let world_view = w.0.ports()?.view_distance();
     let world_simulation = w.0.level().chunks.settings().simulation_distance;
     let ents = w.0.entities_mut();
     let id = any_entity(ents, entity)?;

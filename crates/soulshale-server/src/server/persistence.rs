@@ -406,6 +406,7 @@ impl LentWorlds<'_> {
             }
         };
         closing.route = None;
+        self.server.frame.operator.trim.close(id);
         self.global.world.dimensions.set_loaded(id, false);
         let cleaned = catch_unwind(AssertUnwindSafe(|| {
             let joined = thread.is_none_or(|t| t.handle.join().is_ok());

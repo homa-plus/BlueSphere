@@ -86,8 +86,7 @@ impl Plugin {
     /// Sets a dotted key of the loaded config to a value given in TOML.
     pub(crate) fn config_set(&self, key: &str, value: &str) -> Result<()> {
         // A TOML value parses as the value of a one-key document.
-        let value = format!("v = {value}")
-            .parse::<toml::Table>()
+        let value = soulshale_toml::parse(&format!("v = {value}"))
             .ok()
             .and_then(|mut doc| doc.remove("v"))
             .ok_or_else(|| Error::invalid("the value is no TOML value"))?;
@@ -166,7 +165,7 @@ fn read_config(path: &Path, plain: bool) -> std::result::Result<toml::Table, Str
     file.take(MAX_CONFIG)
         .read_to_string(&mut text)
         .map_err(|e| e.to_string())?;
-    text.parse().map_err(|e: toml::de::Error| e.to_string())
+    soulshale_toml::parse(&text)
 }
 
 /// The error of a config value of another type.

@@ -117,6 +117,7 @@ const NOT_REGISTRY_NAMES: &[(&str, &str)] = &[
     ("minecraft:wake_up_from_sleep", "timeline marker"),
     // Plugin channels, feature flags, data packs, chat types the client knows by itself.
     ("minecraft:brand", "plugin channel"),
+    ("minecraft:mod_list", "plugin channel"),
     ("minecraft:register", "plugin channel"),
     ("minecraft:minecart_improvements", "feature flag"),
     ("minecraft:redstone_experiments", "feature flag"),

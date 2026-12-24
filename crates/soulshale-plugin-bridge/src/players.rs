@@ -6,9 +6,9 @@ use soulshale_data::names;
 use std::sync::Arc;
 
 use soulshale_abi::players::{
-    BlockChange, ChatSpec, ClientInfo, EquipmentItem, KnownPlayer, ParticleSpec, PlayTimes,
-    PlayerInfo, PlayerPosition, PlayerState, ResourcePackSpec, SignSpec, SoundSpec, TitleSpec,
-    client_edition, client_flag, input_key, player_flag, position_flag, sound_source,
+    BlockChange, ChatSpec, ClientInfo, ClientMod, EquipmentItem, KnownPlayer, ParticleSpec,
+    PlayTimes, PlayerInfo, PlayerPosition, PlayerState, ResourcePackSpec, SignSpec, SoundSpec,
+    TitleSpec, client_edition, client_flag, input_key, player_flag, position_flag, sound_source,
 };
 use soulshale_abi::{
     Aabb, BlockPos as AbiPos, ItemStack as Handle, Location, Str, Uuid as AbiUuid, Vec3 as AbiVec3,
@@ -315,6 +315,17 @@ impl PlayersGlobal for Services {
                 .map_or(0, u32::from),
             ping: i32::try_from(latency).unwrap_or(i32::MAX),
         })
+    }
+
+    fn client_mods(
+        &self,
+        _caller: &Caller<'_>,
+        player: AbiUuid,
+        out: &mut dyn FnMut(&ClientMod),
+    ) -> Result<()> {
+        let entry = self.entry(player)?;
+        let mods = entry.details.as_ref().and_then(|d| d.mods());
+        super::network::each_mod(mods.as_ref(), out)
     }
 
     fn client(
@@ -972,6 +983,7 @@ pub(super) fn set_entity_hidden(
     entity: u128,
     hidden: bool,
 ) -> Result<()> {
+    w.0.ports()?;
     let entities = w.0.entities_mut();
     let id = entities
         .player_by_uuid(player)
@@ -1009,7 +1021,7 @@ pub(super) fn set_entity_hidden(
     }
     // The entity leaves the client before its tab list entry, as on Paper.
     if let Some(target) = target.filter(|_| hidden) {
-        w.0.stop_showing(id, target);
+        w.0.ports_mut()?.stop_showing(id, target);
     }
     tab.send();
     Ok(())
@@ -1157,7 +1169,7 @@ impl PlayersWrite for PluginWorld<'_> {
     }
 
     fn request_respawn(&mut self, player: AbiUuid) -> Result<()> {
-        if self.0.request_respawn(player.to_u128()) {
+        if self.0.ports_mut()?.request_respawn(player.to_u128()) {
             Ok(())
         } else {
             Err(Error::not_found("no such player in this world"))
@@ -1165,7 +1177,11 @@ impl PlayersWrite for PluginWorld<'_> {
     }
 
     fn refresh(&mut self, player: AbiUuid, respawn: bool) -> Result<()> {
-        if self.0.refresh_player(player.to_u128(), respawn) {
+        if self
+            .0
+            .ports_mut()?
+            .refresh_player(player.to_u128(), respawn)
+        {
             Ok(())
         } else {
             Err(Error::not_found("no such player in this world"))
@@ -1178,7 +1194,7 @@ impl PlayersWrite for PluginWorld<'_> {
 
     fn load_data(&mut self, player: AbiUuid) -> Result<()> {
         let player = player.to_u128();
-        match self.0.reload_player(player) {
+        match self.0.ports_mut()?.reload_player(player) {
             Ok(true) => Ok(()),
             Ok(false) => Err(Error::not_found("no such player in this world")),
             Err(e) => {
@@ -1189,7 +1205,7 @@ impl PlayersWrite for PluginWorld<'_> {
     }
 
     fn save_live(&mut self, player: AbiUuid) -> Result<()> {
-        match self.0.save_player_data(player.to_u128()) {
+        match self.0.ports_mut()?.save_player_data(player.to_u128()) {
             Ok(true) => Ok(()),
             Ok(false) => Err(Error::not_found("no such player in this world")),
             Err(e) => {

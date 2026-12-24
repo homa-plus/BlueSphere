@@ -247,3 +247,87 @@ fn bedrock_attack_indicator_is_parsed() {
     assert_eq!(indicator("off").unwrap(), AttackIndicator::Off);
     assert!(indicator("subtitle").is_err());
 }
+
+/// Logs get shared: no error about a configuration shows what the file or a variable holds,
+/// be it a broken line, a value of the wrong type, an unknown word or a number out of range.
+#[test]
+fn errors_never_show_the_content() {
+    use crate::{Config, EnvOverrides, ServerProperties, WorldRules, env_name};
+    const SECRET: &str = "hunter2";
+    const NUMBER: i64 = -98_765_432_109;
+    fn check<R: RuleSet>(shows: &dyn Fn(&str) -> bool) -> usize {
+        let mut refused = 0;
+        let mut rules = R::for_profile(Profile::Vanilla);
+        for rule in R::RULES {
+            for value in [
+                toml::Value::String(SECRET.to_owned()),
+                toml::Value::Integer(NUMBER),
+                toml::Value::Float(-98_765_432_109.5),
+                toml::Value::Array(vec![toml::Value::Integer(NUMBER)]),
+            ] {
+                if let Err(e) = rules.set(rule.key, &value) {
+                    assert!(!shows(&e), "{}: {e}", rule.key);
+                    refused += 1;
+                }
+            }
+        }
+        refused
+    }
+    let shows = |e: &str| e.to_ascii_lowercase().contains("hunter2") || e.contains("98765432109");
+    assert!(check::<ServerRules>(&shows) > 100);
+    assert!(check::<WorldRules>(&shows) > 100);
+
+    let dir = std::env::temp_dir().join(format!("soulshale-config-secret-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let load = |line: &str| {
+        std::fs::write(
+            dir.join("soulshale.toml"),
+            format!("profile = \"vanilla\"\n{line}\n"),
+        )
+        .unwrap();
+        Config::load(&dir).expect_err(line).to_string()
+    };
+    for line in [
+        "[proxy]\nvelocity-secret = hunter2",
+        "[proxy]\nvelocity-secret = -98765432109",
+        "[proxy]\nonline-mode = \"hunter2\"",
+        "worlds = \"hunter2\"",
+        "extra-worlds = \"hunter2\"",
+        "schedule = \"hunter2\"",
+        "[extra-worlds.a]\nseed = [\"hunter2\"]",
+        "[extra-worlds.a]\nenvironment = \"hunter2\"",
+        "[extra-worlds.a]\ngenerator = \"hunter2\"",
+        "[extra-worlds.a]\ngenerator = \"plugin:hunter2/\"",
+        "[generation]\ngenerator = \"hunter2\"",
+        "[schedule]\ntimezone = [\"hunter2\"]",
+        "[schedule]\ncountdown = [\"hunter2\"]",
+        "[schedule]\ncountdown = [-98765432109]",
+        "[schedule.tasks.a]\ntype = \"hunter2\"\nwhen = \"hourly\"",
+        "[schedule.tasks.a]\ntype = \"backup\"\nwhen = \"hunter2\"",
+        "[schedule.tasks.a]\ntype = \"backup\"\nwhen = \"daily hunter2\"",
+        "[schedule.tasks.a]\ntype = \"backup\"\nwhen = \"every hunter2\"",
+        "[schedule.tasks.a]\ntype = \"backup\"\nwhen = \"cron hunter2\"",
+        "[schedule.tasks.a]\ntype = \"backup\"\nwhen = \"cron hunter2 1 * * *\"",
+        "[schedule.tasks.a]\ntype = \"backup\"\nwhen = \"cron */hunter2 1 * * *\"",
+    ] {
+        let e = load(line);
+        assert!(!shows(&e), "{line}: {e}");
+        assert!(e.contains("soulshale.toml"), "{line}: {e}");
+    }
+    let e = load("[proxy]\nvelocity-secret = hunter2");
+    assert!(e.contains("line 3, column 19"), "{e}");
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    let vars = [(env_name("proxy.online-mode"), SECRET.to_owned())];
+    let table = toml::Table::new();
+    let e = Config::from_parts(
+        ServerProperties::default(),
+        table,
+        &EnvOverrides::from_vars(vars),
+    )
+    .expect_err("no boolean");
+    assert!(
+        !shows(&e) && e.contains("SOULSHALE_PROXY__ONLINE_MODE"),
+        "{e}"
+    );
+}

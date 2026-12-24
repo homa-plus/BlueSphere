@@ -1193,7 +1193,7 @@ pub(super) fn modifiers(
 pub(super) fn viewers(w: &PluginWorld<'_>, entity: u128) -> Result<Vec<u128>> {
     let entities = w.0.entities();
     let id = any_entity(entities, entity)?;
-    Ok(uuids(entities, &w.0.viewers_now(id)))
+    Ok(uuids(entities, &w.0.ports()?.viewers_now(id)))
 }
 
 /// `Entity.getTrackedBy` in the middle of a step, from the entities alone: the players the

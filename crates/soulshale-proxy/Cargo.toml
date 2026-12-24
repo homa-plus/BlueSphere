@@ -15,6 +15,7 @@ publish = false
 soulshale-base.workspace = true
 soulshale-config.workspace = true
 soulshale-protocol.workspace = true
+soulshale-toml.workspace = true
 soulshale-net.workspace = true
 soulshale-multiversion.workspace = true
 soulshale-bedrock.workspace = true

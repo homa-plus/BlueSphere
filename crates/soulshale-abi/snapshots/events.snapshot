@@ -1674,13 +1674,14 @@ struct BlockExpEvent size=56 align=8
   pos: BlockPos @20
   player: Uuid @32
   experience: i32 @48
-struct ItemMoveEvent size=96 align=8
+struct ItemMoveEvent size=104 align=8
   header: EventHeader @0
   world: WorldHandle @12
   from: Vec3 @24
   to: Vec3 @48
   minecart: Uuid @72
   item: ItemStack @88
+  pushed: Bool @96
 struct EnchantEvent size=96 align=8
   header: EventHeader @0
   player: Uuid @16

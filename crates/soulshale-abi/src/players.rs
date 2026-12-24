@@ -276,6 +276,23 @@ decl! {
             /// present when `size` covers it.
             pub handshake_host: Str,
         }
+        /// Since 1.28. A mod a client says it has (`client_mods`). The record and its texts are
+        /// valid for the call that gets it.
+        pub struct ClientMod {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Its id, `namespace:path`.
+            pub name: Str,
+            /// What the client told of it, by key; none for a mod with only its id.
+            pub properties: Items<ModProperty>,
+        }
+        /// Since 1.28. A property of a [`ClientMod`].
+        pub struct ModProperty {
+            /// Its name, `namespace:path`.
+            pub key: Str,
+            /// Its value.
+            pub value: Str,
+        }
         /// A player's movement state as the server holds it (`state`). Fields marked
         /// "detailed" are only filled with [`player_flag::DETAILED`].
         pub struct PlayerState {
@@ -424,7 +441,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes, PlayerPosition);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (1, 27), export soulshale_players {
+    pub interface Players = "soulshale.players" (1, 28), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -712,6 +729,11 @@ interface! {
         /// only hidden by default are not among them. [`status::NOT_FOUND`] when the viewer is
         /// not online.
         fn hidden_from(plugin: PluginId, viewer: Uuid) -> Each<Uuid> [global];
+        /// Since 1.28. The mods the online player's client says it has (`minecraft:mod_list`),
+        /// by id: a claim of the client, not checked. No element when it sent an empty list, as
+        /// a Vanilla client does. [`status::NOT_FOUND`] when it sent no list, and for a player
+        /// that is not online.
+        fn client_mods(plugin: PluginId, player: Uuid) -> Each<ClientMod> [global];
     }
 }
 

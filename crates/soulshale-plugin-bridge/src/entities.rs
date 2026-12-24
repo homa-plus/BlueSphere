@@ -16,6 +16,7 @@ use soulshale_abi::{
 };
 use soulshale_data::entity::ENTITY_TYPES;
 use soulshale_nbt::{Compound, List, Tag};
+use soulshale_plugin_host::api::write_behind;
 use soulshale_plugin_host::api::{
     EntitiesRead, EntitiesWrite, Error, Owned, Result, keys, persistent,
 };
@@ -1047,7 +1048,7 @@ impl EntitiesWrite for LevelView<'_> {
         let item = entities.store.by_uuid(uuid);
         let carried = item
             .filter(|&id| entities.item(id).is_some())
-            .and_then(|_| Owned::carried(self, entity));
+            .and_then(|_| Owned::carried(self, &write_behind::Take::Entity(entity)));
         let entities = self
             .lent_entities
             .as_deref_mut()

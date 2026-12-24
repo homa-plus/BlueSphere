@@ -19,6 +19,7 @@ mod ending;
 pub mod handover;
 pub mod http;
 mod limits;
+mod mods;
 mod outbound;
 mod oversized;
 mod player;
@@ -54,6 +55,7 @@ pub use limits::{
     AddressMap, Admission, ConnectionGuard, ConnectionLimiter, ConnectionLimits, IpNet, Slot,
     ip_key,
 };
+pub use mods::ClientMods;
 pub use outbound::{Outbound, TickGate};
 pub use player::{ClientDetails, Injector, Joined, Latency, LoginCheck};
 pub use resource_packs::{CLIENT_VERSION_CHANNEL, FILE as RESOURCE_PACKS_FILE, ResourcePacks};

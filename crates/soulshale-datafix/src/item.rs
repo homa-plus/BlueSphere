@@ -6,6 +6,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use std::collections::HashMap;
+
 use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, Tag};
 
@@ -468,7 +470,9 @@ pub(super) fn modifier_ids(modifiers: Vec<Tag>) -> Vec<Tag> {
             "minecraft:reinforcement_caller_charge",
         ),
     ];
-    let mut converted: Vec<(String, Compound)> = Vec::new();
+    let mut converted: Vec<Compound> = Vec::new();
+    // The place of each id in `converted`.
+    let mut places: HashMap<String, usize> = HashMap::new();
     for modifier in modifiers {
         let Tag::Compound(modifier) = modifier else {
             continue;
@@ -477,27 +481,18 @@ pub(super) fn modifier_ids(modifiers: Vec<Tag>) -> Vec<Tag> {
         let name = get_str(&modifier, "name").unwrap_or("").to_owned();
         let by_uuid = uuid.and_then(|u| MODIFIER_IDS.iter().find(|(id, _)| *id == u));
         let by_name = NAMES.iter().find(|(n, _)| *n == name).map(|(_, id)| *id);
-        let put = |converted: &mut Vec<(String, Compound)>, id: String, mut modifier: Compound| {
-            modifier.insert("id", id.clone());
-            modifier.remove("uuid");
-            modifier.remove("name");
-            match converted.iter_mut().find(|(existing, _)| *existing == id) {
-                Some(slot) => slot.1 = modifier,
-                None => converted.push((id, modifier)),
-            }
-        };
-        if let Some((_, id)) = by_uuid {
-            put(&mut converted, (*id).to_owned(), modifier);
+        let id = if let Some((_, id)) = by_uuid {
+            (*id).to_owned()
         } else if let Some(id) = by_name {
-            if let Some((_, existing)) = converted.iter_mut().find(|(e, _)| e == id) {
+            if let Some(existing) = places.get(id).and_then(|&place| converted.get_mut(place)) {
                 let amount =
                     double_or(existing.get("amount"), 0.0) + double_or(modifier.get("amount"), 0.0);
                 existing.insert("amount", amount);
-            } else {
-                put(&mut converted, id.to_owned(), modifier);
+                continue;
             }
+            id.to_owned()
         } else {
-            let id = match uuid {
+            match uuid {
                 Some(u) => format!(
                     "minecraft:{:08x}-{:04x}-{:04x}-{:04x}-{:012x}",
                     u >> 96,
@@ -507,14 +502,19 @@ pub(super) fn modifier_ids(modifiers: Vec<Tag>) -> Vec<Tag> {
                     u & 0xffff_ffff_ffff
                 ),
                 None => "minecraft:unknown".to_owned(),
-            };
-            put(&mut converted, id, modifier);
+            }
+        };
+        let mut modifier = modifier;
+        modifier.insert("id", id.clone());
+        modifier.remove("uuid");
+        modifier.remove("name");
+        let place = *places.entry(id).or_insert(converted.len());
+        match converted.get_mut(place) {
+            Some(slot) => *slot = modifier,
+            None => converted.push(modifier),
         }
     }
-    converted
-        .into_iter()
-        .map(|(_, m)| Tag::Compound(m))
-        .collect()
+    converted.into_iter().map(Tag::Compound).collect()
 }
 
 /// `MobEffectIdFix` of an item stack.
@@ -673,21 +673,23 @@ fn block_state_tag(state: Tag) -> Tag {
     let Tag::Compound(state) = state else {
         return state;
     };
-    let mut fixed = Compound::with_capacity(state.len());
-    for (key, value) in state.iter() {
-        let value = match value {
-            Tag::Byte(b) if BOOLEAN_PROPERTIES.contains(&key) => Tag::String((*b != 0).to_string()),
+    let mut fixed = Vec::with_capacity(state.len());
+    for (key, value) in state.into_entries() {
+        let value = match &value {
+            Tag::Byte(b) if BOOLEAN_PROPERTIES.contains(&key.as_str()) => {
+                Tag::String((*b != 0).to_string())
+            }
             Tag::Byte(v) => Tag::String(v.to_string()),
             Tag::Short(v) => Tag::String(v.to_string()),
             Tag::Int(v) => Tag::String(v.to_string()),
             Tag::Long(v) => Tag::String(v.to_string()),
             Tag::Float(v) => Tag::String(java_float(f64::from(*v))),
             Tag::Double(v) => Tag::String(java_float(*v)),
-            other => other.clone(),
+            _ => value,
         };
-        fixed.insert(key, value);
+        fixed.push((key, value));
     }
-    Tag::Compound(fixed)
+    Tag::Compound(Compound::from_entries(fixed))
 }
 
 /// Java's `Double.toString` for the plain cases (`1.0`, `0.5`).
@@ -711,13 +713,12 @@ fn block_predicate(s: &str) -> Tag {
     if let (Some(start), Some(end)) = (start_properties, s.find(']'))
         && end > start
     {
-        let mut properties = Compound::new();
-        for property in s[start.saturating_add(1)..end].split(',') {
-            if let Some((key, value)) = property.split_once('=') {
-                properties.insert(key.trim(), value.trim());
-            }
-        }
-        predicate.insert("state", properties);
+        let properties = s[start.saturating_add(1)..end]
+            .split(',')
+            .filter_map(|property| property.split_once('='))
+            .map(|(key, value)| (key.trim().to_owned(), Tag::from(value.trim())))
+            .collect();
+        predicate.insert("state", Compound::from_entries(properties));
     }
     if let (Some(start), Some(end)) = (start_nbt, s.find('}'))
         && end >= start
@@ -996,19 +997,16 @@ fn bucket_variants(c: &mut Compound) {
 }
 
 fn painting_variant(components: &mut Compound) {
-    let Some(Tag::Compound(data)) = components.get("minecraft:entity_data") else {
+    let Some(data) = compound_mut(components, "minecraft:entity_data") else {
         return;
     };
     if get_str(data, "id") != Some("minecraft:painting") {
         return;
     }
-    let mut data = data.clone();
     let variant = data.remove("variant");
     let only_id = data.len() == 1 && data.get("id").is_some() || data.is_empty();
     if only_id {
         components.remove("minecraft:entity_data");
-    } else {
-        components.insert("minecraft:entity_data", data);
     }
     if let Some(variant) = variant {
         components.insert("minecraft:painting/variant", variant);
@@ -1122,10 +1120,11 @@ fn food_to_consumable(m: &mut Compound) {
             Tag::Compound(out)
         })
         .collect();
-    if let Some(remainder) = food.get("using_converts_to") {
-        m.insert("minecraft:use_remainder", remainder.clone());
+    // Moved, not copied: the item in it may hold food again.
+    if let Some(remainder) = food.remove("using_converts_to") {
+        m.insert("minecraft:use_remainder", remainder);
     }
-    for key in ["eat_seconds", "effects", "using_converts_to"] {
+    for key in ["eat_seconds", "effects"] {
         food.remove(key);
     }
     m.insert("minecraft:food", food);
