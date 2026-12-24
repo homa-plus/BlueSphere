@@ -278,9 +278,22 @@ fn wait_session_end(dir: &Path, before: usize) -> PathBuf {
         {
             return last.clone();
         }
-        assert!(Instant::now() < deadline, "the session did not end");
+        if Instant::now() >= deadline {
+            enough_space(dir);
+            panic!("the session did not end");
+        }
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// The server records no session with less than 1 GiB free.
+fn enough_space(dir: &Path) {
+    let free = soulshale_platform::fs::free_space(dir).unwrap_or(u64::MAX) >> 20;
+    assert!(
+        free > 1100,
+        "{free} MiB free in {}, too little to record sessions",
+        dir.display()
+    );
 }
 
 /// The entries of a recording.
@@ -388,6 +401,7 @@ fn sessions_across_dimensions_are_recorded_and_replay() {
     let dir = std::env::temp_dir().join(format!("soulshale-session-dims-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    enough_space(&dir);
     std::fs::write(
         dir.join("server.properties"),
         "view-distance=2\nlevel-type=minecraft:flat\nspawn-protection=0\nlevel-seed=1124\n",
