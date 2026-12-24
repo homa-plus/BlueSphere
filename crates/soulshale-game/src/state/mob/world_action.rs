@@ -33,6 +33,15 @@ pub struct WindBurst {
     pub sound: &'static str,
 }
 
+/// The blocks a part of an ender dragon touches within its box `from..=to`, but for those that
+/// stop it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WallPart {
+    pub from: BlockPos,
+    pub to: BlockPos,
+    pub blocks: Vec<BlockPos>,
+}
+
 /// A change of the world a mob tick causes; applied right after that entity's tick (see
 /// `docs/architecture/world-access.md`). Reads of the same tick that must see it go through
 /// [`Tick::block`].
@@ -148,13 +157,9 @@ pub enum WorldAction {
     TrampleFarmland(BlockPos, EntityId, Option<Vec3>),
     /// `destroyBlock(pos, drop, breaker)` (ravagers in crops).
     DestroyBlockBy(BlockPos, bool, EntityId),
-    /// The blocks a part of the ender dragon touches go, with the level event at `effect`
+    /// The blocks the head, neck and body of an ender dragon touch go
     /// (`EnderDragon.checkWalls`).
-    DragonWalls {
-        dragon: EntityId,
-        blocks: Vec<BlockPos>,
-        effect: BlockPos,
-    },
+    DragonWalls(EntityId, Box<[WallPart; 3]>),
     /// `PiglinAi.angerNearbyPiglins(player, true)` of a chest vehicle the player opened or
     /// broke: queued like the block containers' ([`crate::level::LevelOutput::piglin_anger`]).
     PiglinAnger(EntityId),

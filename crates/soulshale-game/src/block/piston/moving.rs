@@ -299,7 +299,7 @@ pub fn final_tick(level: &mut Level, pos: BlockPos) {
 
 /// What a retracting piston finds in front of its base once a block still moving there has
 /// landed ([`final_tick`]) and its own head is gone, without changing the level.
-pub(super) fn state_without_arm(level: &mut Level, arm: BlockPos) -> BlockState {
+pub(super) fn state_without_arm(level: &Level, arm: BlockPos) -> BlockState {
     let state = level.block(arm);
     let state = match level.block_entity(arm) {
         Some(BlockEntity::MovingPiston(m))
@@ -309,7 +309,11 @@ pub(super) fn state_without_arm(level: &mut Level, arm: BlockPos) -> BlockState 
             if source {
                 BlockState::AIR
             } else {
-                shared::update_from_neighbour_shapes(level, moved, arm)
+                shared::update_from_neighbour_shapes(
+                    &mut crate::block::probe::Probe::new(level),
+                    moved,
+                    arm,
+                )
             }
         }
         _ => state,

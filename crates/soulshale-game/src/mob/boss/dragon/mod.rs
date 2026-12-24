@@ -487,12 +487,8 @@ fn move_parts(t: &mut Tick<'_, '_>) {
             f64::from((cc1 * 1.5 + cc * dd) * cc_tilt),
         );
     }
-    let mut in_wall = false;
-    for part in [HEAD, NECK, BODY] {
-        let b = st_ref(t).part_box(part);
-        in_wall |= walls::check_walls(t, b);
-    }
-    st(t).in_wall = in_wall;
+    let parts = [HEAD, NECK, BODY].map(|part| st_ref(t).part_box(part));
+    st(t).in_wall = walls::check_walls(t, parts);
     if st_ref(t).in_fight {
         update_fight(t);
     }
