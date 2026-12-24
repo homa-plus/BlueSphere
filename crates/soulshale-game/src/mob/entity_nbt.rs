@@ -68,7 +68,19 @@ fn read_modifier(attribute: Attribute, tag: &Tag) -> Option<Modifier> {
     })
 }
 
-/// The entries of the `attributes` list for the attributes an entity of `kind` has.
+/// Whether a mob effect gives this modifier: it comes and goes with the entity's active effects
+/// ([`crate::effect::ActiveEffects::save_modifiers`]), so a saved one is not kept by itself.
+fn of_effect(x: &Modifier) -> bool {
+    crate::effect::all().any(|e| {
+        let given = e.info().modifiers;
+        given
+            .iter()
+            .any(|t| t.attribute == x.attribute && t.id == &*x.id)
+    })
+}
+
+/// The entries of the `attributes` list for the attributes an entity of `kind` has, without the
+/// modifiers of its effects.
 pub fn read_attributes(kind: EntityTypeId, tag: Option<&Tag>) -> Vec<NbtAttribute> {
     let Some(Tag::List(List(list))) = tag else {
         return Vec::new();
@@ -83,6 +95,7 @@ pub fn read_attributes(kind: EntityTypeId, tag: Option<&Tag>) -> Vec<NbtAttribut
                 Some(Tag::List(List(l))) => l
                     .iter()
                     .filter_map(|t| read_modifier(attribute, t))
+                    .filter(|x| !of_effect(x))
                     .collect(),
                 _ => Vec::new(),
             };

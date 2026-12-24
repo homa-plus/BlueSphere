@@ -8,7 +8,9 @@
 //! elsewhere while the recording walks on, and a comparison from there on compares a session
 //! that never happened. [`stray`] finds that in Vanilla's trace: a player whose position stays
 //! off its recorded moves for [`STRAY_MOVES`] moves in a row. Single rejected moves (a server
-//! teleport the client acknowledged later) do not count.
+//! teleport the client acknowledged later) do not count, nor do the moves of a player that is
+//! dead in the recording: a client that hears of its death late walks on, and the server takes
+//! no move until the respawn.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -84,10 +86,37 @@ pub fn stray(scenario: &Value, trace: &Trace) -> Option<Stray> {
             moves.entry(player).or_default().insert(tick, clamped(p));
         }
     }
+    for (player, dead) in deaths(scenario) {
+        if let Some(moves) = moves.get_mut(player) {
+            moves.retain(|t, _| !dead.contains(t));
+        }
+    }
     moves
         .into_iter()
         .filter_map(|(player, moves)| player_stray(player, &moves, trace))
         .min_by_key(|s| s.tick)
+}
+
+/// The players that die in the recording and the ticks from each death to the respawn.
+fn deaths(scenario: &Value) -> Vec<(&str, std::ops::Range<u32>)> {
+    let mut out: Vec<(&str, std::ops::Range<u32>)> = Vec::new();
+    for e in scenario["encounters"].as_array().into_iter().flatten() {
+        let (Some(player), Some(tick)) = (
+            e["player"].as_str(),
+            e["tick"].as_u64().and_then(|t| u32::try_from(t).ok()),
+        ) else {
+            continue;
+        };
+        let open = out
+            .iter_mut()
+            .find(|(p, dead)| *p == player && dead.end == u32::MAX);
+        match open {
+            Some((_, dead)) if e["pos"].is_array() => dead.end = tick,
+            None if e["health"].as_f64() == Some(0.0) => out.push((player, tick..u32::MAX)),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Damage that a mob's or a projectile's own random decides (its aim, spread, path, attack
@@ -272,6 +301,18 @@ mod tests {
         }
         let absent = super::stray(&scenario, &missing).expect("missing player");
         assert_eq!((absent.tick, absent.at), (41, None));
+    }
+
+    /// A client that hears of its death late walks on; the server takes no move of a dead player.
+    #[test]
+    fn moves_between_death_and_respawn_do_not_stray() {
+        let (mut scenario, trace) = replay(100, 40);
+        let death = json!({"tick": 40, "player": "p0", "health": 0.0, "damage": []});
+        let respawn = |tick| json!({"tick": tick, "player": "p0", "pos": [0.0, 64.0, 0.5]});
+        scenario["encounters"] = json!([death, respawn(100)]);
+        assert_eq!(stray(&scenario, &trace), None);
+        scenario["encounters"] = json!([death, respawn(60)]);
+        assert_eq!(stray(&scenario, &trace).map(|s| s.tick), Some(60));
     }
 
     #[test]

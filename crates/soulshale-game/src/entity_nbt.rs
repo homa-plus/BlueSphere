@@ -642,4 +642,28 @@ mod tests {
         let tag = Compound::new().with("Pos", vec3_list(Vec3::new(1.5, 64.0, -2.5)));
         assert_eq!(position(&tag), Some(Vec3::new(1.5, 64.0, -2.5)));
     }
+
+    /// The modifiers of an effect are saved while it lasts (Vanilla does not add them again on
+    /// load) and end with it, also when a Vanilla save brought them.
+    #[test]
+    fn the_modifiers_of_effects_are_saved_as_long_as_the_effect() {
+        let slowed = r#"{id:"minecraft:cow",UUID:[I;0,0,0,7],Pos:[2.5d,1.0d,0.5d],
+            active_effects:[{id:"minecraft:slowness",duration:100,amplifier:1b}],
+            attributes:[{id:"minecraft:movement_speed",base:0.2d,modifiers:[
+                {id:"minecraft:effect.slowness",amount:-0.3d,operation:"add_multiplied_total"},
+                {id:"p:kept",amount:0.0d,operation:"add_value"}]}]}"#;
+        let mut level = crate::level::tests::flat_level();
+        assert!(level.load_entity(soulshale_nbt::snbt::parse_compound(slowed).unwrap()));
+        let cow = level.entities.store.by_uuid(7).unwrap();
+        let saved = |level: &crate::state::Level| {
+            let saved = level.save_entity(cow).unwrap();
+            soulshale_nbt::snbt::to_string(saved.get("attributes").unwrap())
+        };
+        let text = saved(&level);
+        assert_eq!(text.matches("minecraft:effect.slowness").count(), 1);
+        assert!(text.contains("p:kept"));
+        level.entities.mob_mut(cow).unwrap().effects.take_all();
+        let text = saved(&level);
+        assert!(!text.contains("minecraft:effect.slowness") && text.contains("p:kept"));
+    }
 }

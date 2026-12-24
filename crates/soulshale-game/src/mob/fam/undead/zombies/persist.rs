@@ -128,7 +128,7 @@ pub fn save(game_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: 
 
 /// `LivingEntity.addAdditionalSaveData`'s `attributes` of the zombies: the instances
 /// `finalizeSpawn` and `handleAttributes` create, with the type's base values and the spawn
-/// bonuses as Vanilla's permanent modifiers (effect modifiers are transient and not saved).
+/// bonuses as Vanilla's permanent modifiers (those of the effects are added after them).
 /// A base a command changed is written as it is.
 pub fn save_attributes(m: &MobData, out: &mut Compound) {
     let a = m.base_attrs.as_deref().unwrap_or(&m.attrs);

@@ -289,6 +289,15 @@ pub fn save_mob(
     if out.get("attributes").is_none() {
         out.insert("attributes", soulshale_nbt::List(created_attributes(m)));
     }
+    m.effects.save_modifiers(&mut out, |a| {
+        let kind = m.kind.type_id();
+        let own = || {
+            let kept = crate::effect::living::mob_attribute_base(m, a);
+            kept.or_else(|| m.effects.modifiers.base(a))
+        };
+        crate::effect::attribute_map::has_attribute(kind, a)
+            .then(|| own().unwrap_or_else(|| a.base_of(kind)))
+    });
     out.insert("current_impulse_context_reset_grace_time", 0);
     save_steering(m, &mut out);
     out

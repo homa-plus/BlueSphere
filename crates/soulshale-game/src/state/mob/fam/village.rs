@@ -300,6 +300,8 @@ pub(crate) mod villager {
         pub last_gossip_decay: i64,
         /// `SLEEPING_POS`.
         pub sleeping_pos: Option<BlockPos>,
+        /// Loaded asleep and not ticked since: its first tick lays it into the bed.
+        pub loaded_asleep: bool,
         /// Was a baby when the brain was built (`ageBoundaryReached` rebuilds it).
         pub brain_baby: bool,
         /// `AcquirePoi` batch caches of the job site, bed and meeting point behaviours.
