@@ -243,6 +243,10 @@ impl GameHooks for WorldHooks {
         self.slot.writes.removal_waits(entity)
     }
 
+    fn slots_wait(&self, pos: soulshale_base::BlockPos) -> bool {
+        self.slot.writes.block_slots_wait(pos.x, pos.y, pos.z)
+    }
+
     fn entity_damage(
         &self,
         world: soulshale_game::hooks::DamageWorld<'_>,

@@ -542,6 +542,11 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         false
     }
 
+    /// Whether what a plugin wrote to the slots of the block at `pos` in an event still waits.
+    fn slots_wait(&self, _pos: BlockPos) -> bool {
+        false
+    }
+
     /// Paper's `PlayerAdvancementDoneEvent` of `player` completing `advancement`, whose chat
     /// announcement is `message` (JSON, empty for none): the announcement a handler set
     /// instead, `None` when none did.

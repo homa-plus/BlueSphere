@@ -370,6 +370,18 @@ impl Level {
         self.hooks.as_ref().is_some_and(|h| h.wants(kind))
     }
 
+    /// Whether plugins hear this level's events at all.
+    #[inline]
+    pub(crate) fn has_plugins(&self) -> bool {
+        self.hooks.is_some()
+    }
+
+    /// Whether a plugin's write to the slots of the block waits
+    /// ([`crate::hooks::GameHooks::slots_wait`]).
+    pub(crate) fn slots_wait(&self, pos: BlockPos) -> bool {
+        self.hooks.as_ref().is_some_and(|h| h.slots_wait(pos))
+    }
+
     /// Whether a plugin removed the entity in an event and the removal still waits
     /// ([`crate::hooks::GameHooks::removal_waits`]).
     pub(crate) fn removal_waits(&self, id: soulshale_world::entity::EntityId) -> bool {
