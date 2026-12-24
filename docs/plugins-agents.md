@@ -20,7 +20,7 @@ plugin needs:
 
 | | Native (Rust) | Native (C or another language with a C interface) | WASM (Rust, C, Go, C#, Java) |
 |---|---|---|---|
-| SDK | [`soulshale-plugin`](../crates/soulshale-plugin) | [`soulshale.h`](../crates/soulshale-abi/include/soulshale.h) ([C plugins](plugins-c.md)) | The same Rust SDK or C header, or the Go, C# and Java SDKs of [soulshale-wasm](https://github.com/hthoene/soulshale-wasm) |
+| SDK | [`soulshale-plugin`](../crates/soulshale-plugin) | [`soulshale.h`](../crates/soulshale-abi/include/soulshale.h) ([C and C++ plugins](plugins-c.md)) | The same Rust SDK or C header, or the Go, C# and Java SDKs of [soulshale-wasm](https://github.com/hthoene/soulshale-wasm) |
 | Build output | One library per platform (`.so`, `.dll`, `.dylib`) | Same | One `.wasm` file for every platform |
 | Rights | The server's rights: files, network, threads, everything | Same | Sandbox: only its own folder (`/data`), no network, no threads; dangerous capabilities only when the operator grants them |
 | Limits | None; a crash or hang can take the server down (the next start names the plugin) | Same | Memory limit (64 MiB default) and deadlines (warns after 5 ms, stops the plugin after 50 ms on a world thread); a crash stops only the plugin |
