@@ -6,7 +6,7 @@ use soulshale_data::block::ids as blocks;
 use soulshale_protocol::packets::play::serverbound::ContainerInput;
 
 use super::MenuSlots;
-use super::container::{MenuKind, Storage};
+use super::container::{MenuKind, Storage, click};
 use super::tests::{SURVIVAL, install_data, level_with, open, request, stack};
 use crate::hooks::{Event, EventKind, GameHooks, HookWorld, LentMenu, NewText, item_snbt};
 use crate::inventory::PlayerInventory;
@@ -47,6 +47,7 @@ impl GameHooks for Changes {
             kind,
             EventKind::EnchantItem
                 | EventKind::EnchantPrepare
+                | EventKind::BlockExp
                 | EventKind::MenuSelect
                 | EventKind::BeaconEffect
                 | EventKind::PlayerTrade
@@ -316,6 +317,80 @@ fn a_plugins_table_offers_what_the_players_seed_gives() {
     let base = soulshale_base::random::RandomSource::next_int_bounded(&mut random, 8) + 1;
     let more = soulshale_base::random::RandomSource::next_int_bounded(&mut random, 1);
     assert_eq!(menu.data[0], ((base + more) / 3).max(1));
+}
+
+/// A plugin's grindstone or loom without a place works out its results, uses up the inputs
+/// once and gives the rest back, without experience or a choice of patterns.
+#[test]
+fn a_placeless_grindstone_and_loom_work_without_a_block() {
+    let data = install_data();
+    // The item's default needs the installed registries, which unit tests have none of.
+    let mut pattern = stack("creeper_banner_pattern", 1);
+    let tag = b"minecraft:pattern_item/creeper";
+    let mut value = vec![0, u8::try_from(tag.len()).expect("length")];
+    value.extend_from_slice(tag);
+    pattern.patch_mut().set(
+        soulshale_protocol::components::ids::PROVIDES_BANNER_PATTERNS,
+        value.into_boxed_slice(),
+    );
+    for (kind, items, buttons, taken, back) in [
+        (
+            MenuKind::Grindstone,
+            vec![stack("iron_sword", 1), stack("iron_sword", 1)],
+            false,
+            "iron_sword",
+            0,
+        ),
+        (
+            MenuKind::Loom,
+            vec![stack("white_banner", 3), stack("red_dye", 2), pattern],
+            true,
+            "white_banner",
+            4,
+        ),
+    ] {
+        let mut level = level_with(POS, blocks::AIR.default_state());
+        level.set_game_data(Some(Arc::clone(&data)));
+        let hooks = Arc::new(Changes::new(|_| {}));
+        level.set_hooks(hooks.clone());
+        let mode = soulshale_config::GameMode::Survival;
+        let player = crate::block::spawner_tests::add_player(&mut level, Vec3::default(), mode);
+        let title = soulshale_protocol::text::Component::text("plugin");
+        super::open_placeless(&mut level, player, kind, title, Vec::new()).expect("open");
+        let result = items.len();
+        let own = level.entities.player_mut(player).expect("player");
+        let mut inv = std::mem::take(&mut own.inventory);
+        let at = Vec3::default();
+        super::container::with_view(&mut inv, &mut level, at, None, None, |slots| {
+            for (i, item) in items.into_iter().enumerate() {
+                if i == 2 {
+                    assert!(slots.item(result).is_empty() && buttons);
+                    assert!(!slots.button(Some(&data), 0, &mut Vec::new()));
+                }
+                slots.set_item(Some(&data), i, item);
+            }
+            let slot = i16::try_from(result).expect("slot");
+            click(
+                Some(&data),
+                slots,
+                slot,
+                0,
+                ContainerInput::Pickup,
+                SURVIVAL,
+                &mut Vec::new(),
+            );
+        })
+        .expect("view");
+        level.entities.player_mut(player).expect("player").inventory = inv;
+        assert!(seen(&hooks, EventKind::BlockExp).is_empty());
+        let inv = &level.entities.player(player).expect("player").inventory;
+        assert_eq!(inv.carried().item, stack(taken, 1).item, "{kind:?}");
+        assert!(super::close_for(&mut level, player));
+        let inv = &level.entities.player(player).expect("player").inventory;
+        let held: i32 = inv.items.iter().map(|s| s.count).sum();
+        // The result on the cursor and what was left of the inputs.
+        assert_eq!(held, 1 + back, "{kind:?}");
+    }
 }
 
 /// Opens a plugin's menu of `kind` with `items` and hooks that cancel everything (or nothing),

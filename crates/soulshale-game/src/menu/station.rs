@@ -279,7 +279,27 @@ impl ContainerView<'_> {
         self.take_sound("ui.loom.take_result");
     }
 
+    /// What a grindstone at its place gives for a taken result: experience and its sound.
+    pub(super) fn grindstone_reward(&mut self, game_data: Option<&soulshale_gamedata::GameData>) {
+        let pos = self.menu.pos;
+        let mut xp = super::workstation::grindstone_experience(game_data, self);
+        if let Some(hooks) = self.level.hooks_for(crate::hooks::EventKind::BlockExp) {
+            xp = super::crafting::block_exp(&*hooks, self, xp);
+        }
+        let at = crate::block::furnace::center(pos);
+        let cause = crate::output::orb_cause(
+            crate::hooks::codes::xp_orb_reason::GRINDSTONE,
+            0,
+            self.menu.player,
+        );
+        self.level.award_experience_by(at, xp, cause);
+        self.level.level_event(None, 1042, pos, 0);
+    }
+
     fn take_sound(&mut self, sound: &str) {
+        if self.menu.placeless {
+            return;
+        }
         let time = self.level.game_time();
         if self.menu.last_sound != time {
             let pos = self.menu.pos;

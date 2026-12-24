@@ -1,4 +1,4 @@
-abi 1.11
+abi 1.12
 const holder::ENTITY: u32 = 1
 const holder::BLOCK: u32 = 2
 const holder::BLOCK_ENTITY: u32 = 3
@@ -30,7 +30,7 @@ struct SlotContent size=16 align=8
   item: u32 @0
   count: i32 @4
   stack: ItemStack @8
-struct MenuSpec size=104 align=8
+struct MenuSpec size=112 align=8
   size: u32 @0
   menu_type: Str @8
   title: Text @24
@@ -39,6 +39,7 @@ struct MenuSpec size=104 align=8
   bound: Bool @72
   block: BlockPos @76
   offers: Str @88
+  placeless: Bool @104
 struct MerchantMenuInfo size=32 align=8
   size: u32 @0
   entity: Uuid @8

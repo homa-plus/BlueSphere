@@ -96,6 +96,7 @@ fn plugin_transfers_recover_both_worlds_together() {
             bound: 0,
             block: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
             offers: Str::EMPTY,
+            placeless: 0,
         };
         PluginWorld(target, &*frame).open_menu(a, &spec).unwrap();
         assert!(writer.journal().unwrap().independent(0).is_ok());
