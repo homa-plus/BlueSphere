@@ -260,6 +260,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "release_answer",
             "permission_state",
             "taken_commands",
+            "permissions_changed",
         ],
     ),
     (
@@ -552,6 +553,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "unload",
             "unload_now",
             "save_now",
+            "tick_time_left",
             "time",
             "weather",
             "game_rule",

@@ -31,7 +31,7 @@ cleanly, and on Windows a window opened just for the server stays open after a f
 Enter is pressed. In a panel, container or service the jar passes the console on line by line:
 commands and the panel's `stop` reach the server, nothing ever waits for an answer (accept the
 EULA in `eula.txt` or with `SOULSHALE_EULA=true`), and stopping the Java process (SIGTERM,
-Ctrl-C) stops the server cleanly, saving the worlds. The Java process ends with the server's exit
+Ctrl-C) stops the server cleanly, saving the worlds, also when a plugin has the name `/stop`. The Java process ends with the server's exit
 code.
 
 Things to know:

@@ -1,0 +1,17 @@
+// The rules for the JavaScript files (scripts/ci-lint.py): likely mistakes, no style.
+{
+  "plugins": ["eslint", "oxc", "unicorn", "import", "promise"],
+  "env": { "es2024": true, "browser": true, "worker": true, "node": true },
+  "categories": { "correctness": "error" },
+  "rules": {
+    "no-undef": "error",
+    "no-empty": "error",
+    "no-fallthrough": "error",
+    "no-self-compare": "error",
+    "no-unmodified-loop-condition": "error",
+    // Control characters are what those patterns look for.
+    "no-control-regex": "off",
+    // `for (const x of [...list])` is a snapshot: the loop changes the list.
+    "unicorn/no-useless-spread": "off"
+  }
+}

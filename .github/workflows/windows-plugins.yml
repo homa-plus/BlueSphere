@@ -90,7 +90,7 @@ jobs:
           source scripts/env.sh
           fetch_libraries
           compile_java build/classes/reentrancy "$CLASSPATH_LIBS" examples/reentrancy/src
-          cp -r examples/reentrancy/resources/. build/classes/reentrancy/
+          cp -R examples/reentrancy/resources/. build/classes/reentrancy/
           "$JAR" --create --file ../Reentrancy.jar -C build/classes/reentrancy .
       # The Vanilla data the build extracts from Mojang's server jars (#213), from the cache the CI
       # workflow's vanilla-data job keeps, for the Windows build: extracting it there takes about

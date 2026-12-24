@@ -69,6 +69,43 @@ fn input_named(name: &str) -> Option<ContainerInput> {
     })
 }
 
+/// The hand the word at `i` names: `off`, else the main hand.
+fn hand(words: &[&str], i: usize) -> Hand {
+    if words.get(i) == Some(&"off") {
+        Hand::OffHand
+    } else {
+        Hand::MainHand
+    }
+}
+
+/// `!use <x> <y> <z> [face [main|off [yaw pitch]]]`: a right click on the block. With a look the
+/// item is used right after, as by a client that expects nothing of the block.
+fn use_on(conn: &mut Conn, words: &[&str], pos: BlockPos, sequence: &mut i32) -> BotResult<()> {
+    let num = |i: usize| words.get(i).and_then(|w| w.parse::<i32>().ok());
+    conn.queue(&UseItemOn {
+        hand: hand(words, 5),
+        pos,
+        face: num(4).unwrap_or(1),
+        cursor_x: 0.5,
+        cursor_y: 1.0,
+        cursor_z: 0.5,
+        inside: false,
+        world_border_hit: false,
+        sequence: next(sequence),
+    })?;
+    if let (Some(yaw), Some(pitch)) = (num(6), num(7)) {
+        #[allow(clippy::cast_precision_loss, reason = "whole degrees")]
+        let (y_rot, x_rot) = (yaw as f32, pitch as f32);
+        conn.queue(&UseItem {
+            hand: hand(words, 5),
+            sequence: next(sequence),
+            y_rot,
+            x_rot,
+        })?;
+    }
+    Ok(())
+}
+
 /// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`, `!pick <x> <y> <z>`: a
 /// middle click on the block), a click into the menu
 /// `screen` opened last (`!click <slot> [button]`, `!clicks <slot> ...` at once,
@@ -120,17 +157,7 @@ pub(crate) fn say(
         }
         Some("!use") => {
             if let Some(pos) = pos() {
-                conn.queue(&UseItemOn {
-                    hand: Hand::MainHand,
-                    pos,
-                    face: num(4).unwrap_or(1),
-                    cursor_x: 0.5,
-                    cursor_y: 1.0,
-                    cursor_z: 0.5,
-                    inside: false,
-                    world_border_hit: false,
-                    sequence: next(sequence),
-                })?;
+                use_on(conn, &words, pos, sequence)?;
             }
         }
         Some("!slot") => {

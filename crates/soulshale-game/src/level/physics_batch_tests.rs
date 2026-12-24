@@ -26,16 +26,31 @@ type Seen = Vec<(BlockPos, BlockState, BlockState)>;
 type Case<'a> = (&'a str, &'a [(usize, BlockId)], &'a [usize], Option<Write>);
 
 /// The handler of the first event at the first neighbour sets the second one to the block
-/// ([`UPDATE_ORDER`] indices).
+/// ([`UPDATE_ORDER`] indices, [`OWN`] for the changed block).
 type Write = (usize, usize, BlockId);
 
+/// The changed block among the [`UPDATE_ORDER`] indices of a [`Case`].
+const OWN: usize = UPDATE_ORDER.len();
+
+/// How a plugin takes physics events.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Take {
+    Single,
+    /// Batches of neighbours' events.
+    Batch,
+    /// Batches that may end with the event of the changed block itself.
+    BatchOwn,
+}
+
 /// Records every physics event (position, state, source block) and cancels those at
-/// `cancel`; takes batches when `batch`. The first event at `write`'s first position sets the
+/// `cancel`; takes them as `take` says. The first event at `write`'s first position sets the
 /// block at its second.
 struct Recorder {
-    batch: bool,
+    take: Take,
     cancel: Vec<BlockPos>,
     write: Mutex<Option<(BlockPos, BlockPos, BlockId)>>,
+    /// The blocks around [`CENTER`] the handler reads right after its write.
+    read_back: Mutex<Vec<BlockState>>,
     seen: Mutex<Seen>,
     batches: Mutex<Vec<usize>>,
 }
@@ -48,7 +63,9 @@ impl Recorder {
             return false;
         };
         level.note_plugin_write();
-        level.set_block(to, block.default_state(), update::ALL)
+        let written = level.set_block(to, block.default_state(), update::ALL);
+        *self.read_back.lock().unwrap() = around(level);
+        written
     }
 }
 
@@ -82,7 +99,8 @@ impl GameHooks for Recorder {
         source: BlockState,
         entries: &mut [PhysicsEntry],
     ) -> Option<usize> {
-        if !self.batch {
+        let own = entries.last().is_some_and(|e| e.pos == e.source);
+        if self.take == Take::Single || own && self.take == Take::Batch {
             return None;
         }
         assert!(!read_only);
@@ -90,10 +108,16 @@ impl GameHooks for Recorder {
         for (i, e) in entries.iter_mut().enumerate() {
             // The world a handler reads is the one its single event would see.
             assert_eq!(level.block(e.pos), e.state, "{e:?}");
-            assert!(
-                UPDATE_ORDER.iter().any(|&d| e.source.relative(d) == e.pos),
-                "{e:?}"
-            );
+            let source = if e.pos == e.source {
+                level.end_batched_updates();
+                e.state
+            } else {
+                assert!(
+                    UPDATE_ORDER.iter().any(|&d| e.source.relative(d) == e.pos),
+                    "{e:?}"
+                );
+                source
+            };
             self.seen.lock().unwrap().push((e.pos, e.state, source));
             e.cancelled = self.cancel.contains(&e.pos);
             if self.written(level, e.pos) {
@@ -106,6 +130,19 @@ impl GameHooks for Recorder {
 
 const CENTER: BlockPos = BlockPos::new(8, -58, 8);
 
+/// The position of an [`UPDATE_ORDER`] index, [`CENTER`] for [`OWN`].
+fn at(i: usize) -> BlockPos {
+    UPDATE_ORDER.get(i).map_or(CENTER, |&d| CENTER.relative(d))
+}
+
+/// [`CENTER`] and its neighbours.
+fn around(level: &Level) -> Vec<BlockState> {
+    std::iter::once(CENTER)
+        .chain((0..OWN).map(at))
+        .map(|p| level.block(p))
+        .collect()
+}
+
 /// The events, the batch sizes and the world around [`CENTER`] after a redstone block is
 /// placed there with the neighbours `layout` (by [`UPDATE_ORDER`] index) and the events at
 /// the neighbours `cancel` cancelled, a handler making `write`.
@@ -113,16 +150,15 @@ fn run(
     layout: &[(usize, BlockId)],
     cancel: &[usize],
     write: Option<Write>,
-    batch: bool,
+    take: Take,
 ) -> (Seen, Vec<usize>, Vec<BlockState>) {
-    let at = |i: usize| CENTER.relative(UPDATE_ORDER[i]);
     let blocks: Vec<_> = layout.iter().map(|&(i, block)| (at(i), block)).collect();
     let cancel = cancel.iter().map(|&i| at(i)).collect();
     let write = write.map(|(on, to, block)| (at(on), at(to), block));
     let read: Vec<_> = std::iter::once(CENTER)
         .chain((0..UPDATE_ORDER.len()).map(at))
         .collect();
-    run_at(&blocks, cancel, write, batch, &read)
+    run_at(&blocks, cancel, write, take, &read)
 }
 
 /// [`run`] with positions; the world at `read`.
@@ -130,7 +166,7 @@ fn run_at(
     blocks: &[(BlockPos, BlockId)],
     cancel: Vec<BlockPos>,
     write: Option<(BlockPos, BlockPos, BlockId)>,
-    batch: bool,
+    take: Take,
     read: &[BlockPos],
 ) -> (Seen, Vec<usize>, Vec<BlockState>) {
     let mut level = flat_level();
@@ -138,15 +174,17 @@ fn run_at(
         level.set_block(pos, block.default_state(), update::ALL);
     }
     let hooks = Arc::new(Recorder {
-        batch,
+        take,
         cancel,
         write: Mutex::new(write),
+        read_back: Mutex::new(Vec::new()),
         seen: Mutex::new(Vec::new()),
         batches: Mutex::new(Vec::new()),
     });
     level.set_hooks(hooks.clone());
     level.set_block(CENTER, ids::REDSTONE_BLOCK.default_state(), update::ALL);
-    let world = read.iter().map(|&p| level.block(p)).collect();
+    let mut world: Vec<_> = read.iter().map(|&p| level.block(p)).collect();
+    world.append(&mut hooks.read_back.lock().unwrap());
     let seen = hooks.seen.lock().unwrap().clone();
     let batches = hooks.batches.lock().unwrap().clone();
     (seen, batches, world)
@@ -187,15 +225,25 @@ fn batched_physics_events_match_the_single_events() {
             &[],
             Some((3, 0, stone)),
         ),
+        ("own cancelled", &[(1, stone)], &[OWN], None),
+        ("own write", &[(1, stone)], &[], Some((OWN, 3, lamp))),
+        ("own write away", &[], &[], Some((OWN, OWN, stone))),
+        ("own write live", &[(1, lamp)], &[], Some((OWN, 1, stone))),
     ];
     for &(name, layout, cancel, write) in cases {
-        let (single, none, world) = run(layout, cancel, write, false);
-        let (batched, batches, batched_world) = run(layout, cancel, write, true);
+        let (single, none, world) = run(layout, cancel, write, Take::Single);
         assert!(none.is_empty(), "{name}");
-        assert!(!batches.is_empty(), "{name}: no batch");
-        assert!(batches.iter().all(|&n| n >= 2), "{name}: {batches:?}");
-        assert_eq!(batched, single, "{name}: events");
-        assert_eq!(batched_world, world, "{name}: world");
+        for take in [Take::Batch, Take::BatchOwn] {
+            let (batched, batches, batched_world) = run(layout, cancel, write, take);
+            assert!(!batches.is_empty(), "{name}: no batch");
+            assert!(batches.iter().all(|&n| n >= 2), "{name}: {batches:?}");
+            let with_own = batches.contains(&(UPDATE_ORDER.len() + 1));
+            let live = layout.iter().any(|&(_, block)| block == lamp);
+            let ends = live || write.is_some_and(|w| w.0 != OWN);
+            assert!(ends || with_own == (take == Take::BatchOwn), "{name}");
+            assert_eq!(batched, single, "{name}: events");
+            assert_eq!(batched_world, world, "{name}: world");
+        }
         for &(i, block) in layout {
             if block == lamp && write.is_none() {
                 let lit = world[i + 1].flag(LIT);
@@ -230,14 +278,17 @@ fn the_updates_of_a_wire_share_batches() {
         ),
     ];
     for (name, cancel, write) in cases {
-        let (single, _, world) = run_at(&blocks, cancel.clone(), write, false, &read);
-        let (batched, batches, batched_world) = run_at(&blocks, cancel, write, true, &read);
-        assert!(
-            batches.iter().any(|&n| n > UPDATE_ORDER.len()),
-            "{name}: {batches:?}"
-        );
-        assert_eq!(batched, single, "{name}: events");
-        assert_eq!(batched_world, world, "{name}: world");
+        let (single, _, world) = run_at(&blocks, cancel.clone(), write, Take::Single, &read);
+        for take in [Take::Batch, Take::BatchOwn] {
+            let (batched, batches, batched_world) =
+                run_at(&blocks, cancel.clone(), write, take, &read);
+            assert!(
+                batches.iter().any(|&n| n > UPDATE_ORDER.len() + 1),
+                "{name}: {batches:?}"
+            );
+            assert_eq!(batched, single, "{name}: events");
+            assert_eq!(batched_world, world, "{name}: world");
+        }
     }
 }
 
@@ -317,9 +368,10 @@ fn a_changed_block_has_its_own_physics_event() {
         let mut level = flat_level();
         level.set_block(CENTER.relative(east), fence, update::ALL);
         let hooks = Arc::new(Recorder {
-            batch: false,
+            take: Take::Single,
             cancel: if cancelled { vec![CENTER] } else { Vec::new() },
             write: Mutex::new(None),
+            read_back: Mutex::new(Vec::new()),
             seen: Mutex::new(Vec::new()),
             batches: Mutex::new(Vec::new()),
         });

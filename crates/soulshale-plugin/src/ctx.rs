@@ -70,8 +70,7 @@ impl Ctx<'_> {
     /// plugin `Command::<Self, Concurrent>::literal(..)`.
     ///
     /// The name of a server command gets the plugin's one; the server's stays as
-    /// `minecraft:<name>`. Those that run the server, such as `stop` and `op`, it may keep. A name
-    /// another plugin has stays with that plugin, without an error;
+    /// `minecraft:<name>`. A name another plugin has stays with that plugin, without an error;
     /// this command takes it once the other one is removed.
     ///
     /// # Errors

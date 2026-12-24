@@ -231,6 +231,20 @@ with `cargo xtask ab`. An optional second machine, `SOULSHALE_NIGHTLY_HOST`, par
 outside its reserved window. Set `SOULSHALE_AB_NOISE` and `SOULSHALE_NIGHTLY_NOISE` to
 describe the measured spread of repeated runs of the same binary on each machine.
 
+`cargo xtask ab <A> <B> --rounds 3 -- loadtest <args>` also compares RAM. Both servers use the
+allocator of the published builds (feature `release-allocator`: jemalloc on x86-64), and the
+summary names it. Runs load different amounts of chunks by chance, so its section "RAM at equal
+loaded chunks" shows the change three ways, each with its 95 % interval:
+
+| Column | Meaning |
+|---|---|
+| as measured | RSS of B against A, whatever the runs had loaded |
+| at equal chunk data | The same with the MiB of loaded chunk data taken out (analysis of covariance); usually the most exact from three rounds on, wide with two |
+| at equal chunk count | The same with the number of loaded chunks taken out; for changes to how chunks are stored, which the column before leaves out |
+
+RAM in summaries without the line "allocator" was measured with glibc's allocator. It is not
+comparable with newer numbers, nor with a release.
+
 ## Benchmarks
 
 Remote benchmarks require an SSH host set by `SOULSHALE_BENCH_HOST` with the
@@ -784,7 +798,9 @@ Guards against the mistakes that slip past both checks:
 - `scripts/ci-lint.py` (quick check and the format job): actionlint over the workflows, `rustup
   toolchain install --component` without a toolchain name (rustup then ignores the component;
   use `rustup component add`) and keys Cargo ignores in a `Cargo.toml` (a dependency line a
-  merge moved into a `[[bench]]` table).
+  merge moved into a `[[bench]]` table). It also lints the scripts, for likely mistakes and not
+  for style: Python with ruff (`ruff.toml`), JavaScript with oxlint (`.oxlintrc.json`) and shell
+  with shellcheck. The linters are pinned in the script and downloaded on first use.
 - The train check (`scripts/train-check.sh`) checks what ci.yml
   checks, in four parallel lanes with target directories of their own: the tests, doc tests,
   benchmark smoke runs and the Vanilla light worlds; the quick check over the whole workspace

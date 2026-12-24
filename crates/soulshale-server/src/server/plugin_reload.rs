@@ -109,7 +109,11 @@ impl Server {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(commands);
         for player in self.global.roster.players.snapshot() {
-            crate::commands::permissions_changed(&self.global.parts(), &*self.frame, player.uuid.0);
+            crate::commands::listed_permissions_changed(
+                &self.global.parts(),
+                &*self.frame,
+                &player,
+            );
         }
     }
 }

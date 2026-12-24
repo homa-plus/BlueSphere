@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use soulshale_abi::interop::interop_status;
 use soulshale_abi::{Status, status};
 
 /// Why a call failed: what the host answered, with its message when it gave one.
@@ -37,6 +38,12 @@ pub enum ErrorCode {
     Limit,
     /// Refused.
     Denied,
+    /// A function of another plugin did not run: its plugin is in a call that waits for this one, or
+    /// it cannot run here ([`crate::calls`]).
+    Busy,
+    /// A function of another plugin failed in the middle or did not answer: what it was asked to do
+    /// may have happened. Calling it again may do it twice ([`crate::calls`]).
+    Unclear,
     /// A status code this SDK does not know.
     Unknown(Status),
 }
@@ -56,6 +63,8 @@ impl ErrorCode {
             status::NOT_LOADED => ErrorCode::NotLoaded,
             status::LIMIT => ErrorCode::Limit,
             status::DENIED => ErrorCode::Denied,
+            interop_status::BUSY => ErrorCode::Busy,
+            interop_status::UNCLEAR => ErrorCode::Unclear,
             other => ErrorCode::Unknown(other),
         }
     }
@@ -74,6 +83,8 @@ impl ErrorCode {
             ErrorCode::NotLoaded => status::NOT_LOADED,
             ErrorCode::Limit => status::LIMIT,
             ErrorCode::Denied => status::DENIED,
+            ErrorCode::Busy => interop_status::BUSY,
+            ErrorCode::Unclear => interop_status::UNCLEAR,
             ErrorCode::Unknown(code) => code,
         }
     }

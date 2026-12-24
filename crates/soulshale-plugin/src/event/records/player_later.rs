@@ -698,7 +698,8 @@ impl<'a> PermissionsEvent<'a> {
         self.raw.player
     }
 
-    ///  The node that changed.
+    ///  The node that changed. Since 1.69 empty when any node may have changed
+    ///  (`permission_change::ANNOUNCED`).
     pub fn node(&self) -> &'a str {
         self.lent.str(self.raw.node)
     }

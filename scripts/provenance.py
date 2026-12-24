@@ -21,7 +21,9 @@
       With --changed only the files changed since BASE (default: the merge base with origin/dev,
       else origin/main) are read, and only runs that touch a changed line count: seconds, before
       a change lands. It updates references older than a week, and it checks nothing on a machine
-      without the cache, which the first run without --changed makes.
+      without the cache, which the first run without --changed makes. PROVENANCE_FETCH=1 is for a
+      machine that must not check less than others: the cache is made here too, and a reference
+      that cannot be obtained ends the check with exit status 75.
 
 Both read the policy `provenance.toml` of the scanned repository: allowed licences per path,
 generated files, the reference projects and the accepted findings, each with its reason. A
@@ -328,11 +330,12 @@ def update_ref(root, ref, cache):
     net = ["git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"]
     if not dest.exists():
         print(f"cloning {ref['name']} ...", flush=True)
-        if subprocess.run([*net, "clone", "-q", "--depth", "1", ref["url"], str(dest)]).returncode:
+        if subprocess.run([*net, "clone", "-q", "--depth", "1", ref["url"], str(dest)],
+                          check=False).returncode:
             print(f"warning: {ref['name']} not obtainable, skipped")
         return
     if subprocess.run([*net, "-C", str(dest), "fetch", "-q", "--depth", "1", "origin",
-                       "HEAD"]).returncode:
+                       "HEAD"], check=False).returncode:
         print(f"warning: {ref['name']} not updated, its last state is used")
         return
     git(dest, "reset", "-q", "--hard", "FETCH_HEAD")
@@ -367,7 +370,7 @@ def write_index(path, src, k, modulo, pool):
     files, found = [], []
     names = sorted(source_files(src))
     for name, (_, fps) in zip(names, pool.map(ref_job, [(str(src / n), k, modulo) for n in names],
-                                         chunksize=64)):
+                                         chunksize=64), strict=True):
         found.extend((h, len(files), i) for h, i in fps)
         files.append(name)
     found.sort()
@@ -431,9 +434,13 @@ def ref_indexes(root, policy, cache, extra, max_age):
             updated = True
             if not old:
                 with concurrent.futures.ProcessPoolExecutor() as pool:
-                    for name, src, path in unread:
+                    for _, src, path in unread:
                         if not path.exists():
                             write_index(path, src, k, modulo, pool)
+        missing = [n for n, s in states.items() if not s]
+        if missing and os.environ.get("PROVENANCE_FETCH") == "1":
+            print(f"!! provenance clones: NOT CHECKED against {', '.join(missing)}: not obtainable")
+            sys.exit(75)
         for _, _, path in refs:
             os.utime(path)
         # Indexes nobody used for a week.
@@ -610,7 +617,7 @@ def main():
         if not changed:
             print("provenance clones: no source file changed")
             return 0
-        if not args.cache.exists():
+        if not args.cache.exists() and os.environ.get("PROVENANCE_FETCH") != "1":
             print(f"provenance clones: NOT CHECKED, no reference sources in {args.cache} "
                   "(`scripts/provenance.py clones` downloads them)")
             return 0

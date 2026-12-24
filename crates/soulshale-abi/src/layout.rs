@@ -204,10 +204,7 @@ pub fn render(abi: &Abi) -> String {
                 .iter()
                 .map(|p| format!("{}:{}", p.name, normalize(p.ty)))
                 .collect();
-            let result = f
-                .result
-                .map(|r| format!("->{}", normalize(r)))
-                .unwrap_or_default();
+            let result = f.result.map_or_default(|r| format!("->{}", normalize(r)));
             let _ = writeln!(
                 out,
                 "  {}({}){} [{}] @{}",

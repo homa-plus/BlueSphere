@@ -1173,7 +1173,8 @@ impl<'a> PhysicsBatchEvent<'a> {
         self.raw.world
     }
 
-    ///  The state of the block that changed (the `source_state` of every entry).
+    ///  The state of the block that changed (the `source_state` of every entry, but of the
+    ///  event about that block itself).
     pub fn source_state(&self) -> abi::BlockState {
         self.raw.source_state
     }
@@ -1199,5 +1200,12 @@ impl<'a> PhysicsBatchEvent<'a> {
     ///  0.
     pub fn reserved(&self) -> u32 {
         self.raw.reserved
+    }
+
+    ///  Since 1.69. Null unless the last entry is the event about the changed block itself
+    ///  (`subscribe_flag::BATCH_OWN`): the
+    ///  handler writes 1 there before it delivers that entry; valid only during the call.
+    pub fn set_own(&mut self, value: u32) {
+        self.lent.set_number(self.raw.own, value);
     }
 }

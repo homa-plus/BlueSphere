@@ -1,0 +1,6 @@
+# Exceptions of actionlint (scripts/ci-lint.py).
+paths:
+  .github/workflows/release-retry.yml:
+    ignore:
+      # gh writes the few lines of the annotations at once, before grep can end.
+      - 'SC2337:'

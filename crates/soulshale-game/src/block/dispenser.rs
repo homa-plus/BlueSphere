@@ -1125,7 +1125,9 @@ pub fn container_signal(
 
 mod bucket;
 use bucket::{empty_bucket_contents, place_powder_snow, play_empty_sound};
-pub(crate) use bucket::{empty_bucket_contents_by, is_liquid_container, pickup_block};
+pub(crate) use bucket::{
+    empty_bucket_contents_by, emptying_target, is_liquid_container, pickup_block,
+};
 mod arms;
 mod equipment;
 mod hooked;

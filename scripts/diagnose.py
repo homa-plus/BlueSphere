@@ -113,7 +113,7 @@ def diagnose(args):
         failed = False
         for i, command in enumerate(commands):
             print(shlex.join(['cargo', 'xtask', *command]), flush=True)
-            result = sp.run(['cargo', 'xtask', *command], cwd=checkout, env=env)
+            result = sp.run(['cargo', 'xtask', *command], cwd=checkout, env=env, check=False)
             failed |= result.returncode != 0
             if command[:2] == ['bench', step] and not result.returncode:
                 files = list((checkout / 'target/bench').glob('*/results.json'))
@@ -122,7 +122,7 @@ def diagnose(args):
                 if '--limits' in command:
                     cmd += ['--baseline', 'benchmarks/1c1g/results-1c1g.json',
                             '--history', 'benchmarks/1c1g/history-1c1g.json']
-                failed |= sp.run(cmd, cwd=checkout, env=env).returncode != 0
+                failed |= sp.run(cmd, cwd=checkout, env=env, check=False).returncode != 0
             for name in ('worldgen-sweep', 'light-sweep', 'parity-fuzz', step, 'bench', 'loadtest'):
                 report = checkout / 'target' / name
                 if report.is_dir():

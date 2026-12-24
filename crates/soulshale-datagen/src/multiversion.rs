@@ -147,26 +147,20 @@ impl Facts {
                     .and_then(|v| usize::try_from(v).ok())
                     .ok_or_else(|| format!("blocks.json: {k} missing"))
             };
-            let properties = b["properties"]
-                .as_array()
-                .map(|ps| {
-                    ps.iter()
-                        .map(|p| {
-                            (
-                                p["name"].as_str().unwrap_or_default().to_owned(),
-                                p["values"]
-                                    .as_array()
-                                    .map(|vs| {
-                                        vs.iter()
-                                            .map(|v| v.as_str().unwrap_or_default().to_owned())
-                                            .collect()
-                                    })
-                                    .unwrap_or_default(),
-                            )
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+            let properties = b["properties"].as_array().map_or_default(|ps| {
+                ps.iter()
+                    .map(|p| {
+                        (
+                            p["name"].as_str().unwrap_or_default().to_owned(),
+                            p["values"].as_array().map_or_default(|vs| {
+                                vs.iter()
+                                    .map(|v| v.as_str().unwrap_or_default().to_owned())
+                                    .collect()
+                            }),
+                        )
+                    })
+                    .collect()
+            });
             blocks.push(Block {
                 name: b["name"].as_str().unwrap_or_default().to_owned(),
                 first_state: usize_of("first_state")?,
@@ -228,12 +222,11 @@ impl Facts {
     fn entries(&self, registry: &str) -> Vec<String> {
         self.registries[registry]["entries"]
             .as_array()
-            .map(|a| {
+            .map_or_default(|a| {
                 a.iter()
                     .map(|e| e.as_str().unwrap_or_default().to_owned())
                     .collect()
             })
-            .unwrap_or_default()
     }
 }
 
@@ -473,14 +466,11 @@ fn packet_tables(o: &mut String, old: &Facts, new: &Facts) {
         ("play", "serverbound"),
     ] {
         let names = |f: &Facts| -> Vec<String> {
-            f.packets[state][dir]
-                .as_array()
-                .map(|a| {
-                    a.iter()
-                        .map(|e| e.as_str().unwrap_or_default().to_owned())
-                        .collect()
-                })
-                .unwrap_or_default()
+            f.packets[state][dir].as_array().map_or_default(|a| {
+                a.iter()
+                    .map(|e| e.as_str().unwrap_or_default().to_owned())
+                    .collect()
+            })
         };
         let (o_names, n_names) = (names(old), names(new));
         let remap = remap_by_name(&o_names, &n_names, |_| None);
@@ -946,14 +936,11 @@ fn entity_data(
         return false;
     };
     let names = |v: &Value| -> Vec<String> {
-        v["serializers"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .map(|s| s.as_str().unwrap_or_default().to_owned())
-                    .collect()
-            })
-            .unwrap_or_default()
+        v["serializers"].as_array().map_or_default(|a| {
+            a.iter()
+                .map(|s| s.as_str().unwrap_or_default().to_owned())
+                .collect()
+        })
     };
     let (os, ns) = (names(od), names(nd));
     for (side, list) in [("OLD", &os), ("NEW", &ns)] {
@@ -978,23 +965,20 @@ fn entity_data(
             None => ot.iter().find(|n| *n == name),
         };
         let items = |d: &Value, t: &str| -> Vec<(u64, String, String)> {
-            d["types"][t]
-                .as_array()
-                .map(|a| {
-                    a.iter()
-                        .map(|it| {
-                            (
-                                it[0].as_u64().unwrap_or(0),
-                                it[1].as_str().unwrap_or_default().to_owned(),
-                                it[2].as_str().unwrap_or_default().to_owned(),
-                            )
-                        })
-                        .collect()
-                })
-                .unwrap_or_default()
+            d["types"][t].as_array().map_or_default(|a| {
+                a.iter()
+                    .map(|it| {
+                        (
+                            it[0].as_u64().unwrap_or(0),
+                            it[1].as_str().unwrap_or_default().to_owned(),
+                            it[2].as_str().unwrap_or_default().to_owned(),
+                        )
+                    })
+                    .collect()
+            })
         };
         let new_items = items(nd, name);
-        let old_items = old_type.map(|t| items(od, t)).unwrap_or_default();
+        let old_items = old_type.map_or_default(|t| items(od, t));
         let len = new_items.iter().map(|it| it.0 + 1).max().unwrap_or(0);
         let mut map = vec!["u16::MAX".to_owned(); usize::try_from(len).unwrap_or(0)];
         for (index, serializer, field) in &new_items {

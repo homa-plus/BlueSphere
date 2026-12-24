@@ -27,11 +27,13 @@ type Read = (
 );
 
 static READ: Mutex<Option<Read>> = Mutex::new(None);
+/// The blocks the plugin's handler was told are placed.
+static PLACED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 struct Reader;
 
 impl ConcurrentPlugin for Reader {
-    fn load(_: &mut Load<Self, Concurrent>) -> Result<Self> {
+    fn load(load: &mut Load<Self, Concurrent>) -> Result<Self> {
         let log = BlockState::parse("oak_log[axis=x]")?;
         raw::data::block_state_info(log.0)?;
         raw::data::entity_type(Key::of("minecraft:pig")?.raw())?;
@@ -46,6 +48,14 @@ impl ConcurrentPlugin for Reader {
             server_rule("plugins.enabled")?,
         );
         *READ.lock().unwrap_or_else(PoisonError::into_inner) = Some(read);
+        load.on::<event::BlockPlace>().handle(|_, _, e| {
+            let state = BlockState(e.state()).text()?;
+            PLACED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(state);
+            Ok(())
+        })?;
         // What needs the running server still says so.
         match server::motd() {
             Err(e) if e.code() == ErrorCode::WrongPhase => Ok(Self),
@@ -107,9 +117,10 @@ extern "C" fn entry() -> *const soulshale_plugin::abi::PluginInfo {
     soulshale_plugin::__private::info::<soulshale_plugin::__private::AsConcurrent<Reader>>()
 }
 
-/// A plugin reads in `load`, before the server runs, what does not depend on it.
+/// A plugin reads in `load`, before the server runs, what does not depend on it, and the events
+/// tell it the state of a block the server gives as text.
 #[test]
-fn plugins_read_constants_in_load() {
+fn plugins_and_events_read_constants() {
     let dir = std::env::temp_dir().join(format!("soulshale-constants-{}", std::process::id()));
     let mut config = soulshale_config::Config::peek(&dir).expect("the defaults");
     config.server.plugins.enabled = false;
@@ -127,4 +138,13 @@ fn plugins_read_constants_in_load() {
     assert_eq!(log, "minecraft:oak_log[axis=x]");
     assert_eq!(pearls, 16);
     assert_eq!(enabled, "false");
+    host.enable_all(&mut soulshale_plugin_host::NoWorlds);
+    let facts = soulshale_plugin_host::PlaceFacts {
+        against: [1, 63, 2],
+        hand: 0,
+        item: "",
+    };
+    let pos = [1, 64, 2];
+    assert!(host.block_change(None, Some(&facts), 0, 7, pos, "minecraft:stone"));
+    assert_eq!(*PLACED.lock().expect("heard"), ["minecraft:stone"]);
 }
