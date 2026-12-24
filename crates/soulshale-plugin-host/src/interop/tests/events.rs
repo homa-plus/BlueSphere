@@ -30,7 +30,12 @@ unsafe extern "C" fn hears(user: *mut c_void, _ctx: abi::Ctx, header: *mut Event
     status::OK
 }
 
-fn listen(host: &PluginHost, plugin: &Arc<Plugin>, kind: u32, flags: u32) -> Shared<String> {
+pub(super) fn listen(
+    host: &PluginHost,
+    plugin: &Arc<Plugin>,
+    kind: u32,
+    flags: u32,
+) -> Shared<String> {
     let list = Shared::<String>::default();
     let spec = SubscribeSpec {
         size: size_of::<SubscribeSpec>(),

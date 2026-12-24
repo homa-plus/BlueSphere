@@ -443,7 +443,7 @@ they use the table. List `depends` or `soft-depends` in `plugin.toml` so the pro
 ### Functions other plugins call
 
 A C table only works between native plugins, and only as long as its provider stays loaded.
-`soulshale.interop` 1.0 connects plugins of every kind, native, WebAssembly and Java, and either
+`soulshale.interop` connects plugins of every kind, native, WebAssembly and Java, and either
 side can be turned off or reloaded at any time. With an SDK, use its safe API:
 [Functions other plugins call](plugins-calls.md). This is the C ABI all of them build on; its rules:
 
@@ -460,6 +460,10 @@ side can be turned off or reloaded at any time. With an SDK, use its safe API:
   function did not run. `BUSY` is the answer to two plugins that wait for each other. `UNCLEAR` says
   that the function failed in the middle or its plugin went away: what it was asked to do may have
   happened, so do not simply try again. The server never repeats a call.
+- **`NO_WAIT`** (interop 1.1, `CallRequest.flags`) is for a thread that a callback of your plugin
+  waits for. The server cannot see that wait. With the flag, a `call` ends with `BUSY` when a plugin
+  it needs is at work on another thread. The calls and published events the function makes on this
+  thread follow the same rule, and the function sees the flag in `FunctionCall.flags`.
 - The provider learns from the server who calls; no plugin can pretend to be another one.
 - Each function is **open** or **restricted**. It matters for plugins in a sandbox (WebAssembly):
   a restricted function needs the right `plugins.call.<id>`, and so does every function of

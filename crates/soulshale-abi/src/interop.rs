@@ -17,6 +17,13 @@
 //! `NOT_FOUND`, `LIMIT`, `INVALID_ARGUMENT` or `WRONG_PHASE` only when it did nothing, and
 //! [`status::ERROR`] otherwise. The host never makes a call twice.
 //!
+//! # A thread somebody waits for
+//!
+//! The host refuses a `call` that would wait for itself, as far as it sees who waits for whom. It
+//! does not see a thread that waits inside a plugin (it joins another thread or waits for a
+//! future) while it holds a serialized plugin's lock. When the thread it waits for calls a
+//! function that needs this lock, both wait forever. Such a call says [`call_flag::NO_WAIT`].
+//!
 //! # No handles across the boundary
 //!
 //! Handles of item stacks, containers, worlds and the like mean nothing to another plugin; they
@@ -86,11 +93,19 @@ decl! {
             /// every other one ends with [`interop_status::BUSY`].
             CONCURRENT = 2,
         }
-        /// Flags of a call ([`FunctionCall::flags`]).
+        /// Flags of a call ([`FunctionCall::flags`], [`CallRequest::flags`]).
         pub mod call_flag: u32 {
             /// It was made with `call_later`: the function may answer later
             /// ([`interop_status::PENDING`]).
             LATER = 1,
+            /// Since 1.1. It never waits for a plugin: when another thread is in a `serialized`
+            /// plugin whose function it needs, it ends with [`interop_status::BUSY`] and the
+            /// function did not run. That also holds for every `call` made on this thread while
+            /// the function runs, whichever plugin makes it, and for `events.publish` and
+            /// `events.fire` there (`BUSY`: nobody heard the event). The function gets the flag
+            /// too: it must not wait for other threads either, which the host cannot see to.
+            /// `call_later` never waits and ignores it.
+            NO_WAIT = 2,
         }
         /// The kinds of plugins.
         pub mod plugin_kind: u32 {
@@ -184,6 +199,8 @@ decl! {
             pub function: u64,
             /// The request, copied by `call_later`.
             pub data: Bytes,
+            /// Since 1.1. For `call`: [`call_flag::NO_WAIT`] or 0.
+            pub flags: u32,
         }
         /// Who takes the answer to a `call_later`.
         pub struct ReplySpec {
@@ -252,7 +269,7 @@ interface! {
     ///
     /// [`event::PLUGIN_API_ADDED`]: crate::events::event::PLUGIN_API_ADDED
     /// [`event::PLUGIN_API_REMOVED`]: crate::events::event::PLUGIN_API_REMOVED
-    pub interface Interop = "soulshale.interop" (1, 0), export soulshale_interop {
+    pub interface Interop = "soulshale.interop" (1, 1), export soulshale_interop {
         /// Offers an API, in `load` or while the plugin is enabled, from any thread; writes its
         /// handle. It replaces the plugin's earlier one of the same name and major version,
         /// whose functions are then found anew.
@@ -270,7 +287,8 @@ interface! {
         fn find(plugin: PluginId, api: Str, major: u32, minor: u32, function: Str) -> u64 [host];
         /// Calls a function on this thread and writes its answer. `ctx` is the context of the
         /// running callback (what it owns, the function may touch; the caller's lock of a
-        /// `serialized` plugin stays held), or null outside every callback.
+        /// `serialized` plugin stays held), or null outside every callback. Since 1.1 it does not
+        /// wait for a plugin with [`call_flag::NO_WAIT`].
         fn call(plugin: PluginId, ctx: Ctx, request: In<CallRequest>) -> Bytes [host];
         /// Calls a function as a task of its provider and writes the number of the call. Nobody
         /// waits and no lock is held meanwhile. The reply runs exactly once, at the latest

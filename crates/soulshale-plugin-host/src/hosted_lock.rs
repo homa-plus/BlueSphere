@@ -81,6 +81,13 @@ pub(crate) unsafe fn wait(plugin: &Plugin, lock: &HostedLock) -> Result<u32> {
     let holder = unsafe { &*lock.holder.cast::<AtomicU64>() };
     // SAFETY: the plugin's function with its data.
     let try_lock = || unsafe { (lock.try_lock)(lock.user) } != 0;
+    if crate::no_wait::active() {
+        return Ok(if try_lock() {
+            lock_wait::TAKEN
+        } else {
+            lock_wait::REFUSED
+        });
+    }
     // The worlds this thread opened stay its own: the holder may use the callback's.
     let _back = soulshale_handover::back();
     let _waiting = Waiting::new(lock.holder.addr());

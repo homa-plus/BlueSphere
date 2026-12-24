@@ -46,7 +46,8 @@ decl! {
             RAN = 1,
             /// The lock never comes free while this thread waits: its holder waits for this
             /// thread, and `call` cannot run there. The call has to fail. A handler that
-            /// protects something cancels its event.
+            /// protects something cancels its event. Also when another thread has it and this
+            /// one is in a call that must not wait (`call_flag::NO_WAIT` of `soulshale.interop`).
             REFUSED = 2,
         }
     }
