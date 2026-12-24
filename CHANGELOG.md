@@ -373,6 +373,16 @@ version shows its section.
   and other block entities, also of those placed a moment ago. Before, they were as of the last save.
   A chunk that has just unloaded is captured with its last changes too. This also applies to Java
   plugins that read chunks through `ChunkMap.read`, for example map plugins.
+- Native plugins read the blocks, biomes and block entities of a captured chunk directly, as often as
+  they like and on any thread (`ChunkCapture::read`, plugin ABI `soulshale.chunks` 1.7). That
+  is much faster than its NBT, for example for map plugins and undo. Captures a plugin did not free
+  no longer stay in memory after it is disabled. More in
+  [Reading chunks on other threads](docs/plugins-worlds.md#reading-chunks-on-other-threads).
+- World editing plugins can ask protection plugins about a whole area at once, off the tick, and learn
+  which blocks in it are protected (`services::may_area`, plugin ABI `soulshale.services` 1.2). A
+  protection plugin answers it quickly with `services::register_area_protection`. One that does not,
+  for example WorldGuard through the Open Bukkit Layer, is asked block by block as before. More in
+  [Protection of areas](docs/plugins-providers.md#protection-of-areas).
 - Plugins place large structure templates in parts, so the world no longer has to wait for the whole
   template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
   same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
@@ -411,6 +421,13 @@ version shows its section.
   takes nothing (`PrepareItemEnchantEvent`, `EnchantItemEvent`, `PlayerPurchaseEvent` and the others
   for Bukkit plugins, as on Paper). `EnchantPrepare` also fires for an item that cannot be enchanted
   again, already cancelled.
+- Lectern menus a plugin opens over its own container ask before the book is taken or the page is
+  turned (`LecternTake`, `LecternPage`); cancelled, the book stays.
+- Plugins can show the screen of any workstation or a beacon over their own container
+  (`open_menu` with a `container`): the slots only keep what is put in. Before, no menu opened. Bukkit
+  plugins get this with the next Open Bukkit Layer, for example with
+  `createInventory(null, InventoryType.ENCHANTING)`. Items a player puts in stay in the plugin's
+  inventory; Paper loses them in some of these menus.
 - An enchanting table that a plugin fills shows the offers of the player's own enchantment seed, and
   `EnchantmentView.setEnchantmentSeed` works. The bookshelves, sounds and grindstone experience of a
   plugin's workstation are those of the player's place instead of the block 0 0 0.

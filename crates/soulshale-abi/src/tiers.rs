@@ -80,6 +80,7 @@ const EXTENSION_FUNCTIONS: &[(&str, &[&str])] = &[
             "capture",
             "capture_nbt",
             "capture_queued",
+            "capture_read",
             "release_capture",
             "read_queued",
             "write_queued",

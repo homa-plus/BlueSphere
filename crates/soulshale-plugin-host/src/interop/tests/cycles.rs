@@ -54,8 +54,8 @@ fn a_circle_on_one_thread_ends_busy_unless_the_function_nests() {
 }
 
 /// Serialized plugins on threads of their own, each in a callback that calls the next one: the
-/// call that closes the circle ends busy without having run, and so may the others that are in
-/// it at that moment. Functions that nest all run.
+/// circle ends with one call that is busy without having run, and all the others run. Functions
+/// that nest all run.
 #[test]
 fn a_circle_over_threads_ends_and_every_answer_tells_whether_it_ran() {
     for n in [2, 3] {
@@ -99,7 +99,7 @@ fn a_circle_over_threads_ends_and_every_answer_tells_whether_it_ran() {
                 if flags == NESTED {
                     assert_eq!(ran as usize, n);
                 } else {
-                    assert!((ran as usize) < n, "the circle ends");
+                    assert_eq!(ran as usize, n - 1, "one call makes way for the others");
                 }
             }
         }

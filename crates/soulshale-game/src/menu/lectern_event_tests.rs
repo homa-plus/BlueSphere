@@ -126,6 +126,48 @@ fn a_taken_book_is_there_once_whatever_the_handlers_do() {
     assert_eq!(books(&level, &[&inv], "written_book"), (0, 1, 0));
 }
 
+/// The same over a plugin's container: the event asks before the book goes, and two readers of
+/// one container get one book.
+#[test]
+fn a_plugins_lectern_asks_before_the_book_goes() {
+    for cancel in [false, true] {
+        let take: fn(&mut Level, &mut Event) = if cancel {
+            |_, ev| ev.cancelled = true
+        } else {
+            |_, _| {}
+        };
+        let mut level = lectern(On(EventKind::LecternTake, take));
+        let mode = soulshale_config::GameMode::Survival;
+        let store = super::SharedContainer::new(1);
+        store.set(0, book(3));
+        let readers = [0, 1]
+            .map(|_| crate::block::spawner_tests::add_player(&mut level, Vec3::default(), mode));
+        for id in readers {
+            let title = soulshale_protocol::text::Component::text("plugin");
+            super::open_shared(&mut level, id, MenuKind::Lectern, title, &store).expect("open");
+        }
+        let mut players = level.entities.lend_players();
+        let mut got = Vec::new();
+        for id in readers {
+            let row = level.entities.player_row(id).expect("row");
+            let inv = &mut players.get_mut(row).expect("reader").inventory;
+            assert!(press(&mut level, inv, 2) || got == [1]);
+            press(&mut level, inv, 3);
+            got.push(inv.items.iter().map(|s| s.count).sum::<i32>());
+        }
+        level.entities.restore_players(players);
+        let left = store.get(0).expect("slot").count;
+        assert_eq!(
+            (got, left),
+            if cancel {
+                (vec![0, 0], 1)
+            } else {
+                (vec![1, 0], 0)
+            }
+        );
+    }
+}
+
 #[test]
 fn two_readers_get_one_book() {
     let mut level = lectern(On(EventKind::LecternTake, |_, _| {}));

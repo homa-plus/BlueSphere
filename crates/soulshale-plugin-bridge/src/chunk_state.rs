@@ -6,15 +6,19 @@
 )]
 
 use super::ReadWorld;
+use std::sync::{Arc, OnceLock};
+
 use soulshale_abi::{chunks::chunk_state, status};
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
+use soulshale_chunk::{ChunkStatus, ProtoChunk};
 use soulshale_game::level::{FORCED_TICKET_LEVEL, Level};
+use soulshale_plugin_host::api::chunks::{ChunkCaptured, ChunkRead};
 use soulshale_world::chunks::{
-    BLOCK_TICKING_LEVEL, Chunks, ENTITY_TICKING_LEVEL, TicketId, Visibility,
+    BLOCK_TICKING_LEVEL, ChunkCapture, Chunks, ENTITY_TICKING_LEVEL, TicketId, Visibility,
 };
 
-use super::PluginWorld;
+use super::{PluginWorld, chunk_batch};
 
 type Result<T> = std::result::Result<T, i32>;
 
@@ -35,17 +39,16 @@ pub(super) fn chunk_state(w: &impl ReadWorld, x: i32, z: i32) -> Result<u32> {
 }
 
 /// A chunk captured for a plugin's reader on another thread (`chunk_capture`).
-pub(super) fn chunk_capture(
-    w: &impl ReadWorld,
-    x: i32,
-    z: i32,
-) -> Result<Box<dyn soulshale_plugin_host::api::chunks::ChunkCaptured>> {
-    Ok(Box::new(Captured::of(w.level()?, ChunkPos::new(x, z))))
+pub(super) fn chunk_capture(w: &impl ReadWorld, x: i32, z: i32) -> Result<Arc<dyn ChunkCaptured>> {
+    Ok(Arc::new(Captured::of(w.level()?, ChunkPos::new(x, z))))
 }
 
 /// A captured chunk and its world's names and ids (for Vanilla's chunk NBT).
 struct Captured {
-    capture: soulshale_world::chunks::ChunkCapture,
+    capture: ChunkCapture,
+    /// The record of a [`ChunkCapture::Stored`] once it was read, so every read of the capture
+    /// sees the same chunk; `None` in it for one that was never generated.
+    record: OnceLock<Option<Arc<ProtoChunk>>>,
     info: soulshale_chunk::slots::WorldInfo,
 }
 
@@ -53,30 +56,89 @@ impl Captured {
     fn of(level: &Level, pos: ChunkPos) -> Self {
         Captured {
             capture: level.capture_for_reader(pos),
+            record: OnceLock::new(),
             info: level.chunks.info().clone(),
         }
     }
+
+    /// The record of a stored chunk, read from `store` at the first call; a failed read is
+    /// tried again at the next one.
+    fn record(
+        &self,
+        store: &dyn soulshale_chunk::slots::ChunkStore,
+        codec: &dyn soulshale_chunk::slots::ChunkCodec,
+        dimension: soulshale_chunk::slots::DimensionId,
+        pos: ChunkPos,
+    ) -> Result<Option<&Arc<ProtoChunk>>> {
+        if let Some(record) = self.record.get() {
+            return Ok(record.as_ref());
+        }
+        let record = match soulshale_storage::blocking::load(store, codec, dimension, &[pos]).pop()
+        {
+            Some(Ok(record)) => record.map(Arc::new),
+            None => return Err(status::ERROR),
+            Some(Err(e)) => {
+                log::warn!("A plugin's chunk read of {}, {} failed: {e}", pos.x, pos.z);
+                return Err(status::ERROR);
+            }
+        };
+        // Two threads may read it at once; the first one's record counts for both.
+        Ok(self.record.get_or_init(|| record).as_ref())
+    }
 }
 
-impl soulshale_plugin_host::api::chunks::ChunkCaptured for Captured {
-    fn nbt(self: Box<Self>) -> Result<Option<Vec<u8>>> {
-        use soulshale_world::chunks::ChunkCapture;
-        let chunk = match self.capture {
-            ChunkCapture::Live(live) => live.into_chunk(),
+impl ChunkCaptured for Captured {
+    fn read(&self, read: &mut ChunkRead<'_>, may_wait: bool) -> Result<()> {
+        let (chunk, block_entities) = match &self.capture {
+            ChunkCapture::Live(live) => {
+                // The first call saves them all: only when they are wanted.
+                let list = if read.block_entities.is_some() {
+                    live.block_entities()
+                } else {
+                    &[]
+                };
+                (live.chunk(), list)
+            }
             ChunkCapture::Stored {
                 store,
                 codec,
                 dimension,
                 pos,
-            } => match soulshale_storage::blocking::load(&*store, &*codec, dimension, &[pos]).pop()
-            {
-                Some(Ok(Some(chunk))) => std::sync::Arc::new(chunk),
-                Some(Ok(None)) => return Ok(None),
-                None => return Err(status::ERROR),
-                Some(Err(e)) => {
-                    log::warn!("A plugin's chunk read of {}, {} failed: {e}", pos.x, pos.z);
-                    return Err(status::ERROR);
+            } => {
+                if !may_wait && self.record.get().is_none() {
+                    return Err(status::WRONG_OWNER);
                 }
+                let chunk = self
+                    .record(&**store, &**codec, *dimension, *pos)?
+                    .filter(|chunk| chunk.status == ChunkStatus::Full)
+                    .ok_or(status::NOT_FOUND)?;
+                (&**chunk, &chunk.block_entities[..])
+            }
+        };
+        (read.x, read.z) = (chunk.pos.x, chunk.pos.z);
+        chunk_batch::read_blocks(&chunk.chunk, &mut read.sections)?;
+        if let Some(out) = &mut read.block_entities {
+            let mut list: Vec<_> = block_entities.iter().collect();
+            list.sort_unstable_by_key(|d| (d.pos.y, d.pos.z, d.pos.x));
+            out.extend(
+                list.into_iter()
+                    .filter_map(soulshale_game::level::stored_block_entity),
+            );
+        }
+        Ok(())
+    }
+
+    fn nbt(&self) -> Result<Option<Vec<u8>>> {
+        let chunk = match &self.capture {
+            ChunkCapture::Live(live) => live.to_chunk(),
+            ChunkCapture::Stored {
+                store,
+                codec,
+                dimension,
+                pos,
+            } => match self.record(&**store, &**codec, *dimension, *pos)? {
+                Some(chunk) => Arc::clone(chunk),
+                None => return Ok(None),
             },
         };
         let root = soulshale_storage::Codec::new(&self.info)
@@ -207,12 +269,12 @@ pub(super) fn plugin_disabled(
 mod tests {
     use super::*;
     use soulshale_base::BlockPos;
-    use soulshale_data::block::{BlockState, ids};
+    use soulshale_data::block::{BlockId, BlockState, ids};
     use soulshale_game::item::ItemStack;
     use soulshale_game::level::BlockEntity;
     use soulshale_game::level::update;
     use soulshale_nbt::Tag;
-    use soulshale_plugin_host::api::chunks::ChunkCaptured;
+    use soulshale_plugin_host::api::chunks::SectionRead;
 
     /// A world drops a disabled plugin's tickets a moment later: what its next build took by
     /// then stays, also on a chunk the old one had.
@@ -244,7 +306,7 @@ mod tests {
     /// The chests of a capture: position and the items' counts.
     fn chests(level: &Level) -> Vec<(BlockPos, Vec<i32>)> {
         let captured = Captured::of(level, ChunkPos::new(0, 0));
-        let nbt = Box::new(captured).nbt().unwrap().expect("captured");
+        let nbt = captured.nbt().unwrap().expect("captured");
         let root = {
             let mut budget = soulshale_nbt::Budget::record(nbt.len());
             soulshale_nbt::read::read_named(&mut &nbt[..], &mut budget).unwrap()
@@ -318,5 +380,140 @@ mod tests {
         assert!(level.set_block(placed, chest, update::ALL));
         put(&mut level, placed, 9);
         assert_eq!(chests(&level), [(changed, vec![7]), (placed, vec![9])]);
+    }
+
+    /// A section as a read gives it.
+    #[derive(Debug, PartialEq)]
+    struct Section {
+        states: Vec<u32>,
+        biomes: Vec<u32>,
+        block_entities: Vec<soulshale_nbt::Compound>,
+        pos: (i32, i32),
+    }
+
+    /// Reads the section `y` with `read`.
+    fn section(y: i32, read: impl FnOnce(&mut ChunkRead<'_>) -> Result<()>) -> Result<Section> {
+        let (mut palette, mut indices) = (vec![0; 4096], vec![0; 4096]);
+        let mut biomes = vec![0; 4096];
+        let mut batch = ChunkRead {
+            x: 0,
+            z: 0,
+            load: false,
+            sections: vec![SectionRead {
+                y,
+                palette: &mut palette,
+                palette_len: 0,
+                indices: &mut indices,
+                biomes: Some(&mut biomes),
+            }],
+            block_entities: Some(Vec::new()),
+        };
+        read(&mut batch)?;
+        let pos = (batch.x, batch.z);
+        let block_entities = batch.block_entities.take().unwrap_or_default();
+        Ok(Section {
+            states: indices.iter().map(|&i| palette[usize::from(i)]).collect(),
+            biomes,
+            block_entities,
+            pos,
+        })
+    }
+
+    /// Every read of a capture gives what `chunks.read` gave at its moment, whatever changes
+    /// in the world since, also on several threads and in a callback; `nbt` still completes it.
+    #[test]
+    fn a_capture_is_read_again_and_again() {
+        let mut level = crate::test_level::flat_level();
+        let origin = ChunkPos::new(0, 0);
+        let [chest, later] = [1, 3].map(|x| BlockPos::new(x, -60, 1));
+        assert!(level.set_block(chest, ids::CHEST.default_state(), update::ALL));
+        put(&mut level, chest, 7);
+        level.chunks.modify_chunk(origin, |proto| {
+            proto.chunk.biomes_mut(0).set_at(1, 2, 3, 5);
+        });
+        let live = |level: &Level| {
+            section(-4, |read| chunk_batch::read_sections(level, origin, read)).expect("loaded")
+        };
+        let before = live(&level);
+        assert_eq!(before.block_entities.len(), 1);
+        let captured = Captured::of(&level, origin);
+
+        put(&mut level, chest, 1);
+        assert!(level.set_block(later, ids::CHEST.default_state(), update::ALL));
+        assert!(level.set_block(BlockPos::new(0, -61, 0), BlockState::AIR, update::ALL));
+        level.chunks.modify_chunk(origin, |proto| {
+            proto.chunk.biomes_mut(0).set_at(1, 2, 3, 6);
+        });
+        let after = live(&level);
+        assert!(after.states != before.states && after.biomes != before.biomes);
+
+        std::thread::scope(|threads| {
+            for _ in 0..4 {
+                threads.spawn(|| {
+                    for _ in 0..3 {
+                        let read = section(-4, |read| captured.read(read, false));
+                        assert_eq!(read.as_ref(), Ok(&before));
+                    }
+                });
+            }
+        });
+        assert_eq!(
+            section(100, |read| captured.read(read, true)),
+            Err(status::INVALID_ARGUMENT)
+        );
+        assert!(captured.nbt().is_ok_and(|nbt| nbt.is_some()));
+        assert_eq!(section(-4, |read| captured.read(read, false)), Ok(before));
+    }
+
+    /// A chunk that is not in memory is read from storage once, off the owners; from then on
+    /// every thread reads it, and a later save does not change it.
+    #[test]
+    fn a_stored_chunk_is_read_from_storage_once() {
+        use soulshale_chunk::slots::{
+            ChunkStore, CompletionTarget, DimensionId, MemoryStore, Priority, RecordKey, StoreOp,
+            Token,
+        };
+        let store = Arc::new(MemoryStore::default());
+        let chunks = crate::test_level::flat_chunks_in(
+            Arc::new(soulshale_world::chunks::InlineExecutor),
+            store.clone(),
+        );
+        let info = chunks.info().clone();
+        let codec: Arc<dyn soulshale_chunk::slots::ChunkCodec> = Arc::new(
+            soulshale_storage::AnvilCodec::new(&info, soulshale_storage::Compression::None),
+        );
+        let save = |x: i32, status: ChunkStatus, block: BlockState| {
+            let pos = ChunkPos::new(x, 2);
+            let mut chunk = ProtoChunk::empty(pos, &info);
+            chunk.status = status;
+            chunk.chunk.set_block(0, -64, 0, block.0);
+            let (meta, bytes) = codec.encode(&chunk).expect("encoded");
+            let key = RecordKey::chunk(DimensionId(0), pos);
+            let (to, _) = CompletionTarget::channel();
+            let put = vec![StoreOp::Put { key, meta, bytes }];
+            store.submit(Token(0), put, Priority::View(0), to);
+        };
+        let captured = |x: i32| Captured {
+            capture: chunks.capture_for_reader(ChunkPos::new(x, 2)),
+            record: OnceLock::new(),
+            info: info.clone(),
+        };
+        let first = |captured: &Captured, may_wait: bool| {
+            section(-4, |read| captured.read(read, may_wait)).map(|s| (s.states[0], s.pos))
+        };
+        let [stone, dirt] = [ids::STONE, ids::DIRT].map(BlockId::default_state);
+        save(1, ChunkStatus::Full, stone);
+        save(2, ChunkStatus::Terrain, stone);
+
+        let full = captured(1);
+        assert_eq!(first(&full, false), Err(status::WRONG_OWNER));
+        let read = Ok((u32::from(stone.0), (1, 2)));
+        assert_eq!(first(&full, true), read);
+        save(1, ChunkStatus::Full, dirt);
+        assert_eq!(first(&full, true), read);
+        assert_eq!(first(&full, false), read, "it is in memory now");
+
+        assert_eq!(first(&captured(2), true), Err(status::NOT_FOUND), "started");
+        assert_eq!(first(&captured(3), true), Err(status::NOT_FOUND), "never");
     }
 }
