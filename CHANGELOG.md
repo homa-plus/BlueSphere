@@ -255,7 +255,8 @@ version shows its section.
 - A permission plugin can tell the server that permissions changed, for one player or for everybody
   (`permissions_changed`, plugin ABI `soulshale.commands` 1.12). The players get their commands
   again, and plugins that remember permissions hear of it (`event::PermissionsChanged` with an empty
-  node). More in [Permissions](docs/plugins-commands.md#permissions).
+  node). They also hear of every change of a player's operator status: `/op`, `/deop`, a plugin's
+  change or an `ops.json` that was read again (plugin ABI `soulshale.events` 1.72). More in [Permissions](docs/plugins-commands.md#permissions).
 - Plugins can place trees and structures, search for structures and biomes, and move players and
   entities at block -30,000,000 too. It belongs to the world, but these calls refused it.
 - Plugins can rotate and mirror single block states or whole palettes the way structures are placed

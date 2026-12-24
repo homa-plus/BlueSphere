@@ -1308,8 +1308,19 @@ pub fn whitelist_change(
 }
 
 /// `whitelist reload`.
-pub fn whitelist_reload(source: &CommandSource, global: &Parts<'_>) -> i32 {
-    global.roster.access.reload();
+pub fn whitelist_reload(
+    source: &CommandSource,
+    global: &Parts<'_>,
+    frame: &dyn crate::CommandFrame,
+) -> i32 {
+    let operators = global.roster.access.reload();
+    if !operators.is_empty() {
+        for player in global.roster.players.snapshot() {
+            if operators.contains(&player.uuid.0) {
+                super::listed_permissions_changed(global, frame, &player);
+            }
+        }
+    }
     source.send_success(
         global,
         Component::translatable("commands.whitelist.reloaded", vec![]),

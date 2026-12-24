@@ -1212,6 +1212,9 @@ mod growth_blocks;
 #[path = "extra_worlds_tests/permission_provider.rs"]
 mod permission_provider;
 
+#[path = "extra_worlds_tests/operator_changes.rs"]
+mod operator_changes;
+
 #[path = "extra_worlds_tests/late_plugins.rs"]
 mod late_plugins;
 

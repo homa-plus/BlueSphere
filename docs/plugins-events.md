@@ -61,7 +61,8 @@ enabled or disabled, reloaded data packs (`event::ResourcesReloaded`), the entit
 loaded or about to unload (`event::EntitiesLoad`, `event::EntitiesUnload`), book edits,
 harvests of berry bushes and cave vines, item frame changes, cookie answers
 (`event::CookieResponse`) and permission changes (`event::PermissionsChanged`; since events 1.69
-with an empty node when the permission plugin says that any node of the player may have changed, see
+with an empty node when the permission plugin says that any node of the player may have changed,
+since 1.72 also when the player's operator level changed, see
 [Permissions](plugins-commands.md#permissions)). Without a handler none of them costs more
 than a bit test. The crate
 documentation of `soulshale_plugin::event` lists every kind with its record.
