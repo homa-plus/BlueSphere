@@ -7,9 +7,7 @@ use soulshale_game::player::EntityAction;
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::EntityId;
 
-/// Bukkit's `PlayerInteractEntityEvent` (with the hand and the packet's offset from the
-/// target; the event gets the point clicked in the world) or, without, the attack of `target`
-/// (`PLAYER_ATTACK_ENTITY`); `true` when a plugin cancelled it or removed the target. The
+/// Fires [`entity_event`]; `true` when a plugin cancelled it or removed the target. The
 /// handlers get the world's entities writable, as on Paper (moving, removing or tagging the
 /// target, changing the player's inventory).
 pub(super) fn player_entity_event(
@@ -20,17 +18,33 @@ pub(super) fn player_entity_event(
     target: EntityId,
     interact: Option<(Hand, Vec3)>,
 ) -> bool {
+    let Some(mut ev) = entity_event(hooks, ents, player, target, interact) else {
+        return false;
+    };
+    hooks.event_entities(Some(level), ents, &mut ev);
+    // A target a handler removed (e.g. picked up into an item) is not used or attacked.
+    ev.cancelled || ents.store.get(target).is_none()
+}
+
+/// Bukkit's `PlayerInteractEntityEvent` (with the hand and the packet's offset from the
+/// target; the event gets the point clicked in the world) or, without, the attack of `target`
+/// (`PLAYER_ATTACK_ENTITY`). `None` when no plugin listens or one of the two is gone.
+pub(super) fn entity_event(
+    hooks: &dyn soulshale_game::hooks::GameHooks,
+    ents: &Entities,
+    player: EntityId,
+    target: EntityId,
+    interact: Option<(Hand, Vec3)>,
+) -> Option<soulshale_game::hooks::Event> {
     use soulshale_game::hooks::EventKind;
     let kind = match interact {
         Some(_) => EventKind::PlayerInteractEntity,
         None => EventKind::PlayerAttackEntity,
     };
     if !hooks.wants(kind) {
-        return false;
+        return None;
     }
-    let (Some(pe), Some(te)) = (ents.store.get(player), ents.store.get(target)) else {
-        return false;
-    };
+    let (pe, te) = (ents.store.get(player)?, ents.store.get(target)?);
     let hand = interact.map_or(Hand::MainHand, |(hand, _)| hand);
     let stack = soulshale_game::mob::held(ents, player, hand);
     let mut ev = soulshale_game::hooks::Event {
@@ -49,9 +63,7 @@ pub(super) fn player_entity_event(
         };
         ev.to = soulshale_game::hooks::Place::at(te.pos() + at);
     }
-    hooks.event_entities(Some(level), ents, &mut ev);
-    // A target a handler removed (e.g. picked up into an item) is not used or attacked.
-    ev.cancelled || ents.store.get(target).is_none()
+    Some(ev)
 }
 
 /// Paper's `PlayerUseUnknownEntityEvent`: the player attacked or used an entity id no entity

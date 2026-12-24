@@ -33,6 +33,7 @@ pub(crate) mod own_click;
 pub(crate) mod play;
 pub(crate) use crate::sink;
 pub(crate) mod spectator;
+pub(crate) mod stand_in;
 pub mod using;
 pub(crate) mod world;
 

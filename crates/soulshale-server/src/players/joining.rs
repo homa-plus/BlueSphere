@@ -665,6 +665,7 @@ impl WorldPlayers {
             mut actor,
         } = *me;
         let global = t.global;
+        let parked = player.park(level, id);
         let chat = ChatContext {
             uuid,
             name: &player.profile.name,
@@ -740,6 +741,7 @@ impl WorldPlayers {
                 state.flying,
             )),
             moved: Vec::new(),
+            stood: None,
         };
         let handled = if t.resume {
             player
@@ -752,6 +754,11 @@ impl WorldPlayers {
         };
         actor = play.actor;
         player.connection.handle_drops(&mut play);
+        player.connection.follow_action(state, &mut play);
+        actor.game_mode = play.actor.game_mode;
+        if parked {
+            player.unpark(level.level, id);
+        }
         if actor.game_mode != player.game_mode {
             player.game_mode_changed(actor.game_mode);
         }

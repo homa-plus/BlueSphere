@@ -14,7 +14,7 @@ use soulshale_base::Vec3;
 use soulshale_config::GameMode;
 use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
 
-use super::{Body, Movement, PlayerData};
+use super::{Body, Movement, PlayerData, stand_in};
 use crate::hooks::acting::{ActingMenu, with_inventory};
 use crate::hooks::{EventKind, GameHooks, HookWorld, LentAttributes, LentConnection, Place};
 use crate::inventory::PlayerInventory;
@@ -22,6 +22,8 @@ use crate::level::Level;
 use crate::recipe::book::PlayerRecipeBook;
 use crate::sink::PacketSink;
 pub use crate::state::acting::Acting;
+use crate::state::acting::Stood;
+use crate::state::advancements::progress::PlayerAdvancements;
 use crate::stats::StatsCounter;
 use crate::survival::Survival;
 
@@ -103,17 +105,23 @@ pub(crate) struct Living<'a> {
     pub survival: &'a mut Survival,
     pub stats: Option<&'a mut StatsCounter>,
     pub recipe_book: Option<&'a mut PlayerRecipeBook>,
+    pub advancements: Option<&'a mut PlayerAdvancements>,
     pub game_mode: GameMode,
     pub selected: usize,
     pub on_ground: Option<bool>,
     pub connection: LentConnection,
+    /// What the player's connection has to follow already ([`Changed`]).
+    pub moved: Vec<Place>,
+    pub stood: Option<Box<Stood>>,
 }
 
 /// What the handlers changed besides the data that moved back.
 pub(crate) struct Changed {
     pub game_mode: GameMode,
     pub connection: LentConnection,
+    /// What the player's connection still has to follow: first `stood`, then `moved`.
     pub moved: Vec<Place>,
+    pub stood: Option<Box<Stood>>,
 }
 
 impl Living<'_> {
@@ -129,13 +137,18 @@ impl Living<'_> {
                 .as_deref_mut()
                 .map(|s| Mutex::new(std::mem::take(s))),
             recipe_book: self.recipe_book.as_deref_mut().map(std::mem::take),
+            advancements: self
+                .advancements
+                .as_deref_mut()
+                .map(PlayerAdvancements::take),
             inventory: None,
             menu_out: false,
             game_mode: self.game_mode,
             selected: self.selected,
             on_ground: self.on_ground,
             connection: self.connection,
-            moved: Vec::new(),
+            moved: std::mem::take(&mut self.moved),
+            stood: self.stood.take(),
             outer,
         }));
     }
@@ -151,10 +164,14 @@ impl Living<'_> {
         if let (Some(to), Some(book)) = (self.recipe_book.as_deref_mut(), acting.recipe_book) {
             *to = book;
         }
+        if let (Some(to), Some(from)) = (self.advancements.as_deref_mut(), acting.advancements) {
+            *to = from;
+        }
         Some(Changed {
             game_mode: acting.game_mode,
             connection: acting.connection,
             moved: acting.moved,
+            stood: acting.stood,
         })
     }
 }
@@ -177,26 +194,46 @@ impl PlayerData {
             return f(self, level);
         }
         let connection = LentConnection::new(&self.connection, self.survival.flying);
+        let parked = self.park(level, id);
         self.living(id, uuid, connection).lend(level);
         let result = f(self, level);
-        if let Some(changed) = self.living(id, uuid, connection).back(level) {
+        let changed = self.living(id, uuid, connection).back(level);
+        if parked {
+            self.unpark(level, id);
+        }
+        if let Some(changed) = changed {
             if changed.game_mode != self.game_mode {
                 self.game_mode_changed(changed.game_mode);
             }
-            if !changed.moved.is_empty()
-                && let Some(entity) = level.entities.store.get(id)
-            {
-                let mut body = body_of(&entity);
-                let sink = std::sync::Arc::clone(&self.connection.sink);
-                apply_moves(
-                    changed.moved,
-                    &mut self.connection.movement,
-                    &mut body,
-                    sink.as_ref(),
-                );
-            }
+            self.follow_action(level, id, changed.stood, changed.moved);
         }
         result
+    }
+
+    /// Lets the connection follow what the handlers of an action did to the player, whose
+    /// entity is there already ([`Changed`]).
+    pub fn follow_action(
+        &mut self,
+        level: &Level,
+        id: EntityId,
+        stood: Option<Box<Stood>>,
+        moved: Vec<Place>,
+    ) {
+        if let Some(stood) = stood {
+            self.connection.adopt(stood.connection);
+        }
+        if !moved.is_empty()
+            && let Some(entity) = level.entities.store.get(id)
+        {
+            let mut body = body_of(&entity);
+            let sink = std::sync::Arc::clone(&self.connection.sink);
+            apply_moves(
+                moved,
+                &mut self.connection.movement,
+                &mut body,
+                sink.as_ref(),
+            );
+        }
     }
 
     /// [`Self::acting`] for events that lend nothing themselves: their handlers read this
@@ -220,9 +257,12 @@ impl PlayerData {
             survival: &mut self.survival,
             stats: Some(&mut self.stats),
             recipe_book: Some(&mut self.recipe_book),
+            advancements: Some(&mut self.advancements),
             game_mode: self.game_mode,
             on_ground: None,
             connection,
+            moved: Vec::new(),
+            stood: None,
         }
     }
 
@@ -235,7 +275,7 @@ impl PlayerData {
     }
 }
 
-fn body_of(entity: &soulshale_world::entity::EntityRef<'_>) -> Body {
+pub(super) fn body_of(entity: &soulshale_world::entity::EntityRef<'_>) -> Body {
     let (flags, rot) = (entity.flags(), entity.rot());
     Body {
         pos: entity.pos(),
@@ -376,6 +416,20 @@ impl<T: ActingMenu> crate::hooks::LentPlay for T {
     fn break_block(&mut self, _player: u128, _pos: soulshale_base::BlockPos) -> Option<bool> {
         None
     }
+
+    fn stand_in(
+        &mut self,
+        stands: &mut crate::hooks::Stands<'_>,
+        f: &mut dyn FnMut(&mut Level),
+    ) -> bool {
+        self.lay_menu_back();
+        let (level, inventory) = self.world_mut();
+        let done = with_inventory(inventory, level, false, |level| {
+            stand_in::stand_in(level, stands, f)
+        });
+        self.take_menu_again();
+        done
+    }
 }
 
 /// `addEffect` of a plugin on the player whose living data is in `level`.
@@ -411,6 +465,10 @@ impl Level {
         let connection = &mut acting.connection;
         connection.next_teleport = super::movement::next_teleport(connection.next_teleport);
         connection.teleport = Some(connection.next_teleport);
+        connection.teleport_to = Some(pos);
+        if let Some(body) = &mut connection.body {
+            (body.pos, body.y_rot, body.x_rot) = (pos, yaw, pitch);
+        }
         acting.survival.teleported();
         acting.moved.push(Place {
             world: None,

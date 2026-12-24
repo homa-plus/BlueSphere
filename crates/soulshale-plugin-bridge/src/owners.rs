@@ -364,6 +364,14 @@ impl Owned for LevelView<'_> {
         crate::copies::copies(self.stacks, write, carried)
     }
 
+    fn command_ahead(
+        &self,
+        from: &soulshale_abi::commands::Sender,
+        line: &str,
+    ) -> Option<soulshale_abi::commands::CommandResult> {
+        self.parses(from, line)
+    }
+
     fn taking(&self) -> Option<soulshale_abi::Uuid> {
         self.taking.map(soulshale_abi::Uuid::from_u128)
     }

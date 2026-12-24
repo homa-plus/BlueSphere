@@ -85,18 +85,24 @@ impl PlayerAdvancements {
         me
     }
 
-    /// [`load`](Self::load) with listeners of the player's own.
-    fn load_unshared(set: Arc<Advancements>, json: Option<&str>) -> PlayerAdvancements {
-        let mut me = PlayerAdvancements {
-            visible: vec![false; set.len()],
+    /// Moves the progress out; what stays here has none and listens to nothing.
+    pub(crate) fn take(&mut self) -> PlayerAdvancements {
+        let empty = PlayerAdvancements::none(Arc::clone(&self.set));
+        std::mem::replace(self, empty)
+    }
+
+    /// No progress, no listeners.
+    fn none(set: Arc<Advancements>) -> PlayerAdvancements {
+        PlayerAdvancements {
             set,
             progress: FxHashMap::default(),
+            visible: Vec::new(),
             changed: BTreeSet::new(),
             roots_to_update: BTreeSet::new(),
             first_packet: true,
             selected_tab: None,
-            listeners: (0..TRIGGERS.len()).map(|_| Listeners::default()).collect(),
-            listener_peak: vec![0; TRIGGERS.len()],
+            listeners: Vec::new(),
+            listener_peak: Vec::new(),
             events: Vec::new(),
             completed: Vec::new(),
             seen_inventory: Vec::new(),
@@ -106,6 +112,16 @@ impl PlayerAdvancements {
             grant_gate: None,
             done_gate: None,
             paused: Vec::new(),
+        }
+    }
+
+    /// [`load`](Self::load) with listeners of the player's own.
+    fn load_unshared(set: Arc<Advancements>, json: Option<&str>) -> PlayerAdvancements {
+        let mut me = PlayerAdvancements {
+            visible: vec![false; set.len()],
+            listeners: (0..TRIGGERS.len()).map(|_| Listeners::default()).collect(),
+            listener_peak: vec![0; TRIGGERS.len()],
+            ..PlayerAdvancements::none(set)
         };
         if let Some(json) = json {
             me.apply_json(json);

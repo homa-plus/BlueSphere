@@ -681,19 +681,6 @@ impl<'a> LevelView<'a> {
             .ok_or_else(soulshale_plugin_host::api::Error::wrong_owner)
     }
 
-    fn packet_level(
-        &mut self,
-    ) -> soulshale_plugin_host::api::Result<(&mut Level, WorldId, &dyn PluginFrame)> {
-        use soulshale_plugin_host::api::Error;
-        let frame = self.packet_frame.ok_or_else(Error::wrong_owner)?;
-        let world = WorldId(u16::try_from(self.id).map_err(|_| Error::wrong_owner())?);
-        let level = self
-            .play_mut()
-            .and_then(|p| p.level_mut())
-            .ok_or_else(Error::wrong_owner)?;
-        Ok((level, world, frame))
-    }
-
     /// The world's weather and difficulty, set through this view.
     pub fn values(&self) -> Option<&'a soulshale_game::level::WorldValues> {
         self.values

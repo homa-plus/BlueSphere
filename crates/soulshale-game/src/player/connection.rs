@@ -181,6 +181,23 @@ pub fn effective_view_distance(client: &ClientInformation, server_view_distance:
     i32::from(client.view_distance).clamp(2, server_view_distance.max(2))
 }
 
+impl ClientInformation {
+    /// What stands for client settings that are elsewhere.
+    pub(crate) fn none() -> ClientInformation {
+        ClientInformation {
+            language: String::new(),
+            view_distance: 0,
+            model_customisation: 0,
+            main_hand: MainHand::Right,
+            allows_listing: false,
+            chat_visibility: ChatVisibility::Full,
+            chat_colors: false,
+            text_filtering: false,
+            particle_status: soulshale_protocol::packets::common::ParticleStatus::All,
+        }
+    }
+}
+
 impl From<&ClientInfo> for ClientInformation {
     /// Takes over what the server uses; a negative view distance counts as 0 (it is clamped
     /// to at least 2 where it is used).
@@ -213,6 +230,24 @@ impl crate::hooks::LentConnection {
             loaded: connection.movement.has_client_loaded(),
             view_distance: connection.paper.view_distance,
             simulation_distance: connection.paper.simulation_distance,
+            teleport_to: connection.movement.pending_teleport().map(|(_, pos)| pos),
+            changing_dimension: connection.movement.is_changing_dimension(),
+            passenger: connection.movement.passenger,
+            known_movement: connection.movement.known_movement,
+            camera: connection.camera,
+            last_action: connection.last_action,
+            sprint_changes: connection.sprint_changes,
+            kind: (
+                connection.chunks.is_memory_connection(),
+                connection.is_virtual,
+            ),
+            paper: (
+                connection.paper.transferred,
+                connection.paper.jumping,
+                connection.paper.no_jump_delay,
+                connection.paper.flying_fall_damage,
+            ),
+            body: None,
         }
     }
 }
@@ -392,6 +427,7 @@ impl Connection {
     ) -> Result<(), Kick> {
         if let Some(connection) = &mut play.connection {
             *connection = crate::hooks::LentConnection::new(self, state.flying);
+            connection.body = Some(state.body);
         }
         // Bukkit's `PlayerMoveEvent`: where the player was before a movement packet, or before
         // an accepted teleport whose reported rotation turns the player (as on Paper).

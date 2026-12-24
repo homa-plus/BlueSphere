@@ -965,9 +965,7 @@ pub(super) fn set_statistic(
 fn open_merchant(w: &mut PluginWorld<'_>, player: u128, merchant: u128, force: bool) -> Result<()> {
     use soulshale_game::mob::{OpenTradeError, open_for_plugin};
     let entities = w.0.entities();
-    let player = entities
-        .player_by_uuid(player)
-        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let player = super::inventories::viewer(entities, player)?;
     let merchant = entities
         .store
         .by_uuid(merchant)

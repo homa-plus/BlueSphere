@@ -32,6 +32,43 @@ use crate::{Inner, Plugin};
 /// The longest permission node in bytes.
 const MAX_NODE: usize = 256;
 
+/// `commands.run`. On a view that cannot let the line run in its place, the line waits for the
+/// world's next apply point ([`super::write_behind`]): it answers at once whether its command
+/// is known and parses, with no successes and no result, and a line that does not parse tells
+/// the sender now and never runs.
+pub(crate) fn run_or_queue(
+    raw: Ctx,
+    world: WorldHandle,
+    from: &Sender,
+    line: &str,
+) -> Result<CommandResult> {
+    use super::write_behind::QueuedWrite;
+    let mut answer = None;
+    super::write_or_queue(
+        raw,
+        super::Subject::World(world),
+        |w| CommandsWrite::run(w, world, from, line),
+        |_, w| {
+            let ahead = w
+                .command_ahead(from, line)
+                .ok_or_else(Error::wrong_owner)?;
+            let (from, line) = (*from, line.to_owned());
+            let write: QueuedWrite = Box::new(move |w: &mut dyn super::World| {
+                if ahead.parsed == 0 {
+                    return Ok(());
+                }
+                CommandsWrite::run(w, world, &from, &line).map(drop)
+            });
+            Ok((ahead, (None, Vec::new(), write)))
+        },
+        |result| {
+            answer = Some(result);
+            Ok(())
+        },
+    )?;
+    answer.ok_or_else(Error::wrong_owner)
+}
+
 impl Inner {
     /// Registers who has a permission node when no provider decides. A child plugin does so
     /// only for a node of its own ([`check_node`]) that no other plugin registered.

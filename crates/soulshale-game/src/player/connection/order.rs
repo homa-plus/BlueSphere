@@ -99,14 +99,7 @@ impl Connection {
             if mode_changed && let Some(connection) = &play.connection {
                 state.flying = connection.flying;
             }
-            if !play.moved.is_empty() {
-                super::super::acting::apply_moves(
-                    std::mem::take(&mut play.moved),
-                    &mut self.movement,
-                    &mut state.body,
-                    self.sink.as_ref(),
-                );
-            }
+            self.follow_action(state, play);
             // The apply point after the packet: what plugins wrote in its events; writes to
             // this player wait, its data is out of the level while its packets are handled.
             let held = play.actor.uuid;
@@ -163,6 +156,28 @@ impl Connection {
             Handled::Reconfigure
         } else {
             Handled::Ok
+        }
+    }
+
+    /// Follows what the handlers of an action did to the player, whose entity is there already:
+    /// a command it stood in the level for, then the teleports.
+    pub fn follow_action(&mut self, state: &mut PlayerState, play: &mut PlayContext<'_>) {
+        if let Some(stood) = play.stood.take() {
+            self.adopt(stood.connection);
+            if let Some(body) = stood.body {
+                state.body = body;
+            }
+            if let Some(connection) = &play.connection {
+                state.flying = connection.flying;
+            }
+        }
+        if !play.moved.is_empty() {
+            super::super::acting::apply_moves(
+                std::mem::take(&mut play.moved),
+                &mut self.movement,
+                &mut state.body,
+                self.sink.as_ref(),
+            );
         }
     }
 

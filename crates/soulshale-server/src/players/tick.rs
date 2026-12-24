@@ -1,7 +1,6 @@
 //! The player tick, leaving and saving of player data.
 
 use super::{LIVE_KEYS, SpawnProtection, WorldPlayers, actor_of, game_mode, menus, orbs, pearls};
-use crate::blocks::WorldLevel;
 use crate::global::Global;
 use crate::player_list::Uuid;
 use crate::survival::GearUpdate;
@@ -19,7 +18,7 @@ use soulshale_game::hooks::codes::pickup_animation;
 use soulshale_game::hooks::{GameHooks, StatEventsExt as _};
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
-use soulshale_game::player::{self, Actor, PlayContext, PlayerData};
+use soulshale_game::player::{self, PlayerData};
 use soulshale_game::stats::custom;
 use soulshale_nbt::{List, Tag};
 use soulshale_protocol::SharedPacket;
@@ -984,71 +983,6 @@ struct TickShared<'a> {
     protection: SpawnProtection,
 }
 
-/// The ticking player of [`WorldPlayers::tick_players`].
-struct Ticking {
-    id: EntityId,
-    aabb: Aabb,
-    uuid: u128,
-    actor: Actor,
-}
-
-/// The play handlers' tick and the block breaks of Paper's API.
-#[inline]
-fn tick_play(
-    ctx: &TickShared<'_>,
-    level: &mut Level,
-    player: &mut PlayerData,
-    me: &Ticking,
-    target: Option<BlockPos>,
-) -> bool {
-    let Ticking {
-        id,
-        aabb,
-        uuid: _,
-        actor,
-    } = *me;
-    let sink = &player.connection.sink;
-    let op = actor.permission_level > 0;
-    let protection = ctx.protection;
-    let protected = |pos: BlockPos| protection.protects(pos, op);
-    let mut level = WorldLevel {
-        level: &mut *level,
-        spectators: ctx.spectators,
-        actor: Some((id, aabb)),
-        dimension: ctx.dimension_name,
-    };
-    let mut drops = Vec::new();
-    let mut hands = Vec::new();
-    let hooks = crate::plugins::hooks(ctx.global, ctx.dimension_name);
-    let mut play = PlayContext {
-        level: &mut level,
-        inventory: &mut player.inventory,
-        connection: Some(soulshale_game::hooks::LentConnection::new(
-            &player.connection,
-            player.survival.flying,
-        )),
-        moved: Vec::new(),
-        survival: Some(&mut player.survival),
-        recipe_book: Some(&mut player.recipe_book),
-        actor,
-        data: &ctx.global.world.game(),
-        spawn_protected: &protected,
-        drops: &mut drops,
-        swings: &mut hands,
-        hooks: &hooks,
-        stats: Some(std::cell::RefCell::new(&mut player.stats)),
-        advancements: Some(&mut player.advancements),
-    };
-    if let Some(pos) = target {
-        return play.destroy_block(pos, None);
-    }
-    player.connection.play.tick(&mut play, sink.as_ref());
-    for pos in std::mem::take(&mut player.connection.paper.breaks) {
-        play.destroy_block(pos, Some(sink.as_ref()));
-    }
-    false
-}
-
 /// The events of the player `id`'s tick so far, with the players back in `level` for their
 /// handlers: Paper's `PlayerChunkLoadEvent` and `PlayerChunkUnloadEvent` of the chunks sent and
 /// forgotten since the last tick, then Bukkit's `PrepareItemCraftEvent` of a 2 × 2 grid a plugin
@@ -1491,6 +1425,8 @@ fn broadcast_menus(
     level.entities.restore_players(players);
 }
 
+mod play;
+use play::{Ticking, tick_play};
 #[cfg(test)]
 mod peer_tests;
 #[cfg(test)]

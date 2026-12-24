@@ -88,6 +88,7 @@ impl GameWorld {
                 advancements: Some(&mut player.advancements),
                 connection: None,
                 moved: Vec::new(),
+                stood: None,
             };
             let at = click.pos;
             if click.air {

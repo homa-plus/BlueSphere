@@ -14256,10 +14256,17 @@ struct SoulCommands {
      * `ServerCommandEvent` fires. Commands plugins added during this tick exist already;
      * a command of the calling plugin the line runs (`execute as @a run <its command>`)
      * reaches it nested, with its own context. A command run from inside a running
-     * command nests at most 16 deep, then `status::ERROR`. `status::WRONG_OWNER` when the context
-     * does not own `world` (e.g. the read-only view of an event while the world ticks:
-     * queue the line for the world's owner with the same sender, never as the console);
-     * `status::NOT_FOUND` for a player or entity sender that is not in `world`.
+     * command nests at most 16 deep, then `status::ERROR`. Inside an event of `world` whose
+     * action can let go of its player and of the world (clicks, interactions, block breaks and
+     * places, damage, drops, joins) it runs at once like everywhere: its effect is there when
+     * the call returns, the acting player's slots, carried stack and position included. A menu
+     * of that player the line's own handlers open or close follows after the event. Inside the
+     * other events (a step in the middle of the world's tick, read-only views) the line waits
+     * for the world's next apply point in the same tick: the result tells only whether the
+     * command is known and parses (`successes` and `result` are 0), and a line that does not
+     * parse tells the sender at once and never runs. `status::WRONG_OWNER` when the context
+     * does not reach `world`; `status::NOT_FOUND` for a player or entity sender that is not
+     * in `world`.
      */
     SoulStatus (*run)(SoulContext *ctx, SoulWorldHandle world, const SoulSender *sender, SoulStr line, SoulCommandResult *out);
     /**

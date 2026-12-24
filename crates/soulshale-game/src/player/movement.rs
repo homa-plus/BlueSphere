@@ -132,6 +132,14 @@ pub(crate) fn snap_rotation(body: &mut Body, y_rot: f32, x_rot: f32) {
     }
 }
 
+/// The id of the teleport before `id` ([`next_teleport`]).
+pub(crate) fn last_teleport(id: i32) -> i32 {
+    match id {
+        0 => i32::MAX.wrapping_sub(1),
+        id => id.wrapping_sub(1),
+    }
+}
+
 /// The id of the teleport after `last` (`++awaitingTeleport`, 0 at the highest).
 pub(crate) fn next_teleport(last: i32) -> i32 {
     match last.wrapping_add(1) {

@@ -100,6 +100,16 @@ fn player(entities: &Entities, uuid: u128) -> Result<EntityId> {
         .ok_or_else(|| Error::not_found("no such player in this world"))
 }
 
+/// The player `uuid`, whose menu may open or close now: that of a player whose own event runs
+/// this command waits for the event's end ([`Entities::menu_in_use`]).
+pub(super) fn viewer(entities: &Entities, uuid: u128) -> Result<EntityId> {
+    let id = player(entities, uuid)?;
+    if entities.menu_in_use(id) {
+        return Err(Error::wrong_owner());
+    }
+    Ok(id)
+}
+
 /// The slot of an entity named as `/item` names it (`SlotArgument`: one slot only). Plugins also
 /// reach the inventory of an allay, which has no slot for commands.
 pub(super) fn entity_slot(entities: &Entities, id: EntityId, name: &str) -> Result<EntitySlot> {
@@ -184,7 +194,7 @@ pub(super) fn open_menu(
         if shared.size() < kind.container_slots() {
             return Err(Error::invalid("the container is smaller than the menu"));
         }
-        let id = player(w.0.entities(), uuid)?;
+        let id = viewer(w.0.entities(), uuid)?;
         let title = super::component(title);
         let container = menu::open_shared(w.0.level_mut(), id, kind, title, shared)
             .ok_or_else(|| Error::not_found("the player cannot open a menu now"))?;
@@ -196,7 +206,7 @@ pub(super) fn open_menu(
             .get_mut(slot)
             .ok_or_else(|| Error::invalid("a slot is outside the menu"))? = stack;
     }
-    let id = player(w.0.entities(), uuid)?;
+    let id = viewer(w.0.entities(), uuid)?;
     let title = super::component(title);
     let container = menu::open_plugin(w.0.level_mut(), id, kind, title, stacks)
         .ok_or_else(|| Error::not_found("the player cannot open a menu now"))?;
@@ -301,7 +311,7 @@ fn cursor_handle(stacks: &Stacks, w: &impl ReadWorld, uuid: Uuid) -> Result<Hand
 
 /// `ServerPlayer.closeContainer` of a player's open container menu.
 pub(super) fn close_menu(w: &mut PluginWorld<'_>, uuid: u128) -> Result<()> {
-    let id = player(w.0.entities(), uuid)?;
+    let id = viewer(w.0.entities(), uuid)?;
     if menu::close_any_for(w.0.level_mut(), id) {
         Ok(())
     } else {

@@ -207,6 +207,7 @@ pub(super) fn with_hooks(
         advancements: None,
         connection: None,
         moved: Vec::new(),
+        stood: None,
     };
     f(&mut ctx);
     inventory

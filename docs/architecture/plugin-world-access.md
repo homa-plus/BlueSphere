@@ -151,6 +151,20 @@ flowchart TD
   some (`Owned::apply_waiting`, `WriteBehind::apply_to_player`; one relaxed load while nothing
   waits). Handlers then read and write what is there. A write that this event cannot make (a mob's
   spawn) stays queued with all after it, except the ones to the slots of this player.
+- **Commands in a player's own event.** A command reads and changes whole players of a whole level,
+  while the player whose packet is handled is out of it. So the site gives everything back for the
+  command (`LentPlay::stand_in`): the pieces of every acting player (inventory with the open menu
+  and the carried stack, health, statistics, recipes, advancements, options) move into a player of
+  the level, the command runs, and they move out again. They move and are never copied, so no item
+  exists twice, also when the command panics. The connection stays with the packet; another one to
+  the same client stands for it, and the real one takes over what happened to that (teleports, game
+  mode, camera). Every site reads its slot, stack and menu again afterwards
+  (`Level::plugin_writes`), as after any plugin write. Older writes that wait apply first. A menu of
+  the standing player neither opens nor closes meanwhile (`Entities::menu_in_use`): that waits for
+  the event's end. A site that cannot let go of everything (an item that is being eaten, a bow shot,
+  an armor hit, moves, read-only views) answers `false` before anything changed, and the line waits
+  in the queue: its answer then tells only whether the command is known and parses
+  (`Owned::command_ahead`).
 - **Subjects that leave.** Writes that wait apply before their subject leaves the world with a copy
   of its data: before a player is saved at its quit (`WorldPlayers::leave_end`), and before a
   player or entity goes to another world (`ServerWorld::apply_waiting_writes`,
@@ -575,7 +589,7 @@ microseconds.
 | Loot of a container | LootGenerate | L for its plugin data, the slots of that container and the inventory of the player who opens it (`LentWrites::Slots`), which are read again after the event; everything else W |
 | Hopper and container moves, item pickup of hoppers, clicks, drags, crafts (4, 14) | InventoryMoveItem, InventoryPickupItem, InventoryClick | L as before; the item pickup lends the entities too |
 | Entity tick events (7, 8, 9, 11, 12) | EntityDamage, EntityTarget, ProjectileHit, EntityChangeBlock, EntityDeath, VehicleEnter, EntitySpawn | W after the entity's tick; L where entities are lent (`Split`, `event_entities`: deaths and their drops, vehicle enter and exit, destroyed vehicles, broken hanging entities, item pickup of mobs and players) |
-| Player actions in packets (13, 15, 16) | PlayerInteract(Entity), BlockPlace, BlockBreak, PrepareAnvil, InventoryOpen | L where lent (interaction with and attack on an entity lend the entities; a lectern's book, the results of furnaces, merchants and anvils lend the open menu with its level); W after the packet everywhere else |
+| Player actions in packets (13, 15, 16) | PlayerInteract(Entity), BlockPlace, BlockBreak, PrepareAnvil, InventoryOpen | L where lent (interaction with an entity lends the whole level between two actions, an attack on one its entities; a lectern's book, the results of furnaces, merchants and anvils lend the open menu with its level); W after the packet everywhere else |
 | Furnaces, brewing (6) | FurnaceSmelt, BrewingStand | L (`LentLevel`): the block entity is looked up again after the event |
 | Beds (18) | PlayerBedEnter | W after the player step |
 | Portals, orbs, save (19) | EntityPortal, PlayerTeleport, WorldSave | W; a change of world's own events (PortalCreate, the portal PlayerTeleport, PlayerChangedWorld) fire in its hand-over step with the other world of the pair held (H), while the player is still in its world (`travel.md`). No player is ever between worlds: the bridge's `between_worlds` is always false |

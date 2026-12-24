@@ -55,4 +55,9 @@ pub trait ActingMenu {
     fn world(&self) -> (&Level, &PlayerInventory);
     /// The player's level and inventory.
     fn world_mut(&mut self) -> (&mut Level, &mut PlayerInventory);
+    /// Puts the open menu, with the carried stack, into the inventory it misses until
+    /// [`Self::take_menu_again`].
+    fn lay_menu_back(&mut self) {}
+    /// Takes the menu out again.
+    fn take_menu_again(&mut self) {}
 }

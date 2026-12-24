@@ -528,6 +528,10 @@ macro_rules! shim {
         $crate::api::blocks::set_or_queue($first, $world, $pos, $state, $mode)
             .and_then(|changed| $crate::api::generate::Deliver::deliver(changed, $out))
     };
+    (@owner [$g:ident $r:ident CommandsWrite $h:ident] [write ($s:ident)] $first:ident $out:ident run ($world:ident,$sender:ident,$line:ident) $ret:tt $types:tt) => {
+        $crate::api::commands::run_or_queue($first, $world, $sender, $line)
+            .and_then(|result| $crate::api::generate::Deliver::deliver(result, $out))
+    };
     // A biome search runs on the world's published generator, without the world, when it can.
     (@owner [$g:ident WorldsRead $w:ident $h:ident] [read ($s:ident)] $first:ident $out:ident locate_biome ($world:ident,$search:ident) $ret:tt $types:tt) => {
         $crate::api::read_published_first($first, $crate::api::Subject::from($s), |world| {

@@ -233,6 +233,7 @@ impl GameWorld {
                     advancements: Some(&mut player.advancements),
                     connection: None,
                     moved: Vec::new(),
+                    stood: None,
                 };
                 let chat = ChatContext {
                     uuid,
@@ -432,6 +433,7 @@ impl GameWorld {
                     advancements: Some(&mut player.advancements),
                     connection: None,
                     moved: Vec::new(),
+                    stood: None,
                 };
                 player.connection.play.tick(&mut play, &NoSink);
             }

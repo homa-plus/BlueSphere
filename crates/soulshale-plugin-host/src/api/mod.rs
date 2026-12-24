@@ -416,6 +416,16 @@ pub trait Owned {
     fn strike_lightning_as(&mut self, _pos: abi::Vec3, _flags: u32, _uuid: Uuid) -> Result<Uuid> {
         Err(self.missing_write())
     }
+    /// What `commands.run` answers of a line that waits: whether its command is known and
+    /// parses (else the sender got the error and nothing waits). It cannot tell what the
+    /// command will do. `None` when this world queues no command.
+    fn command_ahead(
+        &self,
+        _from: &abi::commands::Sender,
+        _line: &str,
+    ) -> Option<abi::commands::CommandResult> {
+        None
+    }
 }
 
 macro_rules! super_traits {

@@ -5,9 +5,10 @@ use soulshale_abi::{Str, Uuid, WorldHandle};
 use soulshale_plugin_host::api::{Caller, CommandsGlobal, CommandsWrite, Error, Result};
 
 use soulshale_command_exec::source::AnswerError;
+use soulshale_server_state::WorldId;
 
 use super::{LevelView, PluginWorld, Services};
-use crate::plugin_run::{self, Refused};
+use crate::plugin_run::{self, Outcome, Refused};
 
 impl CommandsGlobal for Services {
     fn run_console(&self, caller: &Caller<'_>, line: &str) -> Result<()> {
@@ -171,28 +172,9 @@ fn storage_id(id: &str) -> Result<String> {
 
 impl CommandsWrite for PluginWorld<'_> {
     fn run(&mut self, _world: WorldHandle, from: &Sender, line: &str) -> Result<CommandResult> {
-        if (from.size as usize) < SENDER_SIZE {
-            return Err(Error::invalid("the sender record is too short"));
-        }
-        let who = match from.kind {
-            sender::CONSOLE => match sender_answer(from) {
-                Some(answer) => plugin_run::Sender::Remote(answer),
-                None => plugin_run::Sender::Console,
-            },
-            sender::PLAYER => plugin_run::Sender::Player(from.entity.to_u128()),
-            sender::ENTITY => plugin_run::Sender::Entity(from.entity.to_u128()),
-            sender::COMMAND_BLOCK => plugin_run::Sender::Block(soulshale_base::Vec3::new(
-                from.pos.x, from.pos.y, from.pos.z,
-            )),
-            _ => return Err(Error::invalid("unknown sender kind")),
-        };
+        let who = sender_of(from)?;
         match plugin_run::run(self.0, self.1, who, line) {
-            Ok(o) => Ok(CommandResult {
-                known: u32::from(o.known),
-                parsed: u32::from(o.parsed),
-                successes: o.successes,
-                result: o.result,
-            }),
+            Ok(outcome) => Ok(result_of(outcome)),
             Err(Refused::NoSender) => Err(Error::not_found("the sender is not in the world")),
             Err(Refused::TooDeep) => Err(Error::new(
                 soulshale_abi::status::ERROR,
@@ -203,93 +185,47 @@ impl CommandsWrite for PluginWorld<'_> {
 }
 
 impl CommandsWrite for LevelView<'_> {
-    fn run(&mut self, _world: WorldHandle, from: &Sender, line: &str) -> Result<CommandResult> {
-        use soulshale_command_exec::{
-            CommandSource, Env, SourceKind, dispatch, permission_level, select, syntax::CommandId,
-        };
-        if (from.size as usize) < SENDER_SIZE || from.kind != sender::PLAYER {
-            return Err(Error::wrong_owner());
-        }
-        let uuid = from.entity.to_u128();
-        let mode = super::ReadWorld::lent_attributes(self, uuid)
-            .ok_or_else(Error::wrong_owner)?
-            .game_mode;
-        let (level, world, frame) = self.packet_level()?;
-        let parts = frame.parts();
-        let (name, sink) = parts
-            .roster
-            .players
-            .with(crate::player_list::Uuid(uuid), |entry| {
-                (entry.name.clone(), entry.sink.clone())
-            })
-            .ok_or_else(Error::wrong_owner)?;
-        let id = level
-            .entities
-            .player_by_uuid(uuid)
-            .ok_or_else(Error::wrong_owner)?;
-        let mut target =
-            select::local(&level.entities, world, id).ok_or_else(Error::wrong_owner)?;
-        target.name.clone_from(&name);
-        target.game_mode = mode;
-        let (pos, yaw, pitch) = target.place.ok_or_else(Error::wrong_owner)?;
-        let source = CommandSource::new(
-            frame.plugin_arc(),
-            SourceKind::Player { uuid, name, sink },
-            permission_level(&parts, uuid),
-            world,
-            pos,
-            (yaw, pitch),
-            Some(target.source_entity()),
-        );
-        let command = line.trim();
-        let command = command.strip_prefix('/').unwrap_or(command);
-        let parsed = parts
-            .systems
-            .commands()
-            .parse_command(command, &source)
-            .map_err(|_| Error::invalid("invalid player command"))?;
-        // A namespaced alias redirects without changing the source. Reject
-        // execution modifiers and selectors that need the borrowed player store.
-        if parsed
-            .stages
-            .iter()
-            .any(|stage| stage.modifier.is_some() || stage.forks)
-            || !matches!(parsed.command, CommandId::Tag(_))
-            || !parsed
-                .args
-                .selector("targets")
-                .is_some_and(|s| s.current_entity && s.level.is_none() && s.filters.is_empty())
-        {
-            return Err(Error::wrong_owner());
-        }
-        let mut env = Env {
-            level,
-            world,
-            frame,
-            global: &parts,
-            others: soulshale_command_exec::OtherLevels::none(),
-        };
-        match dispatch::execute(
-            &source,
-            &mut env,
-            &parsed,
-            &soulshale_command_exec::SignedArguments::new(),
-        ) {
-            Ok(result) => Ok(CommandResult {
-                known: 1,
-                parsed: 1,
-                successes: 1,
-                result,
-            }),
-            Err(e) => {
-                soulshale_command_exec::send_error(&source, &parts, &e, command);
-                Ok(CommandResult {
-                    known: 1,
-                    parsed: 1,
-                    successes: 0,
-                    result: 0,
-                })
-            }
-        }
+    fn run(&mut self, world: WorldHandle, from: &Sender, line: &str) -> Result<CommandResult> {
+        let mut result = None;
+        self.on_standing(&mut |level| result = Some(level.run(world, from, line)));
+        result.unwrap_or_else(|| Err(Error::wrong_owner()))
+    }
+}
+
+/// The sender `from` names.
+fn sender_of(from: &Sender) -> Result<plugin_run::Sender> {
+    if (from.size as usize) < SENDER_SIZE {
+        return Err(Error::invalid("the sender record is too short"));
+    }
+    Ok(match from.kind {
+        sender::CONSOLE => match sender_answer(from) {
+            Some(answer) => plugin_run::Sender::Remote(answer),
+            None => plugin_run::Sender::Console,
+        },
+        sender::PLAYER => plugin_run::Sender::Player(from.entity.to_u128()),
+        sender::ENTITY => plugin_run::Sender::Entity(from.entity.to_u128()),
+        sender::COMMAND_BLOCK => plugin_run::Sender::Block(soulshale_base::Vec3::new(
+            from.pos.x, from.pos.y, from.pos.z,
+        )),
+        _ => return Err(Error::invalid("unknown sender kind")),
+    })
+}
+
+fn result_of(outcome: Outcome) -> CommandResult {
+    CommandResult {
+        known: u32::from(outcome.known),
+        parsed: u32::from(outcome.parsed),
+        successes: outcome.successes,
+        result: outcome.result,
+    }
+}
+
+impl LevelView<'_> {
+    /// What a line that waits for the world's next apply point answers
+    /// ([`soulshale_plugin_host::api::Owned::command_ahead`]).
+    pub(super) fn parses(&self, from: &Sender, line: &str) -> Option<CommandResult> {
+        let frame = self.stacks.frame.get().and_then(std::sync::Weak::upgrade)?;
+        let world = WorldId(u16::try_from(self.id).ok()?);
+        plugin_run::parses(&*frame, world, sender_of(from).ok()?, line).map(result_of)
     }
 }
