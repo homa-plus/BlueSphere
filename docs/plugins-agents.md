@@ -382,9 +382,10 @@ not after the API (`Handler1`). Every fallible function returns `Result`; errors
 
 **Small interfaces and services.** Expose what other plugins may use through the standard
 contracts (placeholders, economy, groups, protection) where one fits, so plugins work together
-without knowing each other; a contract of your own is a versioned service table
-([Providers and services](plugins-providers.md), examples `service`). Native service tables are
-not available to WASM plugins; the standard contracts are.
+without knowing each other. For everything else offer functions of your own with `load.offer`
+([Functions other plugins call](plugins-calls.md), examples `shop-api` and `shop-client`): native,
+WASM and Paper plugins can call them. A versioned service table (example `service`) is faster, but
+only for native plugins.
 
 ```rust
 // Bad: other plugins must read your files to know a player's balance.
@@ -392,6 +393,28 @@ not available to WASM plugins; the standard contracts are.
 // Bukkit Layer) finds it.
 use soulshale_plugin::services::{self, ServicePriority};
 services::register_economy(ServicePriority::Normal, MyEconomy::new(store.clone()))?;
+```
+
+**Open or restricted: decide it for every function you offer.** `.open(..)` lets every plugin call
+it, also one in the sandbox without any rights. `.restricted(..)` makes the server's owner allow a WASM
+plugin first (`/wasm grant <plugin> plugins.call.<your id>`). Open is only for what gives the caller
+no power: asking for a price. Everything that changes something of players or the server, tells
+something private or uses your plugin's rights is restricted: giving money. When in doubt take
+restricted and tell the developer why.
+
+```rust
+// Bad: every plugin in the sandbox can print money.
+load.offer("shop", (1, 0)).open("give_money", give_money).register()?;
+// Good:
+load.offer("shop", (1, 0)).open("price", price).restricted("give_money", give_money).register()?;
+```
+
+**A call that ended `Unclear` may have happened.** Never repeat it, also not in a retry helper. Only
+`Busy` may be tried again, in a later tick. For money send an order number the other plugin remembers.
+
+```rust
+// Bad: pays twice when the first call failed in the middle.
+if SHOP.call(ctx, "give_money", order.clone()).is_err() { SHOP.call(ctx, "give_money", order)?; }
 ```
 
 **Extension points for addons.** Fire your own events at the points addons care about, before
@@ -402,6 +425,9 @@ let kind = load.event_kind("myshop:purchase")?;
 // later, in a callback:
 if ctx.fire(kind, &purchase.encode())? { return Ok(()); } // an addon cancelled it
 ```
+
+With `ctx.publish("myshop:sold", data!({ .. }))` and `load.on_plugin_event("myshop:sold", ..)` the
+event has named fields instead of bytes of your own, and nobody else can fire it.
 
 Document the payload format of each event in the README and keep it backward compatible.
 
@@ -466,7 +492,7 @@ services for addons; `AGENTS.md` from the [template](plugin-agents-template.md);
 |---|---|---|
 | Command with permissions | `Command::literal(..).requires("node").then(Command::argument(..))`, `load.permission(node, default)`; suggestions with `.suggests(..)`, `req.set_start(offset)` for the last word, `.suggests_async(..)` off the tick; at runtime `ctx.command(..)`, `ctx.remove_command(name)` | [`examples/commands`](../examples/commands), [Commands](plugins-commands.md) |
 | Menu or shop | `Menu::chest(rows, title)`, `ctx.player(uuid).open(&menu)`, `event::InventoryClick` with `LockedSlots`; take before give | [`examples/shop-menu`](../examples/shop-menu), [Menus](plugins-items.md#menus) |
-| Protected region | Cancel `event::BlockBreak`, `BlockPlace`, filter `EntityExplode` blocks; also answer the protection contract (`register_protection`, `register_area_protection` for boxes) so other plugins respect it | [`examples/protect`](../examples/protect) |
+| Protected region | Cancel `event::BlockBreak`, `BlockPlace`, filter `EntityExplode` and `GrowthBlocks` blocks; also answer the protection contract (`register_protection`, `register_area_protection` for boxes) so other plugins respect it | [`examples/protect`](../examples/protect) |
 | Save data | Persistent data on entities, players, items; files in `data_dir()` written off the tick | [`examples/shop-menu`](../examples/shop-menu) (player data), [Items](plugins-items.md) |
 | Periodic task | `scheduler::every(owner, delay, period, ..)` on the owner of what it touches; `Owner::Global` for messages | [Scheduler](plugins-scheduler.md) |
 | Edit many blocks | Boxes of blocks, chunk captures | [`examples/world-edit`](../examples/world-edit), [Worlds](plugins-worlds.md) |
@@ -475,7 +501,8 @@ services for addons; `AGENTS.md` from the [template](plugin-agents-template.md);
 | Anti-cheat check | Concurrent plugin, `OwnerLocal`, the server's movement state | [`examples/anticheat`](../examples/anticheat) |
 | Chunk generator | `slots::generator(name, replace, ..)`; worlds choose it with `generator = "plugin:<name>"`; `replace = true` (the generator of worlds without one) also needs `provides = ["chunk-generator"]` (native only) | [`examples/generator`](../examples/generator), [Providers](plugins-providers.md#chunk-generators) |
 | Custom music disc or sound | A `jukebox_song` in the plugin's data pack, the `minecraft:jukebox_playable` component, the audio in a resource pack; `Player::sound` without a jukebox | [Custom music discs](plugins-items.md#custom-music-discs) |
-| Service for other plugins | Standard contracts or `provide_service` (native only) | [`examples/service`](../examples/service) |
+| Functions for other plugins | Standard contracts, else `load.offer(..)` with `.open(..)` or `.restricted(..)`; between native plugins also `provide_service` | [`examples/shop-api`](../examples/shop-api), [`examples/service`](../examples/service), [Functions other plugins call](plugins-calls.md) |
+| Call another plugin | `PluginApi::new("id", (1, 0))`, `call`, `call_later`; handle `Busy`, `Denied` and `Unclear` | [`examples/shop-client`](../examples/shop-client) |
 | C plugin | `soulshale.h`, `soulshale_plugin_abi` | [`examples/c-plugin`](../examples/c-plugin) |
 
 ## 10. Before publishing
@@ -486,6 +513,7 @@ services for addons; `AGENTS.md` from the [template](plugin-agents-template.md);
 - [ ] No blocking in callbacks, no lock held across server calls, no allocations or lookups in
   hot handlers, `concurrent` (or `per-owner`) if it handles frequent events.
 - [ ] Item and money transfers take before they give; menus lock their buttons.
+- [ ] Every offered function is open or restricted for a reason; no call is repeated after `Unclear`.
 - [ ] Permission nodes with safe defaults; WASM `permissions` minimal.
 - [ ] `sleep-safe` set when nothing keeps running while nobody is online.
 - [ ] Config documented, with defaults and a version; data saved on change.

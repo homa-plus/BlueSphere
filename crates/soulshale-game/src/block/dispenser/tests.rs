@@ -213,6 +213,12 @@ impl crate::hooks::GameHooks for NoFire {
 
     fn event(&self, _: crate::hooks::HookWorld<'_>, event: &mut crate::hooks::Event) {
         assert_eq!((event.pos, event.player), (TARGET, 0));
+        let dispenser = crate::hooks::Place::at(crate::game_events::center(DISPENSER));
+        assert_eq!(
+            (event.flags, event.from),
+            (1, dispenser),
+            "lit by the dispenser"
+        );
         event.cancelled = true;
     }
 }
@@ -534,5 +540,100 @@ fn the_event_of_a_fallback_has_the_movement_of_the_drop() {
         let dropped = level.entities.store.get(id).expect("the item's entity");
         let expected = soulshale_base::Vec3::new(0.0, 0.5, 0.25);
         assert_eq!(dropped.velocity(), expected, "{}", item.name());
+    }
+}
+
+/// A plugin that hears `BLOCK_FERTILIZE` and lets it pass or cancels it.
+struct Fertilize {
+    cancel: bool,
+    at: std::sync::Mutex<Vec<BlockPos>>,
+}
+
+impl crate::hooks::GameHooks for Fertilize {
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+        kind == crate::hooks::EventKind::BlockFertilize
+    }
+
+    fn event(&self, _: crate::hooks::HookWorld<'_>, event: &mut crate::hooks::Event) {
+        self.at.lock().expect("one thread").push(event.pos);
+        event.cancelled = self.cancel;
+    }
+}
+
+/// A `GROWTH_BLOCKS` a plugin cancels: a dispenser uses the bone meal up, and shows it.
+#[test]
+fn a_dispenser_uses_up_cancelled_growth() {
+    for cancel in [false, true] {
+        let mut level = level_with(&[stack(items::BONE_MEAL, 2)]);
+        level.set_block(TARGET, ids::ROOTED_DIRT.default_state(), update::ALL);
+        level.set_block(TARGET.below(), ids::AIR.default_state(), update::ALL);
+        let kind = crate::hooks::EventKind::GrowthBlocks;
+        let handler: fn(&mut crate::hooks::Event) = if cancel {
+            |ev| ev.cancelled = true
+        } else {
+            |ev| assert_eq!(ev.cause, crate::hooks::codes::grow_cause::DISPENSER)
+        };
+        level.set_hooks(std::sync::Arc::new(OnEvent(kind, handler)));
+        fire(&mut level);
+        assert_eq!(level.block(TARGET.below()).is_air(), cancel);
+        assert_eq!(contents(&level), vec![stack(items::BONE_MEAL, 1)]);
+        assert!(events(&mut level).contains(&1505));
+    }
+}
+
+/// `BLOCK_FERTILIZE` fires once for bone meal in water too, and a cancelled one grows nothing:
+/// not in the water next to the block either. A dispenser uses the bone meal up all the same
+/// (Paper's `GrowPlantDispenseBehavior`).
+#[test]
+fn plugins_hear_and_cancel_bone_meal_in_water_and_next_to_it() {
+    let bank = TARGET.above();
+    let (ground, side) = (TARGET.below(), Direction::North);
+    for cancel in [false, true] {
+        let on = || {
+            std::sync::Arc::new(Fertilize {
+                cancel,
+                at: std::sync::Mutex::default(),
+            })
+        };
+        let seagrass = |level: &Level, around: BlockPos| {
+            (-8..=8).any(|x| {
+                (-8..=8).any(|z| {
+                    (-1..=1).any(|y| level.block(around.offset(x, y, z)).is(ids::SEAGRASS))
+                })
+            })
+        };
+
+        let mut level = level_with(&[stack(items::BONE_MEAL, 2)]);
+        level.set_block(TARGET, ids::WATER.default_state(), update::ALL);
+        let hooks = on();
+        level.set_hooks(hooks.clone());
+        fire(&mut level);
+        assert_eq!(*hooks.at.lock().expect("one thread"), [TARGET]);
+        assert_eq!(seagrass(&level, TARGET), !cancel);
+        assert_eq!(contents(&level), vec![stack(items::BONE_MEAL, 1)]);
+        assert!(events(&mut level).contains(&1505));
+
+        // The plugin function, on the ground below the water.
+        let mut level = flat_level();
+        level.set_block(TARGET, ids::WATER.default_state(), update::ALL);
+        let hooks = on();
+        level.set_hooks(hooks.clone());
+        let used = crate::block::bonemeal_apply(&mut level, ground, Direction::Up);
+        assert_eq!(used, !cancel);
+        assert_eq!(*hooks.at.lock().expect("one thread"), [ground]);
+        assert_eq!(seagrass(&level, TARGET), !cancel);
+
+        // A grass block, a target itself, clicked at the side the water is at.
+        let mut level = flat_level();
+        let water = TARGET.relative(side);
+        level.set_block(TARGET, ids::GRASS_BLOCK.default_state(), update::ALL);
+        level.set_block(water, ids::WATER.default_state(), update::ALL);
+        let hooks = on();
+        level.set_hooks(hooks.clone());
+        assert!(level.block(bank).is_air());
+        let used = crate::block::bonemeal_apply(&mut level, TARGET, side);
+        assert_eq!(used, !cancel);
+        assert_eq!(*hooks.at.lock().expect("one thread"), [TARGET]);
+        assert!(!seagrass(&level, TARGET));
     }
 }

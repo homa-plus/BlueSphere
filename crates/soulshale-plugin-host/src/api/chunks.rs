@@ -50,14 +50,19 @@ impl ChunksHost for crate::api::HostCall<'_> {
                 "the chunk request spec is too small",
             ));
         }
-        if flags & !chunk_request_flag::GENERATE != 0 {
+        if flags & !(chunk_request_flag::GENERATE | chunk_request_flag::HOLD) != 0 {
             return Err(crate::api::Error::invalid("unknown chunk request flags"));
         }
-        let generate = flags & chunk_request_flag::GENERATE != 0;
         self.inner
             .tasks
-            .request_chunk(self.inner, self.plugin, world, (x, z), generate, spec)
-            .map_err(crate::api::Error::from)
+            .request_chunk(self.inner, self.plugin, world, (x, z), flags, spec)
+    }
+
+    fn release(&self, request: u64, unload: bool) -> crate::api::Result<()> {
+        self.inner
+            .tasks
+            .release_chunk(self.inner, self.plugin.local, request, unload);
+        Ok(())
     }
 
     fn capture_queued(

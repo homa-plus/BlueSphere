@@ -84,10 +84,7 @@ impl Inner {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         if let Some((other, _)) = slot.as_ref() {
-            let other = self
-                .plugin(*other)
-                .map(|p| p.id().to_owned())
-                .unwrap_or_default();
+            let other = self.plugin(*other).map_or_default(|p| p.id().to_owned());
             log::error!(
                 "Slot chunk-generator is already filled by plugin {other}; plugin {} cannot replace it",
                 plugin.id()
@@ -116,10 +113,7 @@ impl Inner {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         if let Some((other, _)) = slot.as_ref() {
-            let other = self
-                .plugin(*other)
-                .map(|p| p.id().to_owned())
-                .unwrap_or_default();
+            let other = self.plugin(*other).map_or_default(|p| p.id().to_owned());
             log::error!(
                 "Slot player-data is already filled by plugin {other}; plugin {} cannot replace it",
                 plugin.id()
@@ -153,10 +147,7 @@ impl Inner {
                 *kept = Shared(*spec);
                 return Ok(());
             }
-            let other = self
-                .plugin(*other)
-                .map(|p| p.id().to_owned())
-                .unwrap_or_default();
+            let other = self.plugin(*other).map_or_default(|p| p.id().to_owned());
             log::error!(
                 "Generator {name} is already registered by plugin {other}; plugin {} cannot \
                  register it too",

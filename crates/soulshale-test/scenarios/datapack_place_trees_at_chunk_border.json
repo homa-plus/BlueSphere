@@ -1,0 +1,25 @@
+{
+  "description": "Trees of template pools across chunk borders (FeaturePoolElement, whose piece is one block wide): in the data pack dimension soulshale_test:trees /place jigsaw, /place structure and a jigsaw block of an operator each place a village tree at the corner of a chunk, and /place jigsaw one whose placement moves it a chunk away from its piece, into the chunk after next. The blocks and the draws from the level random match.",
+  "tier": "fast",
+  "dimensions": true,
+  "datapack": "tree_pools",
+  "dimension": "soulshale_test:trees",
+  "feedback": true,
+  "level_rng": true,
+  "rules": {"spawn_monsters": "false"},
+  "region": [[-24, -61, -24], [55, -46, 55]],
+  "ticks": 20,
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "client": true, "pos": [8.5, -60.0, 8.5], "rot": [0, 0]}
+  ],
+  "actions": [
+    {"tick": 2, "op": "command", "command": "execute in soulshale_test:trees run tp steve 20.5 -60.0 20.5"},
+    {"tick": 4, "op": "command", "command": "op @a"},
+    {"tick": 4, "op": "command", "command": "gamemode creative steve"},
+    {"tick": 8, "op": "command", "command": "execute in soulshale_test:trees run place jigsaw soulshale_test:tree_start soulshale_test:start 1 15 -60 15"},
+    {"tick": 10, "op": "command", "command": "execute in soulshale_test:trees run place structure soulshale_test:tree 40 -60 8"},
+    {"tick": 12, "op": "command", "command": "execute in soulshale_test:trees run setblock 32 -60 32 minecraft:jigsaw[orientation=west_up]{pool:\"soulshale_test:tree_start\",target:\"soulshale_test:start\"}"},
+    {"tick": 14, "op": "packet", "entity": "steve", "packet": "jigsaw_generate", "data": "0000080000020fc40100", "what": "JigsawGenerate { (32, -60, 32), levels 1, keep_jigsaws false }"},
+    {"tick": 16, "op": "command", "command": "execute in soulshale_test:trees run place jigsaw soulshale_test:moved_tree_start soulshale_test:start 1 -1 -60 -17"}
+  ]
+}

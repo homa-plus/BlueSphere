@@ -9,8 +9,8 @@ use soulshale_abi::structures::PlaceSpec;
 use soulshale_abi::{BlockBox, BlockPos, size_of};
 use soulshale_plugin::bossbar::{BarColor, BarStyle, BossBar};
 use soulshale_plugin::{
-    Command, Ctx, FakeEntity, ItemStack, Key, Load, Owner, Plugin, Recipe, TabEntry, event, raw,
-    scheduler,
+    Command, Ctx, FakeEntity, ItemStack, Key, Load, Owner, Plugin, Recipe, TabEntry, World, event,
+    raw, scheduler,
 };
 
 use super::*;
@@ -25,7 +25,9 @@ const COMMAND: i32 = 1080;
 const EVENT: i32 = 1120;
 /// The one it asks for in a command right before it is replaced.
 const LATE: i32 = 1160;
-const CHUNKS: [i32; 5] = [FAR, BOTH, COMMAND, EVENT, LATE];
+/// The one it holds.
+const HELD: i32 = 1200;
+const CHUNKS: [i32; 6] = [FAR, BOTH, COMMAND, EVENT, LATE, HELD];
 
 /// What the old build got: its handles.
 #[derive(Clone, Copy, Debug, Default)]
@@ -42,7 +44,7 @@ static HANDLES: Mutex<Option<Handles>> = Mutex::new(None);
 /// What the new build still found, and whether it could add its recipe.
 static FOUND: Mutex<Option<(Vec<&'static str>, bool)>> = Mutex::new(None);
 /// How far [`CHUNKS`] are loaded.
-static STATES: Mutex<[u32; 5]> = Mutex::new([0; 5]);
+static STATES: Mutex<[u32; 6]> = Mutex::new([0; 6]);
 /// What `set_ticket` of a chunk no world has answered in a command.
 static OUTSIDE: Mutex<Option<i32>> = Mutex::new(None);
 /// What reading a chunk of the overworld answers in a task of the global owner.
@@ -211,6 +213,8 @@ impl Plugin for Shop {
         let world = overworld()?;
         // It reaches the worlds its thread has.
         raw::chunks::state(ctx, world, BOTH, BOTH)?;
+        // Never dropped, as when a build stops in the middle of an edit.
+        std::mem::forget(World(world).hold_chunk(HELD, HELD, true, |_| Ok(()))?);
         scheduler::run_on(Owner::World(world), 0, move |ctx| {
             *HANDLES.lock().unwrap() = Some(register(ctx, world).unwrap());
             Ok(())
@@ -223,7 +227,7 @@ extern "C" fn entry() -> *const soulshale_plugin::abi::PluginInfo {
     soulshale_plugin::__private::info::<soulshale_plugin::__private::AsSerialized<Shop>>()
 }
 
-fn step_until(server: &mut Server, what: &str, done: impl Fn([u32; 5]) -> bool) {
+fn step_until(server: &mut Server, what: &str, done: impl Fn([u32; 6]) -> bool) {
     let deadline = Instant::now() + WAIT;
     loop {
         look();
@@ -238,6 +242,9 @@ fn step_until(server: &mut Server, what: &str, done: impl Fn([u32; 5]) -> bool) 
 
 #[test]
 fn a_new_build_finds_nothing_of_the_old_one() {
+    if !own_process::is_own(module_path!(), "a_new_build_finds_nothing_of_the_old_one") {
+        return;
+    }
     let (dir, mut server) = start("plugin-builds", "");
     let _inbound = server.join_unread("Customer", PLAYER, None, 2);
     server.step_until_held(WorldId(0), PLAYER);
@@ -253,7 +260,7 @@ fn a_new_build_finds_nothing_of_the_old_one() {
     server.run_console_command("shopticket");
     server.run_console_command("summon minecraft:pig 0 100 0");
     step_until(&mut server, "every ticket loads", |states| {
-        states == [3, 3, 3, 3, 0]
+        states == [3, 3, 3, 3, 0, 1]
     });
     assert_eq!(*OUTSIDE.lock().unwrap(), Some(status::INVALID_ARGUMENT));
     assert!(
@@ -279,7 +286,7 @@ fn a_new_build_finds_nothing_of_the_old_one() {
     assert_eq!(recipes.len(), 1);
     assert!(recipes[0].1.to_string().contains("emerald"), "{recipes:?}");
     step_until(&mut server, "only the new ticket stays", |states| {
-        states == [0, 3, 0, 0, 0]
+        states == [0, 3, 0, 0, 0, 0]
     });
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);

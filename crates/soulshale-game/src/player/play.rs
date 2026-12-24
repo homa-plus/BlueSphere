@@ -1029,11 +1029,13 @@ fn menu_loot_ready(
     ctx: &mut PlayContext<'_>,
     request: &crate::state::menu::container::MenuRequest,
 ) -> bool {
+    let luck = ctx.actor.luck;
+    let looter = (request.player).map(|player| crate::block::chest_loot::Looter { player, luck });
     // With the player in its level, as [`open_menu`] rolls it.
     ctx.acting(|ctx| {
-        ctx.level.level_mut().is_none_or(|level| {
-            crate::menu::container::loot_ready(level, request.storage, request.player)
-        })
+        ctx.level
+            .level_mut()
+            .is_none_or(|level| crate::menu::container::loot_ready(level, request.storage, looter))
     })
 }
 
@@ -1048,6 +1050,7 @@ fn open_menu(
         infinite: ctx.actor.creative(),
         disconnected: false,
         enchantment_seed: ctx.survival.as_deref().map_or(0, |s| s.xp.seed),
+        luck: ctx.actor.luck,
     };
     // Spectators open menus without using the block, so without its statistic.
     let stat = open_stat(request.block).filter(|_| !who.spectator);

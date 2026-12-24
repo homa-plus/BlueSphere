@@ -7,7 +7,7 @@ use soulshale_chunk::{BiomeId, HeightmapKind};
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::fluid::FluidState;
 use soulshale_data::names;
-use soulshale_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, List, Tag};
 
 use crate::anchor::WorldGenerationContext;
 use crate::biome::BiomeManager;
@@ -52,6 +52,10 @@ pub trait LiveLevel {
     fn schedule_fluid_tick(&mut self, pos: BlockPos, fluid: FluidTickKind, delay: i32);
     /// The block at `pos`, for reads beyond the region's copies.
     fn block(&self, pos: BlockPos) -> BlockState;
+    /// `BeehiveBlockEntity.storeBee` for each of the saved `bees`, in the hive at `pos`.
+    fn store_bees(&mut self, pos: BlockPos, bees: &[Tag]);
+    /// `updateNeighborsAt(pos, block)`.
+    fn update_neighbours(&mut self, _pos: BlockPos, _block: BlockId) {}
     /// The blocks the world changed since the last call, with their states now.
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>);
 }
@@ -76,6 +80,10 @@ pub struct Write {
     pub old: BlockState,
     /// The update flags.
     pub flags: i32,
+    /// The last step of a template's block, `updateFromNeighbourShapes` and then
+    /// `updateNeighborsAt`: these updates change blocks the copy knows nothing about, so a live
+    /// world finds the shape itself. `state` is the shape in the copy.
+    pub settles: bool,
 }
 
 /// The chunks beyond the region a features step may still read: Vanilla's step requires the
@@ -268,6 +276,7 @@ impl<'a> WorldGenRegion<'a> {
                 state,
                 old,
                 flags: flags::SECTION,
+                settles: false,
             });
         }
     }
@@ -286,6 +295,39 @@ impl<'a> WorldGenRegion<'a> {
     /// their shapes and those of their neighbours.
     pub(crate) fn end_template_blocks(&mut self) {
         self.template_writes = self.journal.as_ref().map_or(0, Vec::len);
+    }
+
+    /// Whether the writes are recorded for a live world ([`Self::record_writes`]).
+    pub(crate) fn records_writes(&self) -> bool {
+        self.journal.is_some()
+    }
+
+    /// The last step of a template's block at `pos` ([`Write::settles`]), whose shape among its
+    /// neighbours is `state`; `updateNeighborsAt` does nothing during generation.
+    pub(crate) fn settle_template_block(
+        &mut self,
+        pos: BlockPos,
+        old: BlockState,
+        state: BlockState,
+        update_flags: i32,
+    ) {
+        let journal = self.journal.take();
+        if old != state {
+            self.set_block(pos, state, update_flags);
+        }
+        self.journal = journal;
+        if let Some(journal) = &mut self.journal {
+            journal.push(Write {
+                pos,
+                state,
+                old,
+                flags: update_flags,
+                settles: true,
+            });
+        } else if let Some(live) = self.live.as_deref_mut() {
+            live.update_neighbours(pos, state.block());
+            self.mirror_live();
+        }
     }
 
     /// How many of the recorded writes placed the template's own blocks, the first ones.
@@ -442,7 +484,8 @@ impl<'a> WorldGenRegion<'a> {
     }
 
     /// A block of a chunk outside the region: the live world's, else one of [`FarBlocks`]; like
-    /// Vanilla, that request fails beyond [`FAR_RADIUS`] or without the chunk.
+    /// Vanilla, that request fails without the chunk and, while a chunk generates, beyond
+    /// [`FAR_RADIUS`].
     #[cold]
     #[inline(never)]
     fn far_block(&self, pos: BlockPos) -> BlockState {
@@ -453,7 +496,9 @@ impl<'a> WorldGenRegion<'a> {
         let distance = (chunk_x - self.center.x)
             .abs()
             .max((chunk_z - self.center.z).abs());
-        match self.far.filter(|_| distance <= FAR_RADIUS) {
+        // A recorded placement (`/place`) has the whole level around it.
+        let reached = self.journal.is_some() || distance <= FAR_RADIUS;
+        match self.far.filter(|_| reached) {
             Some(far) => far
                 .far_block(pos)
                 .unwrap_or_else(|| self.unavailable(chunk_x, chunk_z)),
@@ -704,6 +749,7 @@ impl<'a> WorldGenRegion<'a> {
                 state,
                 old,
                 flags: update_flags,
+                settles: false,
             });
         }
         true
@@ -871,6 +917,33 @@ impl<'a> WorldGenRegion<'a> {
             }
         }
         Some(tag)
+    }
+
+    /// `getBlockEntity(pos, BlockEntityTypes.BEEHIVE).isPresent()`. The copies of live mode have
+    /// no block entities: there the block says it.
+    pub(crate) fn has_beehive(&mut self, pos: BlockPos) -> bool {
+        let id = if self.live.is_some() {
+            block_entity_type(self.block(pos))
+        } else {
+            self.block_entity_id(pos)
+        };
+        id == Some(names::block_entity_type::BEEHIVE)
+    }
+
+    /// `BeehiveBlockEntity.storeBee` for each of the saved `bees`, in the hive at `pos`.
+    pub(crate) fn store_bees(&mut self, pos: BlockPos, bees: Vec<Tag>) {
+        if let Some(live) = self.live.as_deref_mut() {
+            return live.store_bees(pos, &bees);
+        }
+        let Some(entity) = self.block_entity_mut(pos) else {
+            return;
+        };
+        let mut stored = match entity.remove("bees") {
+            Some(Tag::List(list)) => list,
+            _ => List::new(),
+        };
+        stored.0.extend(bees);
+        entity.insert("bees", Tag::List(stored));
     }
 
     /// `scheduleTick(pos, block, 0)` (the delay of generation ticks is always 0).

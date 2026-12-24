@@ -18,6 +18,7 @@ use soulshale_data::block::property::{
 use soulshale_data::block::values::{BambooLeaves, DoubleBlockHalf};
 use soulshale_data::block::{BlockId, BlockState, ids};
 
+use super::growing::Grow;
 use super::hook_events as he;
 use super::{block_tags, fluid};
 use crate::state::level::Level;
@@ -90,7 +91,7 @@ fn growth_speed(level: &Level, block: BlockId, pos: BlockPos) -> f32 {
 }
 
 /// `random.nextInt((int)(25.0F / growthSpeed) + 1) == 0`.
-fn grows(level: &mut Level, speed: f32) -> bool {
+fn grows<L: Grow>(level: &mut L, speed: f32) -> bool {
     let bound = jcast::f2i(25.0_f32 / speed) + 1;
     level.random().next_int_bounded(bound) == 0
 }
@@ -117,24 +118,21 @@ pub(super) fn crop_random_tick(level: &mut Level, state: BlockState, pos: BlockP
 }
 
 /// `StemBlock.randomTick`: grows, then places its fruit next to it.
-pub(super) fn stem_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
+pub(super) fn stem_random_tick<L: Grow>(level: &mut L, state: BlockState, pos: BlockPos) {
     if level.raw_brightness(pos) < 9 {
         return;
     }
     let block = state.block();
-    let speed = growth_speed(level, block, pos);
+    let speed = growth_speed(level.base(), block, pos);
     if !grows(level, speed) {
         return;
     }
     let age = state.get(AGE).unwrap_or(0);
     if age < 7 {
-        he::set_block(
-            level,
-            EventKind::BlockGrow,
-            pos,
-            state.set(AGE, age + 1),
-            update::CLIENTS,
-        );
+        let grown = state.set(AGE, age + 1);
+        if level.may_grow(pos, grown) {
+            level.set_block(pos, grown, update::CLIENTS);
+        }
         return;
     }
     let direction = HORIZONTAL[jcast::index(level.random().next_int_bounded(4))];
@@ -155,7 +153,7 @@ pub(super) fn stem_random_tick(level: &mut Level, state: BlockState, pos: BlockP
     };
     if level.block(target).is_air()
         && support.contains(below)
-        && he::allows(level, EventKind::BlockGrow, target, fruit.default_state())
+        && level.may_grow(target, fruit.default_state())
     {
         level.set_block_and_update(target, fruit.default_state());
         level.set_block_and_update(pos, attached.default_state().set(FACING, direction));
@@ -226,12 +224,8 @@ pub(super) fn bamboo_sapling_random_tick(level: &mut Level, _state: BlockState, 
         && level.block(pos.above()).is_air()
         && level.raw_brightness(pos.above()) >= 9
     {
-        he::set_block_and_update(
-            level,
-            EventKind::BlockSpread,
-            pos.above(),
-            ids::BAMBOO.default_state().set(LEAVES, BambooLeaves::Small),
-        );
+        let stalk = ids::BAMBOO.default_state().set(LEAVES, BambooLeaves::Small);
+        he::spread(level, pos, pos.above(), stalk, update::ALL);
     }
 }
 
@@ -276,16 +270,12 @@ pub(super) fn bamboo_random_tick(level: &mut Level, state: BlockState, pos: Bloc
     }
     let age = i32::from(!(state.get(AGE) != Some(1) && !two_below.is(ids::BAMBOO)));
     let stage = i32::from(!((height < 11 || level.random().next_float() >= 0.25) && height != 15));
-    he::set_block_and_update(
-        level,
-        EventKind::BlockSpread,
-        pos.above(),
-        ids::BAMBOO
-            .default_state()
-            .set(AGE, age)
-            .set(LEAVES, leaves)
-            .set(STAGE, stage),
-    );
+    let grown = ids::BAMBOO
+        .default_state()
+        .set(AGE, age)
+        .set(LEAVES, leaves)
+        .set(STAGE, stage);
+    he::spread(level, pos, pos.above(), grown, update::ALL);
 }
 
 /// `GrowingPlantHeadBlock.randomTick` of kelp, weeping, twisting and cave vines.
@@ -314,7 +304,7 @@ pub(super) fn growing_plant_head_random_tick(level: &mut Level, state: BlockStat
         let berries = level.random().next_float() < 0.11;
         grown = grown.set(BERRIES, berries);
     }
-    he::set_block_and_update(level, EventKind::BlockSpread, target, grown);
+    he::spread(level, pos, target, grown, update::ALL);
 }
 
 /// `CocoaBlock.randomTick`.
@@ -493,7 +483,12 @@ pub(super) fn budding_amethyst_random_tick(level: &mut Level, _state: BlockState
             .default_state()
             .set(FACING, direction)
             .set(WATERLOGGED, waterlogged);
-        he::set_block_and_update(level, EventKind::BlockSpread, target, state);
+        // Paper: the first bud spreads, the later stages grow.
+        if next == ids::SMALL_AMETHYST_BUD {
+            he::spread(level, pos, target, state, update::ALL);
+        } else {
+            he::set_block_and_update(level, EventKind::BlockGrow, target, state);
+        }
     }
 }
 
@@ -536,10 +531,10 @@ fn place_grown_flower(level: &mut Level, pos: BlockPos, age: i32) {
     level.level_event(None, CHORUS_GROW, pos, 0);
 }
 
-/// Whether plugins let a chorus flower of `age` spread to `pos` (`EventKind::BlockSpread`).
-fn flower_may_spread(level: &mut Level, pos: BlockPos, age: i32) -> bool {
+/// Whether plugins let the chorus flower at `from` spread to `pos` with `age`.
+fn flower_may_spread(level: &mut Level, from: BlockPos, pos: BlockPos, age: i32) -> bool {
     let flower = ids::CHORUS_FLOWER.default_state().set(AGE, age);
-    he::allows(level, EventKind::BlockSpread, pos, flower)
+    he::may_spread(level, from, pos, flower)
 }
 
 /// `ChorusFlowerBlock.placeDeadFlower`; a plugin may cancel it (`EventKind::BlockGrow`).
@@ -594,7 +589,7 @@ pub(super) fn chorus_flower_random_tick(level: &mut Level, state: BlockState, po
         && chorus_neighbours_empty(level, above, None)
         && level.block(below_n(pos, -2)).is_air()
     {
-        if flower_may_spread(level, above, age) {
+        if flower_may_spread(level, pos, above, age) {
             let plant = chorus_plant_state(level, pos);
             level.set_block(pos, plant, update::CLIENTS);
             place_grown_flower(level, above, age);
@@ -611,7 +606,7 @@ pub(super) fn chorus_flower_random_tick(level: &mut Level, state: BlockState, po
             if level.block(target).is_air()
                 && level.block(target.below()).is_air()
                 && chorus_neighbours_empty(level, target, Some(direction.opposite()))
-                && flower_may_spread(level, target, age + 1)
+                && flower_may_spread(level, pos, target, age + 1)
             {
                 place_grown_flower(level, target, age + 1);
                 branched = true;
@@ -711,17 +706,17 @@ pub(super) fn vine_random_tick(level: &mut Level, state: BlockState, pos: BlockP
             let cw_pos = test_pos.relative(cw);
             let ccw_pos = test_pos.relative(ccw);
             if cw_face && vine_acceptable(level, cw_pos, cw) {
-                he::set_block(
+                he::spread(
                     level,
-                    EventKind::BlockSpread,
+                    pos,
                     test_pos,
                     vine.set(vine_face(cw), true),
                     update::CLIENTS,
                 );
             } else if ccw_face && vine_acceptable(level, ccw_pos, ccw) {
-                he::set_block(
+                he::spread(
                     level,
-                    EventKind::BlockSpread,
+                    pos,
                     test_pos,
                     vine.set(vine_face(ccw), true),
                     update::CLIENTS,
@@ -733,36 +728,18 @@ pub(super) fn vine_random_tick(level: &mut Level, state: BlockState, pos: BlockP
                     && vine_acceptable(level, pos.relative(cw), opposite)
                 {
                     let grown = vine.set(vine_face(opposite), true);
-                    he::set_block(
-                        level,
-                        EventKind::BlockSpread,
-                        cw_pos,
-                        grown,
-                        update::CLIENTS,
-                    );
+                    he::spread(level, pos, cw_pos, grown, update::CLIENTS);
                 } else if ccw_face
                     && level.block(ccw_pos).is_air()
                     && vine_acceptable(level, pos.relative(ccw), opposite)
                 {
                     let grown = vine.set(vine_face(opposite), true);
-                    he::set_block(
-                        level,
-                        EventKind::BlockSpread,
-                        ccw_pos,
-                        grown,
-                        update::CLIENTS,
-                    );
+                    he::spread(level, pos, ccw_pos, grown, update::CLIENTS);
                 } else if f64::from(level.random().next_float()) < 0.05
                     && vine_acceptable(level, test_pos.above(), Direction::Up)
                 {
                     let grown = vine.set(UP, true);
-                    he::set_block(
-                        level,
-                        EventKind::BlockSpread,
-                        test_pos,
-                        grown,
-                        update::CLIENTS,
-                    );
+                    he::spread(level, pos, test_pos, grown, update::CLIENTS);
                 }
             }
         } else if vine_acceptable(level, test_pos, test) {
@@ -790,13 +767,7 @@ pub(super) fn vine_random_tick(level: &mut Level, state: BlockState, pos: BlockP
                 }
             }
             if vine_has_horizontal(above_state) {
-                he::set_block(
-                    level,
-                    EventKind::BlockSpread,
-                    above_pos,
-                    above_state,
-                    update::CLIENTS,
-                );
+                he::spread(level, pos, above_pos, above_state, update::CLIENTS);
             }
             return;
         }
@@ -808,13 +779,7 @@ pub(super) fn vine_random_tick(level: &mut Level, state: BlockState, pos: BlockP
             let before = if below.is_air() { vine } else { below };
             let after = vine_copy_random_faces(level, state, before);
             if before != after && vine_has_horizontal(after) {
-                he::set_block(
-                    level,
-                    EventKind::BlockSpread,
-                    below_pos,
-                    after,
-                    update::CLIENTS,
-                );
+                he::spread(level, pos, below_pos, after, update::CLIENTS);
             }
         }
     }

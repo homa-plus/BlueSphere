@@ -131,6 +131,7 @@ impl Level {
                 blocklike: destroys && !wind,
                 wind,
                 bad_respawn_point: style.bad_respawn_point,
+                block: None,
                 damage: style.damage,
                 part: Some(i),
             });
@@ -251,6 +252,7 @@ impl Level {
                 blocklike: destroys && !wind,
                 wind,
                 bad_respawn_point: style.bad_respawn_point,
+                block: None,
                 damage: style.damage,
                 part: None,
             });

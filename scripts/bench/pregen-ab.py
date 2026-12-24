@@ -97,7 +97,7 @@ def rss_mib(pid):
     for q in tree(pid):
         try:
             with open(f"/proc/{q}/status") as f:
-                total += next((int(l.split()[1]) for l in f if l.startswith("VmRSS:")), 0)
+                total += next((int(line.split()[1]) for line in f if line.startswith("VmRSS:")), 0)
         except OSError:
             pass
     return total // 1024

@@ -60,7 +60,9 @@ and end (`event::TickStart`, `event::TickEnd`, with the tick's time), other plug
 enabled or disabled, reloaded data packs (`event::ResourcesReloaded`), the entities of a chunk
 loaded or about to unload (`event::EntitiesLoad`, `event::EntitiesUnload`), book edits,
 harvests of berry bushes and cave vines, item frame changes, cookie answers
-(`event::CookieResponse`) and permission changes. Without a handler none of them costs more
+(`event::CookieResponse`) and permission changes (`event::PermissionsChanged`; since events 1.69
+with an empty node when the permission plugin says that any node of the player may have changed, see
+[Permissions](plugins-commands.md#permissions)). Without a handler none of them costs more
 than a bit test. The crate
 documentation of `soulshale_plugin::event` lists every kind with its record.
 
@@ -189,6 +191,60 @@ load.on::<event::PlayerChat>().handle(|_, ctx, e| {
 })?;
 ```
 
+## Growing trees and bone meal
+
+`event::GrowthBlocks` (events 1.71) fires before a tree, a huge mushroom or fungus, or bone meal
+changes the world. It names every block that would change and the state it would get: logs, leaves,
+vines and bee nests, the ground below, the saplings of a 2 × 2 tree, and the grass, flowers, moss or
+corals that bone meal spreads. `keep` takes single blocks out, so a protected region stays as it is
+while the rest of the tree grows; `states` changes what a block becomes:
+
+```rust
+load.on::<event::GrowthBlocks>().handle(|this, _ctx, e| {
+    let blocks = e.blocks();
+    for (keep, pos) in e.keep().iter_mut().zip(blocks) {
+        if this.protected(*pos) {
+            *keep = 0;
+        }
+    }
+    Ok(())
+})?;
+```
+
+`cause` tells what made it grow (`grow_cause`), and `feature` which tree, huge mushroom or huge
+fungus it is, for example `minecraft:fancy_oak`:
+
+| Case | Fires | `cause` | `feature` |
+|---|---|---|---|
+| A sapling grows into a tree on its own | yes | `RANDOM_TICK` | the tree |
+| Bone meal grows a tree, a huge mushroom or a huge fungus | yes | `PLAYER`, `DISPENSER` or `PLUGIN` | the tree or huge plant |
+| Bone meal on a sapling that only gets older | yes, one block | as above | empty |
+| Bone meal on grass, moss, nylium, crops, bamboo, vines and all other plants, or in water | yes | as above | empty |
+| Bone meal has no effect, or the tree has no room | no | | |
+| Bone meal only drops an item (tall flowers, full flower beds) | no | | |
+| Farmer villagers, `place_feature`, `/place`, world generation | no | | |
+| A single plant grows on its own (`BlockGrow`, `BlockSpread`) | no | | |
+
+- **Order:** `BlockFertilize` and `StructureGrow` come first and name only the block that grows: cancel
+  there what needs no list. Nothing has changed yet when `GrowthBlocks` fires, so the world still shows
+  the blocks as they are.
+- **Cancelled**, nothing grows, also not in the water next to the block. A player keeps the bone meal,
+  a dispenser uses it up, and the plugin function `bone_meal` answers false. A sapling may try again
+  later.
+- **With single blocks taken out**, the use counts as done, even if no block is left: one bone meal is
+  taken.
+- **Every block stands alone,** as in Bukkit's block lists. The two halves of a tall plant, the parts of
+  a vine and each sapling of a 2 × 2 are entries of their own, and nothing is taken out or added because
+  its neighbour was. What cannot stand then breaks by the normal rules. A protection that wants no half
+  plants takes out both halves. A sapling that is taken out stays and can grow again.
+- **Changed states** are placed as given; one that does not exist is ignored, and the planned one is
+  placed. The bees of a nest come only with the nest: a nest that is taken out or replaced has none.
+- A block that is a different one by the time the growth is placed stays as it is.
+- `pos` is the block the bone meal was used on, also when plants grow in the water next to it. For a
+  dispenser it is the block or water in front of it.
+- The list is made only while a plugin listens. Neighbour updates that follow, as after any change of
+  a block, are not in it.
+
 ## Where players appear
 
 Two events decide where a player appears before anybody sees it there and before its client gets
@@ -252,6 +308,10 @@ let cancelled = ctx.fire(kind, &payload)?;
 ```
 
 Handlers of a plugin event run on the firing context, so they may touch what it owns.
+
+`ctx.publish("economy:paid", data!({ "amount": 5 }))` and `load.on_plugin_event("economy:paid", ..)`
+do the same with named fields, for plugins of every kind, and only the plugin `economy` can publish
+that event: [Functions other plugins call](plugins-calls.md#tell-other-plugins-that-something-happened).
 
 ### Only when somebody listens
 

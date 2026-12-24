@@ -283,6 +283,9 @@ impl Level {
         let queued = self.output.explosion_hurts.len();
         let hit_players =
             self.hurt_entities(source, indirect, center, radius, style, destroys, spared);
+        for hurt in self.output.explosion_hurts.iter_mut().skip(queued) {
+            hurt.block = block;
+        }
         let count = targets.len();
         self.output.explosions.push(ExplosionEvent {
             center,
@@ -382,6 +385,11 @@ impl Level {
             ev.flags & explode_flag::FIRE != 0,
             kept,
         ))
+    }
+
+    /// Whether an explosion waits for its damage and block phase ([`Self::finish_explosion`]).
+    pub fn explosion_waits(&self) -> bool {
+        self.pending_blast.is_some()
     }
 
     /// The block phase of the last explosion (`interactWithBlocks`, `createFire`), once the

@@ -64,6 +64,7 @@ impl LootRead for PluginWorld<'_> {
                 attacker: killer,
                 direct_attacker: killer,
                 attacking_player: killer,
+                attacking_player_luck: params.luck,
             },
         });
         let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);

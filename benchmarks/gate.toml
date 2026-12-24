@@ -76,6 +76,21 @@ teleport_first_chunk_ms = 60
 headline = 50
 mspt_p99 = 10
 
+# Longest single tick of Soulshale's servers, in ms, in any repeated run: a longer one makes the
+# run red, whatever the medians say. A tick lasts 50 ms, players notice a longer one. Only
+# scenarios whose ticks stay clearly below it (nights from 16 to 23 December 2026): weak 30 ms
+# (since the stalls of 290 ms were fixed), light 33, fluids 29, redstone 27, hoppers 9, smelters 9.
+# Not listed: cramming (45) and farm (72) come too close or exceed it with unchanged code; tnt and
+# the scenarios with many players exceed it in most or all runs; the others have no tick times or
+# no recent nights.
+[long_tick_ms]
+weak = 50
+light = 50
+fluids = 50
+redstone = 50
+hoppers = 50
+smelters = 50
+
 # Known limits of a server in a scenario (decision for Beta.35, 12/2026): exactly these findings
 # do not make a run red. The gate still prints each of them with its value and reason ("known
 # limit, excepted"); every other finding of the same result stays red. Never add an entry to make

@@ -39,6 +39,10 @@ with examples.
   own keys per player. Item names and lore stay untranslated (as on Paper): render those with
   `translations::pattern`.
 - **Least rights.** Permission nodes with safe defaults; WASM `permissions` only what is used.
+- **Functions for other plugins** (`load.offer`): every function is `.open(..)` or `.restricted(..)`.
+  Open only for what gives the caller no power (ask for a price); restricted for everything else (give
+  money), and when in doubt. After `Unclear` never call again. See
+  [Functions other plugins call](https://github.com/hthoene/soulshale/blob/dev/docs/plugins-calls.md).
 - **Clean and extensible.** One job per module, config in a typed struct with defaults and a
   `config-version`, pure logic without SDK calls (unit-tested), extension points as plugin events
   and services (standard contracts first).

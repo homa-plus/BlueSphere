@@ -40,12 +40,11 @@ fn entries(f: &Facts, registry: &str) -> Vec<String> {
     f.synchronized
         .as_ref()
         .and_then(|s| s[registry].as_array())
-        .map(|a| {
+        .map_or_default(|a| {
             a.iter()
                 .filter_map(|e| e.as_str().map(str::to_owned))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 /// Whether two tag names share a word (`bamboo_plantable_on`, `supports_bamboo`): equal

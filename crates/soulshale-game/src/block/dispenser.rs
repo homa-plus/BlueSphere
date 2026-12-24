@@ -540,12 +540,21 @@ fn execute(
             stack
         }
         B::BoneMeal => {
-            if super::bonemeal::fertilize(level, target, &mut stack, 0)
-                || super::bonemeal::grow_water_plant(level, target, &mut stack)
-            {
+            use super::bonemeal::{Fertilized, fertilize};
+            let used = fertilize(
+                level,
+                target,
+                None,
+                &mut stack,
+                super::GrowthCause::Dispenser,
+            );
+            if used == Fertilized::Cancelled {
+                // As on Paper, a dispenser uses the bone meal up although nothing grows.
+                stack.shrink(1);
+            }
+            *success = used != Fertilized::No;
+            if *success {
                 level.level_event(None, PLANT_GROWTH, target, 15);
-            } else {
-                *success = false;
             }
             stack
         }
@@ -782,7 +791,8 @@ fn flint_and_steel(level: &mut Level, target: BlockPos, facing: Direction) -> bo
     {
         // Cancelled, it lights nothing but still wears the item, as on Paper.
         let cause = crate::hooks::codes::ignite_cause::FLINT_AND_STEEL;
-        if super::hook_events::may_ignite(level, target, cause, 0, 0) {
+        let dispenser = target.relative(facing.opposite());
+        if super::hook_events::block_may_ignite(level, target, cause, dispenser) {
             level.set_block_and_update(target, fire);
             level.game_event_at(None, events().block_place, target);
         }

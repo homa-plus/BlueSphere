@@ -474,8 +474,10 @@ fn place_in(
                     )
                 })?;
             let mut random = placement_random(env);
-            let mut area = PlaceArea::copy(env.level, &generator, around.0, around.1);
-            let placed = area.run(&generator, |region| feature.place(region, &mut random, pos));
+            let mut area = PlaceArea::copy_pieces(env.level, &generator, chunk, chunk);
+            let placed = area.run_pieces(env.level, &generator, |region| {
+                feature.place(region, &mut random, pos)
+            });
             return_random(env, random);
             area.apply(env.level);
             if !placed {
@@ -518,8 +520,8 @@ fn place_in(
             };
             let (min, max) = pieces_chunks(&pieces).unwrap_or((chunk, chunk));
             let mut random = placement_random(env);
-            let mut area = PlaceArea::copy(env.level, &generator, min, max);
-            area.run(&generator, |region| {
+            let mut area = PlaceArea::copy_pieces(env.level, &generator, min, max);
+            area.run_pieces(env.level, &generator, |region| {
                 wgp::place_jigsaw(&generator, &mut pieces, region, &mut random, pos, false);
             });
             return_random(env, random);
@@ -553,8 +555,8 @@ fn place_in(
             let max = ChunkPos::new(bb.max_x() >> 4, bb.max_z() >> 4);
             check(env, min, max)?;
             let mut random = placement_random(env);
-            let mut area = PlaceArea::copy(env.level, &generator, min, max);
-            area.run(&generator, |region| {
+            let mut area = PlaceArea::copy_pieces(env.level, &generator, min, max);
+            area.run_pieces(env.level, &generator, |region| {
                 wgp::place_structure(&generator, &start, region, &mut random, (min, max));
             });
             return_random(env, random);
@@ -746,10 +748,8 @@ fn place_template(
     pos: BlockPos,
     strict: bool,
 ) -> Result<i32, CommandError> {
-    use soulshale_game::level::PlaceArea;
-    use soulshale_worldgen::template::{
-        Mirror, Rotation, StructurePlaceSettings, StructureProcessor,
-    };
+    use soulshale_game::block::PlaceSettings;
+    use soulshale_worldgen::template::{Mirror, Rotation};
     let id = args
         .identifier("template")
         .ok_or_else(|| missing("template"))?;
@@ -759,8 +759,6 @@ fn place_template(
             vec![ErrArg::Str(id.clone())],
         )
     };
-    // Without a generator (a world of fixed chunks) the template goes into the loaded chunks.
-    let generator = generation(env).map(|(_, g)| g);
     // `getStructureTemplateManager().get(id)`: the world's `generated/` templates first.
     let template = env.level.structure_template(id).ok_or_else(invalid)?;
     let rotation = args
@@ -785,60 +783,16 @@ fn place_template(
     if !loaded {
         return Err(not_loaded());
     }
-    let mut settings = StructurePlaceSettings::new()
-        .with_mirror(mirror)
-        .with_rotation(rotation);
-    settings.known_shape = strict;
-    let rot = [StructureProcessor::BlockRot {
-        rottable_blocks: None,
+    let settings = PlaceSettings {
+        mirror,
+        rotation,
+        ignore_entities: false,
         integrity,
-    }];
-    if integrity < 1.0 {
-        settings.clear_processors();
-        settings.add_processors(&rot);
-        settings = settings.with_placement_random();
-    }
-    // `StructureBlockEntity.createRandom(seed)`: the time for seed 0.
-    let seed = if seed == 0 {
-        soulshale_platform::time::wall()
-            .duration_since(soulshale_platform::time::UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0))
-    } else {
-        i64::from(seed)
+        seed: i64::from(seed),
+        strict,
+        palette: None,
     };
-    let mut random = soulshale_base::random::LegacyRandom::new(seed);
-    let flags = 2 | if strict { 816 } else { 0 };
-    // The rotated and mirrored template and its neighbour updates may reach past
-    // `pos..pos + size` (Vanilla places into the level itself).
-    let reach = |v: i32| v.saturating_add(1);
-    let (min, max) = (
-        BlockPos::new(
-            pos.x.saturating_sub(reach(size.x)),
-            pos.y,
-            pos.z.saturating_sub(reach(size.z)),
-        )
-        .chunk(),
-        BlockPos::new(
-            pos.x.saturating_add(reach(size.x)),
-            pos.y,
-            pos.z.saturating_add(reach(size.z)),
-        )
-        .chunk(),
-    );
-    let (area, placed) = if let Some(generator) = &generator {
-        let mut area = PlaceArea::copy(env.level, generator, min, max);
-        let placed = area.run(generator, |region| {
-            template.place_in_world(region, pos, pos, &settings, &mut random, flags)
-        });
-        (area, placed)
-    } else {
-        let mut area = PlaceArea::copy_plain(env.level, min, max);
-        let placed = area.run_plain(env.level.seed(), |region| {
-            template.place_in_world(region, pos, pos, &settings, &mut random, flags)
-        });
-        (area, placed)
-    };
-    area.apply(env.level);
+    let placed = env.level.place_structure(&template, pos, &settings);
     if !placed {
         return Err(CommandError::new("commands.place.template.failed", vec![]));
     }

@@ -144,6 +144,8 @@ struct Server {
     published: AtomicU64,
     /// The tokens of the chunk requests made ([`ServerHost::request_chunk`]).
     chunk_requests: CheckedMutex<Vec<u64>>,
+    /// The holds ended ([`ServerHost::release_chunks`]).
+    released: CheckedMutex<Vec<u64>>,
     /// [`WORLD`] was unloaded: it has no current handle.
     unloaded: AtomicBool,
     /// [`OTHER`] has a current handle too.
@@ -255,6 +257,10 @@ impl ServerHost for Server {
             .expect("requests")
             .push(request.token);
         Ok(())
+    }
+
+    fn release_chunks(&self, _world: u32, tokens: Vec<u64>, _unload: bool) {
+        self.released.lock().expect("released").extend(tokens);
     }
 }
 
@@ -1272,7 +1278,7 @@ fn a_plugin_thread_waits_for_its_chunk_while_the_world_ticks_on() {
                     // The chunk generates over a few ticks, then the world reports it.
                     if tick >= *asked_at.get_or_insert(tick) + 5 {
                         loaded.store(true, Ordering::Release);
-                        let done = [crate::ChunkRequestDone { token }];
+                        let done = [crate::ChunkRequestDone { token, held: false }];
                         host.chunk_requests_done(&mut Lent { whole: true }, &done);
                     }
                 }
@@ -1314,7 +1320,7 @@ fn a_chunk_wait_ends_when_its_world_unloads() {
     let token = server.chunk_requests.lock().expect("requests")[0];
     host.chunk_requests_done(
         &mut Lent { whole: true },
-        &[crate::ChunkRequestDone { token }],
+        &[crate::ChunkRequestDone { token, held: false }],
     );
     assert!(server.asked.lock().expect("asked").is_empty());
 }
@@ -1427,6 +1433,9 @@ mod interop_worlds;
 
 #[path = "route_tests/applied.rs"]
 mod applied;
+
+#[path = "route_tests/chunk_holds.rs"]
+mod chunk_holds;
 
 #[path = "route_tests/tick_time_left.rs"]
 mod tick_time_left;

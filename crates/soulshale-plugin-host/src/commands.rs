@@ -550,7 +550,7 @@ impl PluginHost {
                 continue;
             }
             let hosted = plugin.as_ref().is_some_and(|p| p.parent.is_some());
-            let id = plugin.map(|p| p.id().to_owned()).unwrap_or_default();
+            let id = plugin.map_or_default(|p| p.id().to_owned());
             if !root.literal {
                 log::error!(
                     "[{id}] A command must start with a literal; /{} is skipped",

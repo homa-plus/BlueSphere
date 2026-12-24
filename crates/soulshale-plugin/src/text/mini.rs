@@ -397,7 +397,7 @@ impl Tree {
                         .iter()
                         .map(|&(s, e)| unquote(chars, s, e))
                         .collect();
-                    let name = parts.first().map(|n| n.to_lowercase()).unwrap_or_default();
+                    let name = parts.first().map_or_default(|n| n.to_lowercase());
                     if !valid_tag_name(&raw.to_lowercase()) || !has(&name) {
                         as_text(&mut tree, node);
                         continue;
@@ -424,7 +424,7 @@ impl Tree {
                         .iter()
                         .map(|&(s, e)| unquote(chars, s, e))
                         .collect();
-                    let name = close.first().map(|n| n.to_lowercase()).unwrap_or_default();
+                    let name = close.first().map_or_default(|n| n.to_lowercase());
                     if !has(&name) {
                         as_text(&mut tree, node);
                         continue;

@@ -180,7 +180,7 @@ impl BlockEntityMut<'_> {
         for (line, tag) in side
             .lines
             .iter_mut()
-            .zip(text.get("messages").map(Field::list).unwrap_or_default())
+            .zip(text.get("messages").map_or_default(Field::list))
         {
             *line = text_of(tag);
         }
@@ -362,7 +362,7 @@ impl BlockEntityMut<'_> {
     /// The pattern layers of a banner, bottom first.
     pub fn banner_patterns(&self) -> Result<Vec<BannerPattern>> {
         let tree = self.tree()?;
-        let layers = tree.get("patterns").map(Field::list).unwrap_or_default();
+        let layers = tree.get("patterns").map_or_default(Field::list);
         Ok(layers
             .iter()
             .filter_map(|layer| {
@@ -425,8 +425,7 @@ fn profile_of(tag: &Nbt) -> SkullProfile {
     let id = tag.get("id").and_then(Nbt::as_uuid);
     let properties = tag
         .get("properties")
-        .map(Field::list)
-        .unwrap_or_default()
+        .map_or_default(Field::list)
         .iter()
         .filter_map(|p| {
             Some(ProfileProperty {

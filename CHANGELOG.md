@@ -52,6 +52,10 @@ version shows its section.
   its files. If the power fails in that moment, the next start creates what is missing again.
 - `save-all` and backups wait up to ten seconds while a player or an entity is on its way between two
   worlds, instead of failing at once.
+- Luck counts for loot as in Vanilla: for chests, barrels, shulker boxes, chest minecarts and
+  chest boats a player opens or breaks, and for what a killed mob drops. Before, these rolled their
+  loot tables as if the player had no luck. Luck from a worn or held item counts too. Vanilla's own
+  chests and mobs hardly use luck, so this shows mostly with data packs.
 - Loot chests with a treasure map, cartographers and fed dolphins no longer stop the server while a
   structure is searched: such a chest opens a moment later, once the search is done. The structures
   are the same as before. `in-background = false` under `[performance.structure-searches]` searches
@@ -61,6 +65,10 @@ version shows its section.
 
 ### Plugins
 
+- **Plugins can use a chunk while it unloads.** In the chunk unload event the blocks, light and
+  containers of the chunk are readable, and changes are saved with it, for Java, native and WASM
+  plugins (`ChunkUnloadEvent`). Before, reading failed there. Reading also works in
+  `EntitiesUnloadEvent` and `PlayerChunkUnloadEvent`.
 - **Protection plugins see every block a sticky piston pulls.** The event of a retracting piston
   named no blocks. Now it names exactly those that move or break.
 - **Plugins can keep an ender dragon from destroying blocks.** The blocks it flies through come as
@@ -90,8 +98,23 @@ version shows its section.
   explosion (a ghast's fireball, a bed) and the fire of a dispenser with flint and steel now ask
   `BLOCK_IGNITE` (Java: `BlockIgniteEvent`). Cancelled, no fire appears. End crystals have the new
   cause `ENDER_CRYSTAL` (plugin ABI `soulshale.events` 1.68).
+- **Plugins see which block lit a fire, spread or hurt someone.** The ignite event names the lava, the
+  fire or the dispenser, the spread event the block it grew from (the grass, the vine, the sculk
+  catalyst), and the damage event the cactus, campfire, magma block, lava, fire, conduit or the bed
+  that exploded (plugin ABI `soulshale.events` 1.70: `source`; Java:
+  `BlockIgniteEvent.getIgnitingBlock`, `BlockSpreadEvent.getSource`,
+  `EntityDamageByBlockEvent.getDamager`).
+- A fire that takes the place of a burnt block asks the spread event as well, and so do the
+  dripstone, bamboo, glow lichen and rooted dirt that spread. A mob that falls on pointed dripstone
+  takes `stalagmite` damage, as in Vanilla.
+- Plugins read and change a lightning bolt while they decide whether it strikes: who caused it, its
+  flashes and whether it is only an effect (Java: `setCausingPlayer` in `LightningStrikeEvent`).
 - The work for the event of moved players (`PLAYERS_MOVED`) grows with the number of players, no
   longer with its square.
+- Plugins can keep a chunk loaded until they are done with it, without letting it tick
+  (`World::hold_chunk`, plugin ABI `soulshale.chunks` 1.8). Large edits of areas without players
+  load each chunk only once. More in
+  [Keeping a chunk loaded](docs/plugins-worlds.md#keeping-a-chunk-loaded).
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
   (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
   in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).
@@ -124,6 +147,12 @@ version shows its section.
   `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
   once, and a removed command leaves nothing in memory. More in
   [Commands and permissions](docs/plugins-commands.md#commands-while-the-plugin-runs).
+- Plugins read, spawn and remove many entities with all their data in one call
+  (`World::read_entity_list`, `spawn_entity_list`, `remove_entity_list`, plugin ABI
+  `soulshale.entities` 1.30), for world editors, schematics and rollbacks. Riders, leashes and the
+  contents of chest minecarts and chest boats go along, once. More in
+  [Many entities at once](docs/plugins-worlds.md#many-entities-at-once). WebAssembly plugins get this
+  with a later version of their layer.
 - Plugins can ask what is hidden from a player, for example so that a live map leaves out a vanished
   player (`Player::can_see`, `Player::hidden`, plugin ABI `soulshale.players` 1.27). WebAssembly
   plugins get this with the next version of their layer.
@@ -144,8 +173,11 @@ version shows its section.
   [When a name is taken](docs/plugins-commands.md#when-a-name-is-taken).
 - A native plugin that brings a command with the name of a Vanilla command, such as `/tp`, gets the
   name, as on Paper. The server's command stays as `/minecraft:tp`, and functions of data packs keep
-  running it. Before, the plugin's command had no name while `commands.bukkit-commands` was on. That
-  is still so for the commands that run the server, such as `/stop`, `/op` and `/ban`.
+  running it. Before, the plugin's command had no name while `commands.bukkit-commands` was on. This
+  includes `/stop`, `/op` and `/ban`: if a plugin takes `/stop`, let your panel send `minecraft:stop`
+  ([Names plugins take](docs/commands.md#names-plugins-take)).
+- Stopping the Java process of the server jar (SIGTERM, Ctrl-C) stops the server also when a plugin
+  has `/stop` or `commands.blocked` lists it.
 - A native plugin that fails to start no longer keeps the names of its commands from other plugins.
 - `soulshale plugin reload <id>` (development) leaves nothing of the old build behind: its recipes,
   granted permissions, chunk tickets, boss bars and structure templates go before the new build
@@ -220,6 +252,10 @@ version shows its section.
 - Plugins can tell whether a permission was allowed or denied to a player on purpose or is just not
   set (`Player::permission_state`, plugin ABI `soulshale.commands` 1.10). More in
   [Permissions](docs/plugins-commands.md#permissions).
+- A permission plugin can tell the server that permissions changed, for one player or for everybody
+  (`permissions_changed`, plugin ABI `soulshale.commands` 1.12). The players get their commands
+  again, and plugins that remember permissions hear of it (`event::PermissionsChanged` with an empty
+  node). More in [Permissions](docs/plugins-commands.md#permissions).
 - Plugins can place trees and structures, search for structures and biomes, and move players and
   entities at block -30,000,000 too. It belongs to the world, but these calls refused it.
 - Plugins can rotate and mirror single block states or whole palettes the way structures are placed
@@ -410,11 +446,12 @@ version shows its section.
   template (`place_begin` and `place_part`, plugin ABI `soulshale.structures` 1.1). The result is the
   same as in one go. More in [Structure templates](docs/plugins-worlds.md#structure-templates).
 - Plugins of every kind can offer functions to each other: a native, a WebAssembly and a Java plugin
-  can work together, and each of them can be turned off or reloaded meanwhile. This version brings
-  the server's part (plugin ABI `soulshale.interop` 1.0); the plugin SDKs and the layers follow.
-  A WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
+  can work together, and each of them can be turned off or reloaded meanwhile (plugin ABI
+  `soulshale.interop` 1.0). The Rust SDK has it in `calls`, with the same source for native and
+  WebAssembly plugins. The author says for every function whether it is open or restricted. A
+  WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
   console names the command that gives it. More in
-  [Functions other plugins call](docs/plugins-providers.md#functions-other-plugins-call).
+  [Functions other plugins call](docs/plugins-calls.md).
 - Plugins read and change health, food, inventory and other data of every player in more moments, as on
   Paper: when a chest minecart or chest boat opens or closes, when a block drops its items and
   experience, when a player drops an item or takes experience, when a menu closes because its block is
@@ -457,6 +494,11 @@ version shows its section.
 - World editing plugins that write whole chunk sections (`chunks.write`) change blocks two to four
   times as fast. The work later in the tick is also less, most of all where no player sees the
   blocks. A write that changes nothing costs far less. Nothing changes for the plugins.
+- **Protection plugins can let a tree grow up to the border of a region.** Before a tree or huge
+  mushroom grows, or bone meal changes grass, moss, water or a plant, plugins see all blocks that will
+  change and can take single ones out or change their states (`GROWTH_BLOCKS`, plugin ABI
+  `soulshale.events` 1.71). Before, they could only refuse the whole tree. More in
+  [Growing trees and bone meal](docs/plugins-events.md#growing-trees-and-bone-meal).
 
 ### Tunnel
 
@@ -498,6 +540,8 @@ version shows its section.
 
 ### Fixes
 
+- **Beds and respawn anchors explode properly again when a player clicks them.** Outside the End
+  the block only vanished when a player or mob stood close enough to be hurt: no damage, no crater.
 - Baby zombies in worlds from Minecraft 1.12 run at their normal speed; they were too fast.
 - Dropped items from Paper worlds that nobody could pick up can be picked up again: a `PickupDelay`
   below 0, which earlier versions of Paper saved for items that found no room, counts as none.
@@ -552,6 +596,13 @@ version shows its section.
   charges that fly far above the world disappear too.
 - A zombie villager that is loaded or changed with `/data merge` while it is being cured has the
   strength of the cure, as in Vanilla.
+- Items, falling blocks and primed TNT that ride another entity (`/ride`, plugins) are saved with it, as
+  in Vanilla. Before, they were gone after their chunk unloaded or the server restarted.
+
+- Plugins get `BlockFertilizeEvent` for bone meal used in water, too. A cancelled event no longer lets
+  plants grow in the water next to the clicked block, which got around the protection of regions. The
+  player keeps the bone meal; a dispenser uses it up, as on Paper.
+- Bee nests on trees that grow from saplings have bees in them, as in Vanilla.
 
 ## 0.1.0-beta.38
 

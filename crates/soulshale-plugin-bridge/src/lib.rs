@@ -65,6 +65,7 @@ mod entities;
 mod entity_actions;
 mod entity_gap_acts;
 mod entity_gaps;
+mod entity_lists;
 mod entity_objects;
 mod entity_ops;
 mod entity_props;
@@ -951,6 +952,7 @@ impl Hooks<'_> {
         {
             return;
         }
+        let mut blocks = planned_blocks(&event.blocks);
         let mut e = soulshale_plugin_host::GameEvent {
             kind: game_codes::abi_kind(event.kind),
             cancelled: event.cancelled,
@@ -979,6 +981,7 @@ impl Hooks<'_> {
             item_out: None,
             text_out: None,
             entities: &event.entities,
+            blocks: blocks.as_mut(),
         };
         self.host.game_event(world, &mut e);
         event.cancelled = e.cancelled;
@@ -1000,7 +1003,32 @@ impl Hooks<'_> {
             NewText::Plain(s) => soulshale_game::hooks::NewText::Plain(s),
             NewText::Json(s) => soulshale_game::hooks::NewText::Json(s),
         });
+        if let Some(planned) = blocks {
+            let answers = planned.states.into_iter().zip(planned.keep);
+            for (block, (state, keep)) in event.blocks.iter_mut().zip(answers) {
+                block.set_state(state);
+                block.keep = keep != 0;
+            }
+        }
     }
+}
+
+/// The blocks of an event as the host passes them; `None` for the kinds without.
+fn planned_blocks(
+    blocks: &[soulshale_game::hooks::PlannedBlock],
+) -> Option<soulshale_plugin_host::PlannedBlocks> {
+    (!blocks.is_empty()).then(|| soulshale_plugin_host::PlannedBlocks {
+        blocks: blocks
+            .iter()
+            .map(|b| soulshale_abi::BlockPos {
+                x: b.pos.x,
+                y: b.pos.y,
+                z: b.pos.z,
+            })
+            .collect(),
+        states: blocks.iter().map(|b| u32::from(b.state.0)).collect(),
+        keep: blocks.iter().map(|b| u32::from(b.keep)).collect(),
+    })
 }
 
 impl GameHooks for Hooks<'_> {
@@ -1146,8 +1174,7 @@ impl GameHooks for Hooks<'_> {
         damage_type: &str,
         amount: f32,
         reductions: &soulshale_game::hooks::DamageReductions,
-        attacker: Option<u128>,
-        direct: Option<u128>,
+        by: &soulshale_game::hooks::DamagedBy,
     ) -> Option<f32> {
         if !self.host.wants(soulshale_abi::events::event::ENTITY_DAMAGE) {
             return Some(amount);
@@ -1172,8 +1199,13 @@ impl GameHooks for Hooks<'_> {
             damage_type,
             amount,
             &reductions,
-            attacker,
-            direct,
+            &soulshale_plugin_host::DamagedBy {
+                attacker: by.attacker,
+                direct: by.direct,
+                block: by
+                    .block
+                    .map(|(pos, state)| ([pos.x, pos.y, pos.z], state.map(|s| s.0))),
+            },
         )
     }
 

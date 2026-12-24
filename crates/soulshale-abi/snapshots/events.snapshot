@@ -1,4 +1,4 @@
-abi 1.69
+abi 1.71
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -179,6 +179,7 @@ const event::TARGET_HIT: u32 = 1327
 const event::BLOCK_DESTROY: u32 = 1328
 const event::COMPOST_ITEM: u32 = 1329
 const event::BLOCK_PHYSICS_BATCH: u32 = 1330
+const event::GROWTH_BLOCKS: u32 = 1331
 const event::INVENTORY_OPEN: u32 = 1537
 const event::INVENTORY_CLICK: u32 = 1538
 const event::INVENTORY_DRAG: u32 = 1539
@@ -293,6 +294,7 @@ const item_frame_action::ROTATE: u32 = 2
 const permission_change::GRANTED: u32 = 0
 const permission_change::REVOKED: u32 = 1
 const permission_change::EXPIRED: u32 = 2
+const permission_change::ANNOUNCED: u32 = 3
 const bucket_action::EMPTY: u32 = 0
 const bucket_action::FILL: u32 = 1
 const login_reason::ALLOWED: u32 = 0
@@ -559,6 +561,10 @@ const ignite_cause::FIREBALL: u32 = 5
 const ignite_cause::EXPLOSION: u32 = 6
 const ignite_cause::ARROW: u32 = 7
 const ignite_cause::ENDER_CRYSTAL: u32 = 8
+const grow_cause::RANDOM_TICK: u32 = 0
+const grow_cause::PLAYER: u32 = 1
+const grow_cause::DISPENSER: u32 = 2
+const grow_cause::PLUGIN: u32 = 3
 const tnt_cause::FIRE: u32 = 0
 const tnt_cause::REDSTONE: u32 = 1
 const tnt_cause::PLAYER: u32 = 2
@@ -989,7 +995,7 @@ struct PickItemEvent size=96 align=8
   include_data: Bool @80
   target_slot: i32 @84
   source_slot: i32 @88
-struct EntityDamageEvent size=120 align=8
+struct EntityDamageEvent size=136 align=8
   header: EventHeader @0
   world: WorldHandle @12
   entity: Uuid @24
@@ -1005,6 +1011,9 @@ struct EntityDamageEvent size=120 align=8
   absorption: f32 @104
   helmet: Bool @108
   last_hurt: f32 @112
+  has_source: Bool @116
+  source: BlockPos @120
+  source_state: BlockState @132
 struct EntityDeathEvent size=64 align=8
   header: EventHeader @0
   world: WorldHandle @12
@@ -1309,13 +1318,15 @@ struct FluidFlowEvent size=52 align=4
   pos: BlockPos @32
   old_state: BlockState @44
   new_state: BlockState @48
-struct IgniteEvent size=72 align=8
+struct IgniteEvent size=88 align=8
   header: EventHeader @0
   world: WorldHandle @12
   pos: BlockPos @20
   cause: u32 @32
   entity: Uuid @40
   player: Uuid @56
+  has_source: Bool @72
+  source: BlockPos @76
 struct StructureGrowEvent size=56 align=8
   header: EventHeader @0
   world: WorldHandle @12
@@ -1544,6 +1555,17 @@ struct CompostEvent size=64 align=8
   item: ItemStack @48
   raise: Bool @56
   levels: i32 @60
+struct GrowthBlocksEvent size=128 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  state: BlockState @32
+  player: Uuid @40
+  cause: u32 @56
+  feature: Str @64
+  blocks: Items<BlockPos> @80
+  states: ItemsMut<BlockState> @96
+  keep: ItemsMut<Bool> @112
 struct BlockGameEvent size=56 align=8
   header: EventHeader @0
   world: WorldHandle @12

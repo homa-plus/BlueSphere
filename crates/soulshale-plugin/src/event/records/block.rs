@@ -150,7 +150,8 @@ impl<'a> BlockChangeEvent<'a> {
         self.raw.new_state
     }
 
-    ///  Since 1.66. `BLOCK_BURN`: the block of the fire that burns it; else `pos`.
+    ///  Since 1.66. `BLOCK_BURN`: the block of the fire that burns it. Since 1.70 also
+    ///  `BLOCK_SPREAD`: the block it spreads from (the catalyst for sculk). Else `pos`.
     pub fn source(&self) -> abi::BlockPos {
         self.raw.source
     }
@@ -265,6 +266,17 @@ impl<'a> IgniteEvent<'a> {
     ///  The player that caused it (`Uuid::NIL` when unknown).
     pub fn player(&self) -> abi::Uuid {
         self.raw.player
+    }
+
+    ///  Since 1.70. Whether a block lit it (`source`): lava, the fire that spreads or a
+    ///  dispenser.
+    pub fn has_source(&self) -> bool {
+        self.raw.has_source != 0
+    }
+
+    ///  Since 1.70. That block; `pos` without one.
+    pub fn source(&self) -> abi::BlockPos {
+        self.raw.source
     }
 }
 

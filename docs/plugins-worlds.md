@@ -67,6 +67,55 @@ world's parallel chunk pipeline loads it (with `generate` also generates and lat
 never was, as Vanilla does) after the chunks its players need, and `f` runs once on the chunk's
 owner while the chunk is held loaded (`chunk_state` tells whether it could be loaded).
 
+### Keeping a chunk loaded
+
+A chunk that no player is near unloads soon after `request_chunk` called `f`. An edit that reads a
+chunk, computes on other threads and writes some ticks later keeps it with
+`World::hold_chunk(x, z, generate, f)` (since `soulshale.chunks` 1.8). It works like
+`request_chunk` and returns a `ChunkHold`: the chunk stays loaded until the hold is dropped.
+
+```rust
+// From any thread. `edits` is the plugin's own list.
+let hold = world.hold_chunk(x, z, false, move |ctx| {
+    // Read the chunk here and give the content to your threads.
+    read(ctx, world, x, z)
+})?;
+edits.insert((x, z), hold);
+
+// Some ticks later, in a task on the world:
+write(ctx, world, x, z)?;
+if let Some(hold) = edits.remove(&(x, z)) {
+    hold.unload()?; // or drop it: the chunk then unloads after the usual delay
+}
+```
+
+| | `hold_chunk` | `set_ticket` |
+|---|---|---|
+| Blocks and entities tick | No | Yes |
+| Chunks around it | Only as far as its light needs them; none ticks | Two rings are loaded |
+| Ends | The hold is dropped | `set_ticket` with `false` |
+
+- **A hold never makes a chunk tick.** Near players, or with a ticket or `/forceload`, the chunk ticks
+  as it would without the hold.
+- **Every call is a hold of its own.** A chunk with several holds, of one plugin or of many, stays
+  until the last one is dropped.
+- **No chunk, no hold.** When the request ends without the chunk (it was never generated, or it cannot
+  be read), nothing is held. `chunk_state` in `f` tells. Dropping the hold then does nothing.
+- **Dropped early:** when the hold is dropped before `f` ran, the request goes on and `f` runs, but
+  the chunk does not stay.
+- **At most 512 holds per plugin**, in all worlds together (`chunk_limits::MAX_HOLDS`). Beyond that
+  the call fails with `ErrorCode::Limit`: drop some holds first. Held chunks take memory like any
+  loaded chunk, so hold only what you work on. 512 chunks next to each other take about 35 MiB; far
+  apart they take up to 230 MiB, because each brings the chunks around it.
+- **Saving:** autosave, `/save-all` and backups save held chunks like all others.
+- **Nothing waits for a hold.** The server stops, an empty server pauses and a world unloads as without
+  it. The hold ends with the world.
+- **Disabling or reloading the plugin** ends its holds.
+- `raw::chunks::unload` answers `false` for a held chunk: use `ChunkHold::unload`.
+
+Other languages set `chunk_request_flag::HOLD` in `chunks.request` and end the hold with
+`chunks.release` and the id that `request` wrote.
+
 ### Large edits
 
 Which call fits depends on how many blocks you change. The costs are a rough order, from one
@@ -202,7 +251,7 @@ let plains = names.iter().position(|n| n == "minecraft:plains");
 | The plugin's own thread | no `Ctx` there | runs between the world's ticks, the call waits |
 
 Between two queued calls the world ticks on: a chunk that nothing keeps loaded may be unloaded
-before the write, which then needs `load()` too.
+before the write, which then needs `load()` too. [`hold_chunk`](#keeping-a-chunk-loaded) keeps it.
 
 WebAssembly plugins have no threads of their own, so the queued calls are of no use to them.
 
@@ -286,6 +335,66 @@ Since `soulshale.entities` 1.17 `get_many` reads several properties in one call,
 `nbt_bytes` and `merge_nbt_bytes` read and merge an entity's data as binary NBT. Since 1.25
 `load_nbt_bytes` replaces the data as Vanilla's `Entity.load` does: what the NBT leaves out gets
 its default, only the UUID and the passengers stay.
+
+### Many entities at once
+
+Since 1.30 three calls read, spawn and remove a whole list of entities, for editors, schematics and
+rollbacks. A list is binary NBT: `{DataVersion, entities: [...]}`, each entity as a chunk saves it
+with `id`, `Pos`, `UUID`, plugin data and `Passengers`.
+
+```rust
+use soulshale_plugin::abi::entities::{remove_list_flag, spawn_list_flag, spawn_result};
+
+// In a task of the world. Moves what stands in the box ten blocks east.
+// `uuids_in` is the plugin's own: the `UUID` of every entity of the list and its passengers.
+let world = ctx.world(world);
+let list = world.read_entity_list(area, 4096)?;
+world.remove_entity_list(&uuids_in(&list), remove_list_flag::DISCARD_CONTENTS)?;
+let by = BlockPos { x: 10, y: 0, z: 0 };
+for entity in world.spawn_entity_list(&list, by, spawn_list_flag::KEEP_UUIDS)? {
+    if entity.result != spawn_result::SPAWNED {
+        // Keep entry `entity.entry` of the list: it is not in the world.
+    }
+}
+```
+
+- **Boxes.** An entity belongs to the box that holds the position of its lowest vehicle (`min`
+  included, `max` excluded), with everything that rides it. Slices side by side give every entity
+  once if they are read in the same tick. Over several ticks an entity can walk from one slice into
+  the next: compare the UUIDs.
+- **Limits.** A list has at most 4096 entities, passengers included, and 16 MiB
+  (`entities::entity_limits`). A box with more answers `LIMIT` and is never cut short: read it in
+  smaller slices. A call runs to its end inside the tick and costs a few microseconds per entity
+  (filled chest minecarts about 15 to spawn), so split long lists over ticks.
+  `NOT_LOADED` means that a chunk of the box or its entities are not there yet. Entities can come a
+  little after the blocks of their chunk.
+- **Moving.** Read, remove and spawn in the same callback, otherwise the entities change in between.
+  `remove_list` drops what chest minecarts, hopper minecarts and chest boats hold, as `remove` does.
+  A list has that already, so pass `DISCARD_CONTENTS` or the items are there twice.
+- **Copying.** Without `KEEP_UUIDS` every entity gets a new UUID, and leashes between entities of the
+  list hold on to the copies. A copy has a copy of every item its original carries, so a command that
+  copies entities belongs to administrators.
+- **`KEEP_UUIDS`** is for bringing back what the plugin removed itself. The server finds a UUID in use
+  only among the loaded entities of this world. An entity that walked into an unloaded chunk or
+  another world is there twice afterwards.
+- **Blocks first.** Item frames, paintings and leash knots need the block they hang on: place the
+  blocks before the entities.
+- **What does not move.** The offset moves the position, the block a hanging entity is attached to and
+  the knot of a leash. Homes, beds, hives and what villagers remember stay where they were.
+- **Riders** sit on their vehicle as after a chunk loaded: each entity has its spawn event, getting on
+  has none.
+- **What became of them.** A list with a mistake spawns nothing. After that each entity has its own
+  result: `SPAWNED`, `EXISTS`, `CANCELLED` by a plugin, `NOT_LOADED` or `REFUSED`. The
+  passengers of a vehicle that was not spawned have its result. To try again, send only the entries
+  whose lowest vehicle was not spawned. Never send an entry again whose vehicle is in the world: take
+  a passenger that is missing out of its `Passengers` and send it as an entry of its own.
+- **Scores and teams** are not part of the data, and an entity that is removed loses them, also when
+  it comes back with its old UUID. A `Team` the plugin writes into the data is joined.
+- **Commands.** A list can hold command block minecarts. Check the entities of a file you did not
+  write yourself.
+- **Data version.** A list with the `DataVersion` of another Minecraft version is refused.
+
+In an event of a world that ticks, the three calls answer `WRONG_OWNER`. Run a task of the world.
 
 `World::play_sound` and `World::show_particles` (`soulshale.worlds` 1.17) play a `Sound` or show
 `Particles` to the players of a world in range (Vanilla's range, or the plugin's with `range`) in

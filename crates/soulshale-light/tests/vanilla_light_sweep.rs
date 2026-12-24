@@ -17,7 +17,8 @@
 //! `SOULSHALE_SWEEP_LINES=<n>` lists n differing cells per area (default 60) and
 //! `SOULSHALE_SWEEP_FILTER=<text>` compares only the files whose name contains the text.
 //! `SOULSHALE_SWEEP_COLUMN=x,z[,y0,y1]` prints that column of both after every snapshot and the
-//! block changes within 16 blocks of it.
+//! block changes within 16 blocks of it. `SOULSHALE_SWEEP_PARTS=1` lights the changes chunk by
+//! chunk, as the parts of a large edit (`relight_part`).
 #![allow(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -367,6 +368,10 @@ fn relight(
     if changes.is_empty() {
         return;
     }
+    if env("SOULSHALE_SWEEP_PARTS").is_some() {
+        relight_parts(engine, changes, chunks);
+        return;
+    }
     let mut read: Vec<Arc<ProtoChunk>> = Vec::new();
     for pos in changes {
         let center = pos.chunk();
@@ -385,6 +390,31 @@ fn relight(
     for (pos, light) in light {
         if let Some(chunk) = chunks.get_mut(&pos) {
             *Arc::make_mut(chunk).chunk.light_mut() = light;
+        }
+    }
+}
+
+/// [`relight`] with an update per changed chunk, while the light of the others still waits.
+fn relight_parts(
+    engine: &BfsLightEngine,
+    changes: &[BlockPos],
+    chunks: &mut FxHashMap<ChunkPos, Arc<ProtoChunk>>,
+) {
+    let mut parts: BTreeMap<(i32, i32), Vec<BlockPos>> = BTreeMap::new();
+    for &pos in changes {
+        let chunk = pos.chunk();
+        parts.entry((chunk.x, chunk.z)).or_default().push(pos);
+    }
+    for ((x, z), part) in parts {
+        let mut read: Vec<Arc<ProtoChunk>> = chunks
+            .values()
+            .filter(|chunk| chunk.pos.chessboard_distance(ChunkPos::new(x, z)) <= 2)
+            .cloned()
+            .collect();
+        for (pos, light) in engine.relight_part(&part, &Neighbours::new(&mut read)) {
+            if let Some(chunk) = chunks.get_mut(&pos) {
+                *Arc::make_mut(chunk).chunk.light_mut() = light;
+            }
         }
     }
 }

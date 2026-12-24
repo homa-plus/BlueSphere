@@ -116,10 +116,11 @@ final class Server {
         Runtime.getRuntime().halt(code);
     }
 
+    /** Sends the line the server takes for Ctrl-C: `stop` may be the command of a plugin. */
     private static boolean sendStop(OutputStream console) {
         synchronized (console) {
             try {
-                console.write("stop\n".getBytes(StandardCharsets.UTF_8));
+                console.write("\u0003\n".getBytes(StandardCharsets.UTF_8));
                 console.flush();
                 return true;
             } catch (IOException e) {

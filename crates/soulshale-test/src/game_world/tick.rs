@@ -397,7 +397,7 @@ impl GameWorld {
                     hurt.aim(ents);
                     let mut source = match (hurt.source, hurt.indirect) {
                         _ if hurt.bad_respawn_point => {
-                            DamageSource::of(env.types.bad_respawn_point)
+                            DamageSource::of_exploded(env.types.bad_respawn_point, hurt.block)
                         }
                         // An enchantment's `explode` with a damage type: from the user or the centre.
                         _ if hurt.damage.is_some() => {

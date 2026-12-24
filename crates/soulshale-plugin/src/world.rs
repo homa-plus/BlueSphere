@@ -3,7 +3,7 @@
 
 use soulshale_abi::blocks::Light;
 use soulshale_abi::chunks::chunk_state;
-use soulshale_abi::entities::{EntityInfo, SpawnSpec};
+use soulshale_abi::entities::{EntityInfo, SpawnSpec, SpawnedEntity};
 use soulshale_abi::worlds::{BorderInfo, ExplosionSpec, RayHit, RaySpec, WeatherInfo, WorldInfo};
 use soulshale_abi::{self as abi, Aabb, BlockBox, BlockPos, Location, Uuid, Vec3, WorldHandle};
 
@@ -461,6 +461,33 @@ impl<'c> WorldMut<'c> {
         unsafe { raw::entities::spawn_prepared(self.ctx, self.world, draft, &spec) }
     }
 
+    /// The entities of a box with their whole data and passengers as one list (binary NBT, form
+    /// and limits at [`raw::entities::read_box`](crate::raw::entities::read_box)), for a copy, a
+    /// move or an undo. An error instead of a part of them: `Limit` above `max` entities or
+    /// 16 MiB, `NotLoaded` while a chunk or its entities are missing.
+    pub fn read_entity_list(&self, area: Aabb, max: u32) -> Result<Vec<u8>> {
+        raw::entities::read_box(self.ctx, self.world, area, max)
+    }
+
+    /// Spawns the entities of a list moved by whole blocks and tells what became of each
+    /// ([`abi::entities::spawn_result`]). They get new UUIDs, or with
+    /// [`KEEP_UUIDS`](abi::entities::spawn_list_flag::KEEP_UUIDS) those of the list.
+    pub fn spawn_entity_list(
+        &self,
+        list: &[u8],
+        offset: BlockPos,
+        flags: u32,
+    ) -> Result<Vec<SpawnedEntity>> {
+        raw::values(|out| raw::entities::spawn_list(self.ctx, self.world, list, offset, flags, out))
+    }
+
+    /// Removes entities; how many there were. With
+    /// [`DISCARD_CONTENTS`](abi::entities::remove_list_flag::DISCARD_CONTENTS) chest minecarts
+    /// and chest boats drop nothing: what they hold is in the list read before.
+    pub fn remove_entity_list(&self, entities: &[Uuid], flags: u32) -> Result<u32> {
+        raw::entities::remove_list(self.ctx, self.world, entities, flags)
+    }
+
     /// Entities within a radius (`kind` [`Key::NONE`] for every type).
     pub fn entities_near(&self, center: Vec3, radius: f64, kind: Key) -> Result<Vec<Uuid>> {
         raw::values(|out| {
@@ -573,12 +600,54 @@ impl World {
         generate: bool,
         f: impl FnOnce(&Ctx<'_>) -> Result<()> + Send + 'static,
     ) -> Result<()> {
-        let flags = if generate {
-            abi::chunks::chunk_request_flag::GENERATE
-        } else {
-            0
-        };
-        crate::scheduler::request_chunk(self.0, (x, z), flags, f)
+        crate::scheduler::request_chunk(self.0, (x, z), generate_flag(generate), f).map(drop)
+    }
+
+    /// [`World::request_chunk`] that keeps the chunk loaded after `f` until the returned
+    /// [`ChunkHold`] is dropped, for an edit that reads the chunk, computes on other threads and
+    /// writes it some ticks later. The hold alone lets nothing in the chunk tick. When the request
+    /// ends without the chunk, nothing is held. At most
+    /// [`abi::chunks::chunk_limits::MAX_HOLDS`] holds per plugin, else
+    /// [`ErrorCode::Limit`](crate::ErrorCode::Limit): release some first.
+    pub fn hold_chunk(
+        &self,
+        x: i32,
+        z: i32,
+        generate: bool,
+        f: impl FnOnce(&Ctx<'_>) -> Result<()> + Send + 'static,
+    ) -> Result<ChunkHold> {
+        let flags = generate_flag(generate) | abi::chunks::chunk_request_flag::HOLD;
+        crate::scheduler::request_chunk(self.0, (x, z), flags, f).map(ChunkHold)
+    }
+}
+
+fn generate_flag(generate: bool) -> u32 {
+    if generate {
+        abi::chunks::chunk_request_flag::GENERATE
+    } else {
+        0
+    }
+}
+
+/// Keeps a chunk loaded without letting it tick ([`World::hold_chunk`]) until it is dropped, on
+/// any thread. Dropped before the request ended, the request goes on without a hold.
+#[derive(Debug)]
+#[must_use = "dropped, it lets go of the chunk"]
+pub struct ChunkHold(u64);
+
+impl ChunkHold {
+    /// Lets go of the chunk and unloads it in the next ticks when nothing else keeps it loaded,
+    /// its changes saved, instead of after the world's unload delay.
+    pub fn unload(self) -> Result<()> {
+        let request = self.0;
+        std::mem::forget(self);
+        raw::chunks::release(request, true)
+    }
+}
+
+impl Drop for ChunkHold {
+    fn drop(&mut self) {
+        let _ = raw::chunks::release(self.0, false);
     }
 }
 

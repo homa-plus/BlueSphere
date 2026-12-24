@@ -11,7 +11,8 @@
 //! workspace ([`crate::crate_map`]), that no crate adds `minecraft:` by hand
 //! ([`crate::ident_check`]) or names a Vanilla registry entry by a string literal
 //! ([`crate::names_check`]), the layer order of crates and game modules
-//! ([`crate::layer_check`]) and the facade of the game crate ([`crate::facade_check`]). A test
+//! ([`crate::layer_check`]), the facade of the game crate ([`crate::facade_check`]), and that no
+//! long stretch of code stands in the sources twice ([`crate::duplicates`]). A test
 //! harness binary (`crates/soulshale-test/src/bin/`) whose `main` ends in an unconditional
 //! `ExitCode::SUCCESS` fails it too: its exit status must come from what ran (#1036).
 
@@ -91,6 +92,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         crate::names_check::check(root),
         crate::layer_check::check(root),
         crate::facade_check::check(root),
+        crate::duplicates::check(root),
     ]
     .into_iter()
     .filter_map(Result::err)
