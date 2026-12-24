@@ -5,7 +5,7 @@ use soulshale_abi::Uuid;
 use soulshale_abi::inventories::{Holder, holder};
 
 use super::*;
-use crate::api::write_behind::{Aspect, Seen, overlay};
+use crate::api::write_behind::{Aspect, Carried, Seen, Take, overlay};
 
 /// A callback that holds the plugin's lock writes into and reads from a world whose owner
 /// waits for that lock with the view of its step: the write waits in that world's queue (W),
@@ -118,4 +118,127 @@ fn a_write_over_a_slot_that_waits_is_queued_behind() {
     assert!(!set_slot(0, false));
     assert!(!set_slot(0, true));
     assert!(set_slot(1, true));
+}
+
+/// A slot of a player and one of a chest, each with what it holds (a stack's handle names its item).
+/// Only the whole world writes the chest.
+struct TwoSlots<'a> {
+    held: &'a Arc<CheckedMutex<[abi::ItemStack; 2]>>,
+    whole: bool,
+}
+
+impl TwoSlots<'_> {
+    fn at(&self, take: &Take) -> Option<abi::ItemStack> {
+        let Take::Slots(at, ..) = take else {
+            return None;
+        };
+        Some(self.held.lock().expect("slots")[usize::from(at.kind == holder::BLOCK)])
+    }
+}
+
+impl Owned for TwoSlots<'_> {
+    fn handle(&self) -> WorldHandle {
+        WORLD
+    }
+
+    fn owns(&self, _: &Subject) -> bool {
+        true
+    }
+
+    fn writes_now(&self, subject: &Subject) -> bool {
+        self.whole || matches!(subject, Subject::Entity(_))
+    }
+
+    fn stamp(&self, take: &Take) -> Option<u64> {
+        self.at(take)
+    }
+
+    fn stack_stamp(&self, stack: abi::ItemStack) -> Option<u64> {
+        Some(stack)
+    }
+
+    fn carried(&self, take: &Take) -> Option<Vec<Carried>> {
+        let stack = self.at(take)?;
+        Some(self.carried_by(&abi::inventories::SlotContent {
+            item: 0,
+            count: 0,
+            stack,
+        }))
+    }
+
+    fn carried_by(&self, content: &abi::inventories::SlotContent) -> Vec<Carried> {
+        let item = Carried {
+            name: content.stack.to_string(),
+            data: None,
+            count: 1,
+        };
+        let empty = content.stack == abi::item_stack::EMPTY;
+        (!empty).then_some(item).into_iter().collect()
+    }
+}
+
+no_functions!(TwoSlots<'_>);
+
+/// A handler moves a stack from a player's slot to a chest. An apply point that has only the
+/// player makes neither write without the other: the game may still fill the chest's slot, which
+/// drops both, and the stack stays where it was. A clear alone is made at once.
+#[test]
+fn a_move_to_a_place_out_of_reach_is_made_whole_or_not_at_all() {
+    const NONE: abi::ItemStack = abi::item_stack::EMPTY;
+    const DIAMOND: abi::ItemStack = 5;
+    const STONE: abi::ItemStack = 6;
+    let args = CallArgs::new(Arc::new(Server::default()));
+    let player = Holder {
+        size: abi::size_of::<Holder>(),
+        kind: holder::ENTITY,
+        entity: Uuid::from_u128(7),
+        pos: BlockPos { x: 0, y: 0, z: 0 },
+        world: WORLD,
+        container: 0,
+    };
+    let chest = Holder {
+        kind: holder::BLOCK,
+        entity: Uuid::from_u128(0),
+        ..player
+    };
+    // Whether the handler puts the stack into the chest, whether the game fills the chest's slot
+    // meanwhile, what both hold after the apply point with the player, and in the end.
+    for (moves, filled, early, end) in [
+        (false, false, [NONE, NONE], [NONE, NONE]),
+        (true, false, [DIAMOND, NONE], [NONE, DIAMOND]),
+        (true, true, [DIAMOND, NONE], [DIAMOND, STONE]),
+    ] {
+        let held = Arc::new(CheckedMutex::new("slots", [DIAMOND, NONE]));
+        let behind = WriteBehind::new(Arc::new(AtomicBool::new(false)));
+        let mut step = TwoSlots {
+            held: &held,
+            whole: false,
+        };
+        let writes = [(player, 0, NONE), (chest, 1, DIAMOND)];
+        for (at, slot, stack) in writes.into_iter().take(1 + usize::from(moves)) {
+            let own = Arc::clone(&held);
+            let write: QueuedWrite = Box::new(move |w| {
+                if !w.writes_now(&Subject::from(&at)) {
+                    return Err(Error::wrong_owner());
+                }
+                own.lock().expect("slots")[slot] = stack;
+                Ok(())
+            });
+            let stack = args.stack(stack).expect("a copy");
+            let seen = vec![(Aspect::HolderSlot((&at).into(), 0), Seen::Stack(stack))];
+            let take = Some(Take::Slots(at, 0, 1));
+            behind
+                .queue(&step, Subject::from(&at), "", (take, seen, write))
+                .expect("queued");
+        }
+        behind.apply_to_player(&mut step, player.entity);
+        assert_eq!(*held.lock().expect("slots"), early);
+        if filled {
+            held.lock().expect("slots")[1] = STONE;
+        }
+        step.whole = true;
+        behind.apply(&mut step, true, None);
+        assert_eq!(*held.lock().expect("slots"), end);
+        assert!(!behind.is_pending());
+    }
 }

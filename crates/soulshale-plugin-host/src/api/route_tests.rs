@@ -291,7 +291,11 @@ impl api::DataGlobal for Server {}
 impl api::HostingGlobal for Server {}
 impl api::InventoriesGlobal for Server {}
 impl api::MenuStorageGlobal for Server {}
-impl api::ItemsGlobal for Server {}
+impl api::ItemsGlobal for Server {
+    fn copy(&self, _: &Caller<'_>, stack: abi::ItemStack) -> Result<abi::ItemStack> {
+        Ok(stack)
+    }
+}
 impl api::MapsGlobal for Server {}
 impl api::NetworkGlobal for Server {}
 impl api::PlayersGlobal for Server {}
