@@ -1,0 +1,60 @@
+{
+  "description": "/setblock and /fill beside chunks that were never loaded: getBlockState loads them, so a fence in the last loaded chunk connects to the grass block in the next one, and /fill keep and replace between two loaded corners find the blocks of the chunks in the middle.",
+  "tier": "fast",
+  "feedback": true,
+  "region": [
+    [
+      60,
+      -61,
+      0
+    ],
+    [
+      79,
+      -60,
+      8
+    ]
+  ],
+  "ticks": 12,
+  "actions": [
+    {
+      "tick": 1,
+      "op": "force",
+      "chunks": [
+        [
+          20,
+          0
+        ]
+      ]
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "setblock 127 -61 0 minecraft:oak_fence"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "execute if block 127 -61 0 minecraft:oak_fence[east=true]"
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "fill 120 -61 4 300 -61 4 minecraft:gold_block keep"
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "execute if block 200 -61 4 minecraft:grass_block"
+    },
+    {
+      "tick": 9,
+      "op": "command",
+      "command": "fill 120 -61 8 300 -61 8 minecraft:diamond_block replace minecraft:grass_block"
+    },
+    {
+      "tick": 9,
+      "op": "command",
+      "command": "execute if block 200 -61 8 minecraft:diamond_block"
+    }
+  ]
+}

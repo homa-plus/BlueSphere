@@ -87,7 +87,7 @@ pub fn place(level: &mut Level, pos: BlockPos, input: &BlockStateArg, flags: u32
     let mut placed = if flags & update::KNOWN_SHAPE != 0 {
         state
     } else {
-        shared::update_from_neighbour_shapes(level, state, pos)
+        level.shape_from_neighbours(state, pos)
     };
     if placed.is_air() {
         placed = state;
@@ -213,7 +213,8 @@ fn fill_blocks(
         for y in min.y..=max.y {
             for x in min.x..=max.x {
                 let pos = BlockPos::new(x, y, z);
-                let state = env.level.block(pos);
+                // The chunks between the two corners need not be loaded.
+                let state = env.level.block_loading(pos);
                 let passes = match (mode, filter) {
                     (FillMode::Keep, _) => state.is_air(),
                     (_, Some(pred)) => block_matches(env, pred, pos, state),
