@@ -153,6 +153,23 @@ impl WriteBehind {
                 .any(|w| matches!(w.subject, Subject::Entity(e) if e.to_u128() == entity))
     }
 
+    /// Whether a write to slots of `subject` waits.
+    pub(crate) fn slots_wait(&self, subject: &Subject) -> bool {
+        let same = |other: &Subject| match (subject, other) {
+            (Subject::Block(_, a), Subject::Block(_, b)) => (a.x, a.y, a.z) == (b.x, b.y, b.z),
+            (Subject::Entity(a), Subject::Entity(b)) => a.to_u128() == b.to_u128(),
+            _ => false,
+        };
+        let slot =
+            |(aspect, _): &(Aspect, _)| matches!(aspect, Aspect::Slot(..) | Aspect::HolderSlot(..));
+        self.is_pending()
+            && self
+                .lock()
+                .writes
+                .iter()
+                .any(|w| same(&w.subject) && w.guard.iter().any(slot))
+    }
+
     fn lock(&self) -> crate::lockcheck::CheckedMutexGuard<'_, PluginWrites> {
         self.queue
             .lock()

@@ -201,6 +201,18 @@ version shows its section.
   thread uses its own world, two plugins whose handlers call each other in two worlds (one of the
   calls was dropped before), and WebAssembly plugins in the same places. For WebAssembly plugins this
   also needs the next version of the WebAssembly layer; the current one keeps working as before.
+- The server no longer hangs when a native plugin creates a world and uses it before it is ready.
+  Such a call answers `NotFound` now, only the world's spawn can be read; `event::WorldLoad` tells
+  when the world is ready.
+- A native plugin's task on the global owner reaches every world. Before, its calls failed with
+  `WrongOwner` with the `vanilla` profile and while a plugin listened to what players do.
+- A native plugin that writes into another world, or from its own thread, reads its own write back at
+  once. Before, the next read could still give the old item, block or entity value until the end of
+  the step, so a plugin that moves items could lose or double them. A write made at once into a slot
+  that an older write still waits for no longer loses to that older one.
+- The server stops cleanly when a native plugin's `disable` waits for a thread of its own that uses
+  a world. Before, the stop could hang when a Bukkit plugin was installed too, or with the `vanilla`
+  profile. Calls on worlds in `enable` and `disable` work there now as well.
 - A world with a plugin's generator keeps the terrain that generator chose when another plugin
   registers a chunk populator (`slots::populator`). Before, such a world also got the server's
   surface, caves, decorations or structures its generator had turned off, and a plugin that replaces

@@ -5,8 +5,8 @@
 use soulshale_abi::worlds::{WorldCreate, WorldInfo, world_create_flag};
 use soulshale_abi::{Location, Str, Uuid, Vec3, WorldHandle};
 use soulshale_abi::{status, worlds::environment, worlds::world_flag};
-use soulshale_plugin_host::WorldCreator;
 use soulshale_plugin_host::api::{Caller, PlayersGlobal, WorldHandles, WorldsGlobal, WorldsRead};
+use soulshale_plugin_host::{Handover, WorldCreator};
 
 use std::path::Path;
 
@@ -813,6 +813,11 @@ fn new_worlds_prepare_off_the_server_thread() {
     };
     let void = server.open_world_in_background(&spec, true).unwrap();
     assert!(!server.global.world.dimensions.is_loaded(void));
+    // This thread attaches the world: a plugin's call must not wait here for its owner.
+    let early = server
+        .services()
+        .with_world(u32::from(void.0), true, &mut |_, _| {});
+    assert_eq!(early, Err(soulshale_handover::Refused::Closed));
     assert_eq!(server.preparing.get("minecraft:void"), Some(&void));
     assert_eq!(
         server.open_world_in_background(&spec, true).unwrap(),

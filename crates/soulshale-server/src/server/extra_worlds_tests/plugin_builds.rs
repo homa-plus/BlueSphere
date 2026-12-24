@@ -47,6 +47,8 @@ static FOUND: Mutex<Option<(Vec<&'static str>, bool)>> = Mutex::new(None);
 static STATES: Mutex<[u32; 6]> = Mutex::new([0; 6]);
 /// What `set_ticket` of a chunk no world has answered in a command.
 static OUTSIDE: Mutex<Option<i32>> = Mutex::new(None);
+/// What reading a chunk of the overworld answers in a task of the global owner.
+static GLOBAL: Mutex<Option<Result<u32, i32>>> = Mutex::new(None);
 
 fn add_recipe(result: &str) -> soulshale_plugin::Result<bool> {
     Recipe::shapeless("minecraft:from_shop", ItemStack::of(result, 1)?)
@@ -78,6 +80,12 @@ fn look() {
     scheduler::run_on(Owner::World(world), 0, move |ctx| {
         let state = |chunk| raw::chunks::state(ctx, world, chunk, chunk).unwrap();
         *STATES.lock().unwrap() = CHUNKS.map(state);
+        Ok(())
+    })
+    .unwrap();
+    scheduler::run_on(Owner::Global, 0, move |ctx| {
+        let state = raw::chunks::state(ctx, world, BOTH, BOTH);
+        *GLOBAL.lock().unwrap() = Some(state.map_err(|e| e.status()));
         Ok(())
     })
     .unwrap();
@@ -193,7 +201,7 @@ impl Plugin for Shop {
         Ok(Self)
     }
 
-    fn enable(&mut self, _: &Ctx<'_>) -> soulshale_plugin::Result<()> {
+    fn enable(&mut self, ctx: &Ctx<'_>) -> soulshale_plugin::Result<()> {
         if NEW.load(Ordering::Relaxed) {
             let old = HANDLES.lock().unwrap().expect("the old build ran");
             *FOUND.lock().unwrap() = Some((left(old)?, add_recipe("minecraft:emerald")?));
@@ -203,6 +211,8 @@ impl Plugin for Shop {
         ticket(FAR)?;
         ticket(BOTH)?;
         let world = overworld()?;
+        // It reaches the worlds its thread has.
+        raw::chunks::state(ctx, world, BOTH, BOTH)?;
         // Never dropped, as when a build stops in the middle of an edit.
         std::mem::forget(World(world).hold_chunk(HELD, HELD, true, |_| Ok(()))?);
         scheduler::run_on(Owner::World(world), 0, move |ctx| {
@@ -253,6 +263,10 @@ fn a_new_build_finds_nothing_of_the_old_one() {
         states == [3, 3, 3, 3, 0, 1]
     });
     assert_eq!(*OUTSIDE.lock().unwrap(), Some(status::INVALID_ARGUMENT));
+    assert!(
+        matches!(*GLOBAL.lock().unwrap(), Some(Ok(_))),
+        "a global task reaches a world"
+    );
     let handles = HANDLES.lock().unwrap().expect("everything is registered");
     assert_ne!(handles.draft, 0);
     let pause_allowed = |server: &Server| server.global.parts().ticking.tick_rate().pause_allowed();

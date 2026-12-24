@@ -75,13 +75,21 @@ impl<'w, 'p> CallCtx<'w, 'p> {
         }
     }
 
-    /// The context of a plugin's `enable` or `disable`: the exclusive owner with every world
-    /// for plugins that ask for it, the global owner without worlds otherwise.
-    pub(crate) fn lifecycle(worlds: &'w mut dyn GlobalWorlds, plugin: &'p Plugin) -> Self {
+    /// Runs `f` with the context of a plugin's `enable` or `disable`: the exclusive owner with
+    /// every world for plugins that ask for it, the global owner without worlds otherwise. Its
+    /// thread may have worlds all the same (lent for the other plugins): they are open for the
+    /// calls of the plugin and of its own threads, which its `disable` may wait for.
+    pub(crate) fn lifecycle(
+        worlds: &mut dyn GlobalWorlds,
+        plugin: &Plugin,
+        f: &mut dyn FnMut(&mut CallCtx<'_, '_>),
+    ) {
+        // On the heap: a plugin that keeps the pointer past the call never finds a later
+        // callback's context (on the stack) at its address.
         if plugin.info.exclusive_lifecycle() {
-            CallCtx::global(worlds, plugin)
+            f(&mut Box::new(CallCtx::global(worlds, plugin)));
         } else {
-            CallCtx::new(None, plugin)
+            worlds.open(&mut || f(&mut Box::new(CallCtx::new(None, plugin))));
         }
     }
 
