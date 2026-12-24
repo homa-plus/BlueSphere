@@ -34,9 +34,11 @@ fn put(ctx: &Ctx<'_>, world: WorldHandle, slot: u32, item: &str) -> soulshale_pl
 
 fn look(ctx: &Ctx<'_>, world: WorldHandle) -> soulshale_plugin::Result<()> {
     let slots = ctx.world(world).block_entity_at(CHEST).contents()?;
-    let name = |s: &ItemStack| match s.is_empty() {
-        true => Ok(String::new()),
-        false => s.kind()?.name(),
+    let name = |s: &ItemStack| {
+        if s.is_empty() {
+            return Ok(String::new());
+        }
+        s.kind()?.name()
     };
     let slots: soulshale_plugin::Result<_> = slots.iter().take(3).map(name).collect();
     SEEN.lock().unwrap().push(slots?);
@@ -176,9 +178,17 @@ fn drop_gold(ctx: &Ctx<'_>, world: WorldHandle) -> soulshale_plugin::Result<()> 
 /// The first slots of the chest, and how many items lie in the world.
 type Left = ([&'static str; 3], usize);
 
-/// What the chest holds, the handler, what the game makes of the first slot after the event
-/// (`None`: it leaves it), and what is left then.
-const CASES: [(&str, [&str; 3], Handler, Option<&str>, Left); 9] = [
+/// What the test is about, what the chest holds, the handler, what the game makes of the first
+/// slot after the event (`None`: it leaves it), and what is left then.
+type Case = (
+    &'static str,
+    [&'static str; 3],
+    Handler,
+    Option<&'static str>,
+    Left,
+);
+
+const CASES: [Case; 9] = [
     (
         "a menu drawn slot by slot",
         [GOLD, "", ""],

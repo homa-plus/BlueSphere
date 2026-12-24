@@ -234,13 +234,11 @@ impl TooLate {
                 super::plugin_name(write.plugin()),
                 copies.names.join(", ")
             );
-            match copies.rest {
-                Some(rest) => write.apply = rest,
-                None => {
-                    copied = true;
-                    break;
-                }
-            }
+            let Some(rest) = copies.rest else {
+                copied = true;
+                break;
+            };
+            write.apply = rest;
         }
         if copied && slots {
             // What it takes out of its slots stays there.
