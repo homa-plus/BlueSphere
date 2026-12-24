@@ -287,7 +287,7 @@ impl Drop for Covered {
         request.covered.store(false, Ordering::Release);
         if request.phase.load(Ordering::Acquire) == WAITING {
             // Whoever passed over it looks again.
-            Core::wake(lock(&request.core.state), true);
+            Core::wake(lock(&request.core.state));
         }
     }
 }

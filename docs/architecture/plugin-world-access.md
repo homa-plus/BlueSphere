@@ -313,6 +313,17 @@ flowchart TD
   whole world, and so do the points after chunk work (light, chunk sending) and after entity
   tracking. Saving has no safe point: an entity moved between two chunk captures could be
   written twice. Between ticks the slot wakes its owner with a world task.
+- **Turns.** An owner lends its world for one millisecond at most, then goes on itself, however
+  many threads ask again at once (plugin threads that read blocks without a pause;
+  `soulshale-handover`, module `turn`). A single call is never cut short; a lease between calls
+  ends then too. Between ticks the requests left wake the owner again, once for all of them, so the
+  next tick or the stop comes in between. Inside a tick the callers a safe point served rest for
+  nine times as long as they had the world, so they get a tenth of the tick at most. For callers
+  others wait for (threads that own worlds, the server's thread, chunk jobs, holders of a plugin's
+  lock another thread waits for) it is as long as they had it. A caller not served yet in that time
+  gets its call at the next safe point. In an owner's waits a turn is as long and nobody rests: the
+  wait looks at its own condition after it. A host call that waits for its open worlds goes before
+  the threads that take them.
 - **Chunk loads that wait.** While a synchronous chunk load of the level waits for its chunk
   jobs, it lends the level as the view of its step (`GameHooks::while_loading`,
   `Slot::hold_for_generators`) to generator code only: generators, populators, structure events
