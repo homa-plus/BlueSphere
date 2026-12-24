@@ -109,6 +109,12 @@ version shows its section.
   `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
   once, and a removed command leaves nothing in memory. More in
   [Commands and permissions](docs/plugins-commands.md#commands-while-the-plugin-runs).
+- **World editors can delete chosen chunks**, so that new terrain is generated there, with an undo
+  (plugin ABI `soulshale.trim` 1.1, `remove_chosen`). Each trim now belongs to the plugin that made
+  it, so `/trim purge` does not delete what a world editor keeps for its undo. More in
+  [Removing chosen chunks](docs/plugins-worlds.md#removing-chosen-chunks).
+- Undoing a trim puts each chunk back once. Before, undoing the same trim again after the chunk was
+  removed a second time brought back what players had taken out of it.
 - Plugins can ask what is hidden from a player, for example so that a live map leaves out a vanished
   player (`Player::can_see`, `Player::hidden`, plugin ABI `soulshale.players` 1.27). WebAssembly
   plugins get this with the next version of their layer.

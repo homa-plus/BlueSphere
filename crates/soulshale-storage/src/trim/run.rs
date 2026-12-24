@@ -5,8 +5,9 @@
 //!
 //! A trim of a region: claim its chunks ([`Watch::claim`]), read them, judge them again,
 //! write the ones to remove into the undo store and sync it, remove them where the world did
-//! not write them meanwhile, compact the region files. A crash at any point leaves each chunk
-//! either in the world or in the undo store; a resumed run redoes the region it was in.
+//! not write them meanwhile, take those that stayed out of the undo store again, compact the
+//! region files. A crash at any point leaves each chunk in the world, in the undo store or in
+//! both; a resumed run redoes the region it was in.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,7 +15,8 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use soulshale_base::ChunkPos;
-use soulshale_base::hash::FxHashMap;
+use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_chunk::ProtoChunk;
 use soulshale_chunk::slots::ChunkCodec;
 use soulshale_chunk::store::{
     ChunkStore, Completion, CompletionTarget, DimensionId, Priority, RecordKey, StoreOp,
@@ -54,11 +56,30 @@ impl std::fmt::Debug for Target {
 /// it changed.
 pub type Change = Box<dyn FnOnce(Vec<ChunkPos>) -> Vec<ChunkPos> + Send>;
 
+/// What the owner of the chunks did with the candidates; one in neither list was written
+/// meanwhile.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Owned {
+    /// The chunks changed.
+    pub changed: Vec<ChunkPos>,
+    /// The chunks that may not change now, with the reason.
+    pub held: Vec<(ChunkPos, Keep)>,
+}
+
+impl From<Vec<ChunkPos>> for Owned {
+    fn from(changed: Vec<ChunkPos>) -> Self {
+        Owned {
+            changed,
+            held: Vec::new(),
+        }
+    }
+}
+
 /// The owner of a dimension's chunks.
 pub trait Guard {
-    /// Runs `change` with those of `candidates` that may change now (not loaded, no player
-    /// near); `None` if the owner is gone.
-    fn on_owner(&self, candidates: Vec<ChunkPos>, change: Change) -> Option<Vec<ChunkPos>>;
+    /// Runs `change` with those of `candidates` that may change now (not loaded, not being
+    /// saved, no player near); `None` if the owner is gone.
+    fn on_owner(&self, candidates: Vec<ChunkPos>, change: Change) -> Option<Owned>;
 }
 
 /// The guard of a stopped server: every chunk may change.
@@ -66,8 +87,8 @@ pub trait Guard {
 pub struct Offline;
 
 impl Guard for Offline {
-    fn on_owner(&self, candidates: Vec<ChunkPos>, change: Change) -> Option<Vec<ChunkPos>> {
-        Some(change(candidates))
+    fn on_owner(&self, candidates: Vec<ChunkPos>, change: Change) -> Option<Owned> {
+        Some(change(candidates).into())
     }
 }
 
@@ -143,21 +164,26 @@ fn read_streams(target: &Target, positions: &[ChunkPos]) -> Vec<[StoreResult; 3]
     out
 }
 
-/// Whether a stored chunk may be trimmed.
-fn judge_one(
+/// The chunk in the records of a position, `None` without a record of it, and the entities.
+type Decoded = (Option<ProtoChunk>, Vec<Arc<[u8]>>);
+
+/// Decodes the records of a position; an error when one of them cannot be read.
+fn decode_records(
     target: &Target,
-    rules: Rules,
     pos: ChunkPos,
     records: &[StoreResult; 3],
-) -> Result<(), Keep> {
-    let StoreResult::Record(meta, bytes) = &records[0] else {
-        return Err(Keep::Unreadable);
+) -> Result<Decoded, Keep> {
+    let chunk = match &records[0] {
+        StoreResult::Record(meta, bytes) => Some(
+            target
+                .codec
+                .decode(pos, meta, bytes)
+                .map_err(|_| Keep::Unreadable)?
+                .value,
+        ),
+        StoreResult::Missing => None,
+        _ => return Err(Keep::Unreadable),
     };
-    let chunk = target
-        .codec
-        .decode(pos, meta, bytes)
-        .map_err(|_| Keep::Unreadable)?
-        .value;
     let entities = match &records[1] {
         StoreResult::Record(meta, bytes) => {
             target
@@ -179,6 +205,18 @@ fn judge_one(
         StoreResult::Missing => {}
         _ => return Err(Keep::Unreadable),
     }
+    Ok((chunk, entities))
+}
+
+/// Whether a stored chunk may be trimmed.
+fn judge_one(
+    target: &Target,
+    rules: Rules,
+    pos: ChunkPos,
+    records: &[StoreResult; 3],
+) -> Result<(), Keep> {
+    let (chunk, entities) = decode_records(target, pos, records)?;
+    let chunk = chunk.ok_or(Keep::Unreadable)?;
     rules::judge(&rules, &chunk, &entities)
 }
 
@@ -311,11 +349,26 @@ fn wait(inbox: &Receiver<Completion>, n: usize) -> usize {
     failed
 }
 
+/// What a removal did.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Removed {
+    /// For each chunk asked for, in that order: why it stayed, `None` when it was removed.
+    pub kept: Vec<Option<Keep>>,
+    /// Bytes the record files shrank by.
+    pub freed: u64,
+}
+
+impl Removed {
+    /// The number of chunks removed.
+    pub fn count(&self) -> u64 {
+        self.kept.iter().filter(|keep| keep.is_none()).count() as u64
+    }
+}
+
 /// Trims `chunks` of `region` with their [`stamp`] (0: any): claims them, reads them, keeps
 /// those whose stamp differs or that the rules keep now, writes the others
 /// into the undo store durably and removes them on the owner where they are free and nobody
-/// wrote them since the claim; then compacts the region's files. Removed chunks and bytes
-/// freed; `None` if the owner is gone.
+/// wrote them since the claim; then compacts the region's files. `None` if the owner is gone.
 ///
 /// # Errors
 /// When the undo store cannot be written; nothing was removed then.
@@ -325,37 +378,78 @@ pub fn remove_region(
     (region, chunks): ((i32, i32), &[(ChunkPos, u64)]),
     run: &RunDir,
     guard: &dyn Guard,
-) -> io::Result<Option<(u64, u64)>> {
+) -> io::Result<Option<Removed>> {
     let positions: Vec<ChunkPos> = chunks.iter().map(|&(pos, _)| pos).collect();
-    target.watch.claim(&positions);
-    let result = trim_region(target, rules, region, chunks, run, guard);
-    target.watch.release(&positions);
+    let mut stamps = chunks.iter().map(|&(_, stamp)| stamp);
+    let judge = &mut |pos, records: &[StoreResult; 3]| {
+        // Changed since the scan (saved again, loaded and written, generated anew): it stays.
+        if stamps.next().is_some_and(|s| s != 0 && s != stamp(records)) {
+            return Err(Keep::Changed);
+        }
+        judge_one(target, rules, pos, records)
+    };
+    claimed(target, (region, &positions), judge, run, guard)
+}
+
+/// Removes the chunks `positions` of `region` like [`remove_region`], whatever they hold:
+/// only one with an unreadable record stays, which could not be put back. Entities and POI go
+/// also where no chunk is stored with them.
+///
+/// # Errors
+/// When the undo store cannot be written; nothing was removed then.
+pub fn remove_chosen(
+    target: &Target,
+    (region, positions): ((i32, i32), &[ChunkPos]),
+    run: &RunDir,
+    guard: &dyn Guard,
+) -> io::Result<Option<Removed>> {
+    let judge = &mut |pos, records: &[StoreResult; 3]| {
+        if records.iter().all(|r| matches!(r, StoreResult::Missing)) {
+            return Err(Keep::Missing);
+        }
+        decode_records(target, pos, records).map(|_| ())
+    };
+    claimed(target, (region, positions), judge, run, guard)
+}
+
+/// Whether the records of a chunk may go; called once for each chunk, in order.
+type Judge<'a> = dyn FnMut(ChunkPos, &[StoreResult; 3]) -> Result<(), Keep> + 'a;
+
+/// [`remove_judged`] with the chunks claimed, one removal at a time.
+fn claimed(
+    target: &Target,
+    (region, positions): ((i32, i32), &[ChunkPos]),
+    judge: &mut Judge<'_>,
+    run: &RunDir,
+    guard: &dyn Guard,
+) -> io::Result<Option<Removed>> {
+    let _alone = target.watch.alone();
+    target.watch.claim(positions);
+    let result = remove_judged(target, (region, positions), judge, run, guard);
+    target.watch.release(positions);
     result
 }
 
-/// [`remove_region`] on claimed chunks.
-fn trim_region(
+/// Removes those of the claimed chunks `judge` lets go.
+fn remove_judged(
     target: &Target,
-    rules: Rules,
-    region: (i32, i32),
-    chunks: &[(ChunkPos, u64)],
+    (region, positions): ((i32, i32), &[ChunkPos]),
+    judge: &mut Judge<'_>,
     run: &RunDir,
     guard: &dyn Guard,
-) -> io::Result<Option<(u64, u64)>> {
-    let positions: Vec<ChunkPos> = chunks.iter().map(|&(pos, _)| pos).collect();
+) -> io::Result<Option<Removed>> {
     let mut entries = Vec::new();
     let mut candidates = Vec::new();
-    for (&(pos, expected), records) in chunks.iter().zip(read_streams(target, &positions)) {
+    let mut kept = Vec::with_capacity(positions.len());
+    for (&pos, records) in positions.iter().zip(read_streams(target, positions)) {
+        let judged = judge(pos, &records);
+        // A record that failed to load is lost without a copy: the chunk stays whole.
         if records.iter().any(|r| matches!(r, StoreResult::Failed(_))) {
+            kept.push(Some(Keep::Unreadable));
             continue;
         }
-        // Changed since the scan (saved again, loaded and written, generated anew): it stays.
-        if expected != 0 && stamp(&records) != expected {
-            continue;
-        }
-        if !matches!(records[0], StoreResult::Record(..))
-            || judge_one(target, rules, pos, &records).is_err()
-        {
+        kept.push(judged.err());
+        if judged.is_err() {
             continue;
         }
         candidates.push(pos);
@@ -374,10 +468,10 @@ fn trim_region(
         }
     }
     if candidates.is_empty() {
-        return Ok(Some((0, 0)));
+        return Ok(Some(Removed { kept, freed: 0 }));
     }
     // Durable before anything is removed.
-    run.write_batch(region, &entries)?;
+    let file = run.write_batch(region, &entries)?;
     let (to, inbox) = CompletionTarget::channel();
     let watch = Arc::clone(&target.watch);
     let d = target.dimension;
@@ -395,28 +489,55 @@ fn trim_region(
             to,
         )
     });
-    let Some(removed) = guard.on_owner(candidates, change) else {
+    let all = candidates.len();
+    let Some(Owned { changed, held }) = guard.on_owner(candidates, change) else {
         return Ok(None);
     };
-    wait(&inbox, removed.len().saturating_mul(3));
-    let mut freed = 0u64;
-    if !removed.is_empty() {
-        for stream in [Stream::Chunk, Stream::Entities, Stream::Poi] {
-            match target.store.compact(stream, region) {
-                Ok(Some((before, after))) => {
-                    freed = freed.saturating_add(before.saturating_sub(after));
-                }
-                Ok(None) => {}
-                Err(e) => log::warn!(
-                    "Trim: region {} {} of {} was not compacted: {e}",
-                    region.0,
-                    region.1,
-                    target.name
-                ),
-            }
+    wait(&inbox, changed.len().saturating_mul(3));
+    let removed: FxHashSet<ChunkPos> = changed.into_iter().collect();
+    let held: FxHashMap<ChunkPos, Keep> = held.into_iter().collect();
+    for (pos, keep) in positions.iter().zip(&mut kept) {
+        if keep.is_none() && !removed.contains(pos) {
+            *keep = Some(held.get(pos).copied().unwrap_or(Keep::Changed));
         }
     }
-    Ok(Some((removed.len() as u64, freed)))
+    if removed.len() < all {
+        // What stayed in the world must not come back from the undo store later, with items
+        // taken out of it meanwhile.
+        entries.retain(|e| removed.contains(&e.pos));
+        if let Err(e) = trash::replace_batch(&file, &entries) {
+            log::warn!(
+                "Trim: {} still holds chunks that stayed in the world: {e}",
+                file.display()
+            );
+        }
+    }
+    let freed = if removed.is_empty() {
+        0
+    } else {
+        compact(target, region)
+    };
+    Ok(Some(Removed { kept, freed }))
+}
+
+/// Compacts the files of a region; the bytes they shrank by.
+fn compact(target: &Target, region: (i32, i32)) -> u64 {
+    let mut freed = 0u64;
+    for stream in [Stream::Chunk, Stream::Entities, Stream::Poi] {
+        match target.store.compact(stream, region) {
+            Ok(Some((before, after))) => {
+                freed = freed.saturating_add(before.saturating_sub(after));
+            }
+            Ok(None) => {}
+            Err(e) => log::warn!(
+                "Trim: region {} {} of {} was not compacted: {e}",
+                region.0,
+                region.1,
+                target.name
+            ),
+        }
+    }
+    freed
 }
 
 /// What [`restore_file`] did.
@@ -435,12 +556,15 @@ pub enum FileRestored {
     },
 }
 
-/// Puts back the chunks of one undo file where the world holds none now (not committed).
+/// Puts back the chunks of one undo file where the world holds none now, commits them and
+/// takes them out of the file: put back again later, after a second removal, they would double
+/// what players took out of them.
 ///
 /// # Errors
-/// When the store fails.
+/// When the store fails or the file cannot be written again.
 pub fn restore_file(target: &Target, file: &Path, guard: &dyn Guard) -> io::Result<FileRestored> {
-    let entries = match trash::read_batch(file) {
+    let _alone = target.watch.alone();
+    let mut entries = match trash::read_batch(file) {
         Ok(entries) => entries,
         Err(e) => {
             log::error!("Trim undo: {e}; its chunks cannot be put back");
@@ -448,31 +572,46 @@ pub fn restore_file(target: &Target, file: &Path, guard: &dyn Guard) -> io::Resu
         }
     };
     let mut by_pos: FxHashMap<ChunkPos, Vec<Entry>> = FxHashMap::default();
-    for entry in entries {
-        by_pos.entry(entry.pos).or_default().push(entry);
+    for entry in &entries {
+        by_pos.entry(entry.pos).or_default().push(entry.clone());
     }
     let mut positions: Vec<ChunkPos> = by_pos.keys().copied().collect();
     positions.sort_unstable();
     target.watch.claim(&positions);
     let result = restore(target, &positions, by_pos, guard);
     target.watch.release(&positions);
-    Ok(match result? {
-        None => FileRestored::Gone,
-        Some(restored) => FileRestored::Done {
-            restored,
-            present: (positions.len() as u64).saturating_sub(restored),
-        },
+    let Some(restored) = result? else {
+        return Ok(FileRestored::Gone);
+    };
+    if !restored.is_empty() {
+        crate::blocking::commit(&*target.store)?;
+        entries.retain(|e| !restored.contains(&e.pos));
+        trash::replace_batch(file, &entries).map_err(|e| {
+            io::Error::new(
+                e.kind(),
+                format!(
+                    "{} chunks are back in the world, but {} still holds them ({e}): delete this trim",
+                    restored.len(),
+                    file.display()
+                ),
+            )
+        })?;
+    }
+    let restored = restored.len() as u64;
+    Ok(FileRestored::Done {
+        restored,
+        present: (positions.len() as u64).saturating_sub(restored),
     })
 }
 
-/// Puts back the claimed chunks of one undo file that are missing; `None` if the owner is
-/// gone.
+/// Puts back the claimed chunks of one undo file that are missing: which ones, `None` if the
+/// owner is gone.
 fn restore(
     target: &Target,
     positions: &[ChunkPos],
     by_pos: FxHashMap<ChunkPos, Vec<Entry>>,
     guard: &dyn Guard,
-) -> io::Result<Option<u64>> {
+) -> io::Result<Option<FxHashSet<ChunkPos>>> {
     let d = target.dimension;
     let metas = positions
         .iter()
@@ -541,10 +680,10 @@ fn restore(
             to,
         )
     });
-    let Some(restored) = guard.on_owner(missing, change) else {
+    let Some(Owned { changed, .. }) = guard.on_owner(missing, change) else {
         return Ok(None);
     };
-    let n = restored
+    let n = changed
         .iter()
         .map(|p| counts.get(p).copied().unwrap_or(0))
         .sum();
@@ -554,7 +693,7 @@ fn restore(
             "{failed} records could not be put back"
         )));
     }
-    Ok(Some(restored.len() as u64))
+    Ok(Some(changed.into_iter().collect()))
 }
 
 #[cfg(test)]

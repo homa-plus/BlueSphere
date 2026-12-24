@@ -11,8 +11,12 @@
 //!   reads the chunks again, keeps those that changed since the scan or that the rules keep now,
 //!   writes the others to the undo store ([`trash`]) durably, removes them where the world's
 //!   owner says they are free and the world did not save them meanwhile ([`watch`]) and
-//!   compacts the region files ([`ChunkStore::compact`]); [`run::restore_file`] puts them back
+//!   compacts the region files ([`ChunkStore::compact`]); [`run::remove_chosen`] does the same
+//!   to chunks an operator chose, whatever the rules say; [`run::restore_file`] puts them back
 //!   where no chunk was generated since.
+//! - An undo file holds only what is not in the world: chunks that stayed after all and chunks
+//!   put back leave it, so nothing comes back twice. Only a crash or a stop between the undo
+//!   store and the world leaves a chunk in both.
 //!
 //! [`ChunkStore::compact`]: soulshale_chunk::store::ChunkStore::compact
 
@@ -46,6 +50,14 @@ pub enum Keep {
     UnknownData,
     /// A record of it could not be read.
     Unreadable,
+    /// A player is near it.
+    Player,
+    /// It is loaded.
+    Loaded,
+    /// It was saved since it was looked at.
+    Changed,
+    /// Nothing of it is stored.
+    Missing,
 }
 
 fn floor_block(v: f64) -> i32 {

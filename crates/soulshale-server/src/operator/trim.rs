@@ -9,7 +9,7 @@ mod work;
 use soulshale_data::names;
 pub(crate) use work::free_space;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
@@ -21,6 +21,7 @@ use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_plugin_bridge::{StoredRun, TrimPorts};
 use soulshale_plugin_host::api::{Error, Result};
+use soulshale_storage::WorldFormat;
 use soulshale_storage::trim::run::{self as trim_run, FileRestored};
 use soulshale_storage::trim::trash::RunDir;
 use soulshale_storage::trim::{self, Keep, Rules, Target, Watch};
@@ -33,8 +34,8 @@ use crate::world::WorldId;
 /// folder, whether the server stops.
 #[derive(Debug, Default)]
 pub(crate) struct Trims {
-    /// The watch of each world's store.
-    watches: Mutex<FxHashMap<WorldId, Arc<Watch>>>,
+    /// The watch and the format of each world's store.
+    watches: Mutex<FxHashMap<WorldId, (Arc<Watch>, WorldFormat)>>,
     /// The default world's folder (player files).
     level_dir: OnceLock<PathBuf>,
     /// The server stops: calls waiting for a world's owner give up.
@@ -44,13 +45,19 @@ pub(crate) struct Trims {
 }
 
 impl Trims {
-    /// Keeps the watch of a world's store.
-    pub(crate) fn register(&self, world: WorldId, watch: Arc<Watch>) {
-        lock(&self.watches).insert(world, watch);
+    /// Keeps the watch of a world's store and its format.
+    pub(crate) fn register(&self, world: WorldId, watch: Arc<Watch>, format: WorldFormat) {
+        lock(&self.watches).insert(world, (watch, format));
     }
 
     fn watch(&self, world: WorldId) -> Option<Arc<Watch>> {
-        lock(&self.watches).get(&world).cloned()
+        lock(&self.watches).get(&world).map(|(w, _)| Arc::clone(w))
+    }
+
+    /// The format of a loaded world, also of one without a file yet.
+    fn format(&self, world: WorldId) -> Result<WorldFormat> {
+        let format = lock(&self.watches).get(&world).map(|&(_, format)| format);
+        format.ok_or_else(|| Error::not_found("the world is not loaded"))
     }
 
     pub(crate) fn stopping(&self) -> bool {
@@ -89,6 +96,10 @@ fn keep_code(keep: Keep) -> u32 {
         Keep::Entity => trim_keep::ENTITY,
         Keep::UnknownData => trim_keep::UNKNOWN_DATA,
         Keep::Unreadable => trim_keep::UNREADABLE,
+        Keep::Player => trim_keep::PLAYER,
+        Keep::Loaded => trim_keep::LOADED,
+        Keep::Changed => trim_keep::CHANGED,
+        Keep::Missing => trim_keep::MISSING,
     }
 }
 
@@ -146,10 +157,11 @@ impl Frame {
             .unwrap_or_default()
     }
 
-    fn run_dir(&self, world: WorldId, run: &str) -> Result<RunDir> {
+    /// Trim `run` of a world, if `plugin` may use it.
+    fn run_dir(&self, plugin: &str, world: WorldId, run: &str) -> Result<RunDir> {
         RunDir::list(&self.trim_root(), &self.dimension(world))
             .into_iter()
-            .find(|r| r.id() == run)
+            .find(|r| r.id() == run && owns(plugin, r))
             .ok_or_else(|| Error::not_found("no trim with that id"))
     }
 
@@ -169,10 +181,36 @@ fn run_format(run: &RunDir) -> String {
         .unwrap_or_default()
 }
 
+/// Whether `plugin` made the trim, or nobody knows who did (trims of older servers).
+fn owns(plugin: &str, run: &RunDir) -> bool {
+    let meta = run.read_meta().unwrap_or_default();
+    meta.get("plugin")
+        .and_then(serde_json::Value::as_str)
+        .is_none_or(|owner| owner == plugin)
+}
+
+fn stored_run(run: &RunDir) -> StoredRun {
+    StoredRun {
+        id: run.id(),
+        created: run.created(),
+        bytes: run.size(),
+    }
+}
+
+/// What a removal did, for the plugin; `None`: the world's owner is gone.
+fn removed_record(done: Option<&trim_run::Removed>) -> TrimRemoved {
+    TrimRemoved {
+        size: soulshale_abi::size_of::<TrimRemoved>(),
+        removed: done.map_or(0, trim_run::Removed::count),
+        freed: done.map_or(0, |d| d.freed),
+        gone: u32::from(done.is_none()),
+    }
+}
+
 /// Refuses to mix the records of two world formats in one world.
-fn same_format(run: &RunDir, dir: &Path) -> Result<()> {
+fn same_format(run: &RunDir, now: WorldFormat) -> Result<()> {
     let stored = run_format(run);
-    let now = work::format_of(dir);
+    let now = now.name();
     if stored.is_empty() || stored == now {
         Ok(())
     } else {
@@ -187,13 +225,12 @@ fn same_format(run: &RunDir, dir: &Path) -> Result<()> {
 
 impl TrimPorts for Frame {
     fn world(&self, world: WorldId) -> Result<TrimWorld> {
-        let (target, facts) = self.trim_target(world)?;
+        let (_, facts) = self.trim_target(world)?;
         Ok(TrimWorld {
             size: soulshale_abi::size_of::<TrimWorld>(),
-            format: if work::format_of(&target.dir) == "anvil" {
-                trim_format::ANVIL
-            } else {
-                trim_format::SOULSHALE
+            format: match self.operator.trim.format(world)? {
+                WorldFormat::Anvil => trim_format::ANVIL,
+                WorldFormat::Soulshale => trim_format::SOULSHALE,
             },
             view_distance: facts.view_distance,
             plugin_generator: u32::from(!self.trim_generator(world).is_empty()),
@@ -307,12 +344,13 @@ impl TrimPorts for Frame {
         Ok(out)
     }
 
-    fn run_create(&self, world: WorldId) -> Result<String> {
+    fn run_create(&self, plugin: &str, world: WorldId) -> Result<String> {
         let (target, _) = self.trim_target_changeable(world)?;
         let run = RunDir::create(&self.trim_root(), &target.name).map_err(|e| io_error(&e))?;
         let meta = serde_json::json!({
             "dimension": target.name,
-            "format": work::format_of(&target.dir),
+            "format": self.operator.trim.format(world)?.name(),
+            "plugin": plugin,
         });
         if let Err(e) = run.write_meta(&meta) {
             let _ = run.remove();
@@ -325,80 +363,137 @@ impl TrimPorts for Frame {
         Ok(self.dimension(world))
     }
 
-    fn runs(&self, world: WorldId) -> Result<Vec<StoredRun>> {
+    fn runs(&self, plugin: &str, world: WorldId) -> Result<Vec<String>> {
         Ok(RunDir::list(&self.trim_root(), &self.dimension(world))
-            .into_iter()
-            .map(|run| StoredRun {
-                id: run.id(),
-                created: run.created(),
-                bytes: run.size(),
-            })
+            .iter()
+            .filter(|run| owns(plugin, run))
+            .map(RunDir::id)
             .collect())
     }
 
-    fn run_read(&self, world: WorldId, run: &str) -> Result<Vec<u8>> {
-        let run = self.run_dir(world, run)?;
+    fn run_info(&self, plugin: &str, world: WorldId, run: &str) -> Result<StoredRun> {
+        Ok(stored_run(&self.run_dir(plugin, world, run)?))
+    }
+
+    fn run_read(&self, plugin: &str, world: WorldId, run: &str) -> Result<Vec<u8>> {
+        let run = self.run_dir(plugin, world, run)?;
         soulshale_platform::fs::read(run.path.join(trim::trash::RUN_FILE)).map_err(|e| io_error(&e))
     }
 
-    fn run_write(&self, world: WorldId, run: &str, mut json: serde_json::Value) -> Result<()> {
-        let run = self.run_dir(world, run)?;
-        // The format of the records is the server's to say.
-        let format = run_format(&run);
-        if !format.is_empty() {
-            json["format"] = format.into();
+    fn run_write(
+        &self,
+        plugin: &str,
+        world: WorldId,
+        run: &str,
+        mut json: serde_json::Value,
+    ) -> Result<()> {
+        let run = self.run_dir(plugin, world, run)?;
+        // The format of the records and the owner are the server's to say.
+        let stored = run.read_meta().map_err(|e| io_error(&e))?;
+        if let Some(json) = json.as_object_mut() {
+            for key in trim::trash::SERVER_KEYS {
+                match stored.get(key) {
+                    Some(value) => json.insert(key.to_owned(), value.clone()),
+                    None => json.remove(key),
+                };
+            }
         }
         run.write_meta(&json).map_err(|e| io_error(&e))
     }
 
-    fn run_remove(&self, world: WorldId, run: &str) -> Result<()> {
-        let run = self.run_dir(world, run)?;
+    fn run_remove(&self, plugin: &str, world: WorldId, run: &str) -> Result<()> {
+        let watch = self.operator.trim.watch(world);
+        // Not under a removal: it deletes chunks because this store has them.
+        let _alone = watch.as_ref().map(|watch| watch.alone());
+        let run = self.run_dir(plugin, world, run)?;
         run.remove().map_err(|e| io_error(&e))
     }
 
     fn remove(
         &self,
+        plugin: &str,
         world: WorldId,
         run: &str,
         region: (i32, i32),
         chunks: Vec<(ChunkPos, u64)>,
         max_inhabited_ticks: i64,
     ) -> Result<TrimRemoved> {
-        let run = self.run_dir(world, run)?;
+        let run = self.run_dir(plugin, world, run)?;
         let (target, _) = self.trim_target_changeable(world)?;
-        same_format(&run, &target.dir)?;
+        same_format(&run, self.operator.trim.format(world)?)?;
         let rules = Rules {
             max_inhabited_ticks,
         };
         let done =
             trim_run::remove_region(&target, rules, (region, &chunks), &run, &self.guard(world))
                 .map_err(|e| io_error(&e))?;
-        let (removed, freed) = done.unwrap_or_default();
-        Ok(TrimRemoved {
-            size: soulshale_abi::size_of::<TrimRemoved>(),
-            removed,
-            freed,
-            gone: u32::from(done.is_none()),
-        })
+        Ok(removed_record(done.as_ref()))
     }
 
-    fn undo_files(&self, world: WorldId, run: &str) -> Result<u32> {
-        let run = self.run_dir(world, run)?;
+    fn remove_chosen(
+        &self,
+        plugin: &str,
+        world: WorldId,
+        run: &str,
+        region: (i32, i32),
+        chunks: &[ChunkPos],
+        results: &mut [u32],
+    ) -> Result<TrimRemoved> {
+        let id = run;
+        let run = self.run_dir(plugin, world, id)?;
+        let (target, _) = self.trim_target_changeable(world)?;
+        same_format(&run, self.operator.trim.format(world)?)?;
+        let Some(mut kept) = work::unload(self, world, chunks) else {
+            return Ok(removed_record(None));
+        };
+        let stored: Vec<ChunkPos> = chunks
+            .iter()
+            .zip(&kept)
+            .filter(|(_, keep)| keep.is_none())
+            .map(|(&pos, _)| pos)
+            .collect();
+        let done = trim_run::remove_chosen(&target, (region, &stored), &run, &self.guard(world))
+            .map_err(|e| io_error(&e))?;
+        let Some(removed) = done else {
+            log::warn!(
+                "{plugin} was removing chosen chunks of {} when the world went away; what it removed is in trim {id}",
+                target.name
+            );
+            return Ok(removed_record(None));
+        };
+        for (keep, &why) in kept.iter_mut().filter(|k| k.is_none()).zip(&removed.kept) {
+            *keep = why;
+        }
+        for (result, keep) in results.iter_mut().zip(kept) {
+            *result = keep.map_or(trim_keep::NONE, keep_code);
+        }
+        log::info!(
+            "{plugin} removed {} of {} chosen chunks of {} in region {} {}, kept in trim {id}",
+            removed.count(),
+            chunks.len(),
+            target.name,
+            region.0,
+            region.1
+        );
+        Ok(removed_record(Some(&removed)))
+    }
+
+    fn undo_files(&self, plugin: &str, world: WorldId, run: &str) -> Result<u32> {
+        let run = self.run_dir(plugin, world, run)?;
         let files = run.batches().map_err(|e| io_error(&e))?;
         Ok(u32::try_from(files.len()).unwrap_or(u32::MAX))
     }
 
-    fn restore(&self, world: WorldId, run: &str, index: u32) -> Result<TrimRestored> {
-        let run = self.run_dir(world, run)?;
+    fn restore(&self, plugin: &str, world: WorldId, run: &str, index: u32) -> Result<TrimRestored> {
+        let run = self.run_dir(plugin, world, run)?;
         let (target, _) = self.trim_target(world)?;
-        same_format(&run, &target.dir)?;
+        same_format(&run, self.operator.trim.format(world)?)?;
         let files = run.batches().map_err(|e| io_error(&e))?;
         let file = files
             .get(index as usize)
             .ok_or_else(|| Error::not_found("no undo file with that index"))?;
         let done =
             trim_run::restore_file(&target, file, &self.guard(world)).map_err(|e| io_error(&e))?;
-        soulshale_storage::blocking::commit(&*target.store).map_err(|e| io_error(&e))?;
         let mut out = TrimRestored {
             size: soulshale_abi::size_of::<TrimRestored>(),
             restored: 0,

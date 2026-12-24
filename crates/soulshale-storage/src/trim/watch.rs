@@ -25,6 +25,8 @@ struct State {
 /// The chunks a trim works on in one world, shared with the world's [`WatchedStore`].
 pub struct Watch {
     state: Mutex<State>,
+    /// Held by whoever changes the world's stored chunks or its undo stores ([`Watch::alone`]).
+    changing: Mutex<()>,
     /// The wrapped store: the trim's own writes bypass the watch.
     inner: Arc<dyn ChunkStore>,
 }
@@ -38,6 +40,13 @@ impl std::fmt::Debug for Watch {
 impl Watch {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// One removal, undo or deletion of an undo store at a time: two of them would end each
+    /// other's claims and rewrite each other's undo files. Held before any other lock, never on
+    /// the world's owner.
+    pub fn alone(&self) -> MutexGuard<'_, ()> {
+        self.changing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Watches `positions` from now on (before they are read).
@@ -100,6 +109,7 @@ impl WatchedStore {
     pub fn wrap(inner: Arc<dyn ChunkStore>) -> (Arc<dyn ChunkStore>, Arc<Watch>) {
         let watch = Arc::new(Watch {
             state: Mutex::default(),
+            changing: Mutex::default(),
             inner: Arc::clone(&inner),
         });
         let store = Arc::new(WatchedStore {

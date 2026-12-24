@@ -23,6 +23,9 @@ const END: &[u8; 4] = b"END1";
 const ENTRY_HEAD: usize = 1 + 4 + 4 + 4 + 4 + 4 + 1 + 1 + 4;
 /// The file of a run's plan and progress.
 pub const RUN_FILE: &str = "run.json";
+/// The keys of `run.json` only the server writes: the world format of the records and the
+/// plugin that made the run.
+pub const SERVER_KEYS: [&str; 2] = ["format", "plugin"];
 
 /// A removed record.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -242,12 +245,11 @@ impl RunDir {
     }
 
     /// Writes the records removed from one region, durably (synced, renamed, folder synced);
-    /// returns the file's bytes.
+    /// returns the file.
     ///
     /// # Errors
     /// When the file cannot be written; then nothing may be removed.
-    pub fn write_batch(&self, region: (i32, i32), entries: &[Entry]) -> io::Result<u64> {
-        let bytes = encode(entries);
+    pub fn write_batch(&self, region: (i32, i32), entries: &[Entry]) -> io::Result<PathBuf> {
         let mut n = 0u32;
         let path = loop {
             let name = if n == 0 {
@@ -261,10 +263,8 @@ impl RunDir {
             }
             n = n.saturating_add(1);
         };
-        crate::files::write_atomic(&path, &bytes, false)?;
-        #[cfg(unix)]
-        fs::File::open(&self.path)?.sync_all()?;
-        Ok(bytes.len() as u64)
+        replace_batch(&path, entries)?;
+        Ok(path)
     }
 
     /// Its batch files, in the order they were written within each region.
@@ -310,6 +310,20 @@ impl RunDir {
     }
 }
 
+/// Writes `entries` as the batch file `path`, durably (synced, renamed, folder synced); the file
+/// stays when it holds none any more, since the files of a run are counted.
+///
+/// # Errors
+/// When the file cannot be written; an older version of it is still there then.
+pub fn replace_batch(path: &Path, entries: &[Entry]) -> io::Result<()> {
+    crate::files::write_atomic(path, &encode(entries), false)?;
+    #[cfg(unix)]
+    if let Some(folder) = path.parent() {
+        fs::File::open(folder)?.sync_all()?;
+    }
+    Ok(())
+}
+
 /// Reads a batch file.
 ///
 /// # Errors
@@ -349,6 +363,9 @@ mod tests {
         assert_eq!(files.len(), 2, "{files:?}");
         assert_eq!(read_batch(&files[0]).unwrap(), entries);
         assert_eq!(read_batch(&files[1]).unwrap(), entries[..2].to_vec());
+        replace_batch(&files[1], &[]).unwrap();
+        assert_eq!(read_batch(&files[1]).unwrap(), []);
+        assert_eq!(run.batches().unwrap(), files);
         let mut bytes = fs::read(&files[0]).unwrap();
         bytes[20] ^= 1;
         fs::write(&files[0], &bytes).unwrap();

@@ -6,6 +6,8 @@ use soulshale_abi::WorldHandle;
 use soulshale_abi::trim::{
     TrimArea, TrimChunk, TrimRegion, TrimRemoved, TrimRestored, TrimRun, TrimWorld, trim_folder,
 };
+use soulshale_base::ChunkPos;
+use soulshale_base::hash::FxHashSet;
 use soulshale_plugin_host::api::{Caller, Error, Result, TrimGlobal};
 use soulshale_server_state::WorldId;
 
@@ -58,31 +60,52 @@ pub trait TrimPorts: Send + Sync {
         region: (i32, i32),
         protect_radius: i32,
     ) -> Result<Vec<TrimArea>>;
-    /// Makes a trim in the undo store; its id.
-    fn run_create(&self, world: WorldId) -> Result<String>;
-    /// The trims in the undo store, oldest first.
-    fn runs(&self, world: WorldId) -> Result<Vec<StoredRun>>;
+    /// Makes a trim of `plugin` in the undo store; its id. The functions below find a trim only
+    /// for the plugin that made it, or when nobody knows who did.
+    fn run_create(&self, plugin: &str, world: WorldId) -> Result<String>;
+    /// The ids of the trims in the undo store, oldest first.
+    fn runs(&self, plugin: &str, world: WorldId) -> Result<Vec<String>>;
+    /// Facts about a trim.
+    fn run_info(&self, plugin: &str, world: WorldId, run: &str) -> Result<StoredRun>;
     /// The dimension key of a world.
     fn dimension_of(&self, world: WorldId) -> Result<String>;
     /// A trim's `run.json`.
-    fn run_read(&self, world: WorldId, run: &str) -> Result<Vec<u8>>;
+    fn run_read(&self, plugin: &str, world: WorldId, run: &str) -> Result<Vec<u8>>;
     /// Replaces a trim's `run.json` with a JSON object.
-    fn run_write(&self, world: WorldId, run: &str, json: serde_json::Value) -> Result<()>;
+    fn run_write(
+        &self,
+        plugin: &str,
+        world: WorldId,
+        run: &str,
+        json: serde_json::Value,
+    ) -> Result<()>;
     /// Deletes a trim's undo store.
-    fn run_remove(&self, world: WorldId, run: &str) -> Result<()>;
+    fn run_remove(&self, plugin: &str, world: WorldId, run: &str) -> Result<()>;
     /// Removes `chunks` (with their stamps) of `region` into trim `run`.
     fn remove(
         &self,
+        plugin: &str,
         world: WorldId,
         run: &str,
         region: (i32, i32),
-        chunks: Vec<(soulshale_base::ChunkPos, u64)>,
+        chunks: Vec<(ChunkPos, u64)>,
         max_inhabited_ticks: i64,
     ) -> Result<TrimRemoved>;
+    /// Removes `chunks` of `region`, chosen by an operator, into trim `run`; `results` gets why
+    /// each stayed.
+    fn remove_chosen(
+        &self,
+        plugin: &str,
+        world: WorldId,
+        run: &str,
+        region: (i32, i32),
+        chunks: &[ChunkPos],
+        results: &mut [u32],
+    ) -> Result<TrimRemoved>;
     /// The number of undo files of a trim.
-    fn undo_files(&self, world: WorldId, run: &str) -> Result<u32>;
+    fn undo_files(&self, plugin: &str, world: WorldId, run: &str) -> Result<u32>;
     /// Puts back the chunks of undo file `index` of a trim.
-    fn restore(&self, world: WorldId, run: &str, index: u32) -> Result<TrimRestored>;
+    fn restore(&self, plugin: &str, world: WorldId, run: &str, index: u32) -> Result<TrimRestored>;
     /// Makes the named backup `label` (or waits for the running one); blocks.
     fn backup(&self, label: &str) -> Result<()>;
     /// Whether the last ticks used most of their time.
@@ -116,37 +139,32 @@ fn run_id(run: &str) -> Result<&str> {
     }
 }
 
-/// The chunks a plugin passes to `remove`, checked: in the region, at most a region's worth,
-/// as many stamps as chunks.
-fn region_chunks(chunks: &[i64], stamps: &[u64]) -> Result<RegionChunks> {
-    if chunks.len() != stamps.len() {
-        return Err(Error::invalid("stamps has another length than chunks"));
-    }
+/// The chunks a plugin passes, checked: all of one region, at most a region's worth.
+fn region_chunks(chunks: &[i64]) -> Result<RegionChunks> {
     if chunks.len() > REGION_CHUNKS {
         return Err(Error::invalid("more chunks than a region has"));
     }
-    let Some(&first) = chunks.first() else {
+    let list: Vec<ChunkPos> = chunks.iter().map(|&c| ChunkPos::from_long(c)).collect();
+    let Some(first) = list.first() else {
         return Ok(None);
     };
-    let first = soulshale_base::ChunkPos::from_long(first);
     let region = (first.x >> 5, first.z >> 5);
-    let list = chunks
-        .iter()
-        .zip(stamps)
-        .map(|(&packed, &stamp)| {
-            let pos = soulshale_base::ChunkPos::from_long(packed);
-            if (pos.x >> 5, pos.z >> 5) == region {
-                Ok((pos, stamp))
-            } else {
-                Err(Error::invalid("the chunks are not all of one region"))
-            }
-        })
-        .collect::<Result<_>>()?;
+    if list.iter().any(|pos| (pos.x >> 5, pos.z >> 5) != region) {
+        return Err(Error::invalid("the chunks are not all of one region"));
+    }
     Ok(Some((region, list)))
 }
 
-/// The region and the chunks with their stamps of a removal; `None` for no chunks.
-type RegionChunks = Option<((i32, i32), Vec<(soulshale_base::ChunkPos, u64)>)>;
+/// The region and the chunks of a removal; `None` for no chunks.
+type RegionChunks = Option<((i32, i32), Vec<ChunkPos>)>;
+
+/// The answer to a removal of no chunks.
+const NONE_REMOVED: TrimRemoved = TrimRemoved {
+    size: size_of::<TrimRemoved>() as u32,
+    removed: 0,
+    freed: 0,
+    gone: 0,
+};
 
 impl TrimGlobal for Services {
     fn world(&self, _caller: &Caller<'_>, world: WorldHandle) -> Result<TrimWorld> {
@@ -232,9 +250,9 @@ impl TrimGlobal for Services {
         Ok(())
     }
 
-    fn run_create(&self, _caller: &Caller<'_>, world: WorldHandle) -> Result<String> {
+    fn run_create(&self, caller: &Caller<'_>, world: WorldHandle) -> Result<String> {
         let (frame, world) = self.trim_world(world)?;
-        frame.trim().run_create(world)
+        frame.trim().run_create(caller.id(), world)
     }
 
     fn dimension(&self, _caller: &Caller<'_>, world: WorldHandle) -> Result<String> {
@@ -242,22 +260,14 @@ impl TrimGlobal for Services {
         frame.trim().dimension_of(world)
     }
 
-    fn runs(&self, _caller: &Caller<'_>, world: WorldHandle) -> Result<String> {
+    fn runs(&self, caller: &Caller<'_>, world: WorldHandle) -> Result<String> {
         let (frame, world) = self.trim_world(world)?;
-        let ids: Vec<String> = frame
-            .trim()
-            .runs(world)?
-            .into_iter()
-            .map(|r| r.id)
-            .collect();
-        Ok(ids.join("\n"))
+        Ok(frame.trim().runs(caller.id(), world)?.join("\n"))
     }
 
-    fn run_info(&self, _caller: &Caller<'_>, world: WorldHandle, run: &str) -> Result<TrimRun> {
-        let run = run_id(run)?;
+    fn run_info(&self, caller: &Caller<'_>, world: WorldHandle, run: &str) -> Result<TrimRun> {
         let (frame, world) = self.trim_world(world)?;
-        let found = frame.trim().runs(world)?.into_iter().find(|r| r.id == run);
-        let run = found.ok_or_else(|| Error::not_found("no such trim"))?;
+        let run = frame.trim().run_info(caller.id(), world, run_id(run)?)?;
         Ok(TrimRun {
             size: size_of::<TrimRun>() as u32,
             created: run.created,
@@ -265,14 +275,14 @@ impl TrimGlobal for Services {
         })
     }
 
-    fn run_read(&self, _caller: &Caller<'_>, world: WorldHandle, run: &str) -> Result<Vec<u8>> {
+    fn run_read(&self, caller: &Caller<'_>, world: WorldHandle, run: &str) -> Result<Vec<u8>> {
         let (frame, world) = self.trim_world(world)?;
-        frame.trim().run_read(world, run_id(run)?)
+        frame.trim().run_read(caller.id(), world, run_id(run)?)
     }
 
     fn run_write(
         &self,
-        _caller: &Caller<'_>,
+        caller: &Caller<'_>,
         world: WorldHandle,
         run: &str,
         json: &[u8],
@@ -286,17 +296,19 @@ impl TrimGlobal for Services {
             return Err(Error::invalid("run.json must be a JSON object"));
         }
         let (frame, world) = self.trim_world(world)?;
-        frame.trim().run_write(world, run_id(run)?, value)
+        frame
+            .trim()
+            .run_write(caller.id(), world, run_id(run)?, value)
     }
 
-    fn run_remove(&self, _caller: &Caller<'_>, world: WorldHandle, run: &str) -> Result<()> {
+    fn run_remove(&self, caller: &Caller<'_>, world: WorldHandle, run: &str) -> Result<()> {
         let (frame, world) = self.trim_world(world)?;
-        frame.trim().run_remove(world, run_id(run)?)
+        frame.trim().run_remove(caller.id(), world, run_id(run)?)
     }
 
     fn remove(
         &self,
-        _caller: &Caller<'_>,
+        caller: &Caller<'_>,
         world: WorldHandle,
         run: &str,
         chunks: &[i64],
@@ -305,35 +317,60 @@ impl TrimGlobal for Services {
     ) -> Result<TrimRemoved> {
         let run = run_id(run)?;
         let (frame, world) = self.trim_world(world)?;
-        match region_chunks(chunks, stamps)? {
-            Some((region, chunks)) => {
-                frame
-                    .trim()
-                    .remove(world, run, region, chunks, max_inhabited_ticks)
-            }
-            None => Ok(TrimRemoved {
-                size: size_of::<TrimRemoved>() as u32,
-                removed: 0,
-                freed: 0,
-                gone: 0,
-            }),
+        if chunks.len() != stamps.len() {
+            return Err(Error::invalid("stamps has another length than chunks"));
         }
+        let Some((region, chunks)) = region_chunks(chunks)? else {
+            return Ok(NONE_REMOVED);
+        };
+        let chunks = chunks.into_iter().zip(stamps.iter().copied()).collect();
+        let plugin = caller.id();
+        frame
+            .trim()
+            .remove(plugin, world, run, region, chunks, max_inhabited_ticks)
     }
 
-    fn undo_files(&self, _caller: &Caller<'_>, world: WorldHandle, run: &str) -> Result<u32> {
+    fn remove_chosen(
+        &self,
+        caller: &Caller<'_>,
+        world: WorldHandle,
+        run: &str,
+        chunks: &[i64],
+        results: &mut [u32],
+    ) -> Result<TrimRemoved> {
+        let run = run_id(run)?;
         let (frame, world) = self.trim_world(world)?;
-        frame.trim().undo_files(world, run_id(run)?)
+        if chunks.len() != results.len() {
+            return Err(Error::invalid("results has another length than chunks"));
+        }
+        let Some((region, chunks)) = region_chunks(chunks)? else {
+            return Ok(NONE_REMOVED);
+        };
+        let mut seen = FxHashSet::default();
+        if !chunks.iter().all(|&pos| seen.insert(pos)) {
+            return Err(Error::invalid("a chunk is named twice"));
+        }
+        frame
+            .trim()
+            .remove_chosen(caller.id(), world, run, region, &chunks, results)
+    }
+
+    fn undo_files(&self, caller: &Caller<'_>, world: WorldHandle, run: &str) -> Result<u32> {
+        let (frame, world) = self.trim_world(world)?;
+        frame.trim().undo_files(caller.id(), world, run_id(run)?)
     }
 
     fn restore(
         &self,
-        _caller: &Caller<'_>,
+        caller: &Caller<'_>,
         world: WorldHandle,
         run: &str,
         index: u32,
     ) -> Result<TrimRestored> {
         let (frame, world) = self.trim_world(world)?;
-        frame.trim().restore(world, run_id(run)?, index)
+        frame
+            .trim()
+            .restore(caller.id(), world, run_id(run)?, index)
     }
 
     fn backup(&self, _caller: &Caller<'_>, label: &str) -> Result<()> {
@@ -369,20 +406,12 @@ mod tests {
 
     #[test]
     fn chunks_must_lie_in_the_region() {
-        let pack = |x: i32, z: i32| soulshale_base::ChunkPos::new(x, z).as_long();
-        let ok = region_chunks(&[pack(-1, 64), pack(-32, 95)], &[7, 0]).unwrap();
-        assert_eq!(
-            ok,
-            Some((
-                (-1, 2),
-                vec![
-                    (soulshale_base::ChunkPos::new(-1, 64), 7),
-                    (soulshale_base::ChunkPos::new(-32, 95), 0)
-                ]
-            ))
-        );
-        assert!(region_chunks(&[pack(-1, 64), pack(0, 64)], &[1, 1]).is_err());
-        assert!(region_chunks(&[pack(-1, 64)], &[]).is_err());
-        assert_eq!(region_chunks(&[], &[]).unwrap(), None);
+        let pack = |x: i32, z: i32| ChunkPos::new(x, z).as_long();
+        let ok = region_chunks(&[pack(-1, 64), pack(-32, 95)]).unwrap();
+        let list = vec![ChunkPos::new(-1, 64), ChunkPos::new(-32, 95)];
+        assert_eq!(ok, Some(((-1, 2), list)));
+        assert!(region_chunks(&[pack(-1, 64), pack(0, 64)]).is_err());
+        assert!(region_chunks(&[pack(0, 0); 1025]).is_err());
+        assert_eq!(region_chunks(&[]).unwrap(), None);
     }
 }

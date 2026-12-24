@@ -496,7 +496,8 @@ trimmed: they may not generate removed chunks the same way again.
   meanwhile; then the region files are rewritten without the removed chunks, into a new file
   that replaces the old one only when it is complete, so a crash leaves the old or the new
   file. Its progress survives restarts.
-- `/trim undo` puts the chunks of the newest trim back where no chunk was generated meanwhile.
+- `/trim undo` puts the chunks of the newest trim back where no chunk was generated meanwhile, each
+  chunk once.
   The undo store is kept for `keep-days` days (14) or until `/trim purge`.
 - The trim refuses to start when the disk has too little free space for the undo store. Before
   the first trim of a world a named backup `pre-trim` is made when backups are set up

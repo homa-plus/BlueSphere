@@ -75,7 +75,7 @@ pub(crate) const CHANGES: &[(&str, &[&str])] = &[
         ],
     ),
     ("Structures", &["store", "forget"]),
-    ("Trim", &["remove", "restore"]),
+    ("Trim", &["remove", "restore", "remove_chosen"]),
     ("Worldgen", &["transform"]),
     (
         "Worlds",

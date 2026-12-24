@@ -371,7 +371,7 @@ colours of its own for that map, and the plugin sends its pixels and cursors wit
 
 ## Trimming chunks
 
-`raw::trim` (`soulshale.trim` 1.0) is the world storage side of removing barely visited
+`raw::trim` (`soulshale.trim` 1.1) is the world storage side of removing barely visited
 chunks; the trim plugin (`soulshale-trim`) is its user. A plugin never writes region
 files: `scan_region` judges the stored chunks of a region (time players spent near them, block
 entities and entities of players, unknown or unreadable data) and gives each a fingerprint of
@@ -381,9 +381,43 @@ the server reads them again, keeps every chunk whose records changed since the s
 the rules keep now, writes the others into the undo store (`trim/` in the server folder) and
 syncs it, and only then deletes, on the world's thread, those that are not loaded, have no
 player near and were not saved meanwhile. `restore` puts an undo file back where the world
-holds no chunk now; `run_create`, `runs`, `run_read`, `run_write` and `run_remove` keep a
-trim's state (`run.json`), `backup` makes a named backup, `busy` tells when ticks are slow.
-Worlds of plugin generators are refused.
+holds no chunk now, each chunk once; `run_create`, `runs`, `run_read`, `run_write` and
+`run_remove` keep a trim's state (`run.json`), `backup` makes a named backup, `busy` tells when
+ticks are slow. A trim belongs to the plugin that made it: no other plugin sees, restores or
+deletes it. Worlds of plugin generators are refused.
+
+### Removing chosen chunks
+
+`remove_chosen` (since 1.1) removes exactly the chunks an operator chose, so that new terrain is
+generated there (`//delchunks` of a world editor): up to 1024 chunks of one region per call, with
+everything in them, buildings and full containers too. It saves and unloads those that are still
+loaded, puts the chunk, entity and POI records into the undo store and then deletes them.
+`results` says for each chunk what happened:
+
+| `trim_keep` | The chunk |
+| --- | --- |
+| `NONE` | was removed |
+| `PLAYER` | stays: a player is within the view distance and two chunks |
+| `LOADED` | stays: a ticket keeps it loaded (`/forceload`, a portal, a plugin; also the ring of chunks around it), or it did not unload within some seconds, e.g. with `/save-off` or while the server does not tick |
+| `CHANGED` | stays: it was saved in between, try again |
+| `UNREADABLE` | stays: a record of it cannot be read, so it could not be put back |
+| `MISSING` | was not stored: nothing to do |
+
+- **The server asks nobody.** Give the command a permission of its own and a confirmation that
+  shows the number of chunks.
+- **Call it from a thread of the plugin's own.** It waits for the world and the disk, some seconds
+  for a region of loaded chunks, which unload in small groups. It needs a server that ticks.
+- **Use one trim per command**, `run_remove` it when nobody will undo the command any more, and
+  compare `world().free_bytes` with the size of the chunks (`scan_region`) first: the undo store is
+  a full copy.
+- **Beds, last positions of offline players, lit portals and lodestones are not protected.**
+  `places` and `poi_places` name them; warn before removing them.
+- **New terrain does not match its old neighbours exactly:** trees, double chests and portals can
+  be cut at the border, and generated chests have new loot.
+- **The End's exit portal does not come back.** Its chunks (around 0 0) are generated without it, and
+  the dragon fight places it only when a dragon dies or is summoned again. Keep those chunks.
+- After a crash or a stop in the middle (`gone`), a chunk is in the world, in the undo store or in
+  both. `restore` never replaces a chunk the world has.
 
 ## AI
 
