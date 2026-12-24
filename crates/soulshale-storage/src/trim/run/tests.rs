@@ -882,8 +882,13 @@ fn a_closed_world_keeps_its_chunks() {
     );
     assert_eq!(gone.unwrap(), None);
     assert_eq!(World::trashed(&run), chunks);
-    let gone = remove_chosen(&world.target, (region, &chunks), &run, &Offline);
-    assert_eq!(gone.unwrap(), None);
+    let unsaved = UnsavedGuard {
+        saves: Mutex::default(),
+    };
+    for guard in [&Offline as &dyn Guard, &unsaved] {
+        let gone = remove_chosen(&world.target, (region, &chunks), &run, guard);
+        assert_eq!(gone.unwrap(), None);
+    }
     world.opens();
     assert_eq!(World::trashed(&run), []);
     world.check_nothing_lost();

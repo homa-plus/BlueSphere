@@ -441,7 +441,10 @@ fn claimed(
     settle_known(target, &mut unsettled, guard)?;
     target.watch.claim(positions);
     let result = if save_first && !positions.is_empty() && !durable(target, guard) {
-        Err(io::Error::other("the world cannot be saved now"))
+        match target.watch.files(|| ()) {
+            Some(()) => Err(io::Error::other("the world cannot be saved now")),
+            None => Ok(None),
+        }
     } else {
         remove_judged(
             target,
