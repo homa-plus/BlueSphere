@@ -672,6 +672,9 @@ version shows its section.
 
 ### Fixes
 
+- Fish that a plugin names as they spawn (LevelledMobs does) count for the spawn limits again, as in
+  Vanilla; before, new ones spawned without end. The same goes for axolotls, tadpoles and zombie
+  villagers that are being cured or have traded.
 - **Beds and respawn anchors explode properly again when a player clicks them.** Outside the End
   the block only vanished when a player or mob stood close enough to be hurt: no damage, no crater.
 - Baby zombies in worlds from Minecraft 1.12 run at their normal speed; they were too fast.

@@ -237,8 +237,15 @@ fn kind_properties() {
     assert!(Hooks::remove_when_far_away(Kind::Squid));
     let mut fish = MobData::new(Kind::Cod, 1);
     assert!(!Hooks::requires_custom_persistence(&fish));
+    assert!(Hooks::remove_when_far_away_mob(&fish, 0.0));
+    // A named fish stays, but counts for the caps: else its kind spawns without end.
+    fish.custom_name = Some(b"Finn"[..].into());
+    assert!(!Hooks::requires_custom_persistence(&fish));
+    assert!(!Hooks::remove_when_far_away_mob(&fish, 0.0));
+    fish.custom_name = None;
     st_mut(&mut fish).from_bucket = true;
     assert!(Hooks::requires_custom_persistence(&fish));
+    assert!(!Hooks::remove_when_far_away_mob(&fish, 0.0));
     let mut puffer = MobData::new(Kind::Pufferfish, 1);
     let small = Hooks::dimensions(&puffer).map(|d| d.width);
     st_mut(&mut puffer).puff_state = 2;
