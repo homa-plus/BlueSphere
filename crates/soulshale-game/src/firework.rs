@@ -906,6 +906,7 @@ mod tests {
                 rocket_hand: Vec3::new(0.5, 0.0, 0.0),
                 network_id: self.network_id,
                 lives: self.lives.load(Ordering::Relaxed),
+                luck: 0.0,
             })
         }
     }
