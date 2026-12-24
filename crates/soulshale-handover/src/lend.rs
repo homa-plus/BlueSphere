@@ -74,8 +74,8 @@
 //!
 //! # Open worlds
 //!
-//! A thread that holds worlds at a safe point (a command, a scheduled task, a plugin's enable
-//! or disable) and runs plugin code with them may block in that code on what the world's
+//! A thread that holds worlds for a plugin's callback (a command, a scheduled task, a plugin's
+//! enable or disable, an event handler) and runs plugin code with them may block in that code on what the world's
 //! callers do (a Java plugin waiting for its own threads to end), where it serves nothing. It
 //! opens them for that code ([`Slot::open`], [`away`]); a thread that waits for one of them
 //! takes it itself for one call while the holder runs plugin code outside host calls, and the
@@ -92,9 +92,10 @@
 //!    the holder neither shuts the gate nor takes the entry off while it is TAKEN. So holder
 //!    and taker never use the world at the same time, and every write of one happens before
 //!    the other's next access. While its gate is shut, the holder may reach a world it opened
-//!    through the slot ([`Slot::call`]: a world it holds only by the borrow it opened). A
-//!    world held mid-step is never opened: only the server's safe points call [`Slot::open`],
-//!    and it does nothing inside a hold or a host call.
+//!    through the slot ([`Slot::call`]: a world it holds only by the borrow it opened). An
+//!    event inside a step opens the view of that step, never as the whole world, so a taker
+//!    can do no more than the handler itself. [`Slot::open`] does nothing inside a hold or a
+//!    host call.
 //!
 //! The protocol is model-checked with loom (`RUSTFLAGS="--cfg loom" cargo test -p
 //! soulshale-handover --release`) and the thread tests run under Miri.

@@ -1467,6 +1467,9 @@ mod interop_worlds;
 #[path = "route_tests/applied.rs"]
 mod applied;
 
+#[path = "route_tests/event_worlds.rs"]
+mod event_worlds;
+
 #[path = "route_tests/chunk_holds.rs"]
 mod chunk_holds;
 

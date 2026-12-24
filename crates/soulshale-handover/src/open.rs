@@ -45,10 +45,9 @@ impl<L: Lend> Slot<L> {
     /// Runs `f` with `world` open (module docs, point 6): while this thread runs plugin code
     /// inside `f` ([`away`]) outside host calls ([`back`]), a thread that waits for the world
     /// takes it for its call itself, so plugin code that blocks on such a thread (a Java
-    /// plugin waiting for its own threads to end) does not hang. Only for a world this thread
-    /// holds at a safe point, where a taker may make any call (a command, a scheduled task, a
-    /// plugin's enable or disable). Inside a hold or a host call it only runs `f`. `whole` as
-    /// for [`Slot::serve`].
+    /// plugin waiting for its own threads to end, or for a lock one of them holds) does not
+    /// hang. Inside a hold or a host call it only runs `f`. `whole` as for [`Slot::serve`]: an
+    /// event handler inside a step opens the step's view, not the whole world.
     pub fn open<R>(&self, world: &mut L::World<'_>, whole: bool, f: impl FnOnce() -> R) -> R {
         let gate = local(|l| {
             let nested = l.away.get() || l.back.get() > 0 || !l.holds.borrow().is_empty();

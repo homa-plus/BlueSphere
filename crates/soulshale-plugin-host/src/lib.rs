@@ -276,6 +276,9 @@ pub(crate) struct Plugin {
     pub(crate) writes: AtomicU64,
     /// What the host gate counts of its calls to other worlds.
     pub(crate) gate: api::route::Counts,
+    /// It runs code on threads of its own ([`context::thread_ctx`]), which may wait for a world
+    /// while a handler of it waits for them.
+    pub(crate) threads: AtomicBool,
     /// It holds an empty server awake (`lifecycle.keep_awake`), counted while it is enabled.
     pub(crate) keeps_awake: AtomicBool,
     /// The keys a child plugin made ([`quota::key`]).
@@ -319,6 +322,7 @@ impl Plugin {
             loading: AtomicBool::new(false),
             needs_start: OnceLock::new(),
             removed: AtomicBool::new(false),
+            threads: AtomicBool::new(false),
             writes: AtomicU64::new(0),
             gate: api::route::Counts::default(),
             keeps_awake: AtomicBool::new(false),
