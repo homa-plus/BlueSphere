@@ -95,7 +95,7 @@ pub(crate) fn wake_owner_with(
         let global = global.clone();
         queue(Box::new(move |w: &mut ServerWorld| {
             if let Some(global) = global.upgrade() {
-                w.serve_plugin_calls(&global, None);
+                w.serve_between_ticks(&global);
             }
         }));
     });
