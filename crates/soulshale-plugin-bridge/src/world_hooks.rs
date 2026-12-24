@@ -148,6 +148,15 @@ impl GameHooks for WorldHooks {
         GameHooks::event(&self.hooks(), world, event);
     }
 
+    fn item_damage(
+        &self,
+        world: HookWorld<'_>,
+        event: &mut soulshale_game::hooks::Event,
+        stack: &soulshale_game::item::ItemStack,
+    ) {
+        self.hooks().item_damage(world, event, stack);
+    }
+
     fn event_entities(
         &self,
         level: Option<&Level>,

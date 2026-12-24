@@ -1051,6 +1051,15 @@ impl GameHooks for Hooks<'_> {
         self.event_in(Some(&mut view), event);
     }
 
+    fn item_damage(
+        &self,
+        world: HookWorld<'_>,
+        event: &mut soulshale_game::hooks::Event,
+        stack: &soulshale_game::item::ItemStack,
+    ) {
+        owners::wear(self, world, event, stack);
+    }
+
     fn advancement_done(
         &self,
         world: HookWorld<'_>,

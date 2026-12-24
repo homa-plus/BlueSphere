@@ -943,3 +943,91 @@ fn a_cancelled_spawn_is_no_failure() {
     assert!(!taken.is_cancelled());
     assert_eq!(taken.code, status::INVALID_ARGUMENT);
 }
+
+/// A handler writes the slot of the item its event wears: the write replaces the worn item, and
+/// what the handler copied before it cleared the slot exists once. The item gone from the slot
+/// in the same step still drops the write.
+#[test]
+fn slot_write_replaces_the_item_that_wore_in_its_event() {
+    use soulshale_plugin_host::api::write_behind::Wearing;
+    let level_with_cart = || level_with(&[(PIG, names::entity_type::CHEST_MINECART)]);
+    let stacks = Stacks::default();
+    let cart = Holder {
+        size: soulshale_abi::size_of::<Holder>(),
+        kind: holder::ENTITY,
+        entity: Uuid::from_u128(PIG),
+        pos: BlockPos { x: 0, y: 0, z: 0 },
+        world: WORLD,
+        container: 0,
+    };
+    let item =
+        |snbt: &str| crate::items::stack_of(&parse_snbt(snbt).expect("item")).expect("stack");
+    let pick = |damage: i32| {
+        item(&format!(
+            r#"{{id:"minecraft:iron_pickaxe",count:1,components:{{"minecraft:damage":{damage}}}}}"#
+        ))
+    };
+    let write = |level: &mut Level, slot: u32, stack| {
+        let handle = stacks.insert(stack).expect("handle");
+        let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+        view.level_mut = Some(level);
+        view.set_slots(&cart, slot, &[handle]).expect("set");
+    };
+    let ids = |level: &mut Level| {
+        let mut out = [item_stack::EMPTY; 2];
+        let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+        view.level_mut = Some(level);
+        view.slots(&cart, 0, &mut out).expect("slots");
+        out.map(|h| {
+            (h != item_stack::EMPTY)
+                .then(|| crate::owners::item_stamp(&stacks.get(h).expect("stack")))
+        })
+    };
+    // What the game leaves in the slot, and what the slots hold after the handler copied the
+    // item to the next slot and cleared its own.
+    let copied = [None, Some(crate::owners::item_stamp(&pick(5)))];
+    for (left, expected) in [
+        (Some(pick(6)), copied),
+        (Some(pick(5)), copied),
+        (None, [None, None]),
+        (
+            Some(item(r#"{id:"minecraft:stone",count:1}"#)),
+            [
+                Some(crate::owners::item_stamp(&item(
+                    r#"{id:"minecraft:stone",count:1}"#,
+                ))),
+                None,
+            ],
+        ),
+    ] {
+        let mut level = level_with_cart();
+        write(&mut level, 0, pick(5));
+        let behind = WriteBehind::new(Arc::new(AtomicBool::new(false)));
+        let outer = behind.begin_wear(Wearing {
+            owner: cart.entity,
+            stamp: crate::owners::item_stamp(&pick(5)),
+        });
+        let copy = stacks.insert(pick(5)).expect("handle");
+        {
+            let view = LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
+            let take = Take::Slots(cart, 0, 2);
+            let write: QueuedWrite =
+                Box::new(move |w| w.set_slots(&cart, 0, &[item_stack::EMPTY, copy]));
+            behind
+                .queue(
+                    &view,
+                    Subject::from(&cart),
+                    "",
+                    (Some(take), Vec::new(), write),
+                )
+                .expect("queued");
+            let worn = crate::owners::item_stamp(&pick(6));
+            behind.end_wear(&view, Some([worn, worn]), outer);
+        }
+        write(&mut level, 0, left.unwrap_or_default());
+        let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+        view.level_mut = Some(&mut level);
+        behind.apply(&mut view, false, None);
+        assert_eq!(ids(&mut level), expected);
+    }
+}

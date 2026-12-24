@@ -13,11 +13,13 @@
 //! callback, with one error line naming the plugin: a plugin never hands out something for a
 //! subject the game consumed first. After the removal of an entity the game took out itself, only
 //! what would copy what the game made of it is dropped, whether the callback wrote it before or after
-//! the removal ([`gone`]).
+//! the removal ([`gone`]). The durability an item loses in the event a handler writes its slot in
+//! is no such change ([`worn`]).
 
 mod gone;
 pub mod keep;
 pub mod overlay;
+mod worn;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,6 +34,7 @@ use keep::CallArgs;
 
 pub use gone::{Carried, Copies, Remains};
 pub use overlay::{Aspect, Seen};
+pub use worn::{Wearing, slots_stamp};
 
 /// A queued write: the bridge's write function with its own copies of the arguments. It lends
 /// them to each run, so a write a world could not make (`WRONG_OWNER`) runs again later.
@@ -73,6 +76,8 @@ struct Write {
     /// queued write changed it before, or the world cannot tell): the game changing one later in
     /// its step wins, as it would after the write on Paper.
     guard: Vec<(Aspect, Option<u64>)>,
+    /// Further stamps of slots it changes that are no game change ([`worn`]).
+    worn: Vec<(Aspect, u64)>,
     apply: QueuedWrite,
 }
 
@@ -100,6 +105,8 @@ struct PluginWrites {
     /// Whether a write that waits may take an entity with what it carried
     /// ([`WriteBehind::holds_back`]): only then the writes are searched for it.
     carries: bool,
+    /// The item losing durability in the event that runs now.
+    wearing: Option<Wearing>,
     /// The order number of the next write.
     next: u64,
 }
@@ -190,6 +197,7 @@ impl WriteBehind {
             stamp: Some(stamp),
             carried: None,
             parts: Vec::new(),
+            worn: Vec::new(),
         });
         self.push_guarded("", subject, take, Vec::new(), seen, apply);
     }
@@ -212,6 +220,7 @@ impl WriteBehind {
                 call,
                 take,
                 guard,
+                worn: Vec::new(),
                 apply,
             },
             seen,
@@ -221,8 +230,9 @@ impl WriteBehind {
     /// Queues a write the calling context's view of its own world, `world`, cannot make now (it
     /// answered `WRONG_OWNER`). A write that changes nothing (each aspect it changes has its
     /// value already, in the world or by a queued write) is not queued, as on Paper it changes
-    /// nothing. Else it is queued with the stamps of what it changes ([`Write::guard`]) and of
-    /// what it takes, unless a queued write changed that already. `WRONG_OWNER` stays the answer
+    /// nothing (but the slot of an item that loses durability now, [`worn`]). Else it is queued
+    /// with the stamps of what it changes ([`Write::guard`]) and of what it takes, unless a queued
+    /// write changed that already. `WRONG_OWNER` stays the answer
     /// when a take cannot be checked (the view cannot read it). `call` names the call in the
     /// error line of a write that fails ([`call_name`]).
     pub fn queue(
@@ -249,7 +259,7 @@ impl WriteBehind {
                 let now = overlay::aspect_stamp(world, aspect);
                 (now, now)
             };
-            unchanged &= target.is_some() && now == target;
+            unchanged &= target.is_some() && now == target && !self.replaces_worn(aspect, now);
             // An entity the game moves after its removal is gone all the same: only its take
             // (another or no entity by then) stops a removal.
             if !matches!(value, Seen::Removed) {
@@ -388,7 +398,7 @@ impl WriteBehind {
                 too_late.add(&*world, write.plugin(), write.callback(), taken);
                 continue;
             }
-            if let Some(aspect) = game_changed(&write.guard, &*world, &written, &lost) {
+            if let Some(aspect) = game_changed(&write, &*world, &written, &lost) {
                 log::debug!(
                     "Plugin {}: the game changed {aspect:?} after the plugin's write in an event; \
                      the write was dropped, the game's change stays",
@@ -524,21 +534,23 @@ fn kept(
     kept
 }
 
-/// The first aspect of a write's `guard` the game changed since the write was made: its stamp
-/// differs now, unless a write applied before changed it (`written`), or the game changed it
-/// before an earlier write of it (`lost`). An aspect the world cannot stamp now counts as
-/// unchanged.
+/// The first aspect of a write's [`Write::guard`] the game changed since the write was made: its
+/// stamp differs now, unless a write applied before changed it (`written`), or the game changed
+/// it before an earlier write of it (`lost`). An aspect the world cannot stamp now counts as
+/// unchanged, and so does a slot whose item only lost durability ([`Write::worn`]).
 fn game_changed<'a>(
-    guard: &'a [(Aspect, Option<u64>)],
+    write: &'a Write,
     world: &dyn World,
     written: &rustc_hash::FxHashSet<Aspect>,
     lost: &rustc_hash::FxHashSet<Aspect>,
 ) -> Option<&'a Aspect> {
-    guard.iter().find_map(|(aspect, base)| {
+    write.guard.iter().find_map(|(aspect, base)| {
         let changed = lost.contains(aspect)
             || (!written.contains(aspect)
                 && base.is_some()
-                && overlay::aspect_stamp(world, aspect).is_some_and(|now| Some(now) != *base));
+                && overlay::aspect_stamp(world, aspect).is_some_and(|now| {
+                    Some(now) != *base && !write.worn.iter().any(|(a, w)| a == aspect && *w == now)
+                }));
         changed.then_some(aspect)
     })
 }

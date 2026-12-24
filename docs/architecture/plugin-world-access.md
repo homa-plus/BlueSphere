@@ -196,6 +196,15 @@ flowchart TD
   item the game had already used up. Sites where the rest of the step consumes subjects that
   plugins commonly take (item pickup, dispensing, death drops, entity interaction) move to L
   with re-validation. That keeps the guard a safety net that should rarely fire.
+- **The item that wears in its own event.** On Paper the item of a damage event is the stack
+  object of its slot. A handler that writes the slot (alone or with the whole inventory, also the
+  same content) puts a new stack there, which keeps its durability, and the old one wears in no
+  slot. Here the write waits, so the game wears the item in the slot first. `GameHooks::item_damage`
+  therefore names the item before the event and, after it, exactly the stack the slot will hold
+  (`WriteBehind::begin_wear`, `end_wear`): only that counts as unchanged for the writes that wait.
+  Everything else the game does to the slot in the same step (the item dropped, thrown or moved)
+  still drops the write, and a write of the same content to that slot is queued. So a handler that
+  moves the item to another slot leaves one item, not two.
 - **Removed by the plugin and by the game.** A plugin removes the entity of its event, and the
   game takes the same entity out later in the step, as it does without plugins (an arrow that hit,
   TNT that exploded, sand that landed). On Paper the removal and everything the plugin did after it

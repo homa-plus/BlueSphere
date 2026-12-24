@@ -122,12 +122,46 @@ pub fn item_damage(
         extra: i64::from(original),
         ..Event::new(EventKind::ItemDamage)
     };
-    o.hooks.event(o.world, &mut ev);
+    o.hooks.item_damage(o.world, &mut ev, stack);
+    damage_left(&ev)
+}
+
+/// The durability the handlers of an item damage event left it to lose; below 0 repairs, as on
+/// Paper.
+fn damage_left(ev: &Event) -> i32 {
+    const MOST: i64 = 1 << 30;
     if ev.cancelled {
         0
     } else {
-        i32::try_from(ev.value.max(0)).unwrap_or(i32::MAX)
+        i32::try_from(ev.value.clamp(-MOST, MOST)).unwrap_or(0)
     }
+}
+
+/// `stack` after it lost what the handlers of its damage event `ev` left: what its slot holds
+/// then (the empty stack when it broke), and what it holds instead when this loss does not break
+/// it (`hurtWithoutBreaking`). `None` when it lost nothing.
+pub fn worn(stack: &ItemStack, ev: &Event) -> Option<[ItemStack; 2]> {
+    let damage = damage_left(ev);
+    if damage == 0 {
+        return None;
+    }
+    let now = crate::item::damage(stack).saturating_add(damage);
+    let after = |now| {
+        let mut stack = stack.clone();
+        crate::item::set_damage(&mut stack, now);
+        if now >= crate::item::max_damage(&stack) {
+            stack.shrink(1);
+        }
+        if stack.is_empty() {
+            ItemStack::default()
+        } else {
+            stack
+        }
+    };
+    Some([
+        after(now),
+        after(now.min(crate::item::max_damage(stack) - 1)),
+    ])
 }
 
 /// `stack` as it is before a durability change, kept while a plugin listens to Bukkit's
@@ -155,15 +189,18 @@ pub fn broke_in(
     }
 }
 
-/// Bukkit's `PlayerItemBreakEvent`: `stack` (as it was) of `owner` broke.
+/// Bukkit's `PlayerItemBreakEvent`: `stack` (as it was) of `owner` broke. The event has it at
+/// its most damage, as on Paper.
 pub fn item_break(owner: ItemOwner<'_>, stack: &ItemStack) {
     if !owner.hooks.wants(EventKind::ItemBreak) {
         return;
     }
+    let mut worn = stack.clone();
+    crate::item::set_damage(&mut worn, crate::item::max_damage(stack));
     let mut ev = Event {
         entity: owner.uuid,
         entity_type: owner.kind.to_owned(),
-        item: item_snbt(stack),
+        item: item_snbt(&worn),
         ..Event::new(EventKind::ItemBreak)
     };
     owner.hooks.event(owner.world, &mut ev);

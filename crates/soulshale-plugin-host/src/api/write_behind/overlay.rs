@@ -25,6 +25,11 @@ pub struct HolderKey {
 }
 
 impl HolderKey {
+    /// Whether it is the inventory of `entity`.
+    pub(super) fn is_entity(&self, entity: Uuid) -> bool {
+        self.kind == abi::inventories::holder::ENTITY && self.entity == entity.to_u128()
+    }
+
     /// The holder in the world `world`.
     fn holder(&self, world: WorldHandle) -> Holder {
         Holder {

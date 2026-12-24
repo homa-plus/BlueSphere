@@ -404,6 +404,18 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// Fires an event of the generic kinds; the handlers' changes are written back.
     fn event(&self, _world: HookWorld<'_, C>, _event: &mut Event) {}
 
+    /// Fires the item damage event ([`crate::gameplay_events::item_damage`]): `_stack`, in a slot
+    /// of its entity, loses the durability the handlers leave as soon as this returns
+    /// ([`crate::gameplay_events::worn`]).
+    fn item_damage(
+        &self,
+        world: HookWorld<'_, C>,
+        event: &mut Event,
+        _stack: &crate::item::ItemStack,
+    ) {
+        self.event(world, event);
+    }
+
     /// Fires an event with exclusive access to the world's live entities.
     fn event_entities(
         &self,

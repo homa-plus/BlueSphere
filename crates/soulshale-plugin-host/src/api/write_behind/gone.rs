@@ -57,6 +57,8 @@ pub(super) struct Taken {
     pub(super) carried: Option<Vec<Carried>>,
     /// What the game took of that while the entity stayed (a hopper that took a part of a stack).
     pub(super) parts: Vec<Carried>,
+    /// Further stamps of a slot that are no game change ([`super::worn`]).
+    pub(super) worn: Vec<u64>,
 }
 
 impl std::fmt::Debug for Copies {
@@ -80,12 +82,18 @@ impl Taken {
             stamp: Some(stamp),
             carried,
             parts: Vec::new(),
+            worn: Vec::new(),
         }
     }
 
     /// Whether its subject is as it was then.
     pub(super) fn unchanged(&self, world: &dyn World) -> bool {
-        self.stamp.is_some() && world.stamp(&self.take) == self.stamp
+        let Some(noted) = self.stamp else {
+            return false;
+        };
+        world
+            .stamp(&self.take)
+            .is_some_and(|now| now == noted || self.worn.contains(&now))
     }
 
     /// Notes what the game took of the entity since this was noted, before writes that wait
@@ -270,6 +278,7 @@ impl WriteBehind {
             stamp: None,
             carried: Some(carried),
             parts: Vec::new(),
+            worn: Vec::new(),
         };
         let (subject, apply) = (
             Subject::Entity(entity),
