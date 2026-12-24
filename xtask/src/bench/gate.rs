@@ -29,6 +29,9 @@ struct Limits {
     /// Per scenario and metric (`headline` or a key of [`metrics_of`]): a regression limit of
     /// its own; such metrics are gated whatever their unit.
     metric_regression: toml::Table,
+    /// Per scenario: the longest single tick a Soulshale server may have in any repeated run, in
+    /// ms ([`long_ticks`]).
+    long_tick: toml::Table,
     /// Chunk delivery of Soulshale's servers in [`CHUNK_SCENARIOS`]: per step metric (a path
     /// into the step, dots between the keys), how far it may rise beyond the band.
     chunk_slack: Vec<(String, f64)>,
@@ -98,6 +101,7 @@ fn limits(root: &Path) -> Result<Limits> {
         regression_percent: num("regression_percent")?,
         scenario_regression: by_scenario("regression_percent_by_scenario"),
         metric_regression: by_scenario("regression_percent_by_metric"),
+        long_tick: by_scenario("long_tick_ms"),
         chunk_slack: table
             .get("chunk_delivery_slack")
             .and_then(toml::Value::as_table)
@@ -421,6 +425,7 @@ fn check(
             );
             let old = base.as_ref().unwrap_or(old);
             result(limits, scenario, server, (r, old), bots, &mut findings);
+            findings.extend(long_ticks(limits, name, server, r));
             if CHUNK_SCENARIOS.contains(&name) && server.starts_with("soulshale") {
                 chunk_steps(
                     limits,
@@ -669,6 +674,50 @@ fn spread(limits: &Limits, (name, server): (&str, &str), r: &Value) -> Option<St
     Some(match limits.known(name, server, r, KnownFinding::Spread) {
         Some(why) => format!("{EXCEPTED}{finding}: {why}"),
         None => finding,
+    })
+}
+
+/// The repeated runs of a Soulshale server with a tick over the scenario's `long_tick_ms`. The
+/// medians the other rules judge hide a long tick of a single run. Scenarios without samples of
+/// every run (`weak_runs`) are judged by the recorded one.
+fn long_ticks(limits: &Limits, name: &str, server: &str, r: &Value) -> Option<String> {
+    let limit = limits.long_tick.get(name).and_then(number)?;
+    if !server.starts_with("soulshale") {
+        return None;
+    }
+    let slowest = |steps: &Value| {
+        steps
+            .as_array()?
+            .iter()
+            .filter_map(|s| s["mspt"]["max"].as_f64())
+            .reduce(f64::max)
+    };
+    let runs: Vec<(String, Option<f64>)> = if let Some(runs) = r["weak_runs"].as_array() {
+        runs.iter()
+            .map(|run| {
+                let overloaded = if run["load"]["unreliable"] == true {
+                    " (host overloaded)"
+                } else {
+                    ""
+                };
+                let label = format!("run {} of {}{overloaded}", run["run"], runs.len());
+                (label, slowest(&run["phases"]))
+            })
+            .collect()
+    } else {
+        let max = slowest(&r["steps"]).or(r["mspt"]["max"].as_f64());
+        vec![("the recorded run".to_owned(), max)]
+    };
+    let long: Vec<String> = runs
+        .into_iter()
+        .filter_map(|(run, max)| Some((run, max.filter(|max| *max > limit)?)))
+        .map(|(run, max)| format!("{max} ms in {run}"))
+        .collect();
+    (!long.is_empty()).then(|| {
+        format!(
+            "{name}/{server}: a tick over {limit} ms: {}",
+            long.join(", ")
+        )
     })
 }
 
@@ -1204,4 +1253,37 @@ fn weak_is_red_for_a_tick_that_comes_back_and_for_slower_ticks() {
     assert_eq!(findings(11.0, 6.4), 0);
     assert_eq!(findings(20.0, 6.0), 1);
     assert_eq!(findings(9.0, 7.0), 1);
+}
+
+#[test]
+fn one_long_tick_in_any_repeated_run_is_red() {
+    use serde_json::json;
+
+    let limits = limits(&crate::repo_root()).unwrap();
+    let run = |n: u64, max: f64| {
+        json!({"run": n, "status": "ok", "load": {"unreliable": false}, "max_mspt": max, "phases": [
+            {"movement": "straight:sprint", "mspt": {"p99": 5.2, "max": max}},
+            {"movement": "straight:10", "mspt": {"p99": 5.9, "max": 7.4}}
+        ]})
+    };
+    let result = |long: f64| {
+        json!({"status": "ok", "limits": {"profile": "1c1g"}, "headline": 8.4,
+            "repeats": {"runs": 3, "headlines": [8.1, long, 8.4], "deviation_percent": 1.5},
+            "steps": [{"mspt": {"max": 8.4}}, {"mspt": {"max": 7.4}}],
+            "weak_runs": [run(1, 8.1), run(2, long), run(3, 8.4)]})
+    };
+    for server in ["soulshale", "soulshale-paper"] {
+        assert_eq!(
+            long_ticks(&limits, "weak", server, &result(290.5)),
+            Some(format!(
+                "weak/{server}: a tick over 50 ms: 290.5 ms in run 2 of 3"
+            ))
+        );
+        assert_eq!(long_ticks(&limits, "weak", server, &result(50.0)), None);
+    }
+    assert_eq!(long_ticks(&limits, "weak", "paper", &result(290.5)), None);
+    // One recorded run without samples; a scenario without a limit is not judged.
+    let built = json!({"status": "ok", "mspt": {"max": 61.0}});
+    assert!(long_ticks(&limits, "light", "soulshale", &built).is_some());
+    assert_eq!(long_ticks(&limits, "tnt", "soulshale", &built), None);
 }
