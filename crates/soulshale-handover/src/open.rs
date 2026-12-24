@@ -4,8 +4,8 @@
 use std::marker::PhantomData;
 
 use super::{
-    Check, Core, Frame, IN_CALL, Lend, Local, Request, Slot, Wait, bell, held, lease_word, local, lock,
-    registered, run,
+    Check, Core, Frame, IN_CALL, Lend, Local, Request, Slot, Wait, bell, held, lease_word, local,
+    lock, registered, run,
 };
 use crate::bell::{Doorbell, Target};
 use crate::sync::{Arc, AtomicBool, AtomicPtr, AtomicU8, Mutex, Ordering, fence};

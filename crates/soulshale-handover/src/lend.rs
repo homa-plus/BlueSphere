@@ -1165,7 +1165,9 @@ impl<L: Lend> Slot<L> {
             let frame = registered(frame);
             if frame.opened.get() {
                 let used = local(|l| l.took.borrow().iter().any(|c| Arc::ptr_eq(c, &self.core)));
-                let own = (used == Some(false)).then(|| self.own_open(whole)).flatten();
+                let own = (used == Some(false))
+                    .then(|| self.own_open(whole))
+                    .flatten();
                 return own.map(|own| own.run::<L, R>(f)).ok_or(Refused::Reentrant);
             }
             if (whole && !frame.whole) || (frame.busy.get() && !take_back(frame)) {
