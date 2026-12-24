@@ -280,7 +280,7 @@ impl LentWorlds<'_> {
             self.check_independent(id)?;
         }
         // The other worlds answer the listeners' reads meanwhile.
-        self.visit_world(id.index(), |w| w.fire_save())
+        self.visit_world(id.index(), crate::world::ServerWorld::fire_save)
             .ok_or(status::NOT_FOUND)?;
         self.unload_hidden([id]);
         if unloading {
