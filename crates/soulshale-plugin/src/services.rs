@@ -176,6 +176,7 @@ pub fn placeholder(namespace: &str, params: &str, player: Option<Uuid>) -> Resul
 
 /// Why a balance change was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Refusal {
     /// The account has too little.
     InsufficientFunds,
@@ -501,6 +502,7 @@ impl Economy {
 
 /// A value of a player or a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GroupValue<'a> {
     /// A player's primary group.
     PrimaryGroup,
@@ -734,6 +736,7 @@ impl Groups {
 
 /// What a protection query asks about.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum Action {
     /// Placing a block.
     Place,

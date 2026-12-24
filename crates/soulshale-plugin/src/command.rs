@@ -668,6 +668,7 @@ unsafe extern "C" fn suggest<P: Send + 'static, M: Mode<P>>(
 
 /// Who runs a command.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum Sender {
     /// The console.
     Console,

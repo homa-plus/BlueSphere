@@ -1138,6 +1138,7 @@ pub fn permission_provider_at(
 
 /// The records of a player in a player data store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PlayerRecord {
     /// Its data: named NBT (uncompressed) in Vanilla's player file layout.
     Data,

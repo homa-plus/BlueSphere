@@ -6,6 +6,7 @@ use crate::key::Key;
 
 /// A property value.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum Value {
     /// None.
     None,

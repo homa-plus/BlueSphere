@@ -48,6 +48,7 @@ pub const FRAME_SAMPLES: usize = 960;
 
 /// Where a channel is heard.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ChannelKind {
     /// Around a fixed point.
     Locational,
@@ -408,6 +409,7 @@ pub fn voice_state(player: Uuid) -> Result<VoiceState> {
 
 /// A frame for a provider.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum Frame<'a> {
     /// One Opus packet; empty: the end of a sound.
     Opus(&'a [u8]),

@@ -96,6 +96,7 @@ impl Ctx<'_> {
 /// Who runs a callback. Contracts name owners of subjects, never threads: today a world owns
 /// its blocks and entities; regions of a world may own them later without a change here.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum Owner {
     /// Server-wide state (players list, scoreboards, config); owns no world.
     Global,
