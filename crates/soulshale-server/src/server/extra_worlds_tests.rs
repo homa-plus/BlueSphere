@@ -1189,6 +1189,9 @@ mod player_drops;
 #[path = "extra_worlds_tests/tick_time_left.rs"]
 mod tick_time_left;
 
+#[path = "extra_worlds_tests/own_process.rs"]
+mod own_process;
+
 #[path = "extra_worlds_tests/plugin_reads.rs"]
 mod plugin_reads;
 
