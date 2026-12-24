@@ -247,6 +247,8 @@ pub struct PackRepository {
     plugins: Vec<(String, PathBuf)>,
     available: BTreeMap<String, Pack>,
     selected: Vec<String>,
+    /// Names in `folder` the next [`configure`] does not find ([`PackRepository::defer`]).
+    deferred: Vec<String>,
 }
 
 impl PackRepository {
@@ -259,7 +261,14 @@ impl PackRepository {
             plugins: Vec::new(),
             available: BTreeMap::new(),
             selected: Vec::new(),
+            deferred: Vec::new(),
         }
+    }
+
+    /// The next [`configure`] does not find `names` in the world's folder, but those its
+    /// configuration enables; every later [`PackRepository::reload`] does.
+    pub fn defer(&mut self, names: Vec<String>) {
+        self.deferred = names;
     }
 
     /// The plugin packages that are data packs too (plugin id, directory or zip file), found
@@ -438,6 +447,12 @@ pub fn configure(
         features.to_vec()
     };
     repository.reload();
+    for name in std::mem::take(&mut repository.deferred) {
+        let id = format!("file/{name}");
+        if !config.enabled.contains(&id) && repository.available.remove(&id).is_some() {
+            log::debug!("Data pack {id} was added while the plugins loaded; a reload finds it");
+        }
+    }
     let mut selected: Vec<String> = Vec::new();
     for id in &config.enabled {
         if repository.available.contains_key(id) {
@@ -1171,6 +1186,30 @@ mod tests {
             ["vanilla", "file/a.zip", "file/b", "trade_rebalance"]
         );
         assert_eq!(features, ["minecraft:vanilla", "minecraft:trade_rebalance"]);
+        let _ = soulshale_platform::fs::remove_dir_all(&root);
+    }
+
+    /// A deferred pack is unknown to the start (not even disabled) and found by a reload,
+    /// unless the world enabled it before.
+    #[test]
+    fn deferred_packs_wait_for_a_reload() {
+        let root = temp("defer");
+        let folder = root.join("datapacks");
+        soulshale_platform::fs::create_dir_all(&folder).unwrap();
+        folder_pack(&folder, "new", &mcmeta(""));
+        folder_pack(&folder, "used", &mcmeta(""));
+        let mut repo = PackRepository::new(Some(vanilla(&root)), folder);
+        repo.defer(vec!["new".into(), "used".into()]);
+        let config = DataPackConfig {
+            enabled: vec!["vanilla".into(), "file/used".into()],
+            disabled: Vec::new(),
+        };
+        let (config, _) = configure(&mut repo, &config, &["minecraft:vanilla".to_owned()], false);
+        assert_eq!(config.enabled, ["vanilla", "file/used"]);
+        assert_eq!(config.disabled, ["trade_rebalance"]);
+        repo.reload();
+        assert!(repo.get("file/new").is_some());
+        assert_eq!(repo.selected(), ["vanilla", "file/used"]);
         let _ = soulshale_platform::fs::remove_dir_all(&root);
     }
 

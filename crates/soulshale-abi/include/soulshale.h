@@ -13870,7 +13870,7 @@ struct SoulLifecycle {
 /* Tier: core. */
 #define SOUL_DATA_NAME "soulshale.data"
 #define SOUL_DATA_MAJOR 1
-#define SOUL_DATA_MINOR 8
+#define SOUL_DATA_MINOR 9
 struct SoulData {
     uint32_t size;
     uint16_t major;
@@ -14014,6 +14014,12 @@ struct SoulData {
      * version; one element.
      */
     SoulStatus (*game)(SoulPluginId plugin, const SoulListSink_GameInfo *out);
+    /**
+     * Since 1.9. This start does not look for `name` in the world's `datapacks` folder, in
+     * `load` only: a pack put there after a server like Paper would have read the folder.
+     * The first reload finds it. A pack the world enabled before is loaded all the same.
+     */
+    SoulStatus (*defer_data_pack)(SoulPluginId plugin, SoulStr name);
 };
 
 /**
@@ -15080,7 +15086,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 30
+#define SOUL_ENTITIES_MINOR 31
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
@@ -15411,6 +15417,11 @@ struct SoulEntities {
      * `entity_limits::MAX_LIST_ENTITIES`, nothing is removed then.
      */
     SoulStatus (*remove_list)(SoulContext *ctx, SoulWorldHandle world, SoulItems_Uuid entities, uint32_t flags, uint32_t *out);
+    /**
+     * Since 1.31. The entity of the world with this network id, the number packets name it
+     * with; `status::NOT_FOUND` without one.
+     */
+    SoulStatus (*by_network_id)(SoulContext *ctx, SoulWorldHandle world, int32_t id, SoulUuid *out);
 };
 
 /**

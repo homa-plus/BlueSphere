@@ -187,7 +187,14 @@ pub(crate) fn load_world_packs(
     let Some(root) = vanilla_root(pack, &cache)? else {
         return Ok(None);
     };
-    let selected = crate::packs::select(Some(root), level_dir, &cache, initial, Vec::new(), false);
+    let selected = crate::packs::select(
+        Some(root),
+        level_dir,
+        &cache,
+        initial,
+        Default::default(),
+        false,
+    );
     let packs = soulshale_datapack::load_opened(&selected.opened)
         .map_err(|e| StartError::Io(format!("data packs: {e}")))?;
     Ok(Some(packs))
@@ -244,7 +251,7 @@ pub(crate) fn prepare(
             &properties.initial_enabled_packs,
             &properties.initial_disabled_packs,
         ),
-        plugins.data_packs(),
+        (plugins.data_packs(), plugins.deferred_packs()),
         safe_mode,
     );
     phases.lap("select packs");

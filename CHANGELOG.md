@@ -521,6 +521,15 @@ version shows its section.
   change and can take single ones out or change their states (`GROWTH_BLOCKS`, plugin ABI
   `soulshale.events` 1.71). Before, they could only refuse the whole tree. More in
   [Growing trees and bone meal](docs/plugins-events.md#growing-trees-and-bone-meal).
+- Plugins can read an attribute they registered for a player or mob that does not have it by default.
+  Before, `getAttribute` failed right after `registerAttribute` in Java plugins.
+- Plugins see whether an entity left because it moved to another world or because its chunk unloaded
+  (plugin ABI `soulshale.events` 1.72).
+- Plugins find an entity by the network id packets name it with (`by_network_id`, plugin ABI
+  `soulshale.entities` 1.31).
+- Plugins can leave a data pack they put into the world folder at the start for the first reload
+  (`defer_data_pack`, plugin ABI `soulshale.data` 1.9). A pack the world already uses still loads at
+  the start.
 
 ### Tunnel
 
