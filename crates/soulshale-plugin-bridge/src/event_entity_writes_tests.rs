@@ -327,9 +327,10 @@ fn pickup_listeners_set_the_delay_of_the_item() {
 
 /// The player whose own action the event is (a `PlayerInteractEntityEvent` of its packets),
 /// with its data out of the level: `setKiller` on it waits for the world's next apply point
-/// (`WRONG_OWNER` queues it) instead of being refused, then applies once.
+/// (`WRONG_OWNER` queues it) instead of being refused, then applies once. So does its teleport
+/// in an event that cannot move it at once.
 #[test]
-fn acting_player_sets_its_killer_at_the_next_apply_point() {
+fn acting_player_is_changed_at_the_next_apply_point() {
     use soulshale_abi::entities::prop;
     use soulshale_game::hooks::{DamageWorld, LentPlay, Place};
     use soulshale_game::inventory::PlayerInventory;
@@ -375,8 +376,9 @@ fn acting_player_sets_its_killer_at_the_next_apply_point() {
             f(&self.level.entities, self.survival);
             true
         }
-        fn teleport(&mut self, _: Place) -> bool {
-            false
+        // As in the events that do not lend the packet's movement.
+        fn teleport(&mut self, _: Place) -> Option<bool> {
+            None
         }
         fn discover(&mut self, _: &str, _: bool) -> Option<bool> {
             None
@@ -405,6 +407,19 @@ fn acting_player_sets_its_killer_at_the_next_apply_point() {
         false,
     )));
     let killer = || super::entity_gaps::uuid(2);
+    let to = soulshale_abi::Location {
+        pos: soulshale_abi::Vec3 {
+            x: 5.5,
+            y: -60.0,
+            z: 6.5,
+        },
+        yaw: 90.0,
+        pitch: 0.0,
+        world: soulshale_abi::WorldHandle {
+            index: 0,
+            generation: 0,
+        },
+    };
     {
         let row = level.entities.player_row(me).expect("row");
         let mut players = level.entities.lend_players();
@@ -429,6 +444,17 @@ fn acting_player_sets_its_killer_at_the_next_apply_point() {
             Vec::new(),
             Box::new(move |w| EntitiesWrite::set(w, Uuid::from_u128(1), prop::KILLER, &killer())),
         );
+        let refused = view.teleport(Uuid::from_u128(1), &to);
+        assert_eq!(
+            refused.map_err(|e| e.code),
+            Err(soulshale_abi::status::WRONG_OWNER)
+        );
+        behind.push(
+            Subject::Entity(Uuid::from_u128(1)),
+            None,
+            Vec::new(),
+            Box::new(move |w| EntitiesWrite::teleport(w, Uuid::from_u128(1), &to)),
+        );
         let level = acting.level;
         level.entities.restore_players(players);
     }
@@ -440,6 +466,16 @@ fn acting_player_sets_its_killer_at_the_next_apply_point() {
     let survival = &level.entities.player(me).expect("player").survival;
     assert_eq!(survival.last_hurt_by_player_uuid, 2);
     assert!(survival.last_hurt_by_player.is_some());
+    let at = |level: &Level| level.entities.store.get(me).expect("player").pos();
+    assert_eq!(at(&level), soulshale_base::Vec3::new(5.5, -60.0, 6.5));
+    // Only once: the next apply point leaves the player where it went since.
+    let since = soulshale_base::Vec3::new(1.5, -60.0, 1.5);
+    let entity = level.entities.store.get_mut(me);
+    entity.expect("player").set_pos(since);
+    let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+    view.damage = Some(DamageWorld::Level(&mut level));
+    behind.apply(&mut view, false, None);
+    assert_eq!(at(&level), since);
 }
 
 /// An event that lends the level (a hopper minecart's pickup or move) takes writes into the slots

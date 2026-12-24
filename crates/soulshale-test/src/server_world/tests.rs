@@ -120,7 +120,8 @@ fn place_feature_places_ores() {
         .filter(|&pos| world.block(pos).block() == ids::DIAMOND_ORE)
         .count();
     assert!(ores > 0, "no ore placed: {answer:?}");
-    let changes = world.level().chunks.block_changes_from(0).len();
+    let start = soulshale_world::chunks::BlockChangeMark::default();
+    let changes = world.level().chunks.block_changes_since(start).count();
     assert_eq!(changes, ores, "exactly the ores changed");
     std::fs::remove_dir_all(&snapshot).unwrap();
 }

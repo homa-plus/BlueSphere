@@ -8,7 +8,7 @@ use crate::state::level::settings::LevelSettings;
 use crate::state::{Entities, block};
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::random::LegacyRandom;
-use soulshale_base::{BlockPos, ChunkPos, SectionPos};
+use soulshale_base::{BlockMask, BlockPos, ChunkPos, SectionPos};
 use soulshale_data::block::BlockId;
 use soulshale_world::chunks::Chunks;
 use soulshale_world::entity::{EntityId, NetworkIds};
@@ -69,8 +69,12 @@ pub struct Sound {
 /// duplicates with a bit per block instead of a scan (a `fill` changes whole sections).
 #[derive(Debug, Default, Clone)]
 pub struct SectionChanges {
+    /// Blocks written at once before any other changed, in ascending index order.
+    pub(crate) first: Option<(SectionPos, Box<BlockMask>)>,
+    /// The other positions.
     pub(crate) positions: Vec<BlockPos>,
-    pub(crate) seen: Option<Box<[u64; 64]>>,
+    /// The places of [`Self::positions`] once they are many.
+    pub(crate) seen: Option<Box<BlockMask>>,
 }
 
 /// What the world sends after a tick: changed blocks per section, block events, level events

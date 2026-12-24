@@ -139,6 +139,9 @@ version shows its section.
 - `soulshale plugin reload <id>` (development) leaves nothing of the old build behind: its recipes,
   granted permissions, chunk tickets, boss bars and structure templates go before the new build
   loads. Before, they stayed until a restart, and the new build could not register its recipes.
+- `ctx.entity(player).teleport()` works in every click event. For a click in the air and a left click
+  on a block it answered with an error and the player stayed; now the player moves right after the
+  click. A place that is not loaded yet works the same way.
 - A plugin's `chunks::set_ticket` works from every callback: called in a command or an event it
   answered success, but the chunk was never kept loaded. A position outside the world is refused at
   once.
@@ -411,6 +414,9 @@ version shows its section.
 - An enchanting table that a plugin fills shows the offers of the player's own enchantment seed, and
   `EnchantmentView.setEnchantmentSeed` works. The bookshelves, sounds and grindstone experience of a
   plugin's workstation are those of the player's place instead of the block 0 0 0.
+- World editing plugins that write whole chunk sections (`chunks.write`) change blocks two to four
+  times as fast. The work later in the tick is also less, most of all where no player sees the
+  blocks. A write that changes nothing costs far less. Nothing changes for the plugins.
 
 ### Tunnel
 

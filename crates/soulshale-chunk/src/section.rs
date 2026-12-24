@@ -233,6 +233,13 @@ impl Section {
         old
     }
 
+    /// Replaces every block state (`values` in index order) with a container made for them:
+    /// no unused palette entries and the fewest bits.
+    pub(crate) fn replace_blocks(&mut self, values: &[BlockStateId; 4096]) {
+        self.blocks = PalettedContainer::from_values(values);
+        self.recalculate_summary();
+    }
+
     /// Fills the section with one block state.
     pub fn fill_blocks(&mut self, state: BlockStateId) {
         self.blocks.fill(state);
