@@ -209,11 +209,10 @@ fn a_request_without_flags_waits() {
     let request = CallRequest {
         size: u32::try_from(std::mem::offset_of!(CallRequest, flags)).expect("small"),
         identity: 0,
-        function: offer_run(&host, &shop, 0, |_, seen| {
-            (status::OK, vec![seen.flags as u8])
-        }),
+        function: offer_run(&host, &shop, 0, |_, seen| ok(&seen.flags.to_le_bytes())),
         data: Bytes::new(b""),
         flags: call_flag::NO_WAIT,
     };
-    assert_eq!(on(&host, &gui).call(NO_CTX, &request).ok(), Some(vec![0]));
+    let told = on(&host, &gui).call(NO_CTX, &request).ok();
+    assert_eq!(told, Some(vec![0; 4]));
 }

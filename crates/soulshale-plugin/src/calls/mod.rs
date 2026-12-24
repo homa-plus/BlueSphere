@@ -146,10 +146,10 @@ impl PluginApi {
     /// See [the table](self#when-a-call-fails). Do not call again after
     /// [`ErrorCode::Unclear`].
     pub fn call(&self, ctx: &Ctx<'_>, function: &str, request: impl Into<Data>) -> Result<Data> {
-        self.call_with(ctx, function, request.into(), 0)
+        self.call_with(ctx, function, &request.into(), 0)
     }
 
-    fn call_with(&self, ctx: &Ctx<'_>, function: &str, request: Data, flags: u32) -> Result<Data> {
+    fn call_with(&self, ctx: &Ctx<'_>, function: &str, request: &Data, flags: u32) -> Result<Data> {
         let request = request.encode()?;
         let answer = self.with_number(function, |number| {
             let request = record(number, &request, flags);
@@ -177,7 +177,7 @@ impl PluginApi {
     /// As [`PluginApi::call`]; [`ErrorCode::Unsupported`] on a server before `soulshale.interop` 1.1.
     pub fn try_call_from_thread(&self, function: &str, request: impl Into<Data>) -> Result<Data> {
         let ctx = Ctx::new(std::ptr::null_mut());
-        self.call_with(&ctx, function, request.into(), call_flag::NO_WAIT)
+        self.call_with(&ctx, function, &request.into(), call_flag::NO_WAIT)
     }
 
     /// Calls a function as a task of its plugin and hands the answer to `reply` on `owner`. Nobody
