@@ -58,6 +58,11 @@ impl<'w, 'p> CallCtx<'w, 'p> {
         ctx
     }
 
+    /// The number of this callback on its thread.
+    pub(crate) fn serial(&self) -> u64 {
+        self.serial
+    }
+
     /// Records that this callback wrote into world `index` through a handover.
     pub(crate) fn hand_into(&mut self, index: u32) {
         self.handed.0 |= Handed::bit(index);

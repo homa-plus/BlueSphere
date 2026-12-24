@@ -93,6 +93,12 @@ pub(super) fn world_of(
     (global.parts().world.dimensions.generation(id)? == handle.generation).then_some(id)
 }
 
+/// Whether the data of a player is out of `entities`, whose own action runs.
+fn player_out(entities: &Entities) -> bool {
+    let mut ids = entities.store.ids();
+    ids.any(|id| entities.player_row(id).is_some() && entities.player(id).is_none())
+}
+
 impl Owned for PluginWorld<'_> {
     fn handle(&self) -> WorldHandle {
         handle_of(self.1, self.world_id()).unwrap_or(WorldHandle {
@@ -125,7 +131,12 @@ impl Owned for PluginWorld<'_> {
         let handle = self.handle();
         let slot = soulshale_server_state::WorldId(u16::try_from(handle.index).unwrap_or(u16::MAX));
         if let Some(slot) = self.1.plugin().worlds.get(slot, handle.generation) {
-            slot.writes.apply(self, true, None);
+            // The level of a command only: what needs more waits, in order, for the world's phase.
+            let whole = self.0.ports().is_ok();
+            // While a player acts its data is out of the level: its step's next apply point has it.
+            if whole || !player_out(self.0.entities()) {
+                slot.writes.apply(self, whole, None);
+            }
         }
     }
 
@@ -245,12 +256,28 @@ impl Owned for LevelView<'_> {
             && !owns(self, self.handle(), subject)
     }
 
+    fn lends_whole(&self) -> bool {
+        self.command.is_some()
+    }
+
+    fn lend_whole(
+        &mut self,
+        subject: &Subject,
+        f: &mut dyn FnMut(&mut dyn soulshale_plugin_host::api::World),
+    ) -> bool {
+        self.on_whole(subject, f)
+    }
+
     fn write_behind(&self) -> Option<&WriteBehind> {
         // Only a view of the world's own step: one that reads its entities.
         self.behind.filter(|_| self.entities().is_ok())
     }
 
     fn apply_waiting(&mut self) {
+        // A command's view has the whole level.
+        if self.on_level(&mut |level| level.apply_waiting()) {
+            return;
+        }
         // One relaxed load while no write waits.
         let Some(behind) = self.behind.filter(|b| b.is_pending()) else {
             return;

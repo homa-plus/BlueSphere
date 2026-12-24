@@ -227,22 +227,30 @@ impl PluginTickets {
 
 /// Adds or removes a plugin's ticket on a chunk. A queued call of a build that stopped since
 /// changes nothing: its tickets are gone, those held now are its next build's.
-pub(super) fn chunk_ticket(w: &mut PluginWorld<'_>, plugin: &str, x: i32, z: i32, add: bool) {
+pub(super) fn chunk_ticket(
+    w: &mut PluginWorld<'_>,
+    plugin: &str,
+    x: i32,
+    z: i32,
+    add: bool,
+) -> Result<()> {
+    w.0.ports()?;
     // Before the look at the build: when it stops after that, the ticket has the time of before
     // and goes with the others.
     let disabled = &w.1.plugin().plugins_disabled;
     let at = add.then(|| disabled.load(std::sync::atomic::Ordering::Acquire));
     if soulshale_plugin_host::api::calling_build_stopped() {
-        return;
+        return Ok(());
     }
     if add {
         w.1.plugin()
             .plugin_chunk_work
             .store(true, std::sync::atomic::Ordering::Relaxed);
     }
-    let mut tickets = std::mem::take(w.0.plugin_tickets());
+    let mut tickets = std::mem::take(w.0.ports_mut()?.plugin_tickets());
     tickets.set(&mut w.0.level_mut().chunks, plugin, ChunkPos::new(x, z), at);
-    *w.0.plugin_tickets() = tickets;
+    *w.0.ports_mut()?.plugin_tickets() = tickets;
+    Ok(())
 }
 
 /// Drops a disabled plugin's chunk tickets in every world, each on its own thread.

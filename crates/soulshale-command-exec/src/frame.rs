@@ -238,11 +238,11 @@ pub trait CommandFrame: Send + Sync + 'static {
         command: &str,
     ) -> soulshale_plugin_host::TextDecision;
 
-    /// Runs the plugin command `command` with the command's world readable: its result,
+    /// Runs the plugin command `command` with the command's world lent whole: its result,
     /// `None` when it failed.
     fn plugin_command(
         &self,
-        level: &Level,
+        level: &mut Level,
         world: WorldId,
         command: u64,
         sender: &soulshale_plugin_host::Sender,
@@ -440,9 +440,8 @@ pub fn loot_world<R>(
     }
 }
 
-/// A world as commands reach it on its owner: from another world's command, or as the world
-/// a console or RCON command runs on.
-pub trait WorldPorts {
+/// A world's game state with the server's frame: all a command that runs in the world has.
+pub trait LevelPorts {
     /// The world.
     fn id(&self) -> WorldId;
 
@@ -461,12 +460,6 @@ pub trait WorldPorts {
     /// The world's game state to change, with the frame next to it.
     fn level_and_frame(&mut self) -> (&mut Level, &dyn CommandFrame);
 
-    /// Runs `f` with the frame while the command does not use this world (an event before
-    /// it runs): the plugin calls of this thread that `f` causes reach the world at once.
-    fn idle(&mut self, f: &mut dyn FnMut(&dyn CommandFrame)) {
-        f(self.frame());
-    }
-
     /// The world's entities.
     fn entities(&self) -> &Entities {
         &self.level().entities
@@ -475,6 +468,16 @@ pub trait WorldPorts {
     /// The world's entities, to change.
     fn entities_mut(&mut self) -> &mut Entities {
         &mut self.level_mut().entities
+    }
+}
+
+/// A world as commands reach it on its owner: from another world's command, or as the world
+/// a console or RCON command runs on.
+pub trait WorldPorts: LevelPorts {
+    /// Runs `f` with the frame while the command does not use this world (an event before
+    /// it runs): the plugin calls of this thread that `f` causes reach the world at once.
+    fn idle(&mut self, f: &mut dyn FnMut(&dyn CommandFrame)) {
+        f(self.frame());
     }
 
     /// Sets the world spawn the world's players respawn at (`setRespawnData`).

@@ -193,6 +193,35 @@ impl WriteBehind {
                 .any(|w| matches!(w.subject, Subject::Entity(e) if e.to_u128() == entity))
     }
 
+    /// Whether a write waits that moves what the player `subject` carries: its slots, its cursor,
+    /// or its saved data that replaces them all. A menu that opens or closes before it would give
+    /// back what that write moves, so the items would exist twice.
+    pub fn moves_items(&self, subject: &Subject) -> bool {
+        let Subject::Entity(player) = subject else {
+            return false;
+        };
+        self.is_pending()
+            && self.lock().writes.iter().any(|w| {
+                matches!(w.subject, Subject::Entity(e) if e.to_u128() == player.to_u128())
+                    && (call_name(w.call) == "players::load_data"
+                        || call_name(w.call).starts_with("inventories::"))
+            })
+    }
+
+    /// Whether a write that waits has to apply before the write `call` to `subject`, which a
+    /// command could make at once: one that moves what a player carries ([`Self::moves_items`]), and
+    /// an explosion, which breaks and hurts what is there. Menus open and close at once all the same.
+    pub(crate) fn comes_first(&self, subject: &Subject, call: &'static str) -> bool {
+        self.is_pending()
+            && (self.moves_items(subject)
+                || (!call_name(call).contains("menu")
+                    && self
+                        .lock()
+                        .writes
+                        .iter()
+                        .any(|w| call_name(w.call) == "worlds::explode")))
+    }
+
     /// Whether a write to slots of `subject` waits.
     pub(crate) fn slots_wait(&self, subject: &Subject) -> bool {
         self.is_pending() && SlotsOf::of(subject).is_some_and(|of| self.lock().slots.contains(&of))

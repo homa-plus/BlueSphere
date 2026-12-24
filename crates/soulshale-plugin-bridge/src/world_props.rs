@@ -134,9 +134,10 @@ pub(super) fn set(w: &mut PluginWorld<'_>, prop: u32, value: &Value) -> Result<(
     }
     if prop == world_prop::MAX_TNT_PER_TICK {
         let limit = parse_tnt_limit(value)?;
-        w.0.mobs_mut().set_max_tnt_per_tick(limit);
+        w.0.ports_mut()?.mobs_mut().set_max_tnt_per_tick(limit);
         return Ok(());
     }
+    w.0.ports()?;
     let mut v = w.0.level().settings.void_damage;
     match prop {
         world_prop::VOID_DAMAGE => {
@@ -151,7 +152,7 @@ pub(super) fn set(w: &mut PluginWorld<'_>, prop: u32, value: &Value) -> Result<(
         _ => return Err(invalid()),
     }
     w.0.level_mut().settings.void_damage = v;
-    w.0.set_void_damage(v);
+    w.0.ports_mut()?.set_void_damage(v);
     Ok(())
 }
 
