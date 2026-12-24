@@ -432,6 +432,9 @@ version shows its section.
   WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
   console names the command that gives it. More in
   [Functions other plugins call](docs/plugins-calls.md).
+- A plugin's own thread can call another plugin without ever waiting (`try_call_from_thread` in the
+  Rust SDK, `NO_WAIT` in plugin ABI `soulshale.interop` 1.1). When the main thread waits for that
+  thread, the call answers `Busy` instead of hanging the server.
 - Plugins read and change health, food, inventory and other data of every player in more moments, as on
   Paper: when a chest minecart or chest boat opens or closes, when a block drops its items and
   experience, when a player drops an item or takes experience, when a menu closes because its block is

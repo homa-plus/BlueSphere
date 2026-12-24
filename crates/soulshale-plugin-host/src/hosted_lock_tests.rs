@@ -211,3 +211,17 @@ fn a_lock_without_a_holder_is_refused() {
     // SAFETY: as above.
     assert!(unsafe { super::wait(&hosting, &lock) }.is_err());
 }
+
+/// In a call that must not wait, a lock another thread has is refused at once, also when the call
+/// could run there; a free one is taken.
+#[test]
+fn a_call_that_must_not_wait_is_refused() {
+    let host = PluginHost::empty();
+    let layer = plugin_named(&host, "layer", None);
+    let (lock, ran) = (Hosted(AtomicU64::new(u64::MAX)), AtomicU32::new(0));
+    let _no_wait = crate::no_wait::set(true);
+    assert_eq!(lock.run(&layer, &ran, true), lock_wait::REFUSED);
+    assert_eq!(ran.load(Ordering::Relaxed), 0);
+    lock.unlock();
+    assert_eq!(lock.run(&layer, &ran, true), lock_wait::TAKEN);
+}

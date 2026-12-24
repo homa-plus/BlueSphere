@@ -74,7 +74,9 @@ use std::ffi::c_void;
 use std::sync::{Mutex, PoisonError};
 
 use soulshale_abi::events::subscribe_flag;
-use soulshale_abi::interop::{CallReply, CallRequest, ReplySpec, function_access, plugin_kind};
+use soulshale_abi::interop::{
+    CallReply, CallRequest, ReplySpec, call_flag, function_access, plugin_kind,
+};
 use soulshale_abi::{self as abi, Bytes, Status, status};
 
 pub use data::{Data, FromData};
@@ -144,9 +146,13 @@ impl PluginApi {
     /// See [the table](self#when-a-call-fails). Do not call again after
     /// [`ErrorCode::Unclear`].
     pub fn call(&self, ctx: &Ctx<'_>, function: &str, request: impl Into<Data>) -> Result<Data> {
-        let request = request.into().encode()?;
+        self.call_with(ctx, function, request.into(), 0)
+    }
+
+    fn call_with(&self, ctx: &Ctx<'_>, function: &str, request: Data, flags: u32) -> Result<Data> {
+        let request = request.encode()?;
         let answer = self.with_number(function, |number| {
-            let request = record(number, &request);
+            let request = record(number, &request, flags);
             // SAFETY: the bytes of the request outlive the call.
             unsafe { raw::interop::call(ctx, &request) }
         })?;
@@ -160,6 +166,18 @@ impl PluginApi {
     /// As [`PluginApi::call`].
     pub fn call_from_thread(&self, function: &str, request: impl Into<Data>) -> Result<Data> {
         self.call(&Ctx::new(std::ptr::null_mut()), function, request)
+    }
+
+    /// [`PluginApi::call_from_thread`] that never waits: when a plugin it needs is at work on
+    /// another thread, it ends with [`ErrorCode::Busy`] and the function did not run. For a thread
+    /// that a callback of yours waits for (`join`, a channel): the callback may be the very work the
+    /// function would wait for, and both would wait forever.
+    ///
+    /// # Errors
+    /// As [`PluginApi::call`]; [`ErrorCode::Unsupported`] on a server before `soulshale.interop` 1.1.
+    pub fn try_call_from_thread(&self, function: &str, request: impl Into<Data>) -> Result<Data> {
+        let ctx = Ctx::new(std::ptr::null_mut());
+        self.call_with(&ctx, function, request.into(), call_flag::NO_WAIT)
     }
 
     /// Calls a function as a task of its plugin and hands the answer to `reply` on `owner`. Nobody
@@ -188,7 +206,7 @@ impl PluginApi {
             user: user.user(),
         };
         let called = self.with_number(function, |number| {
-            let request = record(number, &request);
+            let request = record(number, &request, 0);
             // SAFETY: the bytes of the request outlive the call; the functions match `user`, which
             // stays valid until the host drops it. A refused call keeps neither, so the second try
             // of `with_number` may pass them again.
@@ -228,12 +246,13 @@ impl PluginApi {
     }
 }
 
-fn record(function: u64, request: &[u8]) -> CallRequest {
+fn record(function: u64, request: &[u8], flags: u32) -> CallRequest {
     CallRequest {
         size: abi::size_of::<CallRequest>(),
         identity: 0,
         function,
         data: Bytes::new(request),
+        flags,
     }
 }
 

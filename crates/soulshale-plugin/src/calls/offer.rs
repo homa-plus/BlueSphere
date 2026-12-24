@@ -23,6 +23,7 @@ use crate::text::str as text;
 pub struct Call<'a> {
     caller: &'a str,
     kind: PluginKind,
+    no_wait: bool,
     data: Data,
 }
 
@@ -50,6 +51,16 @@ impl Call<'_> {
     /// What kind of plugin calls.
     pub fn caller_kind(&self) -> PluginKind {
         self.kind
+    }
+
+    /// Whether another thread may be waiting for this call ([`PluginApi::try_call_from_thread`], a
+    /// Paper plugin off the main thread): then do not wait for a task, a world or another thread,
+    /// which could hang the server. Return an error instead. Calls of other plugins end with
+    /// [`ErrorCode::Busy`] by themselves.
+    ///
+    /// [`PluginApi::try_call_from_thread`]: super::PluginApi::try_call_from_thread
+    pub fn must_not_wait(&self) -> bool {
+        self.no_wait
     }
 }
 
@@ -392,6 +403,7 @@ unsafe extern "C" fn run<P: Send + 'static, M: Mode<P>>(
         let call = Call {
             caller,
             kind: PluginKind::from_raw(record.caller_kind),
+            no_wait: record.flags & call_flag::NO_WAIT != 0,
             data,
         };
         let ctx = Ctx::new(ctx);
