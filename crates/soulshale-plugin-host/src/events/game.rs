@@ -8,7 +8,7 @@ use crate::{Location, PluginHost};
 
 /// An event of the generic hook kinds: the server fills what the kind documents, [`PluginHost::game_event`] writes back what the handlers changed (the
 /// server applies what the kind allows).
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct GameEvent<'a> {
     /// One of [`soulshale_abi::events::event`].
     pub kind: u32,
@@ -64,6 +64,19 @@ pub struct GameEvent<'a> {
     pub text_out: Option<NewText>,
     /// A list of entities (UUIDs), for the kinds about many.
     pub entities: &'a [u128],
+    /// The blocks about to change, for `GROWTH_BLOCKS`; the handlers' changes come back in it.
+    pub blocks: Option<&'a mut PlannedBlocks>,
+}
+
+/// The blocks about to change, one entry per block in each list.
+#[derive(Debug, Default)]
+pub struct PlannedBlocks {
+    /// Where.
+    pub blocks: Vec<soulshale_abi::BlockPos>,
+    /// The states they get; changeable. Not checked.
+    pub states: Vec<soulshale_abi::BlockState>,
+    /// 0 leaves a block as it is.
+    pub keep: Vec<soulshale_abi::Bool>,
 }
 
 impl PluginHost {

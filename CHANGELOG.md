@@ -478,6 +478,11 @@ version shows its section.
 - World editing plugins that write whole chunk sections (`chunks.write`) change blocks two to four
   times as fast. The work later in the tick is also less, most of all where no player sees the
   blocks. A write that changes nothing costs far less. Nothing changes for the plugins.
+- **Protection plugins can let a tree grow up to the border of a region.** Before a tree or huge
+  mushroom grows, or bone meal changes grass, moss, water or a plant, plugins see all blocks that will
+  change and can take single ones out or change their states (`GROWTH_BLOCKS`, plugin ABI
+  `soulshale.events` 1.71). Before, they could only refuse the whole tree. More in
+  [Growing trees and bone meal](docs/plugins-events.md#growing-trees-and-bone-meal).
 
 ### Tunnel
 
@@ -577,6 +582,11 @@ version shows its section.
   strength of the cure, as in Vanilla.
 - Items, falling blocks and primed TNT that ride another entity (`/ride`, plugins) are saved with it, as
   in Vanilla. Before, they were gone after their chunk unloaded or the server restarted.
+
+- Plugins get `BlockFertilizeEvent` for bone meal used in water, too. A cancelled event no longer lets
+  plants grow in the water next to the clicked block, which got around the protection of regions. The
+  player keeps the bone meal; a dispenser uses it up, as on Paper.
+- Bee nests on trees that grow from saplings have bees in them, as in Vanilla.
 
 ## 0.1.0-beta.38
 

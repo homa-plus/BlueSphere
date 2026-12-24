@@ -449,32 +449,21 @@ fn lend_change(
 
 /// `BoneMealItem.useOn`.
 fn bone_meal(ctx: &mut PlayContext<'_>, click: Click) -> Used {
+    use crate::block::GrowthCause;
+    use crate::block::bonemeal::{Fertilized, fertilize};
     let player = ctx.actor.entity;
     let at = ctx.actor.pos;
-    let mut stack = held(ctx, click.hand);
-    let uuid = ctx.actor.uuid;
+    let before = held(ctx, click.hand);
+    let mut stack = before.clone();
+    let by = GrowthCause::Player(ctx.actor.uuid);
     let used = ctx.lend_level(|level| {
         let level = level.level_mut()?;
         let pos = click.pos;
-        let relative = pos.relative(click.face);
-        let mut result = Used::Success;
-        let grown = if crate::block::bonemeal::fertilize(level, pos, &mut stack, uuid) {
-            // `growCrop` on the server: `SUCCESS_SERVER`.
-            result = Used::SuccessServer;
-            Some(pos)
-        } else if crate::block_types::is_face_sturdy(level.block(pos), click.face)
-            && crate::block::bonemeal::grow_water_plant_from(
-                level,
-                relative,
-                Some(click.face),
-                &mut stack,
-            )
-        {
-            Some(relative)
-        } else {
-            None
+        let at_pos = match fertilize(level, pos, Some(click.face), &mut stack, by) {
+            Fertilized::No => return None,
+            Fertilized::Cancelled => return Some(Used::Cancelled),
+            Fertilized::At(at_pos) => at_pos,
         };
-        let at_pos = grown?;
         // `causeUseVibration`: the stack's `use_effects` (an emptied stack has none).
         if !stack.is_empty() && soulshale_item::consumable::use_vibrations(&stack) {
             level.game_event(
@@ -484,13 +473,18 @@ fn bone_meal(ctx: &mut PlayContext<'_>, click: Click) -> Used {
             );
         }
         level.level_event(None, 1505, at_pos, 15);
-        Some(result)
+        // `growCrop` on the server: `SUCCESS_SERVER`; `growWaterPlant`: `SUCCESS`.
+        Some(if at_pos == pos {
+            Used::SuccessServer
+        } else {
+            Used::Success
+        })
     });
-    let Some(result) = used else {
-        return Used::Pass;
-    };
-    set_held(ctx, click.hand, stack);
-    result
+    // What the handlers of the growth put into the hand stays.
+    if held(ctx, click.hand) == before {
+        set_held(ctx, click.hand, stack);
+    }
+    used.unwrap_or(Used::Pass)
 }
 
 /// `HoneycombItem.useOn`: waxes a copper block.

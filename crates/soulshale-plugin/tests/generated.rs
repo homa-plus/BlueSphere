@@ -352,14 +352,18 @@ fn render() -> Vec<(String, String)> {
             .find(|c| c.name == format!("event::{name}"))
             .map_or(0, |c| c.value)
     };
-    // The markers in two files (at most 1500 lines each): the player and entity areas, then
-    // the vehicle, block, inventory and world areas.
-    for (file, low) in [("kinds.rs", true), ("kinds_world.rs", false)] {
+    // The markers in three files (at most 1500 lines each): the player and entity areas, the
+    // vehicle and block areas, then the inventory and world areas.
+    for (file, areas) in [
+        ("kinds.rs", 0..=3),
+        ("kinds_block.rs", 4..=5),
+        ("kinds_world.rs", 6..=i64::MAX),
+    ] {
         let mut out = String::from(HEADER);
         out.push_str("#![allow(clippy::doc_markdown, reason = \"the documentation is the definition's\")]\n#![allow(clippy::wildcard_imports, reason = \"every record of the events\")]\n\nuse soulshale_abi as abi;\n\nuse super::EventKind;\nuse super::records::*;\n\n");
         for (name, record, docs) in kinds
             .iter()
-            .filter(|(name, _, _)| (value(name) >> 8 <= 3) == low)
+            .filter(|(name, _, _)| areas.contains(&(value(name) >> 8)))
         {
             doc(&mut out, "", docs);
             let marker = camel(name);

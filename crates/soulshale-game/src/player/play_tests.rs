@@ -22,6 +22,9 @@ use crate::player::world::{PlayLevel, SoundSource};
 #[path = "play_click_tests.rs"]
 mod click_tests;
 
+#[path = "play_growth_tests.rs"]
+mod growth_tests;
+
 /// A stone floor at y = -1 and air above.
 #[derive(Default)]
 pub(super) struct TestLevel {

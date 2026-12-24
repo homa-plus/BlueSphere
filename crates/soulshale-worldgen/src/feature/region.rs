@@ -7,7 +7,7 @@ use soulshale_chunk::{BiomeId, HeightmapKind};
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::fluid::FluidState;
 use soulshale_data::names;
-use soulshale_nbt::{Compound, Tag};
+use soulshale_nbt::{Compound, List, Tag};
 
 use crate::anchor::WorldGenerationContext;
 use crate::biome::BiomeManager;
@@ -52,6 +52,8 @@ pub trait LiveLevel {
     fn schedule_fluid_tick(&mut self, pos: BlockPos, fluid: FluidTickKind, delay: i32);
     /// The block at `pos`, for reads beyond the region's copies.
     fn block(&self, pos: BlockPos) -> BlockState;
+    /// `BeehiveBlockEntity.storeBee` for each of the saved `bees`, in the hive at `pos`.
+    fn store_bees(&mut self, pos: BlockPos, bees: &[Tag]);
     /// `updateNeighborsAt(pos, block)`.
     fn update_neighbours(&mut self, _pos: BlockPos, _block: BlockId) {}
     /// The blocks the world changed since the last call, with their states now.
@@ -915,6 +917,33 @@ impl<'a> WorldGenRegion<'a> {
             }
         }
         Some(tag)
+    }
+
+    /// `getBlockEntity(pos, BlockEntityTypes.BEEHIVE).isPresent()`. The copies of live mode have
+    /// no block entities: there the block says it.
+    pub(crate) fn has_beehive(&mut self, pos: BlockPos) -> bool {
+        let id = if self.live.is_some() {
+            block_entity_type(self.block(pos))
+        } else {
+            self.block_entity_id(pos)
+        };
+        id == Some(names::block_entity_type::BEEHIVE)
+    }
+
+    /// `BeehiveBlockEntity.storeBee` for each of the saved `bees`, in the hive at `pos`.
+    pub(crate) fn store_bees(&mut self, pos: BlockPos, bees: Vec<Tag>) {
+        if let Some(live) = self.live.as_deref_mut() {
+            return live.store_bees(pos, &bees);
+        }
+        let Some(entity) = self.block_entity_mut(pos) else {
+            return;
+        };
+        let mut stored = match entity.remove("bees") {
+            Some(Tag::List(list)) => list,
+            _ => List::new(),
+        };
+        stored.0.extend(bees);
+        entity.insert("bees", Tag::List(stored));
     }
 
     /// `scheduleTick(pos, block, 0)` (the delay of generation ticks is always 0).

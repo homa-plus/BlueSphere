@@ -18,6 +18,7 @@ use soulshale_data::block::property::{
 use soulshale_data::block::values::{BambooLeaves, DoubleBlockHalf};
 use soulshale_data::block::{BlockId, BlockState, ids};
 
+use super::growing::Grow;
 use super::hook_events as he;
 use super::{block_tags, fluid};
 use crate::state::level::Level;
@@ -90,7 +91,7 @@ fn growth_speed(level: &Level, block: BlockId, pos: BlockPos) -> f32 {
 }
 
 /// `random.nextInt((int)(25.0F / growthSpeed) + 1) == 0`.
-fn grows(level: &mut Level, speed: f32) -> bool {
+fn grows<L: Grow>(level: &mut L, speed: f32) -> bool {
     let bound = jcast::f2i(25.0_f32 / speed) + 1;
     level.random().next_int_bounded(bound) == 0
 }
@@ -117,24 +118,21 @@ pub(super) fn crop_random_tick(level: &mut Level, state: BlockState, pos: BlockP
 }
 
 /// `StemBlock.randomTick`: grows, then places its fruit next to it.
-pub(super) fn stem_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
+pub(super) fn stem_random_tick<L: Grow>(level: &mut L, state: BlockState, pos: BlockPos) {
     if level.raw_brightness(pos) < 9 {
         return;
     }
     let block = state.block();
-    let speed = growth_speed(level, block, pos);
+    let speed = growth_speed(level.base(), block, pos);
     if !grows(level, speed) {
         return;
     }
     let age = state.get(AGE).unwrap_or(0);
     if age < 7 {
-        he::set_block(
-            level,
-            EventKind::BlockGrow,
-            pos,
-            state.set(AGE, age + 1),
-            update::CLIENTS,
-        );
+        let grown = state.set(AGE, age + 1);
+        if level.may_grow(pos, grown) {
+            level.set_block(pos, grown, update::CLIENTS);
+        }
         return;
     }
     let direction = HORIZONTAL[jcast::index(level.random().next_int_bounded(4))];
@@ -155,7 +153,7 @@ pub(super) fn stem_random_tick(level: &mut Level, state: BlockState, pos: BlockP
     };
     if level.block(target).is_air()
         && support.contains(below)
-        && he::allows(level, EventKind::BlockGrow, target, fruit.default_state())
+        && level.may_grow(target, fruit.default_state())
     {
         level.set_block_and_update(target, fruit.default_state());
         level.set_block_and_update(pos, attached.default_state().set(FACING, direction));

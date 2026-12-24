@@ -43,6 +43,7 @@ pub(crate) mod fire;
 pub(crate) mod fluid;
 pub(crate) mod furnace;
 pub(crate) mod geyser;
+mod growing;
 pub(crate) mod growth;
 pub(crate) mod hook_events;
 pub(crate) mod hopper;
@@ -109,6 +110,7 @@ pub use falling::{
 };
 pub use fire::{Infiniburn, ignite_odds};
 pub use furnace::COOK_SPEED_KEY;
+pub use growing::GrowthCause;
 pub use hook_events::fire as hook_events_fire;
 pub use jukebox::{JukeboxSong, eject as jukebox_eject, start_playing, stop_playing};
 pub use lectern::{book as lectern_book, set_slot as set_lectern_book};

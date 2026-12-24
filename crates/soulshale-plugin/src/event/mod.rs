@@ -35,6 +35,8 @@ pub mod action;
 #[rustfmt::skip]
 mod kinds;
 #[rustfmt::skip]
+mod kinds_block;
+#[rustfmt::skip]
 mod kinds_world;
 #[rustfmt::skip]
 mod records;
@@ -42,6 +44,7 @@ mod structures;
 
 pub use chat::{ChatRender, ChatRenderFn};
 pub use kinds::*;
+pub use kinds_block::*;
 pub use kinds_world::*;
 pub use packs::ResourcePack;
 pub use records::*;
