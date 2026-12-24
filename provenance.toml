@@ -109,6 +109,7 @@ vanilla-data = "Vanilla's ids, names or enum order, or protocol fields: the same
 vanilla-port = "Both projects translate the same Vanilla method (named in our doc comment) with Mojang's names; no code of the other project."
 standard = "Constants of a standard algorithm."
 harness = "The extractor drives Vanilla's own classes in the same steps inside Mojang's server to record the goldens."
+test-folder = "The usual lines of a Rust test that make its empty temporary folder, with the standard library alone; ours are older than the other project's."
 api = "The Bukkit/Paper interface forces the shape: trivial delegations or constants of the API."
 
 # Accepted clone-detection runs (reviewed by hand, #534): path, source, a line of the run
@@ -713,3 +714,73 @@ path = "crates/soulshale-game/src/mob/boss/dragon/mod.rs"
 source = "pumpkin"
 anchor = "pub const PARTS: [(f32, f32); 8] = ["
 reason = "vanilla-data"
+[[clone]]
+path = "crates/soulshale-bedrock/tests/denied_break.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-bedrock/tests/hud.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-multiversion/tests/join.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-proxy/tests/bedrock.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-proxy/tests/multiversion.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-proxy/tests/proxy.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-server/src/client_view_bench_tests.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-server/src/server/backup_due_tests.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-server/tests/admin.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-server/tests/join_smoke.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-server/tests/large_edits.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-server/tests/light_updates.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-test/tests/initial_spawn.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
+[[clone]]
+path = "crates/soulshale-test/tests/session_dimensions.rs"
+source = "pumpkin"
+anchor = "std::fs::create_dir_all(&dir).unwrap();"
+reason = "test-folder"
