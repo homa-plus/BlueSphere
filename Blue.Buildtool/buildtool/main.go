@@ -53,6 +53,8 @@ func run() error {
 	logLvl := flag.Int("log-lvl", 0, "Logging lvl")
 	enableVrFs := flag.Bool("vr-fs", true, "Enable virtual filesystem")
 
+	codeBluesphere := *flag.Int("blu", -1, "Bluesphere")
+
 	//0 - только системные
 	//3 - базовая отладочная информация
 	//4 - дополнительная отладочная информация
@@ -99,8 +101,10 @@ func run() error {
 	out := lockedWriter{&mu, io.MultiWriter(os.Stdout, logFile)}
 	errOut := lockedWriter{&mu, io.MultiWriter(os.Stderr, logFile)}
 
+	onRestarted := (codeBluesphere == 2)
+
 	say := func(lvl int, format string, args ...any) {
-		if lvl <= *logLvl {
+		if lvl <= *logLvl && !onRestarted {
 			fmt.Fprintf(out, format+"\n", args...)
 		}
 	}
@@ -113,6 +117,10 @@ func run() error {
 
 	if err := bt.EnsureEnv(r, prof, cwd, say); err != nil {
 		return err
+	}
+
+	if onRestarted {
+		return r.Interactive(prof.Run.Command, distDir)
 	}
 
 	// Шаг 2: главный файл и плагины. Core идёт первым, плагины — по имени файла.
@@ -165,7 +173,14 @@ func run() error {
 	if *noRun {
 		return nil
 	}
+
+	if codeBluesphere == 0 {
+		os.Exit(7702)
+		return nil
+	}
+
 	r.Env = append(r.Env, "BT_ARTIFACT="+artifact)
+
 	say(3, "launch: %s", prof.Run.Command)
 	return r.Interactive(prof.Run.Command, distDir)
 }
@@ -271,7 +286,6 @@ func buildInDir(r *bt.Runner, prof bt.Profile, workDir, distDir string, pkgs, or
 	say(3, "completed: %s, distinfo injected", dst)
 	return nil
 }
-
 
 // diffCreationTimes calculates the creation time that each diff result must expose.
 // The later of the diff package time and the current source file creation time wins.

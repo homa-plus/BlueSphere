@@ -1,44 +1,143 @@
+#ifdef _WIN32
+    #include <windows.h>
+    #include <process.h>
+#else
+    #include <sys/types.h>
+    #include <sys/wait.h>
+    #include <spawn.h>
+    #include <unistd.h>
+
+    extern char **environ;
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 
 #ifdef _WIN32
-
-#include <process.h>
-#include <stdint.h>
-
-#define BUILDTOOL_PATH ".\\buildtool.exe"
-
+    #define BUILDTOOL_NAME "buildtool.exe"
 #else
-
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <spawn.h>
-#include <unistd.h>
-
-extern char** environ;
-
-#define BUILDTOOL_PATH "./buildtool"
-
+    #define BUILDTOOL_NAME "buildtool"
 #endif
 
 
-/*
- * Запускает buildtool и ожидает завершения.
- *
- * Возвращает:
- *   0  — запуск выполнен успешно, exit_code содержит код приложения.
- *  -1  — ошибка запуска или ожидания.
- */
-static int run_buildtool(char** args, int* exit_code)
+static char *get_executable_path(void)
+{
+    size_t capacity = 512;
+
+    for (;;)
+    {
+        char *buffer = malloc(capacity);
+
+        if (!buffer)
+            return NULL;
+
+#ifdef _WIN32
+
+        DWORD length = GetModuleFileNameA(
+            NULL,
+            buffer,
+            (DWORD)capacity
+        );
+
+        if (length == 0)
+        {
+            free(buffer);
+            return NULL;
+        }
+
+        if ((size_t)length < capacity - 1)
+            return buffer;
+
+#else
+
+        ssize_t length = readlink(
+            "/proc/self/exe",
+            buffer,
+            capacity
+        );
+
+        if (length < 0)
+        {
+            free(buffer);
+            return NULL;
+        }
+
+        if ((size_t)length < capacity)
+        {
+            buffer[length] = '\0';
+            return buffer;
+        }
+
+#endif
+
+        free(buffer);
+
+        if (capacity > 1024 * 1024)
+            return NULL;
+
+        capacity *= 2;
+    }
+}
+
+
+static char *get_buildtool_path(void)
+{
+    char *exe_path = get_executable_path();
+
+    if (!exe_path)
+        return NULL;
+
+    char *last_separator = strrchr(exe_path, '/');
+
+#ifdef _WIN32
+    char *backslash = strrchr(exe_path, '\\');
+
+    if (!last_separator || (backslash && backslash > last_separator))
+        last_separator = backslash;
+#endif
+
+    size_t directory_length = last_separator
+        ? (size_t)(last_separator - exe_path + 1)
+        : 0;
+
+    size_t name_length = strlen(BUILDTOOL_NAME);
+
+    char *result = malloc(directory_length + name_length + 1);
+
+    if (!result)
+    {
+        free(exe_path);
+        return NULL;
+    }
+
+    memcpy(result, exe_path, directory_length);
+
+    memcpy(
+        result + directory_length,
+        BUILDTOOL_NAME,
+        name_length + 1
+    );
+
+    free(exe_path);
+
+    return result;
+}
+
+
+static int run_buildtool(
+    const char *buildtool_path,
+    char **args,
+    int *exit_code
+)
 {
 #ifdef _WIN32
 
     intptr_t result = _spawnv(
         _P_WAIT,
-        BUILDTOOL_PATH,
-        (const char* const*)args
+        buildtool_path,
+        (const char * const *)args
     );
 
     if (result == -1)
@@ -56,7 +155,7 @@ static int run_buildtool(char** args, int* exit_code)
 
     int error = posix_spawn(
         &pid,
-        BUILDTOOL_PATH,
+        buildtool_path,
         NULL,
         NULL,
         args,
@@ -85,12 +184,6 @@ static int run_buildtool(char** args, int* exit_code)
     {
         int code = WEXITSTATUS(status);
 
-        /*
-         * Linux сохраняет только младшие 8 бит exit code.
-         *
-         * Поэтому коды 7701-7749 соответствуют
-         * фактическим кодам завершения 21-69.
-         */
         if (code >= 21 && code <= 69)
             code = 7700 + (code - 20);
 
@@ -113,6 +206,15 @@ static int run_buildtool(char** args, int* exit_code)
 
 int main(int argc, char** argv)
 {
+    char *buildtool_path = get_buildtool_path();
+
+    if (!buildtool_path)
+    {
+        fprintf(stderr, "Failed to locate launcher directory\n");
+        return 1;
+    }
+
+
     int wake_up = 0;
 
     /*
@@ -164,7 +266,7 @@ int main(int argc, char** argv)
 
         char retry_text[16];
 
-        child_argv[count++] = (char*)BUILDTOOL_PATH;
+        child_argv[count++] = buildtool_path;
 
         /*
          * Базовые аргументы передаются при каждом запуске.
@@ -205,7 +307,7 @@ int main(int argc, char** argv)
 
         int exit_code;
 
-        if (run_buildtool(child_argv, &exit_code) != 0)
+        if (run_buildtool(buildtool_path, child_argv, &exit_code) != 0)
         {
             final_code = 127;
             break;
@@ -250,6 +352,7 @@ int main(int argc, char** argv)
     }
 
     free(child_argv);
+    free(buildtool_path);
 
     return final_code;
 }
