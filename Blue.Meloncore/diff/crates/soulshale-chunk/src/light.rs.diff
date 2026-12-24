@@ -1,0 +1,206 @@
+diff --git a/crates/soulshale-chunk/src/light.rs b/crates/soulshale-chunk/src/light.rs
+index c7bab4e..c74f825 100644
+--- a/crates/soulshale-chunk/src/light.rs
++++ b/crates/soulshale-chunk/src/light.rs
+@@ -3,10 +3,8 @@
+ //! Vanilla: `net.minecraft.world.level.chunk.DataLayer`. Index `y << 8 | z << 4 | x`, two levels
+ //! per byte, the even index in the low nibble.
+ 
+-use std::sync::Arc;
+-
+-/// Bytes of one full nibble array.
+-pub const NIBBLE_BYTES: usize = 2048;
++pub use crate::light_data::NIBBLE_BYTES;
++use crate::light_data::{LightData, ROW_BYTES};
+ 
+ /// Light levels of one section.
+ #[derive(Debug, Clone, Default, PartialEq, Eq)]
+@@ -17,16 +15,27 @@ pub enum LightNibbles {
+     Absent,
+     /// The same level everywhere, without an array.
+     Uniform(u8),
+-    /// Full array, shared copy-on-write.
+-    Data(Arc<[u8; NIBBLE_BYTES]>),
+-}
+-
+-#[inline]
+-const fn nibble_index(x: u32, y: u32, z: u32) -> usize {
+-    (((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize
++    /// Mixed levels (or block light kept as data), without the uniform rows; shared
++    /// copy-on-write.
++    Data(LightData),
+ }
+ 
+ impl LightNibbles {
++    /// A layer holding the levels of a full array. Stays [`Self::Data`] even when every level
++    /// is the same.
++    pub fn from_array(array: &[u8; NIBBLE_BYTES]) -> Self {
++        Self::Data(LightData::from_array(array))
++    }
++
++    /// A layer repeating one row of 128 bytes at every height.
++    pub fn repeating_row(row: &[u8]) -> Self {
++        let mut array = [0; NIBBLE_BYTES];
++        for target in array.as_chunks_mut::<ROW_BYTES>().0 {
++            target.copy_from_slice(row);
++        }
++        Self::from_array(&array)
++    }
++
+     /// A new sky layer under the layers `above` (`SkyLightSectionStorage.createDataLayer`): the
+     /// bottom row of the next data above, full sky light above all data. An absent sky layer
+     /// reads as this.
+@@ -38,16 +47,12 @@ impl LightNibbles {
+         match next {
+             None => LightNibbles::Uniform(15),
+             Some(LightNibbles::Data(data)) => {
+-                let row = &data[..128];
++                let row = data.row(0);
+                 let first = row[0];
+                 if first & 15 == first >> 4 && row.iter().all(|&byte| byte == first) {
+                     return LightNibbles::Uniform(first & 15);
+                 }
+-                let mut bytes = [0; NIBBLE_BYTES];
+-                for rows in bytes.as_chunks_mut::<128>().0 {
+-                    rows.copy_from_slice(row);
+-                }
+-                LightNibbles::Data(Arc::new(bytes))
++                LightNibbles::repeating_row(row)
+             }
+             Some(other) => other.clone(),
+         }
+@@ -64,7 +69,7 @@ impl LightNibbles {
+             (LightNibbles::Data(a), LightNibbles::Data(b)) => a == b,
+             (LightNibbles::Data(data), layer) | (layer, LightNibbles::Data(data)) => {
+                 let byte = uniform(layer).unwrap_or(0) * 17;
+-                data.iter().all(|&b| b == byte)
++                (0..16).all(|y| data.row(y).iter().all(|&b| b == byte))
+             }
+             (a, b) => uniform(a) == uniform(b),
+         }
+@@ -76,26 +81,22 @@ impl LightNibbles {
+         match self {
+             Self::Absent => 0,
+             Self::Uniform(level) => *level,
+-            Self::Data(data) => {
+-                let index = nibble_index(x, y, z);
+-                (data[index >> 1] >> ((index & 1) * 4)) & 15
+-            }
++            Self::Data(data) => data.get(x, y, z),
+         }
+     }
+ 
+     /// Sets the level at local coordinates; a uniform layer gets an array only when it changes.
+     #[inline]
+     pub fn set(&mut self, x: u32, y: u32, z: u32, level: u8) {
+-        if let Self::Uniform(current) = self
+-            && *current == level
+-        {
+-            return;
++        match self {
++            Self::Uniform(current) if *current == level => {}
++            Self::Data(data) => data.set(x, y, z, level),
++            _ => {
++                let mut data = LightData::from_array(&self.to_bytes());
++                data.set(x, y, z, level);
++                *self = Self::Data(data);
++            }
+         }
+-        let data = self.data_mut();
+-        let index = nibble_index(x, y, z);
+-        let shift = (index & 1) * 4;
+-        let byte = &mut data[index >> 1];
+-        *byte = (*byte & !(15 << shift)) | ((level & 15) << shift);
+     }
+ 
+     /// Sets every level (`DataLayer.fill`).
+@@ -104,17 +105,6 @@ impl LightNibbles {
+         *self = Self::Uniform(level & 15);
+     }
+ 
+-    /// The array, created from the uniform level or zero if needed, copied if shared.
+-    pub fn data_mut(&mut self) -> &mut [u8; NIBBLE_BYTES] {
+-        if !matches!(self, Self::Data(_)) {
+-            *self = Self::Data(Arc::new(self.to_bytes()));
+-        }
+-        match self {
+-            Self::Data(data) => Arc::make_mut(data),
+-            _ => unreachable!(),
+-        }
+-    }
+-
+     /// Raises every level to at least the level of `other` at the same position.
+     pub fn merge_max(&mut self, other: &LightNibbles) {
+         match (&*self, other) {
+@@ -122,15 +112,16 @@ impl LightNibbles {
+             (Self::Absent, _) => *self = other.clone(),
+             (Self::Uniform(a), Self::Uniform(b)) => *self = Self::Uniform((*a).max(*b)),
+             (Self::Uniform(15), _) | (_, Self::Uniform(0)) => {}
+-            (Self::Data(a), Self::Data(b)) if Arc::ptr_eq(a, b) => {}
++            (Self::Data(a), Self::Data(b)) if a.ptr_eq(b) => {}
+             _ => {
+                 let theirs = other.to_bytes();
+-                let mine = self.data_mut();
++                let mut mine = self.to_bytes();
+                 for (mine, theirs) in mine.iter_mut().zip(theirs) {
+                     let low = (*mine & 15).max(theirs & 15);
+                     let high = (*mine >> 4).max(theirs >> 4);
+                     *mine = high << 4 | low;
+                 }
++                *self = Self::from_array(&mine);
+             }
+         }
+     }
+@@ -140,7 +131,7 @@ impl LightNibbles {
+         match self {
+             Self::Absent => [0; NIBBLE_BYTES],
+             Self::Uniform(level) => [(level & 15) * 0x11; NIBBLE_BYTES],
+-            Self::Data(data) => **data,
++            Self::Data(data) => data.to_array(),
+         }
+     }
+ }
+@@ -163,15 +154,15 @@ pub struct ChunkLight {
+ }
+ 
+ impl ChunkLight {
+-    /// Copies the layer arrays nothing else shares into new allocations
+-    /// ([`crate::chunk::Chunk::compact`]).
++    /// Encodes the layers nothing else shares again, into new allocations: rows that became
++    /// uniform are left out ([`crate::chunk::Chunk::compact`]).
+     pub fn compact(&mut self) {
+         let copy = |layers: &[LightNibbles]| -> Box<[LightNibbles]> {
+             layers
+                 .iter()
+                 .map(|layer| match layer {
+-                    LightNibbles::Data(data) if Arc::strong_count(data) == 1 => {
+-                        LightNibbles::Data(Arc::new(**data))
++                    LightNibbles::Data(data) if data.is_unique() => {
++                        LightNibbles::Data(data.reencoded())
+                     }
+                     other => other.clone(),
+                 })
+@@ -184,7 +175,7 @@ impl ChunkLight {
+     /// Heap bytes of the light arrays (shared arrays count fully; `/soulshale memory`).
+     pub fn heap_bytes(&self) -> usize {
+         let layer = |n: &LightNibbles| match n {
+-            LightNibbles::Data(_) => NIBBLE_BYTES,
++            LightNibbles::Data(data) => data.stored().len(),
+             LightNibbles::Absent | LightNibbles::Uniform(_) => 0,
+         };
+         (self.sky.len() + self.block.len()) * size_of::<LightNibbles>()
+@@ -441,13 +432,7 @@ pub fn restore_kept_light(
+             .find(|above| **above != LightNibbles::Absent);
+         light.sky[layer] = match above {
+             None => continue,
+-            Some(LightNibbles::Data(data)) => {
+-                let mut bytes = [0; NIBBLE_BYTES];
+-                for row in bytes.as_chunks_mut::<128>().0 {
+-                    row.copy_from_slice(&data[..128]);
+-                }
+-                LightNibbles::Data(Arc::new(bytes))
+-            }
++            Some(LightNibbles::Data(data)) => LightNibbles::repeating_row(data.row(0)),
+             Some(uniform) => uniform.clone(),
+         };
+     }

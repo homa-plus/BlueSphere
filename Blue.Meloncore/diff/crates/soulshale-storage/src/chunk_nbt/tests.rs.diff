@@ -1,0 +1,22 @@
+diff --git a/crates/soulshale-storage/src/chunk_nbt/tests.rs b/crates/soulshale-storage/src/chunk_nbt/tests.rs
+index 8cbe5f9..c5a1758 100644
+--- a/crates/soulshale-storage/src/chunk_nbt/tests.rs
++++ b/crates/soulshale-storage/src/chunk_nbt/tests.rs
+@@ -193,14 +193,9 @@ fn vanilla_chunks_encode_back_the_same() {
+         assert!(diffs.is_empty(), "{pos:?}: {diffs:#?}");
+     }
+     let zero_light = codec.read_bytes(chunks[1].0, &chunks[1].1).unwrap().value;
+-    assert!(
+-        zero_light
+-            .chunk
+-            .light()
+-            .block()
+-            .iter()
+-            .any(|layer| matches!(layer, LightNibbles::Data(data) if data.iter().all(|&b| b == 0)))
+-    );
++    assert!(zero_light.chunk.light().block().iter().any(
++        |layer| matches!(layer, LightNibbles::Data(data) if data.to_array().iter().all(|&b| b == 0))
++    ));
+ }
+ 
+ /// 26.3 chunks keep their 4³ biomes as noise biomes and stay marked for the biome retrogen

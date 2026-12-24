@@ -1,0 +1,21 @@
+diff --git a/crates/soulshale-light/src/grid.rs b/crates/soulshale-light/src/grid.rs
+index 91ac401..206ea2a 100644
+--- a/crates/soulshale-light/src/grid.rs
++++ b/crates/soulshale-light/src/grid.rs
+@@ -14,7 +14,6 @@
+     reason = "cells, sections and levels of a light grid fit their packed u32 and u16 forms"
+ )]
+ 
+-use std::sync::Arc;
+ use std::sync::atomic::Ordering;
+ 
+ use soulshale_base::Direction;
+@@ -843,7 +842,7 @@ fn nibbles(levels: &[u8; CELLS]) -> LightNibbles {
+         let pairs = (pairs | (pairs >> 8)) & 0x0000_FFFF_0000_FFFF;
+         *out = ((pairs | (pairs >> 16)) as u32).to_le_bytes();
+     }
+-    LightNibbles::Data(Arc::new(bytes))
++    LightNibbles::from_array(&bytes)
+ }
+ 
+ impl std::fmt::Debug for Grid<'_> {

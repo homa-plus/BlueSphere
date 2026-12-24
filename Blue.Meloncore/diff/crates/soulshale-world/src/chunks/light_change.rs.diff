@@ -1,0 +1,13 @@
+diff --git a/crates/soulshale-world/src/chunks/light_change.rs b/crates/soulshale-world/src/chunks/light_change.rs
+index 5559057..b14a15b 100644
+--- a/crates/soulshale-world/src/chunks/light_change.rs
++++ b/crates/soulshale-world/src/chunks/light_change.rs
+@@ -171,7 +171,7 @@ fn around_changed(a: &LightNibbles, b: &LightNibbles) -> u32 {
+ /// The bytes of a light layer: an absent one reads as 0.
+ fn nibble_bytes(layer: &LightNibbles) -> std::borrow::Cow<'_, [u8; NIBBLE_BYTES]> {
+     match layer {
+-        LightNibbles::Data(data) => std::borrow::Cow::Borrowed(data),
++        LightNibbles::Data(data) => std::borrow::Cow::Owned(data.to_array()),
+         LightNibbles::Uniform(level) => {
+             std::borrow::Cow::Owned([(level & 15) | ((level & 15) << 4); NIBBLE_BYTES])
+         }

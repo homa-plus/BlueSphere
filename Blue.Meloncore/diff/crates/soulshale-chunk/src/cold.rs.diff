@@ -1,0 +1,87 @@
+diff --git a/crates/soulshale-chunk/src/cold.rs b/crates/soulshale-chunk/src/cold.rs
+index 20d35c7..1ec5c79 100644
+--- a/crates/soulshale-chunk/src/cold.rs
++++ b/crates/soulshale-chunk/src/cold.rs
+@@ -15,7 +15,8 @@ use std::sync::Arc;
+ 
+ use crate::chunk::Chunk;
+ use crate::container::ContainerData;
+-use crate::light::{LightNibbles, NIBBLE_BYTES};
++use crate::light::LightNibbles;
++use crate::light_data::LightData;
+ use crate::section::Section;
+ 
+ /// How cold chunks are compressed.
+@@ -271,14 +272,25 @@ impl Chunk {
+             .iter()
+             .chain(light.block())
+             .enumerate()
+-            .filter(|(_, layer)| matches!(layer, LightNibbles::Data(_)))
++            .filter(|(_, layer)| packed_len(layer) > 0)
+             .map(|(i, _)| i as u16)
+             .collect();
+         let raw_len = section_indices
+             .iter()
+             .map(|&i| section_len(&sections[usize::from(i)]))
+             .sum::<usize>()
+-            + layer_indices.len() * NIBBLE_BYTES;
++            + layer_indices
++                .iter()
++                .map(|&i| {
++                    let i = usize::from(i);
++                    let layer = if i < layers {
++                        &light.sky()[i]
++                    } else {
++                        &light.block()[i - layers]
++                    };
++                    packed_len(layer)
++                })
++                .sum::<usize>();
+         if raw_len < MIN_RAW {
+             return None;
+         }
+@@ -294,7 +306,8 @@ impl Chunk {
+                 &light.block()[i - layers]
+             };
+             if let LightNibbles::Data(data) = layer {
+-                raw.extend_from_slice(&data[..]);
++                raw.extend_from_slice(&data.header().to_le_bytes());
++                raw.extend_from_slice(data.stored());
+             }
+         }
+         debug_assert_eq!(raw.len(), raw_len);
+@@ -342,14 +355,11 @@ impl Chunk {
+         }
+         let layers = self.light().sky().len();
+         for &i in &packing.layers {
+-            let (data, rest) = input.split_at(NIBBLE_BYTES);
++            let (header, rest) = input.split_at(2);
++            let header = u16::from_le_bytes([header[0], header[1]]);
++            let (rows, rest) = rest.split_at(LightData::stored_len(header));
+             input = rest;
+-            #[allow(
+-                clippy::expect_used,
+-                reason = "`split_at(NIBBLE_BYTES)` above gives exactly one layer"
+-            )]
+-            let data: Arc<[u8; NIBBLE_BYTES]> =
+-                Arc::new(data.try_into().expect("light layer of a cold chunk"));
++            let data = LightData::from_stored(header, rows);
+             let i = usize::from(i);
+             let light = self.light_mut();
+             let layer = if i < layers {
+@@ -363,6 +373,15 @@ impl Chunk {
+     }
+ }
+ 
++/// Bytes a light layer takes in the packed data; 0 for a layer that is not packed (no heap
++/// data to gain).
++fn packed_len(layer: &LightNibbles) -> usize {
++    match layer {
++        LightNibbles::Data(data) if !data.stored().is_empty() => 2 + data.stored().len(),
++        _ => 0,
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;

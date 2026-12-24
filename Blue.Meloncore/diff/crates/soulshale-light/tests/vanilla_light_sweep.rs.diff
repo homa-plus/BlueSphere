@@ -1,0 +1,13 @@
+diff --git a/crates/soulshale-light/tests/vanilla_light_sweep.rs b/crates/soulshale-light/tests/vanilla_light_sweep.rs
+index 825074b..f9620aa 100644
+--- a/crates/soulshale-light/tests/vanilla_light_sweep.rs
++++ b/crates/soulshale-light/tests/vanilla_light_sweep.rs
+@@ -334,7 +334,7 @@ fn take_over(layers: &mut [LightNibbles], theirs: &[ClientLayer]) {
+             {
+                 LightNibbles::Uniform(bytes[0] & 15)
+             }
+-            Some(bytes) => LightNibbles::Data(Arc::new(**bytes)),
++            Some(bytes) => LightNibbles::from_array(bytes),
+         };
+     }
+ }

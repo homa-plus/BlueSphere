@@ -1,0 +1,20 @@
+diff --git a/crates/soulshale-chunk/src/lib.rs b/crates/soulshale-chunk/src/lib.rs
+index 85fc22c..f7281a2 100644
+--- a/crates/soulshale-chunk/src/lib.rs
++++ b/crates/soulshale-chunk/src/lib.rs
+@@ -21,6 +21,7 @@ pub mod facts;
+ pub mod heightmap;
+ pub mod layout;
+ pub mod light;
++pub mod light_data;
+ pub mod packet;
+ pub mod section;
+ pub mod sky_sources;
+@@ -38,6 +39,7 @@ pub use dense::{DenseBlocks, DensePool, DenseSectionMut, SectionBlocks};
+ pub use facts::{BiomeId, BlockStateId};
+ pub use heightmap::{Heightmap, HeightmapKind, Heightmaps};
+ pub use light::{ChunkLight, LightNibbles};
++pub use light_data::LightData;
+ pub use packet::{BlockEntityWire, SectionMask};
+ pub use section::{Section, SectionSummary};
+ pub use slots::{ChunkStatus, ProtoChunk, WorldInfo};

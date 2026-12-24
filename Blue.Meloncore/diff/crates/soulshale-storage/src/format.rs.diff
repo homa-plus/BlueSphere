@@ -1,0 +1,13 @@
+diff --git a/crates/soulshale-storage/src/format.rs b/crates/soulshale-storage/src/format.rs
+index c4fe341..025d2bc 100644
+--- a/crates/soulshale-storage/src/format.rs
++++ b/crates/soulshale-storage/src/format.rs
+@@ -1227,7 +1227,7 @@ fn chunk_digest(codec: &OwnCodec, chunk: &ProtoChunk) -> u64 {
+         };
+         for layer in layers {
+             if let LightNibbles::Data(data) = layer
+-                && let Some(read) = crate::chunk_nbt::light_layer(&data[..], sky)
++                && let Some(read) = crate::chunk_nbt::light_layer(&data.to_array(), sky)
+             {
+                 *layer = read;
+             }

@@ -1,0 +1,22 @@
+diff --git a/crates/soulshale-storage/src/own_codec.rs b/crates/soulshale-storage/src/own_codec.rs
+index 2dfb385..892723a 100644
+--- a/crates/soulshale-storage/src/own_codec.rs
++++ b/crates/soulshale-storage/src/own_codec.rs
+@@ -227,7 +227,7 @@ impl OwnCodec {
+                 }
+                 LightNibbles::Data(data) => {
+                     out.push(LIGHT_DATA);
+-                    out.extend_from_slice(&data[..]);
++                    data.append_to(&mut out);
+                 }
+             }
+         }
+@@ -564,7 +564,7 @@ fn read_light(r: &mut Reader<'_>, pos: ChunkPos, count: usize) -> io::Result<Chu
+             },
+             LIGHT_DATA => {
+                 let data: [u8; NIBBLE_BYTES] = r.array()?;
+-                LightNibbles::Data(Arc::new(data))
++                LightNibbles::from_array(&data)
+             }
+             _ => return Err(invalid(pos, "unknown light layer")),
+         };

@@ -1,0 +1,69 @@
+diff --git a/crates/soulshale-light/src/update.rs b/crates/soulshale-light/src/update.rs
+index 8f9ea5e..32e4480 100644
+--- a/crates/soulshale-light/src/update.rs
++++ b/crates/soulshale-light/src/update.rs
+@@ -23,10 +23,10 @@
+ )]
+ 
+ use soulshale_base::jcast;
+-use std::sync::Arc;
+ 
+ use soulshale_base::hash::FxHashMap;
+ use soulshale_base::{BlockPos, ChunkPos, Direction};
++use soulshale_chunk::LightData;
+ use soulshale_chunk::SectionBlocks;
+ use soulshale_chunk::facts::AIR;
+ use soulshale_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
+@@ -92,33 +92,33 @@ fn add_region(area: &Neighbours<'_>, regions: &mut Vec<Region>, mut region: Regi
+ /// A light layer for reading.
+ enum View<'a> {
+     Uniform(u8),
+-    Data(&'a [u8; NIBBLE_BYTES]),
++    Data(&'a LightData),
+     /// An absent sky layer below a data layer repeats that layer's bottom row.
+-    Row(&'a [u8; NIBBLE_BYTES]),
++    Row(&'a LightData),
+ }
+ 
+ impl View<'_> {
+     #[inline]
++    #[allow(
++        clippy::cast_possible_truncation,
++        reason = "local coordinates are below 16"
++    )]
+     fn get(&self, x: usize, y: usize, z: usize) -> u8 {
+-        let nibble = |data: &[u8; NIBBLE_BYTES], y: usize| {
+-            let index = (y << 8) | (z << 4) | x;
+-            (data[index >> 1] >> ((index & 1) * 4)) & 15
+-        };
+         match self {
+             View::Uniform(level) => *level,
+-            View::Data(data) => nibble(data, y),
+-            View::Row(data) => nibble(data, 0),
++            View::Data(data) => data.get(x as u32, y as u32, z as u32),
++            View::Row(data) => data.get(x as u32, 0, z as u32),
+         }
+     }
+ 
+     fn to_bytes(&self) -> [u8; NIBBLE_BYTES] {
+         match self {
+             View::Uniform(level) => [level * 0x11; NIBBLE_BYTES],
+-            View::Data(data) => **data,
++            View::Data(data) => data.to_array(),
+             View::Row(data) => {
+                 let mut bytes = [0; NIBBLE_BYTES];
+                 for row in bytes.as_chunks_mut::<128>().0 {
+-                    row.copy_from_slice(&data[..128]);
++                    row.copy_from_slice(data.row(0));
+                 }
+                 bytes
+             }
+@@ -156,7 +156,7 @@ fn layer_of(bytes: &[u8; NIBBLE_BYTES]) -> LightNibbles {
+     if first & 15 == first >> 4 && bytes.iter().all(|&byte| byte == first) {
+         LightNibbles::Uniform(first & 15)
+     } else {
+-        LightNibbles::Data(Arc::new(*bytes))
++        LightNibbles::from_array(bytes)
+     }
+ }
+ 

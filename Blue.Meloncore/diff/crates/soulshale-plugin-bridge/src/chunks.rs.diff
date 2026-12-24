@@ -1,0 +1,13 @@
+diff --git a/crates/soulshale-plugin-bridge/src/chunks.rs b/crates/soulshale-plugin-bridge/src/chunks.rs
+index 783fc7f..4edb562 100644
+--- a/crates/soulshale-plugin-bridge/src/chunks.rs
++++ b/crates/soulshale-plugin-bridge/src/chunks.rs
+@@ -69,7 +69,7 @@ fn light(level: &soulshale_game::level::Level, x: i32, z: i32) -> Result<Vec<u8>
+     let copy = |layer: &LightNibbles, out: &mut [u8]| match layer {
+         LightNibbles::Absent => {}
+         LightNibbles::Uniform(level) => out.fill(level * 17),
+-        LightNibbles::Data(data) => out.copy_from_slice(&data[..]),
++        LightNibbles::Data(data) => out.copy_from_slice(&data.to_array()),
+     };
+     let light = chunk.light();
+     let layers = std::iter::zip(

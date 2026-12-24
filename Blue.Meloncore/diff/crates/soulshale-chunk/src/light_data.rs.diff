@@ -1,0 +1,374 @@
+diff --git a/crates/soulshale-chunk/src/light_data.rs b/crates/soulshale-chunk/src/light_data.rs
+new file mode 100644
+index 0000000..491a934
+--- /dev/null
++++ b/crates/soulshale-chunk/src/light_data.rs
+@@ -0,0 +1,368 @@
++//! A light layer that is not one value everywhere, without the uniform horizontal slices.
++//!
++//! The 2048 bytes of a section are 16 rows of 128 bytes, one per y. Rows that are all 0 or all
++//! 15 can be left out, in one of two ways (the header says which):
++//!
++//! * [`Mode::Range`]: rows `from..to` are stored; rows under `from` hold `below`, rows from `to`
++//!   up hold `above`.
++//! * [`Mode::Hole`]: rows `from..to` all hold `below`; every other row is stored.
++//!
++//! Header: `from:5 | to:5 | mode:2 | below:1 | above:1`; `below`/`above` set means level 15.
++
++use std::sync::Arc;
++
++/// Bytes of one full nibble array.
++pub const NIBBLE_BYTES: usize = 2048;
++/// Bytes of one y row (16 × 16 nibbles).
++pub const ROW_BYTES: usize = 128;
++const ROWS: usize = 16;
++
++static DARK: [u8; ROW_BYTES] = [0x00; ROW_BYTES];
++static FULL: [u8; ROW_BYTES] = [0xFF; ROW_BYTES];
++
++const TO_SHIFT: u16 = 5;
++const MODE_SHIFT: u16 = 10;
++const BELOW: u16 = 1 << 12;
++const ABOVE: u16 = 1 << 13;
++
++/// How the header's `from..to` is read.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Mode {
++    /// `from..to` is stored.
++    Range,
++    /// `from..to` is left out.
++    Hole,
++}
++
++/// Bytes of the header in front of the stored rows.
++const HEADER_BYTES: usize = 2;
++
++/// The levels of one section: a header and the stored rows, shared copy-on-write. Both are in
++/// one allocation, so the value stays one slice pointer wide.
++#[derive(Clone)]
++pub struct LightData {
++    /// The header (little-endian), then the stored rows.
++    bytes: Arc<[u8]>,
++}
++
++const fn pack(from: usize, to: usize, mode: Mode, below: bool, above: bool) -> u16 {
++    #[allow(
++        clippy::cast_possible_truncation,
++        reason = "`from` and `to` are at most 16"
++    )]
++    let mut header = from as u16 | (to as u16) << TO_SHIFT;
++    if matches!(mode, Mode::Hole) {
++        header |= 1 << MODE_SHIFT;
++    }
++    if below {
++        header |= BELOW;
++    }
++    if above {
++        header |= ABOVE;
++    }
++    header
++}
++
++const fn fill_row(full: bool) -> &'static [u8; ROW_BYTES] {
++    if full { &FULL } else { &DARK }
++}
++
++impl LightData {
++    /// Encodes a full array, leaving out as many rows as one of the two modes can.
++    pub fn from_array(array: &[u8; NIBBLE_BYTES]) -> Self {
++        // `Some(false)`: the row is all 0, `Some(true)`: all 15.
++        let mut kind = [None; ROWS];
++        for (kind, row) in kind.iter_mut().zip(array.as_chunks::<ROW_BYTES>().0) {
++            *kind = if *row == DARK {
++                Some(false)
++            } else if *row == FULL {
++                Some(true)
++            } else {
++                None
++            };
++        }
++        // Length of the run of equal uniform rows that starts at `start`.
++        let run = |start: usize| {
++            kind[start].map_or(0, |fill| {
++                kind[start..]
++                    .iter()
++                    .take_while(|&&k| k == Some(fill))
++                    .count()
++            })
++        };
++
++        let below = run(0);
++        let above = match kind[ROWS - 1] {
++            Some(fill) if below < ROWS => kind[below..]
++                .iter()
++                .rev()
++                .take_while(|&&k| k == Some(fill))
++                .count(),
++            _ => 0,
++        };
++        let (mut hole_at, mut hole) = (0, 0);
++        let mut start = 0;
++        while start < ROWS {
++            let len = run(start);
++            if len > hole {
++                (hole_at, hole) = (start, len);
++            }
++            start += len.max(1);
++        }
++
++        if hole > below + above {
++            let end = hole_at + hole;
++            let header = pack(hole_at, end, Mode::Hole, kind[hole_at] == Some(true), false);
++            let (under, over) = (&array[..hole_at * ROW_BYTES], &array[end * ROW_BYTES..]);
++            Self::join(header, under, over)
++        } else {
++            let to = ROWS - above;
++            let above_full = above > 0 && kind[ROWS - 1] == Some(true);
++            let header = pack(
++                below,
++                to,
++                Mode::Range,
++                below > 0 && kind[0] == Some(true),
++                above_full,
++            );
++            Self::join(header, &array[below * ROW_BYTES..to * ROW_BYTES], &[])
++        }
++    }
++
++    fn join(header: u16, first: &[u8], second: &[u8]) -> Self {
++        let mut bytes = Vec::with_capacity(HEADER_BYTES + first.len() + second.len());
++        bytes.extend_from_slice(&header.to_le_bytes());
++        bytes.extend_from_slice(first);
++        bytes.extend_from_slice(second);
++        Self {
++            bytes: Arc::from(bytes),
++        }
++    }
++
++    /// The header word ([`Self::from_stored`]).
++    #[inline]
++    pub fn header(&self) -> u16 {
++        u16::from_le_bytes([self.bytes[0], self.bytes[1]])
++    }
++
++    /// The stored rows ([`Self::from_stored`]).
++    #[inline]
++    pub fn stored(&self) -> &[u8] {
++        &self.bytes[HEADER_BYTES..]
++    }
++
++    /// Bytes [`Self::stored`] has for a header.
++    pub fn stored_len(header: u16) -> usize {
++        let (from, to, mode) = Self::split(header);
++        match mode {
++            Mode::Range => (to - from) * ROW_BYTES,
++            Mode::Hole => (ROWS - (to - from)) * ROW_BYTES,
++        }
++    }
++
++    /// Puts back parts taken from [`Self::header`] and [`Self::stored`].
++    pub fn from_stored(header: u16, rows: &[u8]) -> Self {
++        debug_assert_eq!(rows.len(), Self::stored_len(header));
++        Self::join(header, rows, &[])
++    }
++
++    #[inline]
++    fn split(header: u16) -> (usize, usize, Mode) {
++        let from = usize::from(header & 31);
++        let to = usize::from((header >> TO_SHIFT) & 31);
++        let mode = if (header >> MODE_SHIFT) & 3 == 0 {
++            Mode::Range
++        } else {
++            Mode::Hole
++        };
++        (from, to, mode)
++    }
++
++    /// Index of row `y` in the stored rows, or the fill it has.
++    #[inline]
++    fn locate(&self, y: usize) -> Result<usize, bool> {
++        let header = self.header();
++        let (from, to, mode) = Self::split(header);
++        let below = header & BELOW != 0;
++        match mode {
++            Mode::Range if y < from => Err(below),
++            Mode::Range if y >= to => Err(header & ABOVE != 0),
++            Mode::Range => Ok(y - from),
++            Mode::Hole if y < from => Ok(y),
++            Mode::Hole if y >= to => Ok(y - (to - from)),
++            Mode::Hole => Err(below),
++        }
++    }
++
++    /// The 128 bytes of row `y` (0..16).
++    #[inline]
++    pub fn row(&self, y: usize) -> &[u8] {
++        match self.locate(y) {
++            Ok(at) => &self.stored()[at * ROW_BYTES..(at + 1) * ROW_BYTES],
++            Err(full) => fill_row(full),
++        }
++    }
++
++    /// Level at local coordinates.
++    #[inline]
++    pub fn get(&self, x: u32, y: u32, z: u32) -> u8 {
++        let index = (((z & 15) << 4) | (x & 15)) as usize;
++        (self.row((y & 15) as usize)[index >> 1] >> ((index & 1) * 4)) & 15
++    }
++
++    /// Sets a level. A row that is stored is changed in place (copied first if shared); a change
++    /// to a left out row encodes the layer again. Rows never get left out here: see
++    /// [`Self::reencoded`].
++    pub fn set(&mut self, x: u32, y: u32, z: u32, level: u8) {
++        let index = (((z & 15) << 4) | (x & 15)) as usize;
++        let (byte, shift) = (index >> 1, (index & 1) * 4);
++        let apply = |old: u8| (old & !(15 << shift)) | ((level & 15) << shift);
++        let y = (y & 15) as usize;
++        match self.locate(y) {
++            Ok(at) => {
++                let at = HEADER_BYTES + at * ROW_BYTES + byte;
++                if apply(self.bytes[at]) != self.bytes[at] {
++                    let target = &mut Arc::make_mut(&mut self.bytes)[at];
++                    *target = apply(*target);
++                }
++            }
++            Err(full) => {
++                if apply(fill_row(full)[byte]) != fill_row(full)[byte] {
++                    let mut array = self.to_array();
++                    let at = y * ROW_BYTES + byte;
++                    array[at] = apply(array[at]);
++                    *self = Self::from_array(&array);
++                }
++            }
++        }
++    }
++
++    /// The same levels encoded again, in a new allocation.
++    pub fn reencoded(&self) -> Self {
++        Self::from_array(&self.to_array())
++    }
++
++    /// The full array.
++    pub fn to_array(&self) -> [u8; NIBBLE_BYTES] {
++        let mut array = [0; NIBBLE_BYTES];
++        for (y, row) in array.as_chunks_mut::<ROW_BYTES>().0.iter_mut().enumerate() {
++            row.copy_from_slice(self.row(y));
++        }
++        array
++    }
++
++    /// Appends the full array to `out`.
++    pub fn append_to(&self, out: &mut Vec<u8>) {
++        for y in 0..ROWS {
++            out.extend_from_slice(self.row(y));
++        }
++    }
++
++    /// Whether both share the stored rows and the header.
++    pub fn ptr_eq(&self, other: &Self) -> bool {
++        Arc::ptr_eq(&self.bytes, &other.bytes)
++    }
++
++    /// Whether the stored rows are not shared with another layer.
++    pub fn is_unique(&self) -> bool {
++        Arc::strong_count(&self.bytes) == 1
++    }
++}
++
++/// Equal levels, however they are encoded.
++impl PartialEq for LightData {
++    fn eq(&self, other: &Self) -> bool {
++        self.ptr_eq(other) || (0..ROWS).all(|y| self.row(y) == other.row(y))
++    }
++}
++
++impl Eq for LightData {}
++
++impl std::fmt::Debug for LightData {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        let (from, to, mode) = Self::split(self.header());
++        f.debug_struct("LightData")
++            .field("mode", &mode)
++            .field("from", &from)
++            .field("to", &to)
++            .finish_non_exhaustive()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// Rows as `0` (dark), `F` (full) or anything else (mixed).
++    fn array(rows: &[u8; 16]) -> [u8; NIBBLE_BYTES] {
++        let mut array = [0; NIBBLE_BYTES];
++        for (row, &kind) in array.as_chunks_mut::<ROW_BYTES>().0.iter_mut().zip(rows) {
++            match kind {
++                b'0' => {}
++                b'F' => row.fill(0xFF),
++                other => {
++                    row.fill(0xFF);
++                    row[3] = other;
++                }
++            }
++        }
++        array
++    }
++
++    fn check(rows: &[u8; 16], stored_rows: usize) {
++        let source = array(rows);
++        let data = LightData::from_array(&source);
++        assert_eq!(data.to_array(), source, "{data:?}");
++        assert_eq!(data.stored().len(), stored_rows * ROW_BYTES, "{data:?}");
++        assert_eq!(LightData::from_stored(data.header(), data.stored()), data);
++    }
++
++    #[test]
++    fn encodes_both_modes() {
++        check(b"0000000000000000", 0);
++        check(b"FFFFFFFFFFFFFFFF", 0);
++        check(b"00000000FFFFFFFF", 0);
++        check(b"00000abcFFFFFFFF", 3);
++        check(b"ab000000000000cd", 4);
++        check(b"aFFFFFFFFFFFFFFb", 2);
++        check(b"abcdefghijklmnop", 16);
++        check(b"000a000000000000", 1);
++    }
++
++    /// Every write must read back like the same write to a plain array.
++    #[test]
++    fn writes_match_a_plain_array() {
++        let mut state = 0x2545_F491_4F6C_DD1D_u64;
++        let mut next = |limit: u64| {
++            state ^= state << 13;
++            state ^= state >> 7;
++            state ^= state << 17;
++            state % limit
++        };
++        for start in [
++            b"00000000FFFFFFFF",
++            b"ab000000000000cd",
++            b"0000000000000000",
++        ] {
++            let mut plain = array(start);
++            let mut data = LightData::from_array(&plain);
++            for step in 0..20_000 {
++                let (x, y, z) = (next(16) as u32, next(16) as u32, next(16) as u32);
++                let level = [0, 15, 7][next(3) as usize];
++                let index = ((y << 8) | (z << 4) | x) as usize;
++                let shift = (index & 1) * 4;
++                plain[index >> 1] = (plain[index >> 1] & !(15 << shift)) | (level << shift);
++                let shared = data.clone();
++                let before = shared.to_array();
++                data.set(x, y, z, level);
++                assert_eq!(shared.to_array(), before, "a shared copy changed");
++                assert_eq!(data.get(x, y, z), level);
++                if step % 97 == 0 {
++                    assert_eq!(data.to_array(), plain);
++                    assert_eq!(data.reencoded(), data);
++                }
++            }
++            assert_eq!(data.to_array(), plain);
++        }
++    }
++}
