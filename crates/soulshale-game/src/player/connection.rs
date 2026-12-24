@@ -219,8 +219,8 @@ impl From<&ClientInfo> for ClientInformation {
     }
 }
 
-impl crate::hooks::LentConnection {
-    /// Current values for a synchronous play callback.
+impl crate::hooks::SeenConnection {
+    /// What the handlers of an event read of `connection` now.
     pub fn new(connection: &Connection, flying: bool) -> Self {
         Self {
             input: connection.vehicle.input,
@@ -230,6 +230,15 @@ impl crate::hooks::LentConnection {
             loaded: connection.movement.has_client_loaded(),
             view_distance: connection.paper.view_distance,
             simulation_distance: connection.paper.simulation_distance,
+        }
+    }
+}
+
+impl crate::hooks::LentConnection {
+    /// Current values for a synchronous play callback.
+    pub fn new(connection: &Connection, flying: bool) -> Self {
+        Self {
+            seen: crate::hooks::SeenConnection::new(connection, flying),
             teleport_to: connection.movement.pending_teleport().map(|(_, pos)| pos),
             changing_dimension: connection.movement.is_changing_dimension(),
             passenger: connection.movement.passenger,

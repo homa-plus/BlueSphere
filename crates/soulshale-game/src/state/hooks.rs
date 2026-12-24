@@ -85,7 +85,7 @@ pub struct LentAttributes<'a, C: WorldTypes = World> {
     /// Whether its packets left it on the ground; `None`: as its entity has it.
     pub on_ground: Option<bool>,
     /// Connection fields lent by the packet handler.
-    pub connection: LentConnection,
+    pub connection: SeenConnection,
     /// The acting player's live statistics while handling its packets.
     pub stats: Option<&'a dyn LentStats>,
 }
@@ -98,9 +98,9 @@ impl<C: WorldTypes> Clone for LentAttributes<'_, C> {
     }
 }
 
-/// The acting player's connection fields while the connection handles its own packets.
+/// The acting player's connection fields the handlers of its events read.
 #[derive(Clone, Copy, Debug)]
-pub struct LentConnection {
+pub struct SeenConnection {
     /// Last accepted movement keys.
     pub input: soulshale_protocol::packets::play::serverbound::Input,
     /// Current flight state, including changes in this packet batch.
@@ -115,7 +115,15 @@ pub struct LentConnection {
     pub view_distance: Option<u8>,
     /// Personal simulation distance override.
     pub simulation_distance: Option<u8>,
-    /// Where [`Self::teleport`] leads.
+}
+
+/// The acting player's connection fields while the connection handles its own packets: those
+/// the handlers read, and what a connection that stands for it needs ([`Stand`]).
+#[derive(Clone, Copy, Debug)]
+pub struct LentConnection {
+    /// The fields the handlers read.
+    pub seen: SeenConnection,
+    /// Where [`SeenConnection::teleport`] leads.
     pub teleport_to: Option<soulshale_base::Vec3>,
     /// Whether the player is changing its dimension.
     pub changing_dimension: bool,
@@ -136,6 +144,20 @@ pub struct LentConnection {
     /// Where the handled packets put the player: its entity follows after them. `None` where
     /// the entity stands there already.
     pub body: Option<crate::state::player::movement::Body>,
+}
+
+impl std::ops::Deref for LentConnection {
+    type Target = SeenConnection;
+
+    fn deref(&self) -> &SeenConnection {
+        &self.seen
+    }
+}
+
+impl std::ops::DerefMut for LentConnection {
+    fn deref_mut(&mut self) -> &mut SeenConnection {
+        &mut self.seen
+    }
 }
 
 /// What a player has besides its action's pieces: who it is, and a connection of its own to its

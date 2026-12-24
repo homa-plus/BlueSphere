@@ -266,7 +266,7 @@ impl<'a> PlayContext<'a> {
                         game_mode: self.actor.game_mode,
                         selected: self.inventory.selected,
                         on_ground: Some(self.actor.on_ground),
-                        connection,
+                        connection: connection.seen,
                         stats: self
                             .stats
                             .as_ref()

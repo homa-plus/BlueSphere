@@ -858,7 +858,7 @@ pub(super) fn state(w: &impl ReadWorld, player: AbiUuid) -> Result<PlayerState> 
     let (survival, connection) = if let Some(p) = entities.player(id) {
         (
             &p.survival,
-            soulshale_game::hooks::LentConnection::new(&p.connection, p.survival.flying),
+            soulshale_game::hooks::SeenConnection::new(&p.connection, p.survival.flying),
         )
     } else if let Some(lent) = w.lent_attributes(player.to_u128()) {
         (lent.survival, lent.connection)

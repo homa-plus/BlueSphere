@@ -112,7 +112,7 @@ impl Acting {
                 .as_ref()
                 .map_or(self.selected, |inventory| inventory.selected),
             on_ground: self.on_ground,
-            connection: self.connection,
+            connection: self.connection.seen,
             stats: self.stats.as_ref().map(|s| -> &dyn LentStats { s }),
         }
     }

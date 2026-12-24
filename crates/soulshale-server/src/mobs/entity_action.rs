@@ -283,7 +283,7 @@ type Hit = (mob::PacketAttack, mob::SavedPose);
 
 /// An action that stopped for an event whose handlers get the whole level.
 enum Paused {
-    Hit(Hit),
+    Hit(Box<Hit>),
     Interact(Box<Interacting>),
 }
 
@@ -908,7 +908,8 @@ impl WorldMobs {
                 };
                 if let Some(paused) = resume.take() {
                     match paused {
-                        Paused::Hit((hit, saved)) => {
+                        Paused::Hit(asked) => {
+                            let (hit, saved) = *asked;
                             hit.finish(level, &mut ents, &mut env, &mut self.cx);
                             saved.restore(&mut ents);
                         }
@@ -953,7 +954,7 @@ impl WorldMobs {
                             entity,
                             &pose,
                         ) {
-                            break 'actions Some(Paused::Hit(hit));
+                            break 'actions Some(Paused::Hit(Box::new(hit)));
                         }
                         mob::run_projectile_spawned(level, &mut ents, &mut env, &mut self.cx);
                         continue;
@@ -981,7 +982,7 @@ impl WorldMobs {
                 break;
             };
             match &mut paused {
-                Paused::Hit((hit, _)) => hit.ask(level, &hooks, &state.damage_types),
+                Paused::Hit(asked) => asked.0.ask(level, &hooks, &state.damage_types),
                 Paused::Interact(asked) => asked.ask(level, &hooks),
             }
             resume = Some(paused);

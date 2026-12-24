@@ -48,7 +48,7 @@ pub(crate) fn stand_in(
     }
     level.entities.standing.truncate(before);
     for (acting, start) in chain.iter_mut().zip(starts).rev() {
-        leave(level, acting, start);
+        leave(level, acting, &start);
     }
     level.entities.acting = linked(chain);
     // Whatever the actions under way hold a copy of, they read again.
@@ -74,9 +74,9 @@ fn stands_of(
     };
     // The rows go to the end, each to the one it has: the first one taken out is the last.
     let rows = (entities.kinds.players.len()..).zip(chain);
-    let placed = rows.into_iter().all(|(row, a)| {
-        entities.player_row(a.entity) == u32::try_from(row).ok() && whole(a)
-    });
+    let placed = rows
+        .into_iter()
+        .all(|(row, a)| entities.player_row(a.entity) == u32::try_from(row).ok() && whole(a));
     let here = |id: EntityId| {
         entities.player_row(id).is_none()
             || entities.player(id).is_some()
@@ -161,7 +161,7 @@ fn enter(level: &mut Level, acting: &mut Acting, stand: Stand, rest: Rest) -> St
 }
 
 /// Moves the player back into the pieces of `acting`.
-fn leave(level: &mut Level, acting: &mut Acting, start: Start) {
+fn leave(level: &mut Level, acting: &mut Acting, start: &Start) {
     let id = acting.entity;
     let entities = &mut *level.entities;
     let taken = entities
@@ -299,8 +299,9 @@ impl Connection {
         if let Some(pos) = pos {
             movement.reset_position(pos);
         }
-        movement.awaiting_teleport =
-            (0..unsent).fold(lent.next_teleport, |id, _| super::movement::last_teleport(id));
+        movement.awaiting_teleport = (0..unsent).fold(lent.next_teleport, |id, _| {
+            super::movement::last_teleport(id)
+        });
         movement.awaiting_position = lent.teleport.and(lent.teleport_to);
         if lent.loaded {
             movement.mark_client_loaded();

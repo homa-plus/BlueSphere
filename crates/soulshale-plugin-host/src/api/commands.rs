@@ -49,9 +49,7 @@ pub(crate) fn run_or_queue(
         super::Subject::World(world),
         |w| CommandsWrite::run(w, world, from, line),
         |_, w| {
-            let ahead = w
-                .command_ahead(from, line)
-                .ok_or_else(Error::wrong_owner)?;
+            let ahead = w.command_ahead(from, line).ok_or_else(Error::wrong_owner)?;
             let (from, line) = (*from, line.to_owned());
             let write: QueuedWrite = Box::new(move |w: &mut dyn super::World| {
                 if ahead.parsed == 0 {
