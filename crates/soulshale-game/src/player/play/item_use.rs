@@ -461,7 +461,11 @@ fn bone_meal(ctx: &mut PlayContext<'_>, click: Click) -> Used {
         let pos = click.pos;
         let at_pos = match fertilize(level, pos, Some(click.face), &mut stack, by) {
             Fertilized::No => return None,
-            Fertilized::Cancelled => return Some(Used::Cancelled),
+            Fertilized::Cancelled(at_pos) => {
+                // As on Paper, it shows although nothing grows.
+                level.level_event(None, 1505, at_pos, 15);
+                return Some(Used::Cancelled);
+            }
             Fertilized::At(at_pos) => at_pos,
         };
         // `causeUseVibration`: the stack's `use_effects` (an emptied stack has none).

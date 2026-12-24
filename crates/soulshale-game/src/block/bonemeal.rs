@@ -54,8 +54,9 @@ pub enum Fertilized {
     /// It was used on the block or in the water at this position, whether or not it grew. One
     /// bone meal is gone.
     At(BlockPos),
-    /// A plugin cancelled it: nothing grows. The stack still has the bone meal.
-    Cancelled,
+    /// A plugin cancelled its use at this position: nothing grows. The stack still has the bone
+    /// meal.
+    Cancelled(BlockPos),
 }
 
 /// Bone meal on the block at `pos` (`growCrop`), else in the water next to the clicked `face` of
@@ -84,6 +85,7 @@ pub fn fertilize(
         }
         Some(water)
     };
+    let at = water.unwrap_or(pos);
     let player = by.player();
     let kind = crate::hooks::EventKind::BlockFertilize;
     if !super::hook_events::passes(level, kind, |base| crate::hooks::Event {
@@ -92,7 +94,7 @@ pub fn fertilize(
         state: Some(state),
         ..base
     }) {
-        return Fertilized::Cancelled;
+        return Fertilized::Cancelled(at);
     }
     if water.is_some() || is_success(level, state) {
         if growing::watched(level) {
@@ -102,7 +104,7 @@ pub fn fertilize(
                 None => perform(plan, pos, state, player),
             });
             if grown.is_none() {
-                return Fertilized::Cancelled;
+                return Fertilized::Cancelled(at);
             }
         } else if let Some(water) = water {
             grow_water_plant(level, water, face);
@@ -111,7 +113,7 @@ pub fn fertilize(
         }
     }
     stack.shrink(1);
-    Fertilized::At(water.unwrap_or(pos))
+    Fertilized::At(at)
 }
 
 /// `BoneMealItem.applyBonemeal` for a plugin (Bukkit's `Block.applyBoneMeal`): bone meal on the
