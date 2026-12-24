@@ -400,7 +400,7 @@ impl FamilyHooks for Hooks {
         match m.kind {
             // `Axolotl.removeWhenFarAway`: wild ones despawn far from players like fish and
             // leave room in the axolotls cap.
-            Kind::Axolotl => !state(m).from_bucket && m.custom_name.is_none(),
+            Kind::Axolotl | Kind::Tadpole => !state(m).from_bucket && m.custom_name.is_none(),
             kind => Self::remove_when_far_away(kind),
         }
     }
