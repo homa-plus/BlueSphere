@@ -1022,13 +1022,12 @@ fn will_destroy_effects(
     if crate::block::container::kind_of(state.block())
         == Some(crate::block::container::Kind::ShulkerBox)
     {
-        let player = if ctx.actor.creative() {
-            None
-        } else {
-            ctx.actor.entity
-        };
+        let luck = ctx.actor.luck;
+        let looter = (ctx.actor.entity)
+            .filter(|_| !ctx.actor.creative())
+            .map(|player| crate::block::chest_loot::Looter { player, luck });
         lend(ctx, |level| {
-            crate::block::chest_loot::unpack(level, pos, player);
+            crate::block::chest_loot::unpack(level, pos, looter);
         });
     }
 }

@@ -27,7 +27,7 @@ decl! {
             /// Since 1.68. An end crystal, which keeps the fire below it burning.
             ENDER_CRYSTAL = 8,
         }
-        /// Since 1.70. What makes something grow ([`GrowthBlocksEvent::cause`]).
+        /// Since 1.71. What makes something grow ([`GrowthBlocksEvent::cause`]).
         pub mod grow_cause: u32 {
             /// It grows on its own.
             RANDOM_TICK = 0,
@@ -125,7 +125,8 @@ decl! {
             /// The state it gets ([`block_state::NONE`] for leaves that decay and burnt blocks:
             /// they become air).
             pub new_state: BlockState,
-            /// Since 1.66. `BLOCK_BURN`: the block of the fire that burns it; else `pos`.
+            /// Since 1.66. `BLOCK_BURN`: the block of the fire that burns it. Since 1.70 also
+            /// `BLOCK_SPREAD`: the block it spreads from (the catalyst for sculk). Else `pos`.
             pub source: BlockPos,
         }
         /// `BLOCK_FLUID_FLOW`.
@@ -157,6 +158,11 @@ decl! {
             pub entity: Uuid,
             /// The player that caused it ([`Uuid::NIL`] when unknown).
             pub player: Uuid,
+            /// Since 1.70. Whether a block lit it (`source`): lava, the fire that spreads or a
+            /// dispenser.
+            pub has_source: Bool,
+            /// Since 1.70. That block; `pos` without one.
+            pub source: BlockPos,
         }
         /// `STRUCTURE_GROW`.
         pub struct StructureGrowEvent {
@@ -663,7 +669,7 @@ decl! {
             /// Since 1.52. By how many levels it rises, 0 for none; changeable.
             pub levels: i32,
         }
-        /// `GROWTH_BLOCKS`. Since 1.70.
+        /// `GROWTH_BLOCKS`. Since 1.71.
         pub struct GrowthBlocksEvent {
             /// Header; cancellable: nothing grows. A player keeps the bone meal, a dispenser uses
             /// it up.

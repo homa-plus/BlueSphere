@@ -65,6 +65,7 @@ mod entities;
 mod entity_actions;
 mod entity_gap_acts;
 mod entity_gaps;
+mod entity_lists;
 mod entity_objects;
 mod entity_ops;
 mod entity_props;
@@ -1173,8 +1174,7 @@ impl GameHooks for Hooks<'_> {
         damage_type: &str,
         amount: f32,
         reductions: &soulshale_game::hooks::DamageReductions,
-        attacker: Option<u128>,
-        direct: Option<u128>,
+        by: &soulshale_game::hooks::DamagedBy,
     ) -> Option<f32> {
         if !self.host.wants(soulshale_abi::events::event::ENTITY_DAMAGE) {
             return Some(amount);
@@ -1199,8 +1199,13 @@ impl GameHooks for Hooks<'_> {
             damage_type,
             amount,
             &reductions,
-            attacker,
-            direct,
+            &soulshale_plugin_host::DamagedBy {
+                attacker: by.attacker,
+                direct: by.direct,
+                block: by
+                    .block
+                    .map(|(pos, state)| ([pos.x, pos.y, pos.z], state.map(|s| s.0))),
+            },
         )
     }
 

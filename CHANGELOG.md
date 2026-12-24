@@ -52,6 +52,10 @@ version shows its section.
   its files. If the power fails in that moment, the next start creates what is missing again.
 - `save-all` and backups wait up to ten seconds while a player or an entity is on its way between two
   worlds, instead of failing at once.
+- Luck counts for loot as in Vanilla: for chests, barrels, shulker boxes, chest minecarts and
+  chest boats a player opens or breaks, and for what a killed mob drops. Before, these rolled their
+  loot tables as if the player had no luck. Luck from a worn or held item counts too. Vanilla's own
+  chests and mobs hardly use luck, so this shows mostly with data packs.
 - Loot chests with a treasure map, cartographers and fed dolphins no longer stop the server while a
   structure is searched: such a chest opens a moment later, once the search is done. The structures
   are the same as before. `in-background = false` under `[performance.structure-searches]` searches
@@ -90,6 +94,17 @@ version shows its section.
   explosion (a ghast's fireball, a bed) and the fire of a dispenser with flint and steel now ask
   `BLOCK_IGNITE` (Java: `BlockIgniteEvent`). Cancelled, no fire appears. End crystals have the new
   cause `ENDER_CRYSTAL` (plugin ABI `soulshale.events` 1.68).
+- **Plugins see which block lit a fire, spread or hurt someone.** The ignite event names the lava, the
+  fire or the dispenser, the spread event the block it grew from (the grass, the vine, the sculk
+  catalyst), and the damage event the cactus, campfire, magma block, lava, fire, conduit or the bed
+  that exploded (plugin ABI `soulshale.events` 1.70: `source`; Java:
+  `BlockIgniteEvent.getIgnitingBlock`, `BlockSpreadEvent.getSource`,
+  `EntityDamageByBlockEvent.getDamager`).
+- A fire that takes the place of a burnt block asks the spread event as well, and so do the
+  dripstone, bamboo, glow lichen and rooted dirt that spread. A mob that falls on pointed dripstone
+  takes `stalagmite` damage, as in Vanilla.
+- Plugins read and change a lightning bolt while they decide whether it strikes: who caused it, its
+  flashes and whether it is only an effect (Java: `setCausingPlayer` in `LightningStrikeEvent`).
 - The work for the event of moved players (`PLAYERS_MOVED`) grows with the number of players, no
   longer with its square.
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
@@ -124,6 +139,12 @@ version shows its section.
   `Ctx::remove_command`), for example when a setting turns an alias on. Players get the change at
   once, and a removed command leaves nothing in memory. More in
   [Commands and permissions](docs/plugins-commands.md#commands-while-the-plugin-runs).
+- Plugins read, spawn and remove many entities with all their data in one call
+  (`World::read_entity_list`, `spawn_entity_list`, `remove_entity_list`, plugin ABI
+  `soulshale.entities` 1.30), for world editors, schematics and rollbacks. Riders, leashes and the
+  contents of chest minecarts and chest boats go along, once. More in
+  [Many entities at once](docs/plugins-worlds.md#many-entities-at-once). WebAssembly plugins get this
+  with a later version of their layer.
 - Plugins can ask what is hidden from a player, for example so that a live map leaves out a vanished
   player (`Player::can_see`, `Player::hidden`, plugin ABI `soulshale.players` 1.27). WebAssembly
   plugins get this with the next version of their layer.
@@ -456,7 +477,7 @@ version shows its section.
 - **Protection plugins can let a tree grow up to the border of a region.** Before a tree or huge
   mushroom grows, or bone meal changes grass, moss, water or a plant, plugins see all blocks that will
   change and can take single ones out or change their states (`GROWTH_BLOCKS`, plugin ABI
-  `soulshale.events` 1.70). Before, they could only refuse the whole tree. More in
+  `soulshale.events` 1.71). Before, they could only refuse the whole tree. More in
   [Growing trees and bone meal](docs/plugins-events.md#growing-trees-and-bone-meal).
 
 ### Tunnel
@@ -499,6 +520,8 @@ version shows its section.
 
 ### Fixes
 
+- **Beds and respawn anchors explode properly again when a player clicks them.** Outside the End
+  the block only vanished when a player or mob stood close enough to be hurt: no damage, no crater.
 - Baby zombies in worlds from Minecraft 1.12 run at their normal speed; they were too fast.
 - Dropped items from Paper worlds that nobody could pick up can be picked up again: a `PickupDelay`
   below 0, which earlier versions of Paper saved for items that found no room, counts as none.
@@ -553,6 +576,8 @@ version shows its section.
   charges that fly far above the world disappear too.
 - A zombie villager that is loaded or changed with `/data merge` while it is being cured has the
   strength of the cure, as in Vanilla.
+- Items, falling blocks and primed TNT that ride another entity (`/ride`, plugins) are saved with it, as
+  in Vanilla. Before, they were gone after their chunk unloaded or the server restarted.
 
 - Plugins get `BlockFertilizeEvent` for bone meal used in water, too. A cancelled event no longer lets
   plants grow in the water next to the clicked block, which got around the protection of regions. The

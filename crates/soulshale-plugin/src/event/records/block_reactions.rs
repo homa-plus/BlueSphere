@@ -1210,7 +1210,7 @@ impl<'a> PhysicsBatchEvent<'a> {
     }
 }
 
-///  `GROWTH_BLOCKS`. Since 1.70.
+///  `GROWTH_BLOCKS`. Since 1.71.
 ///
 /// The record of [`GrowthBlocks`](super::super::GrowthBlocks).
 #[derive(Debug)]

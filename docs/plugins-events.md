@@ -193,7 +193,7 @@ load.on::<event::PlayerChat>().handle(|_, ctx, e| {
 
 ## Growing trees and bone meal
 
-`event::GrowthBlocks` (events 1.70) fires before a tree, a huge mushroom or fungus, or bone meal
+`event::GrowthBlocks` (events 1.71) fires before a tree, a huge mushroom or fungus, or bone meal
 changes the world. It names every block that would change and the state it would get: logs, leaves,
 vines and bee nests, the ground below, the saplings of a 2 × 2 tree, and the grass, flowers, moss or
 corals that bone meal spreads. `keep` takes single blocks out, so a protected region stays as it is

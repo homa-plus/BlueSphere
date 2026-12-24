@@ -968,6 +968,10 @@ impl StructureTemplate {
             }
             let previous_fluid = waterlogging.then(|| level.fluid(pos));
             let state = rotate_state(mirror_state(info.state, settings.mirror), settings.rotation);
+            // `Level.setBlock` fails where the block is there already; a `WorldGenRegion`'s does not.
+            if info.nbt.is_none() && level.records_writes() && level.block(pos) == state {
+                continue;
+            }
             if info.nbt.is_some() {
                 level.set_block(pos, ids::BARRIER.default_state(), 820);
             }
@@ -1048,18 +1052,15 @@ impl StructureTemplate {
                 update_shape_at_edge(level, update_mode, &shape, min_x, min_y, min_z);
             }
             for &(pos, _) in &placed {
-                if !settings.known_shape && neighbours_in_region(level, pos) {
+                if !settings.known_shape {
                     let state = level.block(pos);
-                    let new_state =
-                        soulshale_block::update_from_neighbour_shapes(level, state, pos);
-                    if state != new_state {
-                        level.set_block(
-                            pos,
-                            new_state,
-                            (update_mode & !1) | crate::feature::region::flags::KNOWN_SHAPE,
-                        );
-                    }
-                    // `updateNeighborsAt` is a no-op on a `WorldGenRegion`.
+                    let new_state = if neighbours_in_region(level, pos) {
+                        soulshale_block::update_from_neighbour_shapes(level, state, pos)
+                    } else {
+                        state
+                    };
+                    let flags = (update_mode & !1) | crate::feature::region::flags::KNOWN_SHAPE;
+                    level.settle_template_block(pos, state, new_state, flags);
                 }
                 // `blockEntity.setChanged()` has no effect during generation.
             }

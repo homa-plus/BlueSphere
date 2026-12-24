@@ -578,12 +578,12 @@ decl! {
             /// subscribed to `BLOCK_PHYSICS` with [`subscribe_flag::BATCH`]. Not subscribable
             /// itself ([`crate::status::UNSUPPORTED`]) and not among the fired kinds.
             BLOCK_PHYSICS_BATCH = 0x532,
-            /// Since 1.70. A sapling, mushroom or fungus that grows, or bone meal, is about to
+            /// Since 1.71. A sapling, mushroom or fungus that grows, or bone meal, is about to
             /// change blocks: all of them, before the first one changes
             /// ([`GrowthBlocksEvent`](crate::events::GrowthBlocksEvent)). A handler can take
             /// single blocks out or change their states. Cancellable: nothing grows; a player
             /// keeps the bone meal, a dispenser uses it up, `bone_meal` answers false. After
-            /// `BLOCK_FERTILIZE`, `STRUCTURE_GROW` and, for a stem's fruit, `BLOCK_GROW`; not
+            /// `BLOCK_FERTILIZE`, `STRUCTURE_GROW`, `BLOCK_GROW` and `BLOCK_SPREAD`; not
             /// when no block changes (a tree without room, a flower that only drops) and not
             /// for farmer villagers.
             GROWTH_BLOCKS = 0x533,

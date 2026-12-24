@@ -501,9 +501,14 @@ fn leave_out(cases: &[Case]) {
             };
             let expected = if keep(pos) { planned } else { old };
             let broke = new.is_air() || new.is(ids::WATER);
-            let follows = FOLLOW.contains(&expected.block()) && !broke;
+            let follows = [*expected, *new]
+                .iter()
+                .any(|s| FOLLOW.contains(&s.block()))
+                && !broke;
             assert!(
-                expected.block() == new.block() || follows || broke && !level.can_survive(*expected, pos),
+                expected.block() == new.block()
+                    || follows
+                    || broke && !level.can_survive(*expected, pos),
                 "{context}: {pos:?} is {new:?}, not {expected:?}"
             );
         }

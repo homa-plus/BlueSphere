@@ -460,8 +460,7 @@ impl PluginHost {
         damage_type: &str,
         amount: f32,
         reductions: &DamageReductions,
-        attacker: Option<u128>,
-        direct: Option<u128>,
+        by: &DamagedBy,
     ) -> Option<f32> {
         let kind = event::ENTITY_DAMAGE;
         if !self.wants(kind) {
@@ -483,8 +482,8 @@ impl PluginHost {
                         kind: Conv::key(entity_type),
                         damage_type: Conv::key(damage_type),
                         amount: amount.get(),
-                        attacker: uuid(attacker),
-                        direct: uuid(direct),
+                        attacker: uuid(by.attacker),
+                        direct: uuid(by.direct),
                         protection: reductions.protection,
                         armor: reductions.armor,
                         toughness: reductions.toughness,
@@ -492,6 +491,12 @@ impl PluginHost {
                         absorption: reductions.absorption,
                         helmet: u32::from(reductions.helmet),
                         last_hurt: reductions.last_hurt,
+                        has_source: u32::from(by.block.is_some()),
+                        source: block_pos(by.block.map_or([0; 3], |(pos, _)| pos)),
+                        source_state: by
+                            .block
+                            .and_then(|(_, state)| state)
+                            .map_or(abi::block_state::NONE, u32::from),
                     }
                 );
                 amount.set(r.amount);
@@ -594,6 +599,17 @@ pub struct DamageReductions {
     pub helmet: bool,
     /// The last hit's damage while within its cool-down, else 0.
     pub last_hurt: f32,
+}
+
+/// Who or what deals a hit (`ENTITY_DAMAGE`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DamagedBy {
+    /// The responsible entity.
+    pub attacker: Option<u128>,
+    /// The entity that hit.
+    pub direct: Option<u128>,
+    /// The block that hurts and its state, `None` when unknown.
+    pub block: Option<([i32; 3], Option<u16>)>,
 }
 
 /// How a player places a block (`BLOCK_PLACE`).

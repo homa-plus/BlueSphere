@@ -18,7 +18,7 @@ use soulshale_worldgen::proto::ProtoChunk;
 
 use super::hook_events as he;
 use super::tree::{self, TreeFeatures};
-use crate::hooks::{Event, EventKind, LentLevel, PlannedBlock, codes::grow_cause};
+use crate::hooks::{Event, EventKind, LentLevel, Place, PlannedBlock, codes::grow_cause};
 use crate::item::ItemStack;
 use crate::state::Level;
 use crate::update;
@@ -39,6 +39,10 @@ pub(super) trait Grow: BlockLevel + Sized {
 
     /// Whether plugins let the block at `pos` become `new` (`BLOCK_GROW`).
     fn may_grow(&mut self, pos: BlockPos, new: BlockState) -> bool;
+
+    /// `setBlock(pos, new, flags)` of a block that spreads from `source` unless a plugin cancels
+    /// it (`BLOCK_SPREAD`).
+    fn spread(&mut self, source: BlockPos, pos: BlockPos, new: BlockState, flags: u32) -> bool;
 
     /// The tree, huge mushroom or huge fungus `feature` is about to grow.
     fn grows(&mut self, _feature: &'static str) {}
@@ -88,6 +92,10 @@ impl Grow for Level {
         he::allows(self, EventKind::BlockGrow, pos, new)
     }
 
+    fn spread(&mut self, source: BlockPos, pos: BlockPos, new: BlockState, flags: u32) -> bool {
+        he::spread(self, source, pos, new, flags)
+    }
+
     fn place_with(
         &mut self,
         trees: &TreeFeatures,
@@ -105,6 +113,7 @@ enum Step {
     FluidTick(BlockPos, u16, i32),
     Drop(BlockPos, ItemStack),
     Bees(BlockPos, Vec<Tag>),
+    Neighbours(BlockPos, BlockId),
 }
 
 /// Copies of the chunks around one feature, which the next feature there uses again.
@@ -148,6 +157,23 @@ impl<'l> Plan<'l> {
     pub(super) fn into_blocks(self) -> (Vec<(BlockPos, BlockState)>, LegacyRandom) {
         let blocks = self.order.iter().map(|&p| (p, self.now[&p])).collect();
         (blocks, self.random)
+    }
+
+    /// Whether plugins let the block at `source` change the one at `pos` to `new` (`kind`).
+    fn may_change(
+        &self,
+        kind: EventKind,
+        source: BlockPos,
+        pos: BlockPos,
+        new: BlockState,
+    ) -> bool {
+        he::passes(self.level, kind, |base| Event {
+            pos,
+            from: Place::at(crate::game_events::center(source)),
+            key: he::state_text(self.block(pos)),
+            state: Some(new),
+            ..base
+        })
     }
 
     /// The blocks written since the step `from`, in order.
@@ -243,12 +269,11 @@ impl Grow for Plan<'_> {
     }
 
     fn may_grow(&mut self, pos: BlockPos, new: BlockState) -> bool {
-        he::passes(self.level, EventKind::BlockGrow, |base| Event {
-            pos,
-            key: he::state_text(self.block(pos)),
-            state: Some(new),
-            ..base
-        })
+        self.may_change(EventKind::BlockGrow, pos, pos, new)
+    }
+
+    fn spread(&mut self, source: BlockPos, pos: BlockPos, new: BlockState, flags: u32) -> bool {
+        self.may_change(EventKind::BlockSpread, source, pos, new) && self.set_block(pos, new, flags)
     }
 
     fn place_with(
@@ -299,6 +324,10 @@ impl LiveLevel for Planned<'_, '_> {
 
     fn store_bees(&mut self, pos: BlockPos, bees: &[Tag]) {
         self.plan.steps.push(Step::Bees(pos, bees.to_vec()));
+    }
+
+    fn update_neighbours(&mut self, pos: BlockPos, block: BlockId) {
+        self.plan.steps.push(Step::Neighbours(pos, block));
     }
 
     fn take_changes(&mut self, out: &mut Vec<(BlockPos, BlockState)>) {
@@ -455,6 +484,7 @@ fn carry_out(level: &mut Level, steps: Vec<Step>, mut fates: FxHashMap<BlockPos,
                 level.schedule_fluid_tick(pos, fluid, delay);
             }
             Step::BlockTick(..) | Step::FluidTick(..) => {}
+            Step::Neighbours(pos, block) => level.update_neighbors_at(pos, block),
             Step::Drop(pos, stack) => super::drops::pop_resource(level, pos, stack),
             Step::Bees(pos, bees) => {
                 let placed = !matches!(fates.get(&pos), Some(Fate::Stays));

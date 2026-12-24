@@ -606,7 +606,7 @@ codes! {
         ENDER_CRYSTAL = 8,
     }
 
-    /// What makes something grow (`GrowthBlocksEvent::cause`). Since 1.70.
+    /// What makes something grow (`GrowthBlocksEvent::cause`). Since 1.71.
     pub mod grow_cause {
         /// It grows on its own.
         RANDOM_TICK = 0,

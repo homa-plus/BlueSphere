@@ -791,7 +791,8 @@ fn flint_and_steel(level: &mut Level, target: BlockPos, facing: Direction) -> bo
     {
         // Cancelled, it lights nothing but still wears the item, as on Paper.
         let cause = crate::hooks::codes::ignite_cause::FLINT_AND_STEEL;
-        if super::hook_events::may_ignite(level, target, cause, 0, 0) {
+        let dispenser = target.relative(facing.opposite());
+        if super::hook_events::block_may_ignite(level, target, cause, dispenser) {
             level.set_block_and_update(target, fire);
             level.game_event_at(None, events().block_place, target);
         }

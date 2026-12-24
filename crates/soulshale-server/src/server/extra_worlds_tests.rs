@@ -1189,11 +1189,17 @@ mod player_drops;
 #[path = "extra_worlds_tests/tick_time_left.rs"]
 mod tick_time_left;
 
+#[path = "extra_worlds_tests/own_process.rs"]
+mod own_process;
+
 #[path = "extra_worlds_tests/plugin_reads.rs"]
 mod plugin_reads;
 
 #[path = "extra_worlds_tests/plugin_builds.rs"]
 mod plugin_builds;
+
+#[path = "extra_worlds_tests/entity_lists.rs"]
+mod entity_lists;
 
 #[path = "extra_worlds_tests/permission_provider.rs"]
 mod permission_provider;
@@ -1279,8 +1285,7 @@ fn damage_and_death_read_live_player_distances() {
             _: &str,
             amount: f32,
             _: &soulshale_game::hooks::DamageReductions,
-            _: Option<u128>,
-            _: Option<u128>,
+            _: &soulshale_game::hooks::DamagedBy,
         ) -> Option<f32> {
             self.read(world.read(), entity, EventKind::EntityDamage);
             let soulshale_game::hooks::DamageWorld::Level(level) = world else {

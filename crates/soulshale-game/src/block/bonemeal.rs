@@ -443,8 +443,13 @@ fn shuffled_directions<L: Grow>(level: &mut L) -> [Direction; 6] {
     d
 }
 
-/// `spreadToFace` with `placeBlock` (`getStateForPlacement`, `setBlock(pos, state, 2)`).
-fn lichen_spread_to_face<L: Grow>(level: &mut L, (pos, face): (BlockPos, Direction)) -> bool {
+/// `spreadToFace` from the lichen at `source` with `placeBlock` (`getStateForPlacement`,
+/// `setBlock(pos, state, 2)`).
+fn lichen_spread_to_face<L: Grow>(
+    level: &mut L,
+    source: BlockPos,
+    (pos, face): (BlockPos, Direction),
+) -> bool {
     let old = level.block(pos);
     if !lichen_valid_for_placement(level.base(), old, pos, face) {
         return false;
@@ -457,7 +462,7 @@ fn lichen_spread_to_face<L: Grow>(level: &mut L, (pos, face): (BlockPos, Directi
         ids::GLOW_LICHEN.default_state()
     };
     let state = base.set(direction_property(face), true);
-    level.set_block(pos, state, update::CLIENTS)
+    level.spread(source, pos, state, update::CLIENTS)
 }
 
 /// `spreadFromRandomFaceTowardRandomDirection`: the faces the lichen has in random order,
@@ -469,7 +474,7 @@ fn perform_lichen<L: Grow>(level: &mut L, pos: BlockPos, state: BlockState) {
         }
         for spread in shuffled_directions(level) {
             if let Some(target) = lichen_spread_pos(level.base(), state, pos, face, spread)
-                && lichen_spread_to_face(level, target)
+                && lichen_spread_to_face(level, pos, target)
             {
                 return;
             }
@@ -557,10 +562,8 @@ fn perform<L: Grow>(level: &mut L, pos: BlockPos, state: BlockState, player: u12
         }
         K::BambooStalkBlock => perform_bamboo(level, pos),
         K::BambooSaplingBlock => {
-            level.set_block_and_update(
-                pos.above(),
-                ids::BAMBOO.default_state().set(LEAVES, BambooLeaves::Small),
-            );
+            let stalk = ids::BAMBOO.default_state().set(LEAVES, BambooLeaves::Small);
+            level.spread(pos, pos.above(), stalk, update::ALL);
         }
         K::KelpBlock | K::WeepingVinesBlock | K::TwistingVinesBlock => {
             grow_plant_head(level, pos, state);
@@ -666,7 +669,8 @@ fn perform_more<L: Grow>(level: &mut L, pos: BlockPos, state: BlockState, player
             }
         }
         K::RootedDirtBlock => {
-            level.set_block_and_update(pos.below(), ids::HANGING_ROOTS.default_state());
+            let roots = ids::HANGING_ROOTS.default_state();
+            level.spread(pos, pos.below(), roots, update::ALL);
         }
         K::MangroveLeavesBlock => {
             let propagule = ids::MANGROVE_PROPAGULE
@@ -880,7 +884,7 @@ fn grow_bamboo<L: Grow>(level: &mut L, state: BlockState, pos: BlockPos, height:
         .set(AGE, age)
         .set(LEAVES, leaves)
         .set(STAGE, stage);
-    level.set_block_and_update(pos.above(), grown);
+    level.spread(pos, pos.above(), grown, update::ALL);
 }
 
 // --- Growing plants (kelp, weeping and twisting vines) ---------------------------------------

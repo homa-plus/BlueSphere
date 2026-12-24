@@ -71,6 +71,8 @@ pub(crate) mod sculk_vibration;
 pub(crate) mod sensor;
 pub(crate) mod shelf;
 pub(crate) mod sign;
+#[cfg(test)]
+mod source_block_tests;
 pub(crate) mod spawner;
 #[cfg(test)]
 pub(crate) mod spawner_tests;

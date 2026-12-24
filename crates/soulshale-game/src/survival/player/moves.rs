@@ -547,14 +547,15 @@ fn check_fall_damage(
                     },
                 );
             }
+            let fell = DamageSource::of(env.types.fall);
             match env.facts.landing(on_state) {
                 Landing::Fall(multiplier) => {
-                    cause_fall_damage(entity, player, env, fall, multiplier, env.types.fall);
+                    cause_fall_damage(entity, player, env, fall, multiplier, fell);
                 }
                 Landing::Slime => {
                     // `SlimeBlock.fallOn`: a sneaking player neither bounces nor takes damage.
                     if !crouching {
-                        cause_fall_damage(entity, player, env, fall, 0.0, env.types.fall);
+                        cause_fall_damage(entity, player, env, fall, 0.0, fell);
                     }
                 }
                 Landing::Honey => {
@@ -568,7 +569,7 @@ fn check_fall_damage(
                             event: entity_event::HONEY_SLIDE,
                         }),
                     });
-                    if cause_fall_damage(entity, player, env, fall, 0.2, env.types.fall) {
+                    if cause_fall_damage(entity, player, env, fall, 0.2, fell) {
                         // The honey block's fall sound (`soundType.getFallSound()`).
                         let sound =
                             crate::output::sound_event(names::sound_event::BLOCK_HONEY_BLOCK_FALL);
@@ -576,12 +577,12 @@ fn check_fall_damage(
                     }
                 }
                 Landing::Stalagmite => {
-                    let kind = env.types.stalagmite;
-                    cause_fall_damage(entity, player, env, fall + 2.5, 2.0, kind);
+                    let source = DamageSource::of_block(env.types.stalagmite, on_pos);
+                    cause_fall_damage(entity, player, env, fall + 2.5, 2.0, source);
                 }
                 Landing::Bed => {
                     let fall = fall * f64::from(1.0_f32 - 0.5);
-                    cause_fall_damage(entity, player, env, fall, 1.0, env.types.fall);
+                    cause_fall_damage(entity, player, env, fall, 1.0, fell);
                 }
                 Landing::Farmland => {
                     // `FarmlandBlock.fallOn` (spawn protection is not checked).
@@ -598,7 +599,7 @@ fn check_fall_damage(
                             );
                         }
                     }
-                    cause_fall_damage(entity, player, env, fall, 1.0, env.types.fall);
+                    cause_fall_damage(entity, player, env, fall, 1.0, fell);
                 }
                 Landing::PowderSnow => {
                     if fall >= 4.0 {
@@ -752,11 +753,11 @@ pub(crate) fn passenger_fall(
     player: EntityId,
     fall_distance: f64,
     multiplier: f32,
-    kind: DamageKind,
+    source: DamageSource,
 ) {
     // The plugins' events of the hurt see the player in the world.
     super::lend_player(None, ents, env, &mut None, player, |entity, data, env| {
-        cause_fall_damage(entity, data, env, fall_distance, multiplier, kind);
+        cause_fall_damage(entity, data, env, fall_distance, multiplier, source);
     });
 }
 
@@ -767,7 +768,7 @@ fn cause_fall_damage(
     env: &mut Env<'_>,
     fall_distance: f64,
     multiplier: f32,
-    kind: DamageKind,
+    source: DamageSource,
 ) -> bool {
     if player.survival.abilities.mayfly && player.connection.paper.flying_spares_falls() {
         return false;
@@ -817,7 +818,7 @@ fn cause_fall_damage(
         player.survival.impulse_impact = None;
         player.survival.impulse_grace = 0;
         let amount = damage as f32;
-        hurt(entity, player, env, DamageSource::of(kind), amount);
+        hurt(entity, player, env, source, amount);
     }
     damage > 0
 }
