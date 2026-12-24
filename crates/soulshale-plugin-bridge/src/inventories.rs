@@ -1059,6 +1059,24 @@ impl LevelView<'_> {
         Ok(inventory)
     }
 
+    /// The acting player whose inventory [`Self::event_inventory`] lends to change.
+    pub(crate) fn writable_player(&self) -> Option<u128> {
+        if let Some((player, _)) = &self.lent {
+            return Some(*player);
+        }
+        if let Some(play) = &self.play {
+            return play.world().player.map(|(player, _)| player);
+        }
+        let lent = matches!(
+            self.writes,
+            LentWrites::Slots { player: true, .. } | LentWrites::WorldAndPlayer
+        );
+        let level = self.level_mut.as_deref().filter(|_| lent)?;
+        soulshale_game::hooks::HookWorld::of(level)
+            .player
+            .map(|(player, _)| player)
+    }
+
     fn event_inventory(&mut self, player: u128) -> Result<&mut PlayerInventory> {
         if self.lent.is_some() {
             return self

@@ -1,6 +1,7 @@
 //! `soulshale.network`: packets (listeners, sending, feeding), plugin channels and
 //! transactions (pings that tell when a client has handled the packets before them).
 
+use super::players::ClientMod;
 use super::prelude::*;
 
 decl! {
@@ -284,7 +285,7 @@ decl! {
 
 interface! {
     /// Packets, plugin channels and transactions.
-    pub interface Network = "soulshale.network" (1, 6), export soulshale_network {
+    pub interface Network = "soulshale.network" (1, 7), export soulshale_network {
         /// Adds a packet listener; writes its handle. At any time and from any thread. Packet
         /// types without a listener cost the server nothing. Since 1.6
         /// [`status::INVALID_ARGUMENT`] for a filter longer than [`network_limits::MAX_FILTER`].
@@ -393,6 +394,10 @@ interface! {
         /// Since 1.5. Closes a connection the plugin took once what was written is sent.
         /// [`status::NOT_FOUND`] once it is closed or closing.
         fn http_close(plugin: PluginId, connection: u64) [host];
+        /// Since 1.7. The mods the client of a connection says it has, as
+        /// `soulshale.players`' `client_mods`, already while it is in configuration.
+        /// [`status::NOT_FOUND`] when it sent no list (yet), and for a closed connection.
+        fn connection_mods(plugin: PluginId, connection: u64) -> Each<ClientMod> [global];
     }
 }
 

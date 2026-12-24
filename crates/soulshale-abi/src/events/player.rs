@@ -53,8 +53,9 @@ decl! {
             /// The grant ran out.
             EXPIRED = 2,
             /// Since 1.69. The permission provider announced a change
-            /// (`commands.permissions_changed`): any node of the player may have changed,
-            /// [`PermissionsEvent::node`] is empty.
+            /// (`commands.permissions_changed`) or, since 1.72, the player's operator level
+            /// changed: any node of the player may have changed, [`PermissionsEvent::node`] is
+            /// empty.
             ANNOUNCED = 3,
         }
         /// What a player does with a bucket ([`BucketEvent::action`]). Since 1.3.

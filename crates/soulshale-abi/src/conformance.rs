@@ -397,7 +397,6 @@ pub fn render(units: &[(&str, &Abi)]) -> Result<String, String> {
     let mut cases = String::new();
     let mut table = String::new();
     let mut interfaces = String::new();
-    let mut count = 0usize;
     for (index, i) in units.iter().flat_map(|(_, u)| u.interfaces).enumerate() {
         let tier = crate::tiers::interface(i.name);
         let _ = writeln!(
@@ -445,7 +444,6 @@ pub fn render(units: &[(&str, &Abi)]) -> Result<String, String> {
                 i.table,
                 f.name
             );
-            count += 1;
         }
     }
     // Fill functions may need further records and callbacks: close over them.
@@ -486,14 +484,17 @@ pub fn render(units: &[(&str, &Abi)]) -> Result<String, String> {
     }
     out.push_str("\n/* One case per function. */\n");
     out.push_str(&cases);
+    // The compiler counts the entries: a written count is wrong after merging two changes that
+    // each added functions.
     let _ = writeln!(
         out,
-        "#define CONF_INTERFACES {}\nstatic const ConfInterface conf_interfaces[CONF_INTERFACES] = {{\n{interfaces}}};\n",
-        units.iter().map(|(_, u)| u.interfaces.len()).sum::<usize>()
+        "static const ConfInterface conf_interfaces[] = {{\n{interfaces}}};\n\
+         #define CONF_INTERFACES ((int)(sizeof conf_interfaces / sizeof conf_interfaces[0]))\n"
     );
     let _ = writeln!(
         out,
-        "#define CONF_FUNCTIONS {count}\nstatic const ConfFunction conf_functions[CONF_FUNCTIONS] = {{\n{table}}};"
+        "static const ConfFunction conf_functions[] = {{\n{table}}};\n\
+         #define CONF_FUNCTIONS ((int)(sizeof conf_functions / sizeof conf_functions[0]))"
     );
     Ok(out)
 }

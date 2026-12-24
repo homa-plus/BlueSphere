@@ -2,6 +2,7 @@
 //! `banned-players.json` (keyed by UUID, SEC-13) and `banned-ips.json`, and the `white-list`
 //! and `player-idle-timeout` settings of `server.properties`.
 
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -189,6 +190,18 @@ struct Lists {
     /// Admins of the Soulshale proxy in front (its signed standing at their last login):
     /// operators of the highest level while they play, never written to `ops.json`.
     proxy_admins: soulshale_base::hash::FxHashSet<u128>,
+    /// Whose operator level changed since [`Access::take_operator_changes`].
+    operator_changes: BTreeSet<u128>,
+}
+
+impl Lists {
+    /// The operator level of a player, if it is an operator.
+    fn op_level(&self, uuid: u128) -> Option<u8> {
+        if self.proxy_admins.contains(&uuid) {
+            return Some(4);
+        }
+        self.ops.iter().find(|o| o.uuid.0 == uuid).map(|o| o.level)
+    }
 }
 
 /// Operators and whitelist. Cold data behind a mutex; every change is written at once like
@@ -199,6 +212,8 @@ pub struct Access {
     dir: PathBuf,
     writer: FileWriter,
     lists: Mutex<Lists>,
+    /// Whether [`Lists::operator_changes`] holds any.
+    operators_changed: AtomicBool,
     /// `op-permission-level`: the level of new operators.
     pub op_permission_level: u8,
     /// `enforce-whitelist`: kick players who are not whitelisted when the list changes.
@@ -230,6 +245,7 @@ impl Access {
             users,
             unreadable,
             proxy_admins: soulshale_base::hash::FxHashSet::default(),
+            operator_changes: BTreeSet::new(),
         };
         let idle_timeout =
             soulshale_platform::fs::read_to_string(dir.join(soulshale_config::PROPERTIES_FILE))
@@ -244,6 +260,7 @@ impl Access {
             dir: dir.to_owned(),
             writer,
             lists: Mutex::new(lists),
+            operators_changed: AtomicBool::new(false),
             op_permission_level: u8::try_from(op_permission_level.clamp(1, 4)).unwrap_or(4),
             enforce_whitelist: AtomicBool::new(enforce_whitelist),
             idle_timeout: AtomicI32::new(idle_timeout),
@@ -266,12 +283,29 @@ impl Access {
 
     /// The operator level of a player, if it is an operator.
     pub fn op_level(&self, uuid: u128) -> Option<u8> {
-        let lists = self.lock();
-        let op = lists.ops.iter().find(|o| o.uuid.0 == uuid).map(|o| o.level);
-        if lists.proxy_admins.contains(&uuid) {
-            return Some(4);
+        self.lock().op_level(uuid)
+    }
+
+    /// The players whose operator level changed since the last call, whichever way it did
+    /// (commands, plugins, `ops.json` read again, the proxy's admins); one atomic load while
+    /// there are none.
+    pub fn take_operator_changes(&self) -> BTreeSet<u128> {
+        if !self.operators_changed.load(Ordering::Acquire) {
+            return BTreeSet::new();
         }
-        op
+        let mut lists = self.lock();
+        self.operators_changed.store(false, Ordering::Release);
+        std::mem::take(&mut lists.operator_changes)
+    }
+
+    /// Notes the player for [`Self::take_operator_changes`] when its level is not `before`.
+    fn note_operator(&self, lists: &mut Lists, uuid: u128, before: Option<u8>) -> bool {
+        let changed = lists.op_level(uuid) != before;
+        if changed {
+            lists.operator_changes.insert(uuid);
+            self.operators_changed.store(true, Ordering::Release);
+        }
+        changed
     }
 
     /// `canBypassPlayerLimit`.
@@ -293,11 +327,13 @@ impl Access {
     /// level until a login without it, in memory only.
     pub fn set_proxy_admin(&self, uuid: u128, admin: bool) {
         let mut lists = self.lock();
+        let before = lists.op_level(uuid);
         if admin {
             lists.proxy_admins.insert(uuid);
         } else {
             lists.proxy_admins.remove(&uuid);
         }
+        self.note_operator(&mut lists, uuid, before);
     }
 
     /// All operators.
@@ -311,12 +347,14 @@ impl Access {
         if lists.ops.iter().any(|o| o.uuid.0 == uuid) {
             return false;
         }
+        let before = lists.op_level(uuid);
         lists.ops.push(OpEntry {
             uuid: Uuid(uuid),
             name: name.to_owned(),
             level: self.op_permission_level,
             bypasses_player_limit: false,
         });
+        self.note_operator(&mut lists, uuid, before);
         self.save_ops(&lists);
         true
     }
@@ -324,10 +362,11 @@ impl Access {
     /// Removes an operator. `false` if it was none.
     pub fn deop(&self, uuid: u128) -> bool {
         let mut lists = self.lock();
-        let before = lists.ops.len();
+        let (entries, before) = (lists.ops.len(), lists.op_level(uuid));
         lists.ops.retain(|o| o.uuid.0 != uuid);
-        let removed = lists.ops.len() != before;
+        let removed = lists.ops.len() != entries;
         if removed {
+            self.note_operator(&mut lists, uuid, before);
             self.save_ops(&lists);
         }
         removed
@@ -521,9 +560,14 @@ impl Access {
         removed
     }
 
-    /// `whitelist reload`: reads `whitelist.json` (and `ops.json`) again.
-    pub fn reload(&self) {
+    /// `whitelist reload`: reads `whitelist.json` (and `ops.json`) again. The players whose
+    /// operator level changed with it.
+    pub fn reload(&self) -> Vec<u128> {
         let mut lists = self.lock();
+        let mut known: HashMap<u128, Option<u8>> = HashMap::new();
+        for uuid in lists.ops.iter().map(|o| o.uuid.0) {
+            known.insert(uuid, lists.op_level(uuid));
+        }
         let mut unreadable = std::mem::take(&mut lists.unreadable);
         unreadable.retain(|f| *f != OPS_FILE && *f != WHITELIST_FILE);
         lists.ops = read_list(&self.dir, OPS_FILE, parse_op, &mut unreadable);
@@ -534,6 +578,13 @@ impl Access {
             &mut unreadable,
         );
         lists.unreadable = unreadable;
+        for uuid in lists.ops.iter().map(|o| o.uuid.0) {
+            // Not listed before: an operator only if the proxy says so.
+            let before = lists.proxy_admins.contains(&uuid).then_some(4);
+            known.entry(uuid).or_insert(before);
+        }
+        known.retain(|uuid, before| self.note_operator(&mut lists, *uuid, *before));
+        known.into_keys().collect()
     }
 
     /// `CachedUserNameToIdResolver.add` at a login: the name is known from now on (written
@@ -585,10 +636,10 @@ impl Access {
     /// The names the user cache, operators, whitelist and bans know, by UUID (the cache's
     /// entries first), each with its last login as the user cache keeps it (`expiresOn` less
     /// the cache's month) in milliseconds since the Unix epoch, 0 for none.
-    pub fn known_users(&self) -> std::collections::HashMap<u128, (String, i64)> {
+    pub fn known_users(&self) -> HashMap<u128, (String, i64)> {
         let lists = self.lock();
         let now = unix_now();
-        let mut out = std::collections::HashMap::new();
+        let mut out = HashMap::new();
         let login = |expires: u64| {
             i64::try_from(expires.saturating_sub(USERCACHE_SECS))
                 .map_or(0, |s| s.saturating_mul(1000))
@@ -874,6 +925,44 @@ mod tests {
         assert!(reloaded.deop(alice));
         assert!(reloaded.whitelist_remove(alice));
         assert!(!reloaded.is_whitelisted(alice));
+        soulshale_platform::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Every change of an operator level is noted once, whichever way it comes; what changes
+    /// no level is not.
+    #[test]
+    fn operator_changes_are_noted_once() {
+        let dir = std::env::temp_dir().join(format!("vl-opchange-{}", std::process::id()));
+        soulshale_platform::fs::create_dir_all(&dir).ok();
+        let access = load(&dir, false);
+        let taken = || Vec::from_iter(access.take_operator_changes());
+        assert!(access.op(1, "A") && access.op(2, "B"));
+        assert!(!access.op(1, "A"));
+        assert_eq!(taken(), [1, 2]);
+        assert!(!access.deop(3));
+        assert_eq!(access.reload(), [0u128; 0]);
+        assert_eq!(taken(), [0u128; 0]);
+
+        // Another level, one gone, one new.
+        let entry = |id: u128, level| {
+            let uuid = format!("00000000-0000-0000-0000-{id:012x}");
+            serde_json::json!({"uuid": uuid, "name": "N", "level": level})
+        };
+        let ops = serde_json::json!([entry(1, 2), entry(3, 4)]).to_string();
+        soulshale_platform::fs::write(dir.join(OPS_FILE), ops).unwrap();
+        let mut reloaded = access.reload();
+        reloaded.sort_unstable();
+        assert_eq!((reloaded, taken()), (vec![1, 2, 3], vec![1, 2, 3]));
+
+        // A proxy admin has the highest level with and without an entry.
+        access.set_proxy_admin(1, true);
+        access.set_proxy_admin(1, true);
+        access.set_proxy_admin(3, true);
+        assert_eq!(taken(), [1]);
+        assert!(access.deop(1));
+        assert_eq!(taken(), [0u128; 0]);
+        access.set_proxy_admin(1, false);
+        assert_eq!(taken(), [1]);
         soulshale_platform::fs::remove_dir_all(&dir).ok();
     }
 

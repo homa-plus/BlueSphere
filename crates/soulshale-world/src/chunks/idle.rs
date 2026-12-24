@@ -62,6 +62,12 @@ impl Chunks {
         true
     }
 
+    /// Whether the store has the last state of a chunk: it is not in memory in any form and no
+    /// save of it is still to be handed to the store.
+    pub fn is_only_stored(&self, pos: ChunkPos) -> bool {
+        self.holder_level(pos).is_none() && self.save.encoding(pos).is_none()
+    }
+
     /// Frees the job buffers of the generator and the light engine once no job has been in
     /// flight for [`IDLE_TRIM_TICKS`], and again every such interval while none is: chunks
     /// unloaded meanwhile hand their dense section arrays back to the generator's pool.

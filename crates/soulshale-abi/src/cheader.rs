@@ -2,6 +2,9 @@
 //! record, constant, function type and interface table with its documentation. Names get the
 //! prefix `Soul` (types) or `SOUL_` (constants: `SOUL_<GROUP>_<NAME>`); generic records are spelled
 //! per element type (`SoulItems_Uuid`, `SoulListSink_Str`).
+//!
+//! The header is C and C++. A name that is a C++ keyword gets a `_` at its end ([`cpp_name`]):
+//! parameters in both languages, members only in C++, so that C plugins keep the name they use.
 
 extern crate alloc;
 
@@ -16,6 +19,26 @@ use crate::layout::{Abi, FieldLayout, StructLayout};
 
 /// The generic records.
 const GENERICS: [&str; 3] = ["Items", "ItemsMut", "ListSink"];
+
+/// The keywords of C++ up to C++23 with the alternative spellings of operators, and `typeof`, a
+/// keyword of C23 and of the GNU dialects.
+const CPP_KEYWORDS: &str = "alignas alignof and and_eq asm auto bitand bitor bool break case catch \
+    char char8_t char16_t char32_t class compl concept const consteval constexpr constinit \
+    const_cast continue co_await co_return co_yield decltype default delete do double \
+    dynamic_cast else enum explicit export extern false float for friend goto if inline int long \
+    mutable namespace new noexcept not not_eq nullptr operator or or_eq private protected public \
+    register reinterpret_cast requires return short signed sizeof static static_assert \
+    static_cast struct switch template this thread_local throw true try typedef typeid typename \
+    typeof union unsigned using virtual void volatile wchar_t while xor xor_eq";
+
+/// The name of a member or parameter in C++: a keyword gets a `_` at its end.
+fn cpp_name(name: &str) -> String {
+    if CPP_KEYWORDS.split_whitespace().any(|k| k == name) {
+        format!("{name}_")
+    } else {
+        name.into()
+    }
+}
 
 /// A parsed Rust type of the definition.
 #[derive(Debug, Clone, PartialEq)]
@@ -215,7 +238,10 @@ pub(crate) fn declare(ty: &Ty, decl: &str) -> String {
             _ => declare(inner, &format!("*{decl}")),
         },
         Ty::Fn(params, result) => {
-            let params: Vec<String> = params.iter().map(|(n, t)| declare(t, n)).collect();
+            let params: Vec<String> = params
+                .iter()
+                .map(|(n, t)| declare(t, &cpp_name(n)))
+                .collect();
             let params = if params.is_empty() {
                 "void".into()
             } else {
@@ -298,7 +324,22 @@ fn record(out: &mut String, s: &StructLayout) {
 
 fn field(out: &mut String, f: &FieldLayout) {
     doc(out, f.docs, "    ");
-    let _ = writeln!(out, "    {};", declare(&resolve(parse(f.ty)), f.name));
+    member(out, &resolve(parse(f.ty)), f.name);
+}
+
+/// A member of a record or table; one whose name is a C++ keyword has another name in C++ only.
+fn member(out: &mut String, ty: &Ty, name: &str) {
+    let c = declare(ty, name);
+    let cpp = cpp_name(name);
+    let _ = if cpp == name {
+        writeln!(out, "    {c};")
+    } else {
+        writeln!(
+            out,
+            "#ifdef __cplusplus\n    {};\n#else\n    {c};\n#endif",
+            declare(ty, &cpp)
+        )
+    };
 }
 
 /// The generic record `name` for the element type `elem` (a C type).
@@ -432,7 +473,7 @@ pub(crate) fn declarations(out: &mut String, units: &[(&str, &Abi)]) {
                     params.push(("out".into(), resolve(parse(&format!("OutParam<{r}>")))));
                 }
                 let ty = Ty::Fn(params, Some(Box::new(Ty::Named("Status".into(), None))));
-                let _ = writeln!(out, "    {};", declare(&ty, f.name));
+                member(out, &ty, f.name);
             }
             let _ = writeln!(out, "}};\n");
         }
@@ -474,13 +515,37 @@ pub(crate) fn upper(name: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     extern crate std;
 
     use super::*;
 
+    /// Checks that a C++ compiler accepts a file of this crate; without a compiler it fails, so
+    /// that the check never goes missing unnoticed.
+    pub(crate) fn compile_as_cpp(file: &str) {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        for standard in ["-std=c++17", "-std=c++20"] {
+            let status = std::process::Command::new("c++")
+                .args([standard, "-Wall", "-Wextra", "-Wpedantic", "-Werror"])
+                .args(["-fsyntax-only", "-x", "c++", "-I"])
+                .arg(dir.join("include"))
+                .arg(dir.join(file))
+                .status()
+                .unwrap_or_else(|e| {
+                    std::panic!(
+                        "no C++ compiler, so nothing checks that {file} is C++: install one as \
+                         `c++`, e.g. the package g++ ({e})"
+                    )
+                });
+            assert!(
+                status.success(),
+                "the C++ compiler refuses {file} with {standard}"
+            );
+        }
+    }
+
     /// `include/soulshale.h` is the header of the current definition (`SOULSHALE_BLESS=1`
-    /// writes it) and a C compiler, when there is one, accepts it.
+    /// writes it); a C compiler, when there is one, and a C++ compiler accept it.
     #[test]
     fn header_is_current() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("include/soulshale.h");
@@ -505,5 +570,24 @@ mod tests {
                 "the C compiler refuses include/soulshale.h"
             );
         }
+        compile_as_cpp("include/soulshale.h");
+        compile_as_cpp("conformance/plugin.cpp");
+    }
+
+    /// A member that is a C++ keyword keeps its name in C, a parameter has one name for both.
+    #[test]
+    fn keywords_get_another_name() {
+        let mut out = String::new();
+        member(&mut out, &parse("u32"), "requires");
+        member(
+            &mut out,
+            &parse("unsafe extern \"C\" fn(template: u64)"),
+            "save",
+        );
+        assert_eq!(
+            out,
+            "#ifdef __cplusplus\n    uint32_t requires_;\n#else\n    uint32_t requires;\n#endif\n    \
+             void (*save)(uint64_t template_);\n"
+        );
     }
 }

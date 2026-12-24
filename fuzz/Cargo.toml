@@ -14,6 +14,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 serde_json = "1"
+soulshale-data = { path = "../crates/soulshale-data" }
+soulshale-datafix = { path = "../crates/soulshale-datafix" }
 soulshale-multiversion = { path = "../crates/soulshale-multiversion" }
 soulshale-nbt = { path = "../crates/soulshale-nbt" }
 soulshale-protocol = { path = "../crates/soulshale-protocol" }
@@ -113,6 +115,13 @@ bench = false
 [[bin]]
 name = "multiversion_clientbound"
 path = "fuzz_targets/multiversion_clientbound.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "record_upgrade"
+path = "fuzz_targets/record_upgrade.rs"
 test = false
 doc = false
 bench = false

@@ -1023,7 +1023,7 @@ fn particle(tag: &mut Tag) {
 /// `ParticleUnflatteningFix.parseBlockProperties`: `[key=value,…]`, nothing if malformed.
 fn block_properties(s: &str) -> Compound {
     let mut reader = Reader { s, pos: 0 };
-    let mut properties = Compound::new();
+    let mut properties = Vec::new();
     let parsed = (|| {
         reader.expect('[')?;
         reader.skip_ws();
@@ -1035,7 +1035,7 @@ fn block_properties(s: &str) -> Compound {
             reader.skip_ws();
             let value = reader.string()?;
             reader.skip_ws();
-            properties.insert(key, value);
+            properties.push((key, Tag::String(value)));
             match reader.peek() {
                 Some(',') => reader.advance(','),
                 Some(_) => break,
@@ -1045,7 +1045,7 @@ fn block_properties(s: &str) -> Compound {
         reader.expect(']')
     })();
     if parsed.is_some() {
-        properties
+        Compound::from_entries(properties)
     } else {
         Compound::new()
     }

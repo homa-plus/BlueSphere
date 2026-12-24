@@ -113,4 +113,5 @@ pub(crate) fn check(snapshot: fn(&str, &Abi)) {
             "{file} is stale"
         );
     }
+    crate::cheader::tests::compile_as_cpp("include/soulshale_embed.h");
 }

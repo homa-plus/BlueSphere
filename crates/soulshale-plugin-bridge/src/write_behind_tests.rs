@@ -871,7 +871,9 @@ fn copies_of_what_an_entity_carries_are_found() {
     let stacks = Stacks::default();
     let view = LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
     let copies = |entity: u128, item: &str| {
-        let mut carried = view.carried(Uuid::from_u128(entity)).expect("carried");
+        let mut carried = view
+            .carried(&Take::Entity(Uuid::from_u128(entity)))
+            .expect("carried");
         let data = parse_snbt(&format!(r#"{{id:"{item}",count:1}}"#)).expect("item");
         let stack = stacks
             .insert(crate::items::stack_of(&data).expect("stack"))
@@ -880,7 +882,9 @@ fn copies_of_what_an_entity_carries_are_found() {
         !view.copies(&mut *write, &mut carried).names.is_empty()
     };
     let listed = |entity: u128, item: &str| {
-        let mut carried = view.carried(Uuid::from_u128(entity)).expect("carried");
+        let mut carried = view
+            .carried(&Take::Entity(Uuid::from_u128(entity)))
+            .expect("carried");
         let list = parse_snbt(&format!(
             r#"{{entities:[{{id:"minecraft:hopper_minecart",Pos:[0.5d,-50.0d,0.5d],Items:[{{Slot:0b,id:"{item}",count:1}}]}}]}}"#
         ))

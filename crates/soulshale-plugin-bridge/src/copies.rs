@@ -17,8 +17,10 @@ use soulshale_data::item::ItemId;
 use soulshale_data::names;
 use soulshale_game::item::ItemStack as Stack;
 use soulshale_nbt::{Compound, Tag};
-use soulshale_plugin_host::api::write_behind::{Aspect, Carried, Copies, Remains, WriteCall};
-use soulshale_plugin_host::api::{self, EntitiesWrite, Error, Owned, Result, Subject};
+use soulshale_plugin_host::api::write_behind::{Aspect, Carried, Copies, Remains, Take, WriteCall};
+use soulshale_plugin_host::api::{
+    self, EntitiesWrite, Error, InventoriesRead, Owned, Result, Subject, WorldRead,
+};
 
 use super::ReadWorld;
 use crate::Stacks;
@@ -51,6 +53,60 @@ pub(super) fn carried<W: ReadWorld + ?Sized>(w: &W, entity: Uuid) -> Option<Vec<
     }
     collect(&nbt, &mut carried);
     Some(carried)
+}
+
+/// What a write takes with `take`, for [`copies`] ([`Owned::carried`]).
+pub(super) fn taken<W: ReadWorld + WorldRead + ?Sized>(
+    w: &W,
+    stacks: &Stacks,
+    take: &Take,
+) -> Option<Vec<Carried>> {
+    let handles = match take {
+        Take::Entity(entity) => return carried(w, *entity),
+        Take::Block(..) => return None,
+        Take::Slot(holder, name) => vec![InventoriesRead::slot(w, *holder, name).ok()?],
+        Take::Slots(holder, first, count) => {
+            let mut handles = vec![item_stack::EMPTY; usize::try_from(*count).ok()?];
+            InventoriesRead::slots(w, holder, *first, &mut handles).ok()?;
+            handles
+        }
+    };
+    let mut carried = Vec::new();
+    for stack in handles.into_iter().filter(|&h| h != item_stack::EMPTY) {
+        let _ = stacks.with(stack, |s| add_named(&mut carried, s));
+        let _ = stacks.release(stack);
+    }
+    Some(carried)
+}
+
+/// The items of a slot of this content by name ([`Owned::carried_by`]).
+pub(super) fn content(stacks: &Stacks, content: &SlotContent) -> Vec<Carried> {
+    let mut carried = Vec::new();
+    if content.stack != item_stack::EMPTY {
+        let _ = stacks.with(content.stack, |s| add_named(&mut carried, s));
+    } else if content.count > 0
+        && let Ok(item) = u16::try_from(content.item)
+    {
+        add(&mut carried, ItemId(item).name(), None, content.count);
+    }
+    carried
+}
+
+/// Adds `stack` and what it holds by their names, whatever their data.
+fn add_named(carried: &mut Vec<Carried>, stack: &Stack) {
+    if stack.is_empty() {
+        return;
+    }
+    add(carried, ItemId(stack.item).name(), None, stack.count);
+    let nbt = crate::items::compound_of(stack);
+    let Some(components) = nbt.get("components").and_then(Tag::as_compound) else {
+        return;
+    };
+    let mut inside = Vec::new();
+    collect(components, &mut inside);
+    for item in inside {
+        add(carried, &item.name, None, item.count);
+    }
 }
 
 fn add(carried: &mut Vec<Carried>, name: &str, data: Option<u64>, count: i32) {
@@ -155,11 +211,11 @@ impl Probe<'_> {
     fn take(&mut self, name: &str, data: Option<u64>, count: i32) -> i32 {
         let name = soulshale_data::ident::qualify(name);
         let mut taken = 0;
-        for c in self
-            .carried
-            .iter_mut()
-            .filter(|c| c.name == *name && (c.data.is_none() || data.is_none() || c.data == data))
-        {
+        for c in self.carried.iter_mut().filter(|c| {
+            // Without a name it stands for everything.
+            (c.name.is_empty() || c.name == *name)
+                && (c.data.is_none() || data.is_none() || c.data == data)
+        }) {
             let n = c.count.min(count - taken);
             c.count -= n;
             taken += n;

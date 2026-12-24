@@ -219,3 +219,43 @@ fn loom_a_caller_takes_an_open_world_between_host_calls() {
         assert_eq!(world, 11);
     });
 }
+
+/// A step of a tick leaves a caller that needs the whole world: the owner's waker, which rings
+/// once for all of them, brings it back after the tick.
+#[test]
+fn loom_a_request_left_by_a_tick_wakes_the_owner_after_it() {
+    model(|| {
+        let slot = Arc::new(Slot::<Num>::new("a"));
+        let mail = Arc::new(Mutex::new(false));
+        let done = Arc::new(AtomicBool::new(false));
+        let owner = waker();
+        slot.wake_with({
+            let (mail, owner) = (Arc::clone(&mail), owner.clone());
+            move || {
+                *mail.lock().expect("mail") = true;
+                owner.wake();
+            }
+        });
+        let caller = {
+            let (slot, done) = (Arc::clone(&slot), Arc::clone(&done));
+            loom::thread::spawn(move || {
+                slot.call(true, |w, _| *w += 1).expect("lent");
+                end_leases();
+                done.store(true, Ordering::Release);
+                owner.wake();
+            })
+        };
+        let mut world = 0;
+        slot.serve_in_tick(&mut world, false);
+        while owner_wait(Wait::Receive, || {
+            if std::mem::take(&mut *mail.lock().expect("mail")) {
+                return Some(true);
+            }
+            done.load(Ordering::Acquire).then_some(false)
+        }) {
+            slot.serve(&mut world, true);
+        }
+        caller.join().expect("caller");
+        assert_eq!(world, 1);
+    });
+}

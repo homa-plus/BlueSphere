@@ -611,7 +611,8 @@ decl! {
             FURNACE_BURN = 0x609,
             /// A player takes results out of a furnace ([`FurnaceExtractEvent`](crate::events::FurnaceExtractEvent)).
             FURNACE_EXTRACT = 0x60A,
-            /// A hopper or hopper minecart moves an item ([`ItemMoveEvent`](crate::events::ItemMoveEvent)); cancellable.
+            /// A hopper, hopper minecart or dropper moves an item, since 1.72 also a crafter what it
+            /// crafted ([`ItemMoveEvent`](crate::events::ItemMoveEvent)); cancellable.
             INVENTORY_MOVE_ITEM = 0x60B,
             /// A player enchants an item at an enchanting table ([`EnchantEvent`](crate::events::EnchantEvent)); cancellable:
             /// no level or lapis lazuli is taken. Also in a menu a plugin opened.
@@ -843,7 +844,10 @@ decl! {
             /// ([`PermissionsEvent`](crate::events::PermissionsEvent)); the player got its
             /// command tree again. Since 1.69 also when the permission provider announces that
             /// any of them may have changed (`commands.permissions_changed`): the node is empty.
-            /// Runs on the global owner.
+            /// Since 1.72 also in this way when the player became an operator, is none any more or
+            /// got another operator level, however that happened (commands, plugins, `ops.json`
+            /// read again); the permission provider need not announce that. Once per tick and
+            /// player for all announcements together. Runs on the global owner.
             PERMISSIONS_CHANGED = 0x13D,
             /// Since 1.32. A player picks a block (middle click)
             /// ([`PickItemEvent`](crate::events::PickItemEvent)); cancellable.

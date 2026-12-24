@@ -3,6 +3,7 @@
 use std::hash::BuildHasher;
 
 use soulshale_abi::WorldHandle;
+use soulshale_abi::inventories::SlotContent;
 use soulshale_plugin_host::api::write_behind::{
     Carried, Copies, Remains, Take, WriteBehind, WriteCall,
 };
@@ -116,12 +117,28 @@ impl Owned for PluginWorld<'_> {
         crate::last_tick::rewrite(self, entity);
     }
 
+    fn apply_waiting(&mut self) {
+        // Two relaxed loads while no write waits.
+        if !self.0.level().plugin_phase_due() {
+            return;
+        }
+        let handle = self.handle();
+        let slot = soulshale_server_state::WorldId(u16::try_from(handle.index).unwrap_or(u16::MAX));
+        if let Some(slot) = self.1.plugin().worlds.get(slot, handle.generation) {
+            slot.writes.apply(self, true, None);
+        }
+    }
+
     fn stamp(&self, take: &Take) -> Option<u64> {
         stamp(self, &self.1.plugin().item_stacks, take)
     }
 
-    fn carried(&self, entity: soulshale_abi::Uuid) -> Option<Vec<Carried>> {
-        crate::copies::carried(self, entity)
+    fn carried(&self, take: &Take) -> Option<Vec<Carried>> {
+        crate::copies::taken(self, &self.1.plugin().item_stacks, take)
+    }
+
+    fn carried_by(&self, content: &SlotContent) -> Vec<Carried> {
+        crate::copies::content(&self.1.plugin().item_stacks, content)
     }
 
     fn remains(&self, entity: soulshale_abi::Uuid) -> Option<Remains> {
@@ -233,12 +250,29 @@ impl Owned for LevelView<'_> {
         self.behind.filter(|_| self.entities().is_ok())
     }
 
+    fn apply_waiting(&mut self) {
+        // One relaxed load while no write waits.
+        let Some(behind) = self.behind.filter(|b| b.is_pending()) else {
+            return;
+        };
+        if let Some(player) = self.writable_player() {
+            // As at an apply point: what the view cannot make stays in the queue.
+            self.behind = None;
+            behind.apply_to_player(self, soulshale_abi::Uuid::from_u128(player));
+            self.behind = Some(behind);
+        }
+    }
+
     fn stamp(&self, take: &Take) -> Option<u64> {
         stamp(self, self.stacks, take)
     }
 
-    fn carried(&self, entity: soulshale_abi::Uuid) -> Option<Vec<Carried>> {
-        crate::copies::carried(self, entity)
+    fn carried(&self, take: &Take) -> Option<Vec<Carried>> {
+        crate::copies::taken(self, self.stacks, take)
+    }
+
+    fn carried_by(&self, content: &SlotContent) -> Vec<Carried> {
+        crate::copies::content(self.stacks, content)
     }
 
     fn remains(&self, entity: soulshale_abi::Uuid) -> Option<Remains> {

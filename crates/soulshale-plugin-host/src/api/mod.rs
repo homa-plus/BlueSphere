@@ -323,6 +323,11 @@ pub trait Owned {
     fn write_behind(&self) -> Option<&write_behind::WriteBehind> {
         None
     }
+    /// Applies the writes that wait in the world's queue, when this is the whole world: a plugin
+    /// that gets it, or goes on after a call whose events wrote, finds them made, as on Paper. A
+    /// view of a step leaves them to its next apply point, but those to the slots of an acting
+    /// player whose inventory it lends ([`write_behind::WriteBehind::apply_to_player`]).
+    fn apply_waiting(&mut self) {}
     /// The stamp of what a taking write takes, as it is now (an entity's identity and
     /// generation, a slot's contents, a block's state); `None` when this world cannot tell.
     fn stamp(&self, _take: &write_behind::Take) -> Option<u64> {
@@ -333,10 +338,15 @@ pub trait Owned {
     fn stack_stamp(&self, _stack: abi::ItemStack) -> Option<u64> {
         None
     }
-    /// The items, blocks and the entity type `entity` is or carries now, which the game may turn it
-    /// into; `None` when this world cannot tell (a mob: its loot is not known).
-    fn carried(&self, _entity: Uuid) -> Option<Vec<write_behind::Carried>> {
+    /// What a write takes with `take`: the items, blocks and the entity type an entity is or
+    /// carries now, which the game may turn it into, or the items of slots, by name; `None` when
+    /// this world cannot tell (a mob: its loot is not known).
+    fn carried(&self, _take: &write_behind::Take) -> Option<Vec<write_behind::Carried>> {
         None
+    }
+    /// The items of a slot of this content, as [`Self::carried`] gives those of a slot.
+    fn carried_by(&self, _content: &abi::inventories::SlotContent) -> Vec<write_behind::Carried> {
+        Vec::new()
     }
     /// What the game left of `entity`, which it took out of this world since the last phase of the
     /// tick; `None` when it did not, or when the entity lives on (unloaded, in another world).

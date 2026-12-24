@@ -127,9 +127,22 @@ flowchart TD
   The whole world also applies it between two entity actions of the players
   (`WorldMobs::player_actions`): a client clicks an entity with both hands in one tick, and the
   second click must find what plugins did in the event of the first (a seat spawned and mounted).
+  A plugin callback that holds the whole world (a world's task, `PluginWorld`) keeps no queue: it
+  applies before the callback begins and after each of its writes (`Owned::apply_waiting`; two
+  relaxed loads while nothing waits). So what handlers write in the events of such a call is in
+  the world when the call returns, before the callback, or a thread that gets the world while it
+  waits, goes on, as on Paper.
   Events fired by the applied writes fire there, on the owner, as their own events. Writes the
   handlers of those events queue apply in the same apply point, at most 64 rounds; the rest is
   dropped with an error line.
+- **The acting player's slots.** An event of a packet may lend the inventory of the player whose
+  packet it is read-only, and the next one of the same packet writable. The game reads what the
+  player holds right after such an event, so a write there cannot wait behind an older one, as a
+  write to a chest does. Instead the older ones apply first: before the handlers of an event that
+  lends the inventory writable run, and after each of their writes, whose own events may have queued
+  some (`Owned::apply_waiting`, `WriteBehind::apply_to_player`; one relaxed load while nothing
+  waits). Handlers then read and write what is there. A write that this event cannot make (a mob's
+  spawn) stays queued with all after it, except the ones to the slots of this player.
 - **Subjects that leave.** Writes that wait apply before their subject leaves the world with a copy
   of its data: before a player is saved at its quit (`WorldPlayers::leave_end`), and before a
   player or entity goes to another world (`ServerWorld::apply_waiting_writes`,
@@ -191,11 +204,20 @@ flowchart TD
   `set_slots`, `set_slot_contents`, `entities.drop_slot`, `blocks.destroy`) records a stamp of what it takes
   when it is queued: the entity's id with its generation, the slots' contents, the block's state. A take of
   something an earlier queued write changed is covered by that write's stamp. At the apply point
-  a changed stamp drops the write and the remaining writes of the same callback, with one error
-  line naming the plugin. Without this guard a plugin could hand out a reward for a mob or an
+  a changed stamp drops the write with an error line naming the plugin, and what else of the
+  callback goes with it depends on what it takes (below). Without this guard a plugin could hand out a reward for a mob or an
   item the game had already used up. Sites where the rest of the step consumes subjects that
   plugins commonly take (item pickup, dispensing, death drops, entity interaction) move to L
   with re-validation. That keeps the guard a safety net that should rarely fire.
+- **A slot the game changed.** Its write is dropped, and of the callback's other writes, before
+  and after it, only those that move the same items (`write_behind::refused`): one that hands out
+  what the slot held, as the game may have used it, and one that takes away what the dropped write
+  was to put there, as it would be nowhere. Items count by name, whatever their data; a slot that
+  gets back what it held moves nothing. So a menu drawn slot by slot loses one slot, and a move or
+  a swap happens whole or not at all. What a plugin makes of an item (an ingot for its ore) is not
+  recognised as that item. Of a block the drops are not known: after a dropped `blocks.destroy`
+  no write of the callback hands out items or entities, the others apply. The plugin's call was
+  answered before the game's change, so the refusal is only logged.
 - **Removed by the plugin and by the game.** A plugin removes the entity of its event, and the
   game takes the same entity out later in the step, as it does without plugins (an arrow that hit,
   TNT that exploded, sand that landed). On Paper the removal and everything the plugin did after it
@@ -313,6 +335,17 @@ flowchart TD
   whole world, and so do the points after chunk work (light, chunk sending) and after entity
   tracking. Saving has no safe point: an entity moved between two chunk captures could be
   written twice. Between ticks the slot wakes its owner with a world task.
+- **Turns.** An owner lends its world for one millisecond at most, then goes on itself, however
+  many threads ask again at once (plugin threads that read blocks without a pause;
+  `soulshale-handover`, module `turn`). A single call is never cut short; a lease between calls
+  ends then too. Between ticks the requests left wake the owner again, once for all of them, so the
+  next tick or the stop comes in between. Inside a tick the callers a safe point served rest for
+  nine times as long as they had the world, so they get a tenth of the tick at most. For callers
+  others wait for (threads that own worlds, the server's thread, chunk jobs, holders of a plugin's
+  lock another thread waits for) it is as long as they had it. A caller not served yet in that time
+  gets its call at the next safe point. In an owner's waits a turn is as long and nobody rests: the
+  wait looks at its own condition after it. A host call that waits for its open worlds goes before
+  the threads that take them.
 - **Chunk loads that wait.** While a synchronous chunk load of the level waits for its chunk
   jobs, it lends the level as the view of its step (`GameHooks::while_loading`,
   `Slot::hold_for_generators`) to generator code only: generators, populators, structure events

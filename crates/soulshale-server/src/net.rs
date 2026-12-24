@@ -773,7 +773,7 @@ fn lan_discovery(on: bool, bind: &str) -> Option<std::net::SocketAddr> {
     });
     if parsed.is_none() {
         log::warn!(
-            "soulshale.toml bedrock.lan-discovery-bind: {bind:?} is not an address; LAN discovery is off"
+            "soulshale.toml bedrock.lan-discovery-bind is not an address; LAN discovery is off"
         );
     }
     parsed
@@ -782,12 +782,14 @@ fn lan_discovery(on: bool, bind: &str) -> Option<std::net::SocketAddr> {
 /// `proxy.trusted-proxies`: the valid entries; a warning for each invalid one.
 fn trusted_proxies(list: &[String]) -> Vec<soulshale_net::IpNet> {
     list.iter()
-        .filter_map(|entry| {
+        .enumerate()
+        .filter_map(|(i, entry)| {
             let net = soulshale_net::IpNet::parse(entry);
             if net.is_none() {
                 log::warn!(
-                    "soulshale.toml proxy.trusted-proxies: {entry:?} is not an address or \
-                     network; ignored"
+                    "soulshale.toml proxy.trusted-proxies: entry {} is not an address or \
+                     network; ignored",
+                    i + 1
                 );
             }
             net
