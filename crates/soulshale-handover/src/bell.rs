@@ -359,12 +359,14 @@ enum Lock<'a> {
     Refuse(&'a Arc<Doorbell>),
 }
 
-/// How soon a wait looks again whether every thread of a cycle checked its wait ([`Cycle`]).
-pub(crate) const LOOK_AGAIN: Duration = Duration::from_millis(1);
+/// How soon a wait looks again whether every thread of a cycle checked its wait ([`Cycle`]). Much
+/// longer than a look takes, or the threads of a cycle hardly ever sleep at the same moment: a
+/// look takes about 0.1 s in Miri.
+pub(crate) const LOOK_AGAIN: Duration = Duration::from_millis(if cfg!(miri) { 200 } else { 1 });
 
 /// How soon a wait that is [`Served::Unsure`] looks again first: twice as long each time, up to
 /// [`LOOK_AGAIN`]. The other threads usually sleep again within microseconds.
-const LOOK_FIRST: Duration = Duration::from_micros(50);
+const LOOK_FIRST: Duration = Duration::from_micros(if cfg!(miri) { 50_000 } else { 50 });
 
 /// The timeout of a wait that is [`Served::Unsure`]; `next` grows.
 fn look_again(timeout: Duration, next: &mut Duration) -> Duration {

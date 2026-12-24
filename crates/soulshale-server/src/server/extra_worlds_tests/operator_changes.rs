@@ -62,6 +62,9 @@ fn control(server: &mut Server, line: &str) {
 
 #[test]
 fn every_operator_change_is_announced_once() {
+    if !own_process::is_own(module_path!(), "every_operator_change_is_announced_once") {
+        return;
+    }
     let (dir, mut server) = start("operator-changes", "");
     let host = server.global.plugin.plugins.clone();
     let manifest = "id = \"remembers\"\nname = \"remembers\"\nversion = \"1.0.0\"\napi = \"1.0\"\nlibrary = \"remembers\"\n";

@@ -547,6 +547,15 @@ version shows its section.
   drag or number key puts no more into a slot, and the rest stays with the player
   (`set_container_max_stack` of plugin ABI `soulshale.inventories` 1.11). Bukkit plugins get this with
   the next Open Bukkit Layer.
+- While plugins listen to the moves of hoppers, bone meal that finds no room in a hopper below a
+  composter stays in the composter, as on Paper. A larger stack a plugin moves into a composter
+  leaves its rest in the hopper instead of vanishing, and a hopper whose move a plugin cancelled
+  tries again after its cooldown instead of in the next tick.
+- An ominous item spawner that has dropped its item leaves the world with the reason `DEATH` for
+  plugins, as on Paper. Before, it was `DISCARD`.
+- Plugins can open a grindstone or loom that works without a block and without experience
+  (`MenuSpec::placeless` of plugin ABI `soulshale.inventories` 1.12). Bukkit plugins that open one with
+  `createInventory` get its results with the next Open Bukkit Layer.
 - What a plugin drops or changes in the event before a dispenser or dropper works is in the world
   inside the event, as on Paper. Before, it came right after the dispense.
 

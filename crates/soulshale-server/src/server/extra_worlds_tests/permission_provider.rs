@@ -59,6 +59,12 @@ impl PacketSink for Trees {
 
 #[test]
 fn announced_permissions_reach_each_player_once() {
+    if !own_process::is_own(
+        module_path!(),
+        "announced_permissions_reach_each_player_once",
+    ) {
+        return;
+    }
     let (dir, mut server) = start("permission-provider", "");
     let host = server.global.plugin.plugins.clone();
     let manifest = "id = \"ranks\"\nname = \"ranks\"\nversion = \"1.0.0\"\napi = \"1.0\"\nlibrary = \"ranks\"\n";

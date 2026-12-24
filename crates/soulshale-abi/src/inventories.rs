@@ -126,6 +126,13 @@ decl! {
             /// maxUses:12,uses:0}, ...]`). Trades work as Vanilla's and count the offers' uses;
             /// no levels or experience as a villager has (`menu_offers` reads them back).
             pub offers: Str,
+            /// Since 1.12. With `menu_type` `minecraft:grindstone` or `minecraft:loom` and
+            /// neither `container` nor `bound`: the menu works out results without a place
+            /// (Bukkit's `Server.createInventory`): a result taken gives no experience and
+            /// makes no sound, and the loom's patterns cannot be picked, so only a pattern item
+            /// with a single pattern makes a result. Its inputs go back to the player when it
+            /// closes. Records before 1.12 end before it.
+            pub placeless: Bool,
         }
         /// Since 1.3. The player's open merchant menu (`merchant`).
         pub struct MerchantMenuInfo {
@@ -158,7 +165,7 @@ interface! {
     /// Items of entities and menus. Slots of entities are named as `/item` names them
     /// (`container.0`, `weapon.mainhand`, `armor.head`, `enderchest.3`, ...); slots of menus
     /// are numbered as click events report them.
-    pub interface Inventories = "soulshale.inventories" (1, 11), export soulshale_inventories {
+    pub interface Inventories = "soulshale.inventories" (1, 12), export soulshale_inventories {
         /// A copy of the stack in a slot of an entity (the empty stack for an empty slot).
         fn slot(ctx: Ctx, holder: Uuid, slot: Str) -> ItemStack [read(holder)];
         /// Puts a copy of a stack into a slot of an entity ([`item_stack::EMPTY`] clears it).

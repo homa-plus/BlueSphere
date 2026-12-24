@@ -1146,6 +1146,7 @@ static void conf_fill_MenuSpec(ConfCall *c, SoulMenuSpec *r) {
     r->bound = conf_bool(c);
     r->block = conf_pos(c);
     r->offers = conf_str(c);
+    r->placeless = conf_bool(c);
 }
 static void conf_fill_MenuTarget(ConfCall *c, SoulMenuTarget *r) {
     memset(r, 0, sizeof *r);
