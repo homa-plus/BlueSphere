@@ -8725,8 +8725,7 @@ static SoulStatus conf_call_Interop_apis(ConfCall *c, const void *table) {
     return conf_done(c, t->apis(c->plugin, out));
 }
 
-#define CONF_INTERFACES 36
-static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
+static const ConfInterface conf_interfaces[] = {
     {"soulshale.lifecycle", SOUL_LIFECYCLE_MAJOR, SOUL_LIFECYCLE_MINOR, sizeof(SoulLifecycle), CONF_TIER_CORE},
     {"soulshale.data", SOUL_DATA_MAJOR, SOUL_DATA_MINOR, sizeof(SoulData), CONF_TIER_CORE},
     {"soulshale.events", SOUL_EVENTS_MAJOR, SOUL_EVENTS_MINOR, sizeof(SoulEvents), CONF_TIER_CORE},
@@ -8764,9 +8763,9 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.translations", SOUL_TRANSLATIONS_MAJOR, SOUL_TRANSLATIONS_MINOR, sizeof(SoulTranslations), CONF_TIER_COMMON},
     {"soulshale.interop", SOUL_INTEROP_MAJOR, SOUL_INTEROP_MINOR, sizeof(SoulInterop), CONF_TIER_COMMON},
 };
+#define CONF_INTERFACES ((int)(sizeof conf_interfaces / sizeof conf_interfaces[0]))
 
-#define CONF_FUNCTIONS 678
-static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
+static const ConfFunction conf_functions[] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
     {0, "provide_service", offsetof(SoulLifecycle, provide_service), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Lifecycle_provide_service},
@@ -9446,3 +9445,4 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {35, "answer", offsetof(SoulInterop, answer), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Interop_answer},
     {35, "apis", offsetof(SoulInterop, apis), CONF_TIER_COMMON, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Interop_apis},
 };
+#define CONF_FUNCTIONS ((int)(sizeof conf_functions / sizeof conf_functions[0]))
