@@ -70,6 +70,7 @@ impl Game {
             identity: 0,
             function: self.number,
             data: Bytes::new(data),
+            flags: 0,
         };
         let user = Box::into_raw(Box::new(Arc::clone(&self.replies))).cast::<c_void>();
         let reply = ReplySpec {

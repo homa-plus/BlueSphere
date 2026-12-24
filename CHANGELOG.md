@@ -65,6 +65,10 @@ version shows its section.
 
 ### Plugins
 
+- **Plugins can use a chunk while it unloads.** In the chunk unload event the blocks, light and
+  containers of the chunk are readable, and changes are saved with it, for Java, native and WASM
+  plugins (`ChunkUnloadEvent`). Before, reading failed there. Reading also works in
+  `EntitiesUnloadEvent` and `PlayerChunkUnloadEvent`.
 - **Protection plugins see every block a sticky piston pulls.** The event of a retracting piston
   named no blocks. Now it names exactly those that move or break.
 - **Plugins can keep an ender dragon from destroying blocks.** The blocks it flies through come as
@@ -107,6 +111,10 @@ version shows its section.
   flashes and whether it is only an effect (Java: `setCausingPlayer` in `LightningStrikeEvent`).
 - The work for the event of moved players (`PLAYERS_MOVED`) grows with the number of players, no
   longer with its square.
+- Plugins can keep a chunk loaded until they are done with it, without letting it tick
+  (`World::hold_chunk`, plugin ABI `soulshale.chunks` 1.8). Large edits of areas without players
+  load each chunk only once. More in
+  [Keeping a chunk loaded](docs/plugins-worlds.md#keeping-a-chunk-loaded).
 - Native plugins read and write whole chunk sections with safe calls and a reusable buffer
   (`soulshale_plugin::chunk`), for world editors and rollbacks. Before, this needed `unsafe` code. More
   in [Reading and writing whole sections](docs/plugins-worlds.md#reading-and-writing-whole-sections).
@@ -203,6 +211,18 @@ version shows its section.
   thread uses its own world, two plugins whose handlers call each other in two worlds (one of the
   calls was dropped before), and WebAssembly plugins in the same places. For WebAssembly plugins this
   also needs the next version of the WebAssembly layer; the current one keeps working as before.
+- The server no longer hangs when a native plugin creates a world and uses it before it is ready.
+  Such a call answers `NotFound` now, only the world's spawn can be read; `event::WorldLoad` tells
+  when the world is ready.
+- A native plugin's task on the global owner reaches every world. Before, its calls failed with
+  `WrongOwner` with the `vanilla` profile and while a plugin listened to what players do.
+- A native plugin that writes into another world, or from its own thread, reads its own write back at
+  once. Before, the next read could still give the old item, block or entity value until the end of
+  the step, so a plugin that moves items could lose or double them. A write made at once into a slot
+  that an older write still waits for no longer loses to that older one.
+- The server stops cleanly when a native plugin's `disable` waits for a thread of its own that uses
+  a world. Before, the stop could hang when a Bukkit plugin was installed too, or with the `vanilla`
+  profile. Calls on worlds in `enable` and `disable` work there now as well.
 - A world with a plugin's generator keeps the terrain that generator chose when another plugin
   registers a chunk populator (`slots::populator`). Before, such a world also got the server's
   surface, caves, decorations or structures its generator had turned off, and a plugin that replaces
@@ -442,6 +462,9 @@ version shows its section.
   WebAssembly plugin calls a restricted function only with the right `plugins.call.<plugin>`; the
   console names the command that gives it. More in
   [Functions other plugins call](docs/plugins-calls.md).
+- A plugin's own thread can call another plugin without ever waiting (`try_call_from_thread` in the
+  Rust SDK, `NO_WAIT` in plugin ABI `soulshale.interop` 1.1). When the main thread waits for that
+  thread, the call answers `Busy` instead of hanging the server.
 - Plugins read and change health, food, inventory and other data of every player in more moments, as on
   Paper: when a chest minecart or chest boat opens or closes, when a block drops its items and
   experience, when a player drops an item or takes experience, when a menu closes because its block is
@@ -484,6 +507,11 @@ version shows its section.
 - World editing plugins that write whole chunk sections (`chunks.write`) change blocks two to four
   times as fast. The work later in the tick is also less, most of all where no player sees the
   blocks. A write that changes nothing costs far less. Nothing changes for the plugins.
+- **Protection plugins can let a tree grow up to the border of a region.** Before a tree or huge
+  mushroom grows, or bone meal changes grass, moss, water or a plant, plugins see all blocks that will
+  change and can take single ones out or change their states (`GROWTH_BLOCKS`, plugin ABI
+  `soulshale.events` 1.71). Before, they could only refuse the whole tree. More in
+  [Growing trees and bone meal](docs/plugins-events.md#growing-trees-and-bone-meal).
 
 ### Tunnel
 
@@ -583,6 +611,11 @@ version shows its section.
   strength of the cure, as in Vanilla.
 - Items, falling blocks and primed TNT that ride another entity (`/ride`, plugins) are saved with it, as
   in Vanilla. Before, they were gone after their chunk unloaded or the server restarted.
+
+- Plugins get `BlockFertilizeEvent` for bone meal used in water, too. A cancelled event no longer lets
+  plants grow in the water next to the clicked block, which got around the protection of regions. The
+  player keeps the bone meal; a dispenser uses it up, as on Paper.
+- Bee nests on trees that grow from saplings have bees in them, as in Vanilla.
 
 ## 0.1.0-beta.38
 

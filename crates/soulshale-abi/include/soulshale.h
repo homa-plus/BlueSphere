@@ -163,6 +163,7 @@ typedef struct SoulShearBlockEvent SoulShearBlockEvent;
 typedef struct SoulTargetHitEvent SoulTargetHitEvent;
 typedef struct SoulBlockDestroyEvent SoulBlockDestroyEvent;
 typedef struct SoulCompostEvent SoulCompostEvent;
+typedef struct SoulGrowthBlocksEvent SoulGrowthBlocksEvent;
 typedef struct SoulBlockGameEvent SoulBlockGameEvent;
 typedef struct SoulMenuLockEvent SoulMenuLockEvent;
 typedef struct SoulMenuEvent SoulMenuEvent;
@@ -5903,6 +5904,60 @@ struct SoulCompostEvent {
      * Since 1.52. By how many levels it rises, 0 for none; changeable.
      */
     int32_t levels;
+};
+
+/**
+ * `GROWTH_BLOCKS`. Since 1.71.
+ */
+struct SoulGrowthBlocksEvent {
+    /**
+     * Header; cancellable: nothing grows. A player keeps the bone meal, a dispenser uses
+     * it up.
+     */
+    SoulEventHeader header;
+    /**
+     * The world.
+     */
+    SoulWorldHandle world;
+    /**
+     * The sapling, mushroom or fungus, or the block bone meal was used on; for a
+     * dispenser the block or water in front of it.
+     */
+    SoulBlockPos pos;
+    /**
+     * Its state.
+     */
+    SoulBlockState state;
+    /**
+     * The player that used bone meal (`Uuid::NIL` for none).
+     */
+    SoulUuid player;
+    /**
+     * One of `grow_cause`.
+     */
+    uint32_t cause;
+    /**
+     * The tree, huge mushroom or huge fungus that grows, e.g. `minecraft:fancy_oak`;
+     * empty for everything else (also for a sapling that only gets older).
+     */
+    SoulStr feature;
+    /**
+     * The blocks that change, each once, in the order they are first set: the plants,
+     * the saplings and the ground they change.
+     */
+    SoulItems_BlockPos blocks;
+    /**
+     * The state each of `blocks` gets; changeable. A state that does not exist is
+     * ignored. Neighbour updates may still adapt it, as after any change of a block.
+     */
+    SoulItemsMut_BlockState states;
+    /**
+     * Per block: 1 changes it; a handler sets 0 to leave it as it is. Every block
+     * stands alone: the other half of a double plant or the vine below is an entry of
+     * its own, and what cannot stand without a block left out breaks by the normal
+     * rules.
+     */
+    SoulItemsMut_Bool keep;
 };
 
 /**
@@ -13590,6 +13645,10 @@ struct SoulCallRequest {
      * The request, copied by `call_later`.
      */
     SoulBytes data;
+    /**
+     * Since 1.1. For `call`: `call_flag::NO_WAIT` or 0.
+     */
+    uint32_t flags;
 };
 
 /**
@@ -13900,7 +13959,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 70
+#define SOUL_EVENTS_MINOR 71
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -13926,7 +13985,9 @@ struct SoulEvents {
      * Fires a plugin event (`CustomEvent`) to the handlers of its kind on the calling
      * thread (not to the firing plugin's own); `ctx` (may be null) is the caller's
      * context, whose subjects the handlers may touch. Writes whether a handler cancelled
-     * it.
+     * it. In a call that must not wait
+     * (`NO_WAIT`) it may end with
+     * `BUSY`: nobody heard it.
      */
     SoulStatus (*fire)(SoulPluginId plugin, SoulContext *ctx, uint32_t kind, SoulBytes data, SoulBool *out);
     /**
@@ -16001,7 +16062,7 @@ struct SoulBlocks {
 /* Tier: common. */
 #define SOUL_CHUNKS_NAME "soulshale.chunks"
 #define SOUL_CHUNKS_MAJOR 1
-#define SOUL_CHUNKS_MINOR 7
+#define SOUL_CHUNKS_MINOR 8
 struct SoulChunks {
     uint32_t size;
     uint16_t major;
@@ -16077,7 +16138,8 @@ struct SoulChunks {
      * generates it with `chunk_request_flag::GENERATE`, in its parallel chunk pipeline
      * like the chunks of its players, and `spec.run` runs on the chunk's owner once the
      * request ended. Writes the request's id. `status::INVALID_ARGUMENT` outside the
-     * world's coordinate limits; when refused, `spec.drop` does not run.
+     * world's coordinate limits, `status::LIMIT` for a hold beyond
+     * `chunk_limits::MAX_HOLDS`; when refused, `spec.drop` does not run.
      */
     SoulStatus (*request)(SoulPluginId plugin, SoulWorldHandle world, int32_t x, int32_t z, uint32_t flags, const SoulChunkRequestSpec *spec, uint64_t *out);
     /**
@@ -16177,6 +16239,15 @@ struct SoulChunks {
      */
     /* Tier: extension. */
     SoulStatus (*capture_read)(SoulPluginId plugin, uint64_t capture, SoulChunkData *data);
+    /**
+     * Since 1.8. Ends the hold of a `request` with `chunk_request_flag::HOLD`, from any
+     * thread; `request` is the id that call wrote. The world lets go of the chunk between
+     * its ticks: when nothing else keeps it loaded, it unloads after the world's unload
+     * delay, with non-zero `unload` within the next ticks as by `unload` with `save`.
+     * Before the request ended, it goes on and `run` runs, only the hold is gone. Nothing
+     * for an id that holds nothing (any more).
+     */
+    SoulStatus (*release)(SoulPluginId plugin, uint64_t request, SoulBool unload);
 };
 
 /**
@@ -18065,7 +18136,7 @@ struct SoulTranslations {
 /* Tier: common. */
 #define SOUL_INTEROP_NAME "soulshale.interop"
 #define SOUL_INTEROP_MAJOR 1
-#define SOUL_INTEROP_MINOR 0
+#define SOUL_INTEROP_MINOR 1
 struct SoulInterop {
     uint32_t size;
     uint16_t major;
@@ -18094,7 +18165,8 @@ struct SoulInterop {
     /**
      * Calls a function on this thread and writes its answer. `ctx` is the context of the
      * running callback (what it owns, the function may touch; the caller's lock of a
-     * `serialized` plugin stays held), or null outside every callback.
+     * `serialized` plugin stays held), or null outside every callback. Since 1.1 it does not
+     * wait for a plugin with `call_flag::NO_WAIT`.
      */
     SoulStatus (*call)(SoulPluginId plugin, SoulContext *ctx, const SoulCallRequest *request, const SoulByteSink *out);
     /**
@@ -18508,6 +18580,7 @@ struct SoulInterop {
 #define SOUL_EVENT_BLOCK_DESTROY 1328u
 #define SOUL_EVENT_COMPOST_ITEM 1329u
 #define SOUL_EVENT_BLOCK_PHYSICS_BATCH 1330u
+#define SOUL_EVENT_GROWTH_BLOCKS 1331u
 #define SOUL_EVENT_INVENTORY_OPEN 1537u
 #define SOUL_EVENT_INVENTORY_CLICK 1538u
 #define SOUL_EVENT_INVENTORY_DRAG 1539u
@@ -19037,6 +19110,14 @@ struct SoulInterop {
 #define SOUL_IGNITE_CAUSE_EXPLOSION 6u
 #define SOUL_IGNITE_CAUSE_ARROW 7u
 #define SOUL_IGNITE_CAUSE_ENDER_CRYSTAL 8u
+
+/**
+ * Since 1.71. What makes something grow (`GrowthBlocksEvent::cause`).
+ */
+#define SOUL_GROW_CAUSE_RANDOM_TICK 0u
+#define SOUL_GROW_CAUSE_PLAYER 1u
+#define SOUL_GROW_CAUSE_DISPENSER 2u
+#define SOUL_GROW_CAUSE_PLUGIN 3u
 
 /**
  * What primed TNT (`TntPrimeEvent::cause`).
@@ -20182,11 +20263,13 @@ struct SoulInterop {
  * Since 1.4. Limits of the chunks interface.
  */
 #define SOUL_CHUNK_LIMITS_MAX_CAPTURE_BATCH 4096u
+#define SOUL_CHUNK_LIMITS_MAX_HOLDS 512u
 
 /**
  * Options of `request`.
  */
 #define SOUL_CHUNK_REQUEST_FLAG_GENERATE 1u
+#define SOUL_CHUNK_REQUEST_FLAG_HOLD 2u
 
 /**
  * Since 1.6. Kinds of `Holder`: what holds the slots.
@@ -20756,9 +20839,10 @@ struct SoulInterop {
 #define SOUL_FUNCTION_FLAG_CONCURRENT 2u
 
 /**
- * Flags of a call (`FunctionCall::flags`).
+ * Flags of a call (`FunctionCall::flags`, `CallRequest::flags`).
  */
 #define SOUL_CALL_FLAG_LATER 1u
+#define SOUL_CALL_FLAG_NO_WAIT 2u
 
 /**
  * The kinds of plugins.

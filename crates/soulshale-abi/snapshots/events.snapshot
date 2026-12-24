@@ -1,4 +1,4 @@
-abi 1.70
+abi 1.71
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 type ChatRenderFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constChatRenderRequest,out:*constTextOut,)->Status
 type ChatRendererSetFn = unsafeextern"C"fn(state:*mutc_void,ctx:Ctx,render:Option<ChatRenderFn>,user:*mutc_void,)
@@ -179,6 +179,7 @@ const event::TARGET_HIT: u32 = 1327
 const event::BLOCK_DESTROY: u32 = 1328
 const event::COMPOST_ITEM: u32 = 1329
 const event::BLOCK_PHYSICS_BATCH: u32 = 1330
+const event::GROWTH_BLOCKS: u32 = 1331
 const event::INVENTORY_OPEN: u32 = 1537
 const event::INVENTORY_CLICK: u32 = 1538
 const event::INVENTORY_DRAG: u32 = 1539
@@ -560,6 +561,10 @@ const ignite_cause::FIREBALL: u32 = 5
 const ignite_cause::EXPLOSION: u32 = 6
 const ignite_cause::ARROW: u32 = 7
 const ignite_cause::ENDER_CRYSTAL: u32 = 8
+const grow_cause::RANDOM_TICK: u32 = 0
+const grow_cause::PLAYER: u32 = 1
+const grow_cause::DISPENSER: u32 = 2
+const grow_cause::PLUGIN: u32 = 3
 const tnt_cause::FIRE: u32 = 0
 const tnt_cause::REDSTONE: u32 = 1
 const tnt_cause::PLAYER: u32 = 2
@@ -1550,6 +1555,17 @@ struct CompostEvent size=64 align=8
   item: ItemStack @48
   raise: Bool @56
   levels: i32 @60
+struct GrowthBlocksEvent size=128 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  pos: BlockPos @20
+  state: BlockState @32
+  player: Uuid @40
+  cause: u32 @56
+  feature: Str @64
+  blocks: Items<BlockPos> @80
+  states: ItemsMut<BlockState> @96
+  keep: ItemsMut<Bool> @112
 struct BlockGameEvent size=56 align=8
   header: EventHeader @0
   world: WorldHandle @12

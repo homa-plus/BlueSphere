@@ -474,8 +474,10 @@ fn place_in(
                     )
                 })?;
             let mut random = placement_random(env);
-            let mut area = PlaceArea::copy(env.level, &generator, around.0, around.1);
-            let placed = area.run(&generator, |region| feature.place(region, &mut random, pos));
+            let mut area = PlaceArea::copy_pieces(env.level, &generator, chunk, chunk);
+            let placed = area.run_pieces(env.level, &generator, |region| {
+                feature.place(region, &mut random, pos)
+            });
             return_random(env, random);
             area.apply(env.level);
             if !placed {
@@ -518,8 +520,8 @@ fn place_in(
             };
             let (min, max) = pieces_chunks(&pieces).unwrap_or((chunk, chunk));
             let mut random = placement_random(env);
-            let mut area = PlaceArea::copy(env.level, &generator, min, max);
-            area.run(&generator, |region| {
+            let mut area = PlaceArea::copy_pieces(env.level, &generator, min, max);
+            area.run_pieces(env.level, &generator, |region| {
                 wgp::place_jigsaw(&generator, &mut pieces, region, &mut random, pos, false);
             });
             return_random(env, random);
@@ -553,8 +555,8 @@ fn place_in(
             let max = ChunkPos::new(bb.max_x() >> 4, bb.max_z() >> 4);
             check(env, min, max)?;
             let mut random = placement_random(env);
-            let mut area = PlaceArea::copy(env.level, &generator, min, max);
-            area.run(&generator, |region| {
+            let mut area = PlaceArea::copy_pieces(env.level, &generator, min, max);
+            area.run_pieces(env.level, &generator, |region| {
                 wgp::place_structure(&generator, &start, region, &mut random, (min, max));
             });
             return_random(env, random);

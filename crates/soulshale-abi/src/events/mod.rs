@@ -71,7 +71,7 @@ pub(crate) mod declared {
 
 interface! {
     /// Subscribing to events, and plugin events.
-    pub interface Events = "soulshale.events" (1, 70), export soulshale_events {
+    pub interface Events = "soulshale.events" (1, 71), export soulshale_events {
         /// Adds a handler; writes its handle. In `load`, and since 1.14 also while the plugin
         /// is enabled, from any thread: a dispatch that is running keeps its handlers, the
         /// next one of the kind calls the new handler too. Since 1.25
@@ -86,7 +86,9 @@ interface! {
         /// Fires a plugin event ([`CustomEvent`]) to the handlers of its kind on the calling
         /// thread (not to the firing plugin's own); `ctx` (may be null) is the caller's
         /// context, whose subjects the handlers may touch. Writes whether a handler cancelled
-        /// it.
+        /// it. In a call that must not wait
+        /// ([`NO_WAIT`](crate::interop::call_flag::NO_WAIT)) it may end with
+        /// [`BUSY`](crate::interop::interop_status::BUSY): nobody heard it.
         fn fire(plugin: PluginId, ctx: Ctx, kind: u32, data: Bytes) -> Bool [host];
         /// Since 1.25. The built-in event kinds the server fires, in ascending order; the
         /// others never arrive. Plugin events ([`Events::kind_of`]) always do.

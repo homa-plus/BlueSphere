@@ -107,6 +107,26 @@ let price: Option<f64> = answer.get("price")?;
 `Busy` also comes when two plugins call each other in a circle: the first one is still in the middle
 of its own work.
 
+### Threads of your own
+
+On a thread of your own, use `call_later`, or `call_from_thread` when you want to wait for the answer.
+
+**Does one of your handlers wait for that thread** (`join`, a channel)? Then use
+`try_call_from_thread`. The server cannot see that your handler waits, and the function may need
+exactly the plugin that is waiting. Both would wait forever, and the server hangs.
+`try_call_from_thread` never waits for another plugin: it answers `Busy`, and the function did not run.
+
+```mermaid
+flowchart LR
+    main["Main thread, in plugin A"] -- "waits for" --> thread["Thread of plugin A"]
+    thread -- "calls" --> b["Plugin B"]
+    b -- "calls" --> a["Plugin A: Busy"]
+```
+
+This also holds for the calls the function makes itself, and for events it publishes. If your function
+waits for something else, such as the main thread, look at `call.must_not_wait()` first and return an
+error when it is `true`. Paper plugins always call this way outside the main thread.
+
 **Money and items must never arrive twice.** The server never repeats a call, and after `Unclear` you
 must not repeat it either. Send a number of your own with each order (`"order": "my-menu-1734"`). The
 other plugin remembers it and ignores a number it already knows. Then you can ask what became of an

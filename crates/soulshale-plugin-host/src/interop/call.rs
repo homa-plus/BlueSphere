@@ -1,18 +1,21 @@
 //! A call of another plugin's function at once, on the caller's thread, with what the caller's
 //! context owns. It takes the provider's lock when the provider is serialized; a wait for it
 //! lends the caller's world, and one that would close a cycle ends the call with `BUSY`
-//! ([`crate::serial_lock::SerialLock::lock_or_refuse`]).
+//! ([`crate::serial_lock::SerialLock::lock_or_refuse`]). A caller may ask for no wait at all
+//! ([`crate::no_wait`]).
 
 use std::sync::Arc;
 
-use soulshale_abi::interop::{FunctionCall, function_flag, interop_limits, interop_status};
+use soulshale_abi::interop::{
+    FunctionCall, call_flag, function_flag, interop_limits, interop_status,
+};
 use soulshale_abi::{self as abi, Bytes, Status, Str, status};
 
 use super::{Target, Who, check_size, stopped};
 use crate::api::{Error, Result};
 use crate::context::{self, CallCtx};
 use crate::enter::NotRun;
-use crate::{Inner, sink};
+use crate::{Inner, no_wait, sink};
 
 /// The most bytes of an error's text.
 const MAX_ERROR: usize = 4096;
@@ -92,14 +95,15 @@ impl Inner {
         Ok(target)
     }
 
-    /// `interop.call`.
+    /// `interop.call`; `flags`: those of [`call_flag`] in the request.
     pub(crate) fn call_api(
         &self,
         caller: &Who,
         ctx: abi::Ctx,
-        function: u64,
+        (function, flags): (u64, u32),
         data: &[u8],
     ) -> Result<Vec<u8>> {
+        let _no_wait = (flags & call_flag::NO_WAIT != 0).then(|| no_wait::set(true));
         let target = self.callable(caller, function, data)?;
         let provider = Arc::clone(&target.api.provider.plugin);
         let flags = target.function().flags;
@@ -120,12 +124,17 @@ impl Inner {
             None => CallCtx::new(None, &provider),
         };
         let mut answer = Answer::default();
+        let told = if no_wait::active() {
+            call_flag::NO_WAIT
+        } else {
+            0
+        };
         let ended = provider.enter_function(
             flags & function_flag::NESTED != 0,
             !concurrent,
             &mut nested,
             |ctx: &mut CallCtx<'_, '_>| {
-                run(&target, caller, (0, 0), data, ctx.as_raw(), &mut answer)
+                run(&target, caller, (told, 0), data, ctx.as_raw(), &mut answer)
             },
         );
         match ended {
@@ -134,6 +143,9 @@ impl Inner {
                     provider.function_panicked();
                 }
                 answer.end(&target, result)
+            }
+            Err(NotRun::Busy) if no_wait::active() => {
+                Err(busy(&target, "is at work and this call must not wait"))
             }
             Err(NotRun::Busy) => Err(busy(&target, "is in a call that waits for this one")),
             Err(NotRun::Stopped) => Err(stopped(&target.api)),

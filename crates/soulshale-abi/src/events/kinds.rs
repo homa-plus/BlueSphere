@@ -457,10 +457,15 @@ decl! {
             BLOCK_BURN = 0x50A,
             /// A block catches fire ([`IgniteEvent`](crate::events::IgniteEvent)); cancellable.
             BLOCK_IGNITE = 0x50B,
-            /// A player uses bone meal ([`PlayerBlockEvent`](crate::events::PlayerBlockEvent)); cancellable.
+            /// Bone meal is about to be used on a block, or in the water next to it, by a player, a
+            /// dispenser (at the block or water in front of it) or the plugin function `bone_meal`
+            /// (the player is nil for both) ([`PlayerBlockEvent`](crate::events::PlayerBlockEvent));
+            /// cancellable: nothing grows; a player keeps the bone meal, a dispenser uses it up. The blocks
+            /// it changes: `GROWTH_BLOCKS`.
             BLOCK_FERTILIZE = 0x50C,
             /// A sapling or mushroom grows into a tree or huge mushroom
-            /// ([`StructureGrowEvent`](crate::events::StructureGrowEvent)); cancellable.
+            /// ([`StructureGrowEvent`](crate::events::StructureGrowEvent)); cancellable. The blocks it
+            /// changes: `GROWTH_BLOCKS`.
             STRUCTURE_GROW = 0x50D,
             /// A piston extends or retracts ([`PistonEvent`](crate::events::PistonEvent)); cancellable:
             /// it stays as it is.
@@ -573,6 +578,15 @@ decl! {
             /// subscribed to `BLOCK_PHYSICS` with [`subscribe_flag::BATCH`]. Not subscribable
             /// itself ([`crate::status::UNSUPPORTED`]) and not among the fired kinds.
             BLOCK_PHYSICS_BATCH = 0x532,
+            /// Since 1.71. A sapling, mushroom or fungus that grows, or bone meal, is about to
+            /// change blocks: all of them, before the first one changes
+            /// ([`GrowthBlocksEvent`](crate::events::GrowthBlocksEvent)). A handler can take
+            /// single blocks out or change their states. Cancellable: nothing grows; a player
+            /// keeps the bone meal, a dispenser uses it up, `bone_meal` answers false. After
+            /// `BLOCK_FERTILIZE`, `STRUCTURE_GROW`, `BLOCK_GROW` and `BLOCK_SPREAD`; not
+            /// when no block changes (a tree without room, a flower that only drops) and not
+            /// for farmer villagers.
+            GROWTH_BLOCKS = 0x533,
             /// A player's menu opens ([`MenuEvent`](crate::events::MenuEvent)); cancellable: it stays closed.
             INVENTORY_OPEN = 0x601,
             /// A player clicks in its open menu ([`ClickEvent`](crate::events::ClickEvent)); cancellable: nothing changes

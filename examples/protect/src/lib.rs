@@ -1,6 +1,6 @@
-//! Protected regions: no block breaking or placing and no explosion damage inside boxes from
-//! the config, unless a player has `protect.bypass`. Other plugins can ask about them, also for
-//! whole boxes ([`services::may`], [`services::may_area`]).
+//! Protected regions: no block breaking or placing, no explosion damage and no growing trees
+//! inside boxes from the config, unless a player has `protect.bypass`. Other plugins can ask
+//! about them, also for whole boxes ([`services::may`], [`services::may_area`]).
 
 #![forbid(unsafe_code)]
 
@@ -123,6 +123,16 @@ impl Plugin for Protect {
             let blocks = e.blocks().to_vec();
             for (keep, pos) in e.destroy().iter_mut().zip(blocks) {
                 if this.regions.protected(pos) {
+                    *keep = 0;
+                }
+            }
+            Ok(())
+        })?;
+        // A tree at the border grows as far as it may.
+        load.on::<event::GrowthBlocks>().handle(|this, _ctx, e| {
+            let blocks = e.blocks();
+            for (keep, pos) in e.keep().iter_mut().zip(blocks) {
+                if this.regions.protected(*pos) {
                     *keep = 0;
                 }
             }

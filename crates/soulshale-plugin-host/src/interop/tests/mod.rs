@@ -171,11 +171,22 @@ fn call_as(
     function: u64,
     data: &[u8],
 ) -> Answered {
+    call_with(host, (plugin, identity), ctx, (function, 0), data)
+}
+
+fn call_with(
+    host: &PluginHost,
+    (plugin, identity): (&Arc<Plugin>, u32),
+    ctx: abi::Ctx,
+    (function, flags): (u64, u32),
+    data: &[u8],
+) -> Answered {
     let request = CallRequest {
         size: size_of::<CallRequest>(),
         identity,
         function,
         data: Bytes::new(data),
+        flags,
     };
     on(host, plugin)
         .call(ctx, &request)

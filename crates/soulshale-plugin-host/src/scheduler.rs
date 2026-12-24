@@ -100,6 +100,9 @@ struct Task {
 pub struct ChunkRequestDone {
     /// The request's token ([`crate::ServerHost::request_chunk`]).
     pub token: u64,
+    /// The world holds the chunk for the request ([`ChunkRequest::hold`]) until
+    /// [`crate::ServerHost::release_chunks`].
+    pub held: bool,
 }
 
 /// A plugin's chunk request, queued to its world ([`crate::ServerHost::request_chunk`]).
@@ -115,6 +118,8 @@ pub struct ChunkRequest<'a> {
     pub z: i32,
     /// Generate the chunk when it does not exist yet.
     pub generate: bool,
+    /// Keep the chunk loaded, not ticking, after the request ended.
+    pub hold: bool,
     /// Reported back in [`ChunkRequestDone`] once the request ended.
     pub token: u64,
 }
@@ -312,6 +317,10 @@ pub(crate) struct Tasks {
     cancelled_count: AtomicUsize,
     /// Tasks that run once their chunk request ended, by task id ([`Tasks::request_chunk`]).
     chunk_requests: CheckedMutex<HashMap<u64, Task>>,
+    /// The chunk holds by plugin and request id, with their world: from the request on until it
+    /// ends without the chunk or the plugin releases it. Those of an unloaded world stay until
+    /// the plugin releases them or meets its limit.
+    chunk_holds: CheckedMutex<HashMap<u32, HashMap<u64, abi::WorldHandle>>>,
     /// The chunk requests threads wait for, by token ([`Tasks::await_chunk`]): set and woken
     /// once the request ended.
     chunk_waits: CheckedMutex<HashMap<u64, (Arc<AtomicBool>, soulshale_handover::Waker)>>,
@@ -539,7 +548,7 @@ impl Tasks {
         }
         let tick = inner.tick.load(Ordering::Acquire);
         for task in self.take_due(Queue::GlobalBetween, u64::MAX) {
-            let ran = run_with(inner, &task, task.run, None);
+            let ran = run_global_task(inner, &task, worlds);
             self.finish(inner, task, Queue::GlobalBetween, tick, ran);
         }
         let due = self.take_due(Queue::ExclusiveBetween, u64::MAX);
@@ -659,8 +668,8 @@ impl Tasks {
         drop_task(inner, task);
     }
 
-    /// Runs the due global tasks (without worlds), then the due exclusive ones, with every
-    /// world lent before the first of those runs; then finds the worlds of the entity tasks
+    /// Runs the due global tasks (without borrowing worlds for them), then the due exclusive ones,
+    /// with every world lent before the first of those runs; then finds the worlds of the entity tasks
     /// that wait for theirs.
     pub(crate) fn run_global(&self, inner: &Inner, tick: u64, worlds: &mut dyn GlobalWorlds) {
         let turn = self.now(inner, Queue::Global);
@@ -675,7 +684,7 @@ impl Tasks {
                 }
                 continue;
             }
-            let ran = run_with(inner, &task, task.run, None);
+            let ran = run_global_task(inner, &task, worlds);
             self.finish(inner, task, Queue::Global, turn, ran);
         }
         self.report_slow(false);
@@ -799,32 +808,38 @@ impl Tasks {
         }
     }
 
-    /// Requests a chunk of `world` for `plugin`: the server loads (with `generate` also
+    /// Requests a chunk of `world` for `plugin`: the server loads (with `GENERATE` also
     /// generates) it in its parallel chunk pipeline and `spec.run` runs on the world's owner
     /// once the request ended, while the chunk is still loaded (it is not when it never existed
-    /// without `generate` or could not be read). Any thread may call it.
+    /// without `GENERATE` or could not be read); with `HOLD` the plugin's hold keeps it from then
+    /// on. Any thread may call it.
     pub(crate) fn request_chunk(
         &self,
         inner: &Inner,
         plugin: &Plugin,
         world: abi::WorldHandle,
         (x, z): (i32, i32),
-        generate: bool,
+        flags: u32,
         spec: &abi::chunks::ChunkRequestSpec,
-    ) -> Result<u64, Status> {
+    ) -> crate::api::Result<u64> {
+        use abi::chunks::chunk_request_flag::{GENERATE, HOLD};
+        let hold = flags & HOLD != 0;
         let server = inner.server().ok_or(status::WRONG_PHASE)?;
         let queue = self.queue(Queue::World(world.index));
         let waiting = queue.lock().unwrap_or_else(PoisonError::into_inner);
         if waiting.closing {
-            return Err(status::DENIED);
+            return Err(status::DENIED.into());
         }
         if server
             .current_handle(world.index)
             .is_none_or(|h| h.generation != world.generation)
         {
-            return Err(status::NOT_FOUND);
+            return Err(status::NOT_FOUND.into());
         }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        if hold {
+            self.add_hold(&**server, plugin.local, world, id)?;
+        }
         let task = Task {
             id,
             plugin: plugin.local,
@@ -847,7 +862,8 @@ impl Tasks {
             plugin: plugin.id(),
             x,
             z,
-            generate,
+            generate: flags & GENERATE != 0,
+            hold,
             token: id,
         };
         if let Err(e) = server.request_chunk(request) {
@@ -856,9 +872,91 @@ impl Tasks {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&id);
-            return Err(e);
+            self.end_hold(plugin.local, id);
+            return Err(e.into());
+        }
+        // A plugin disabled meanwhile released its holds, perhaps before this request was queued.
+        if hold && !self.holds(plugin.local, id) {
+            server.release_chunks(world.index, vec![id], false);
         }
         Ok(id)
+    }
+
+    /// Notes the hold `id` of `plugin`; [`status::LIMIT`] when it has too many.
+    fn add_hold(
+        &self,
+        server: &dyn crate::ServerHost,
+        plugin: u32,
+        world: abi::WorldHandle,
+        id: u64,
+    ) -> crate::api::Result<()> {
+        const MAX: usize = abi::chunks::chunk_limits::MAX_HOLDS as usize;
+        let mut all = self
+            .chunk_holds
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let holds = all.entry(plugin).or_default();
+        if holds.len() >= MAX {
+            // Those of worlds unloaded since hold nothing.
+            holds.retain(|_, w| {
+                server
+                    .current_handle(w.index)
+                    .is_some_and(|h| h.generation == w.generation)
+            });
+        }
+        if holds.len() >= MAX {
+            return Err(crate::api::Error::new(
+                status::LIMIT,
+                "the plugin holds too many chunks; release some first",
+            ));
+        }
+        holds.insert(id, world);
+        Ok(())
+    }
+
+    /// Whether `plugin` has the hold `id`.
+    fn holds(&self, plugin: u32, id: u64) -> bool {
+        self.chunk_holds
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&plugin)
+            .is_some_and(|holds| holds.contains_key(&id))
+    }
+
+    /// Forgets the hold `id` of `plugin`; its world when it had one.
+    fn end_hold(&self, plugin: u32, id: u64) -> Option<abi::WorldHandle> {
+        self.chunk_holds
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&plugin)?
+            .remove(&id)
+    }
+
+    /// Ends the hold of the request `id` of `plugin`, if it has one.
+    pub(crate) fn release_chunk(&self, inner: &Inner, plugin: u32, id: u64, unload: bool) {
+        if let Some(world) = self.end_hold(plugin, id)
+            && let Some(server) = inner.server()
+        {
+            server.release_chunks(world.index, vec![id], unload);
+        }
+    }
+
+    /// Ends every hold of a plugin (disabled or reloaded).
+    fn release_all(&self, inner: &Inner, plugin: u32) {
+        let holds = self
+            .chunk_holds
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&plugin);
+        let mut worlds: HashMap<u32, Vec<u64>> = HashMap::new();
+        for (id, world) in holds.into_iter().flatten() {
+            worlds.entry(world.index).or_default().push(id);
+        }
+        if let Some(server) = inner.server() {
+            for (world, ids) in worlds {
+                server.release_chunks(world, ids, false);
+            }
+        }
     }
 
     /// Loads chunk `x`/`z` of `world` for `plugin` (generating it when it never was) and waits
@@ -890,6 +988,7 @@ impl Tasks {
             x,
             z,
             generate: true,
+            hold: false,
             token: id,
         };
         if server.request_chunk(request).is_ok() {
@@ -931,6 +1030,9 @@ impl Tasks {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&d.token);
             if let Some(task) = task {
+                if !d.held {
+                    self.end_hold(task.plugin, d.token);
+                }
                 run_with(inner, &task, task.run, Some(&mut *world));
                 drop_task(inner, &task);
             }
@@ -939,6 +1041,7 @@ impl Tasks {
 
     /// Drops every task of a plugin (disabled or reloaded).
     pub(crate) fn drop_plugin(&self, inner: &Inner, plugin: u32) {
+        self.release_all(inner, plugin);
         let mut removed: Vec<Task> = self
             .chunk_requests
             .lock()
@@ -958,6 +1061,10 @@ impl Tasks {
 
     /// Drops every task (shutdown).
     pub(crate) fn clear(&self, inner: &Inner) {
+        self.chunk_holds
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
         let mut removed: Vec<Task> = self
             .chunk_requests
             .lock()
@@ -989,6 +1096,14 @@ fn run_with(
     };
     let mut ctx = CallCtx::new(world, &plugin);
     call_task(&plugin, task, f, &mut ctx)
+}
+
+/// Runs a task of the global owner. Its thread may have worlds all the same (dimensions that tick
+/// one after another, the joint input phase): they are open for the task's calls.
+fn run_global_task(inner: &Inner, task: &Task, worlds: &mut dyn GlobalWorlds) -> Status {
+    let mut ran = status::NOT_FOUND;
+    worlds.open(&mut || ran = run_with(inner, task, task.run, None));
+    ran
 }
 
 /// Calls one of a task's functions with a context.

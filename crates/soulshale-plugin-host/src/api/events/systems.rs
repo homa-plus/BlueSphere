@@ -12,7 +12,7 @@ use soulshale_abi::{BlockPos, Bool, Items, ItemsMut, Uuid, Vec3};
 use super::convert::{Conv, from_location};
 use super::text::{positions, positions_text};
 use crate::events::bus::{Handlers, record};
-use crate::events::{GameEvent, NewText, TextSlot};
+use crate::events::{GameEvent, NewText, PlannedBlocks, TextSlot};
 
 fn u(id: u128) -> Uuid {
     Uuid::from_u128(id)
@@ -492,9 +492,51 @@ fn block(
                 text.set(NewText::Plain(positions_text(kept.map(|(b, _)| *b))));
             }
         }
+        s::GROWTH_BLOCKS => growth_blocks(e, c, conv, h),
         _ => return block_changes(e, kind, c, conv, h),
     }
     true
+}
+
+/// `GROWTH_BLOCKS`: the blocks with their states and a keep flag each, which come back in the
+/// lists themselves.
+fn growth_blocks(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) {
+    let (world, state) = (conv.world(e.world), conv.state_or(e.block_state, e.state));
+    let Some(PlannedBlocks {
+        blocks,
+        states,
+        keep,
+    }) = e.blocks.as_deref_mut()
+    else {
+        return;
+    };
+    let planned = states.clone();
+    record!(
+        h,
+        c,
+        s::GROWTH_BLOCKS,
+        ev::GrowthBlocksEvent {
+            world,
+            pos: pos(e.pos),
+            state,
+            player: u(e.player),
+            cause: e.cause,
+            feature: soulshale_abi::Str::new(e.key),
+            blocks: Items::new(blocks),
+            states: ItemsMut {
+                ptr: states.as_mut_ptr(),
+                len: states.len()
+            },
+            keep: ItemsMut {
+                ptr: keep.as_mut_ptr(),
+                len: keep.len()
+            }
+        }
+    );
+    // The lists are outside the record: a change in them counts as its change.
+    if keep.contains(&0) || *states != planned {
+        crate::events::bus::note_out_write();
+    }
 }
 
 /// The block events of a block's state changes; whether `e.kind` was one of them.

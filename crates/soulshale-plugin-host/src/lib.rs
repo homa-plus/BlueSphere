@@ -42,6 +42,7 @@ pub mod http;
 mod interop;
 pub mod loader;
 pub mod lockcheck;
+mod no_wait;
 mod off;
 mod owned;
 mod packets;
@@ -82,7 +83,8 @@ pub use entity_views::EntityView;
 pub use events::{
     BatchTaker, ChatLine, ChatRenderer, ConfiguringPlayer, DamageReductions, DamagedBy, DeathSound,
     EntityDying, EventWorlds, GameEvent, InteractTarget, LoginOutcome, NewText, OfferedPack,
-    PingStatus, PlaceFacts, PlayerDeath, RespawnPlace, TextDecision, Victim, check_resource_pack,
+    PingStatus, PlaceFacts, PlannedBlocks, PlayerDeath, RespawnPlace, TextDecision, Victim,
+    check_resource_pack,
 };
 pub use generator::{
     GeneratorFailure, GeneratorInstance, GeneratorProvider, GeneratorWorld, Marks,
