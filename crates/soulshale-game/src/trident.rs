@@ -96,10 +96,10 @@ pub fn release(
     if held < THROW_THRESHOLD {
         return;
     }
-    let Some(stack) = ents
-        .player(player)
-        .map(|p| p.inventory.get(hand_index).clone())
-    else {
+    let Some(stack) = ents.player_mut(player).map(|p| {
+        p.inventory.start_use();
+        p.inventory.get(hand_index).clone()
+    }) else {
         return;
     };
     let riptide = riptide_strength(env.seeds, env.data, &stack);
@@ -113,7 +113,10 @@ pub fn release(
     if riptide == 0.0
         && let Some(uuid) = ents.store.get(player).map(|e| e.uuid())
         && !env.hooks.projectile_launch(
-            crate::hooks::HookWorld::entities(ents),
+            crate::hooks::HookWorld {
+                level: env.hook_world.level,
+                ..crate::hooks::HookWorld::entities(ents)
+            },
             uuid,
             names::entity_type::TRIDENT,
         )
@@ -138,20 +141,21 @@ pub fn release(
         hurt_without_breaking(ents, env, player, hand_index);
     }
     if riptide == 0.0 {
-        let Some(held_stack) = ents
-            .player(player)
-            .map(|p| p.inventory.get(hand_index).clone())
-        else {
-            return;
-        };
-        // `consumeAndReturn(1, player)`: creative players keep theirs.
-        let thrown = held_stack.with_count(1);
-        if !creative
-            && let Some(p) = ents.player_mut(player)
-            && let Some(s) = p.inventory.get_mut(hand_index)
-        {
-            s.shrink(1);
+        // The trident exists on as the projectile, so no handler that takes it out of the slot now
+        // has it as well.
+        if !creative && let Some(uuid) = ents.store.get(player).map(|e| e.uuid()) {
+            env.hooks.item_use(uuid, crate::hooks::ItemUse::Moves);
         }
+        // `consumeAndReturn(1, player)`: creative players keep theirs.
+        let held_stack = ents.player_mut(player).and_then(|p| {
+            let held = p.inventory.used_mut(hand_index)?;
+            let thrown = held.with_count(1);
+            if !creative {
+                held.shrink(1);
+            }
+            Some(thrown)
+        });
+        let thrown = held_stack.unwrap_or_else(|| stack.with_count(1));
         let Some(pos) = ents.store.get(player).map(|e| e.pos()) else {
             return;
         };
@@ -167,6 +171,7 @@ pub fn release(
         data.pickup = if creative || intangible { 2 } else { 1 };
         let id = crate::mob::missile::spawn_from_rotation(
             env.seeds,
+            env.hook_world.level,
             ents,
             network_ids,
             player,

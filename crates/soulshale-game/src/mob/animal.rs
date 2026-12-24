@@ -521,7 +521,7 @@ pub fn use_item(ents: &mut Entities, player: EntityId, hand: Hand) {
     }
     let i = hand_index(ents, player, hand);
     if let Some(p) = ents.player_mut(player)
-        && let Some(s) = p.inventory.get_mut(i)
+        && let Some(s) = p.inventory.used_mut(i)
     {
         s.shrink(1);
     }
@@ -571,10 +571,12 @@ fn fill_held_with(
         }
         return;
     }
+    if let Some(s) = p.inventory.used_mut(i) {
+        s.shrink(1);
+    }
     let Some(s) = p.inventory.get_mut(i) else {
         return;
     };
-    s.shrink(1);
     if s.is_empty() {
         *s = filled;
     } else if !p.inventory.add(None, &mut filled, false) {
@@ -830,7 +832,10 @@ fn own_interact(
                 hurt_held(ents, env, player, hand, 1);
             } else {
                 let i = hand_index(ents, player, hand);
-                if let Some(s) = ents.player_mut(player).and_then(|p| p.inventory.get_mut(i)) {
+                if let Some(s) = ents
+                    .player_mut(player)
+                    .and_then(|p| p.inventory.used_mut(i))
+                {
                     s.shrink(1);
                 }
             }
@@ -956,7 +961,7 @@ fn use_item_with_remainder(ents: &mut Entities, env: &mut Env<'_>, player: Entit
     let i = hand_index(ents, player, hand);
     let mut extra = None;
     if let Some(p) = ents.player_mut(player)
-        && let Some(s) = p.inventory.get_mut(i)
+        && let Some(s) = p.inventory.used_mut(i)
     {
         let remainder = soulshale_item::consumable::use_remainder(s);
         let before = s.count;
@@ -1014,12 +1019,13 @@ pub fn animal_interact(
     if age == 0 && can_fall_in_love {
         use_player_item(ents, env, player, target, hand, stack);
         // Bukkit's `EntityEnterLoveModeEvent`: cancelled, the food is eaten without love.
-        let ticks = match crate::gameplay_actions::fire(
-            ents,
-            crate::gameplay_actions::action::ENTER_LOVE_MODE,
-            target,
-            |a| a.other_of(ents, Some(player)).value(600),
-        ) {
+        let action = crate::gameplay_actions::action::ENTER_LOVE_MODE;
+        let build = |a: crate::gameplay_actions::Action| a.other_of(ents, Some(player)).value(600);
+        let fired = match env.hook_world.level {
+            Some(level) => crate::gameplay_actions::fire_split(level, ents, action, target, build),
+            None => crate::gameplay_actions::fire(ents, action, target, build),
+        };
+        let ticks = match fired {
             Some(f) if f.cancelled => None,
             Some(f) => Some(i32::try_from(f.value).unwrap_or(600)),
             None => Some(600),
@@ -1299,7 +1305,7 @@ fn equip_on_target(
     // `itemStack.split(1)`: taken from the hand in creative too.
     let i = hand_index(ents, player, hand);
     if let Some(p) = ents.player_mut(player)
-        && let Some(s) = p.inventory.get_mut(i)
+        && let Some(s) = p.inventory.used_mut(i)
     {
         s.shrink(1);
     }

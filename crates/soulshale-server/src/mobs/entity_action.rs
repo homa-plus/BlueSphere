@@ -20,8 +20,11 @@ pub fn player_entity_action(
     action: EntityAction,
 ) {
     // A queued item use acts on the hands as they were when its packet came.
-    with_held(ents, player, action.held(), |ents| {
-        entity_action(level, ents, env, cx, network_ids, player, action);
+    let (hooks, held) = (env.hooks, action.held());
+    with_held(ents, player, held, (hooks, level), |ents| {
+        player::with_use(ents, env, player, |ents, env| {
+            entity_action(level, ents, env, cx, network_ids, player, action);
+        });
     });
     soulshale_game::mob::run_projectile_spawned(level, ents, env, cx);
 }
@@ -34,6 +37,7 @@ fn with_held<R>(
     ents: &mut Entities,
     player: EntityId,
     held: Option<soulshale_game::player::HeldAt>,
+    (hooks, level): (&dyn soulshale_game::hooks::GameHooks, &Level),
     f: impl FnOnce(&mut Entities) -> R,
 ) -> R {
     let Some(held) = held else {
@@ -48,6 +52,11 @@ fn with_held<R>(
     }
     let before = selected(ents, held.slot);
     let r = f(ents);
+    // Plugins wrote to the hands as they are now, before the changes of place are redone.
+    if let Some(uuid) = ents.store.get(player).map(|e| e.uuid()) {
+        let settles = soulshale_game::hooks::ItemUse::Settles(Some(level), ents);
+        hooks.item_use(uuid, settles);
+    }
     if let Some(b) = before {
         selected(ents, b);
     }
@@ -323,6 +332,10 @@ fn interact(
         Some((hand, location)),
     ) {
         return;
+    }
+    // The interaction uses what the handlers left in the hand.
+    if let Some(p) = ents.player_mut(player) {
+        p.inventory.start_use();
     }
     // `handleInteract`: the stack before the interaction for
     // `player_interacted_with_entity`.

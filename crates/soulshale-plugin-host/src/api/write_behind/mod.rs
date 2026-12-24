@@ -13,15 +13,16 @@
 //! does what of the same callback could hand out the taken things again: for slots the writes that
 //! move the same items ([`refused`]), for an entity whose loot is not known every later write. A
 //! plugin never hands out something for a
-//! subject the game consumed first. After the removal of an entity the game took out itself, only
-//! what would copy what the game made of it is dropped, whether the callback wrote it before or after
-//! the removal ([`gone`]). The durability an item loses in the event a handler writes its slot in
-//! is no such change ([`worn`]).
+//! subject the game consumed first. What a player uses of an item is no such change ([`used`]), nor
+//! is the durability an item loses in the event a handler writes its slot in ([`worn`]). After the
+//! removal of an entity the game took out itself, only what would copy what the game made of it is
+//! dropped, whether the callback wrote it before or after the removal ([`gone`]).
 
 mod gone;
 pub mod keep;
 pub mod overlay;
 mod refused;
+mod used;
 mod worn;
 
 use std::sync::Arc;
@@ -80,6 +81,8 @@ struct Write {
     /// queued write changed it before, or the world cannot tell): the game changing one later in
     /// its step wins, as it would after the write on Paper.
     guard: Vec<(Aspect, Option<u64>)>,
+    /// The slots of `guard` whose player was using an item ([`used`]).
+    used: Vec<used::Used>,
     /// Further stamps of slots it changes that are no game change ([`worn`]).
     worn: Vec<(Aspect, u64)>,
     apply: QueuedWrite,
@@ -117,6 +120,8 @@ struct PluginWrites {
     /// Whether a write that waits may take an entity with what it carried
     /// ([`WriteBehind::holds_back`]): only then the writes are searched for it.
     carries: bool,
+    /// The players that use an item now ([`WriteBehind::begin_use`]).
+    using: rustc_hash::FxHashSet<u128>,
     /// The item losing durability in the event that runs now.
     wearing: Option<Wearing>,
     /// The order number of the next write.
@@ -256,7 +261,7 @@ impl WriteBehind {
             parts: Vec::new(),
             moved: None,
         });
-        self.push_guarded("", subject, take, Vec::new(), seen, apply);
+        self.push_guarded("", subject, take, (Vec::new(), Vec::new()), seen, apply);
     }
 
     fn push_guarded(
@@ -264,7 +269,7 @@ impl WriteBehind {
         call: &'static str,
         subject: Subject,
         take: Option<Taken>,
-        guard: Vec<(Aspect, Option<u64>)>,
+        (guard, used): (Vec<(Aspect, Option<u64>)>, Vec<used::Used>),
         seen: Vec<(Aspect, Seen)>,
         apply: QueuedWrite,
     ) {
@@ -277,6 +282,7 @@ impl WriteBehind {
                 call,
                 take,
                 guard,
+                used,
                 worn: Vec::new(),
                 apply,
             },
@@ -356,7 +362,9 @@ impl WriteBehind {
             // A queued spawn adds the subject.
             _ => None,
         };
-        self.push_guarded(call, subject, take, guard, seen, write);
+        let using = self.lock().using.clone();
+        let used = used::slots(&using, world, &guard);
+        self.push_guarded(call, subject, take, (guard, used), seen, write);
         Ok(())
     }
 
@@ -403,7 +411,10 @@ impl WriteBehind {
     /// Applies the queued writes on the view of an event that lends the inventory of `player`,
     /// whose packet is handled, when one of them changes its slots: before a plugin reads or
     /// writes them there, so no later write passes them. From the first write the view cannot make
-    /// on, only the writes to the slots of `player` apply; the others stay queued in order.
+    /// on, only the writes to the slots of `player` apply; the others stay queued in order. So does
+    /// a write whose items another write of its callback, which the view cannot make, puts or takes
+    /// elsewhere, with every write after it: the game could change that place before the other
+    /// applies, and the items would be lost.
     pub fn apply_to_player(&self, world: &mut dyn World, player: Uuid) {
         if self.slots_wait(&Subject::Entity(player)) {
             self.apply_for(world, false, None, Some(player.to_u128()));
@@ -481,10 +492,15 @@ impl WriteBehind {
         for taken in writes.iter_mut().filter_map(|w| w.take.as_mut()) {
             taken.settle(&*world, true);
         }
+        let using = self.lock().using.clone();
+        used::settle(&mut writes, &using, &*world);
+        let split = player.and_then(|player| refused::first_split(&*world, &writes, player));
         too_late.note(&*world, &mut writes);
         let mut writes = writes.into_iter();
         while let Some(mut write) = writes.next() {
-            if !waiting.is_empty() && write.slots_of() != player {
+            if split.is_some_and(|split| write.seq >= split)
+                || !waiting.is_empty() && write.slots_of() != player
+            {
                 waiting.push(write);
                 continue;
             }

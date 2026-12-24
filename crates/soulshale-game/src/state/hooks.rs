@@ -367,6 +367,30 @@ impl Default for DamageReductions {
     }
 }
 
+/// A step of a player's use of an item ([`GameHooks::item_use`]).
+pub enum ItemUse<'a, C: WorldTypes = World> {
+    /// The use starts: its events follow.
+    Starts,
+    /// The used item leaves its slot whole and exists elsewhere from now on (a thrown trident):
+    /// what follows is no use any more.
+    Moves,
+    /// The use ended; the world holds what is left of the item.
+    Ends(HookWorld<'a, C>),
+    /// The player's slots are about to change places: what plugins wrote to them applies now.
+    Settles(Option<&'a C::Level>, &'a mut C::Entities),
+}
+
+impl<C: WorldTypes> std::fmt::Debug for ItemUse<'_, C> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            ItemUse::Starts => "Starts",
+            ItemUse::Moves => "Moves",
+            ItemUse::Ends(_) => "Ends",
+            ItemUse::Settles(..) => "Settles",
+        })
+    }
+}
+
 /// Game events the server forwards to plugins.
 pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// Whether a plugin listens to an event kind of [`Event`]. With no plugin at all the
@@ -506,6 +530,11 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     fn writes_wait(&self, _player: u128) -> bool {
         false
     }
+
+    /// `player` uses an item (eats, throws, places it, uses it on a block or an entity): what
+    /// plugins write to its slots in the events of the use replaces what the use left there, as on
+    /// Paper, where the game uses up a stack that lies in no slot any more.
+    fn item_use(&self, _player: u128, _step: ItemUse<'_, C>) {}
 
     /// Whether a plugin removed `entity` in an event and the removal still waits: nothing picks
     /// it up any more, and no event fires for it.

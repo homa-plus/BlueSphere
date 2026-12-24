@@ -89,6 +89,7 @@ impl Default for PlayerInventory {
             prepared: None,
             result_updates: Vec::new(),
             inventory_updates: Vec::new(),
+            replaced: 0,
             crafted: Vec::new(),
             remove_count: 0,
             bundle_selection: None,
@@ -123,6 +124,33 @@ impl PlayerInventory {
             BODY => Some(&mut self.body),
             SADDLE => Some(&mut self.saddle),
             _ => None,
+        }
+    }
+
+    /// An item use reads its stacks now: only what plugins write from here on counts for
+    /// [`Self::used_mut`].
+    pub fn start_use(&mut self) {
+        self.replaced = 0;
+    }
+
+    /// Notes that a plugin put another stack into the slot `index`.
+    pub fn note_replaced(&mut self, index: usize) {
+        self.replaced |= 1 << index.min(63);
+    }
+
+    /// Whether a plugin replaced the stack of `index` since the item use started. The used stack
+    /// lies in no slot then: using it up changes none, and the plugin's stack stays.
+    pub fn is_replaced(&self, index: usize) -> bool {
+        self.replaced & (1 << index.min(63)) != 0
+    }
+
+    /// The used stack at `index`, to use it up; `None` when it lies in no slot any more
+    /// ([`Self::is_replaced`]).
+    pub fn used_mut(&mut self, index: usize) -> Option<&mut ItemStack> {
+        if self.is_replaced(index) {
+            None
+        } else {
+            self.get_mut(index)
         }
     }
 

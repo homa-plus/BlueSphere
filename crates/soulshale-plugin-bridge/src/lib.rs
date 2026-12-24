@@ -84,6 +84,7 @@ mod hosting;
 mod http_bridge;
 mod hurt_props;
 mod inventories;
+mod item_use;
 mod items;
 #[cfg(test)]
 mod large_items_tests;
@@ -959,7 +960,7 @@ impl Hooks<'_> {
         {
             return;
         }
-        let mut blocks = planned_blocks(&event.blocks);
+        let mut blocks = game_codes::planned_blocks(&event.blocks);
         let mut e = soulshale_plugin_host::GameEvent {
             kind: game_codes::abi_kind(event.kind),
             cancelled: event.cancelled,
@@ -1018,24 +1019,6 @@ impl Hooks<'_> {
             }
         }
     }
-}
-
-/// The blocks of an event as the host passes them; `None` for the kinds without.
-fn planned_blocks(
-    blocks: &[soulshale_game::hooks::PlannedBlock],
-) -> Option<soulshale_plugin_host::PlannedBlocks> {
-    (!blocks.is_empty()).then(|| soulshale_plugin_host::PlannedBlocks {
-        blocks: blocks
-            .iter()
-            .map(|b| soulshale_abi::BlockPos {
-                x: b.pos.x,
-                y: b.pos.y,
-                z: b.pos.z,
-            })
-            .collect(),
-        states: blocks.iter().map(|b| u32::from(b.state.0)).collect(),
-        keep: blocks.iter().map(|b| u32::from(b.keep)).collect(),
-    })
 }
 
 impl GameHooks for Hooks<'_> {
@@ -1176,6 +1159,10 @@ impl GameHooks for Hooks<'_> {
         self.slot
             .get()
             .is_some_and(|slot| slot.writes.waits_for(player))
+    }
+
+    fn item_use(&self, player: u128, step: soulshale_game::hooks::ItemUse<'_>) {
+        item_use::step(self, player, step);
     }
 
     fn removal_waits(&self, entity: u128) -> bool {

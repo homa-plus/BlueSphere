@@ -235,6 +235,10 @@ impl GameHooks for WorldHooks {
         self.slot.writes.waits_for(player)
     }
 
+    fn item_use(&self, player: u128, step: soulshale_game::hooks::ItemUse<'_>) {
+        self.hooks().item_use(player, step);
+    }
+
     fn removal_waits(&self, entity: u128) -> bool {
         self.slot.writes.removal_waits(entity)
     }

@@ -24,20 +24,53 @@ pub fn hand_index(ents: &Entities, player: EntityId, hand: Hand) -> usize {
     }
 }
 
-/// Takes the stack out of a hand to use it with the entities; [`put_back`] returns it.
+/// The stack in a hand, to use it with the entities; [`put_back`] writes what the use left of it.
+/// It stays in the hand meanwhile, where plugins see it in the events of the use.
 pub fn take_held(ents: &mut Entities, player: EntityId, hand: Hand) -> ItemStack {
     let i = hand_index(ents, player, hand);
-    ents.player_mut(player)
-        .and_then(|p| p.inventory.get_mut(i).map(std::mem::take))
-        .unwrap_or_default()
+    let Some(p) = ents.player_mut(player) else {
+        return ItemStack::default();
+    };
+    p.inventory.start_use();
+    p.inventory.get(i).clone()
 }
 
-/// Puts a stack into a hand.
-pub fn put_back(ents: &mut Entities, player: EntityId, hand: Hand, stack: ItemStack) {
+/// Puts what a use left of the stack `before` into its hand. A stack a plugin put there meanwhile
+/// stays, unless the use turned the item into another one (`setItemInHand` of its result).
+pub fn put_back(
+    ents: &mut Entities,
+    player: EntityId,
+    hand: Hand,
+    before: &ItemStack,
+    stack: ItemStack,
+) {
     let i = hand_index(ents, player, hand);
-    if let Some(p) = ents.player_mut(player) {
+    if let Some(p) = ents.player_mut(player)
+        && (!p.inventory.is_replaced(i) || !stack.is_empty() && stack.item != before.item)
+    {
         p.inventory.set(i, stack);
     }
+}
+
+/// Runs `f`, in which `player` uses an item: what plugins write to its slots in the events of the
+/// use stays, and what the use took of the item is not there twice
+/// ([`crate::hooks::GameHooks::item_use`]).
+pub fn with_use<R>(
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    player: EntityId,
+    f: impl FnOnce(&mut Entities, &mut Env<'_>) -> R,
+) -> R {
+    use crate::hooks::{HookWorld, ItemUse};
+    let uuid = ents.store.get(player).map_or(0, |e| e.uuid());
+    env.hooks.item_use(uuid, ItemUse::Starts);
+    let r = f(ents, env);
+    let world = HookWorld {
+        level: env.hook_world.level,
+        ..HookWorld::entities(ents)
+    };
+    env.hooks.item_use(uuid, ItemUse::Ends(world));
+    r
 }
 
 /// `UseCooldown.apply`: a player's cooldown for the group of `before`.
@@ -62,8 +95,9 @@ pub fn after_use(
         let i = hand_index(ents, player, hand);
         let mut extra = None;
         if let Some(p) = ents.player_mut(player) {
+            let replaced = p.inventory.is_replaced(i);
             if let Some(s) = p.inventory.get_mut(i)
-                && (s.is_empty() || s.count < before.count)
+                && (replaced || s.is_empty() || s.count < before.count)
             {
                 if s.is_empty() {
                     *s = remainder;
@@ -135,15 +169,15 @@ fn use_held(
         return;
     }
     let i = hand_index(ents, player, hand);
-    if ents.player(player).is_none_or(|p| {
-        p.inventory.get(i).is_empty() || is_on_cooldown(ents, player, p.inventory.get(i))
-    }) {
+    let Some(before) = ents.player_mut(player).map(|p| {
+        p.inventory.start_use();
+        p.inventory.get(i).clone()
+    }) else {
+        return;
+    };
+    if before.is_empty() || is_on_cooldown(ents, player, &before) {
         return;
     }
-    let before = ents
-        .player(player)
-        .map(|p| p.inventory.get(i).clone())
-        .unwrap_or_default();
     let using_before = ents
         .player(player)
         .is_some_and(|p| p.survival.using_item.is_some());
@@ -258,26 +292,27 @@ fn use_held(
     } else if name == names::item::FIREWORK_ROCKET {
         crate::firework::use_while_gliding(ents, env, network_ids, player, &mut stack, hand)
     } else if name == names::item::FISHING_ROD {
-        // The rod stays in the hand while it is used (`shouldStopFishing` looks at the hands).
-        put_back(ents, player, hand, stack.clone());
-        let used =
-            crate::fishing::use_rod(level, ents, env, cx, network_ids, player, &mut stack, hand);
-        let _ = take_held(ents, player, hand);
-        used
+        crate::fishing::use_rod(level, ents, env, cx, network_ids, player, &mut stack, hand)
     } else if !soulshale_item::consumable::is_consumable(&stack)
         && let Some(slot) = crate::elytra::swappable_slot(&stack)
     {
-        crate::elytra::swap_with_equipment(ents, env, player, &mut stack, slot)
+        let used = crate::elytra::swap_with_equipment(ents, env, player, &mut stack, slot);
+        // The worn item goes into the hand whatever lies there now.
+        if !stack.is_empty()
+            && let Some(p) = ents.player_mut(player)
+        {
+            p.inventory.start_use();
+        }
+        used
     } else {
         // A brush only starts from `useOn` (`BrushItem` keeps `Item.use`: `PASS`).
         let brush = item::item_id(&stack) == soulshale_data::item::ids::BRUSH;
-        put_back(ents, player, hand, stack);
         if !brush {
             crate::player::using::start(ents, env, network_ids, player, hand);
         }
         return;
     };
-    put_back(ents, player, hand, stack);
+    put_back(ents, player, hand, &before, stack);
     if matches!(used, Used::Success | Used::SuccessServer) {
         after_use(ents, env, player, hand, &before);
         swing_after_use(ents, env, player, hand, used == Used::SuccessServer);
@@ -371,7 +406,6 @@ pub fn use_item_on(
             !super::play::item_use::adventure_allows(data, Some(level), can_place_on, pos)
         });
     if refused || is_on_cooldown(ents, player, &stack) {
-        put_back(ents, player, hand, stack);
         return;
     }
     let creative = ents
@@ -444,7 +478,7 @@ pub fn use_item_on(
     } else {
         stack.clone()
     };
-    put_back(ents, player, hand, stack);
+    put_back(ents, player, hand, &before, stack);
     if used && !before.is_empty() {
         // `ItemStack.useOn` of a successful item interaction (with
         // `applyAfterUseComponentSideEffects`), then `ITEM_USED_ON_BLOCK` and `ANY_BLOCK_USE`.

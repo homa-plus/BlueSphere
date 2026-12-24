@@ -274,7 +274,11 @@ fn use_knowledge_book(
     }
     let i = hand_index(ents, player, hand);
     // `consume(1, player)`.
-    if !creative && let Some(s) = ents.player_mut(player).and_then(|p| p.inventory.get_mut(i)) {
+    if !creative
+        && let Some(s) = ents
+            .player_mut(player)
+            .and_then(|p| p.inventory.used_mut(i))
+    {
         s.shrink(1);
     }
     if recipes.is_empty() {
@@ -318,7 +322,7 @@ fn use_empty_map(
         let Some(p) = ents.player_mut(player) else {
             return;
         };
-        if !creative && let Some(s) = p.inventory.get_mut(i) {
+        if !creative && let Some(s) = p.inventory.used_mut(i) {
             s.shrink(1);
         }
         p.stats.award(Stat::of(StatType::Used, stack.item), 1);

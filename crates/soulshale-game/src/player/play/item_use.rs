@@ -81,12 +81,25 @@ pub(super) fn set_held(ctx: &mut PlayContext<'_>, hand: Hand, stack: ItemStack) 
 
 /// `itemStack.consume(1, player)` of the held stack: creative players keep it.
 fn consume_held(ctx: &mut PlayContext<'_>, hand: Hand) {
-    if ctx.actor.creative() {
-        return;
+    if !ctx.actor.creative() {
+        use_up(ctx, hand, 1);
     }
-    let mut stack = held(ctx, hand);
-    stack.shrink(1);
-    set_held(ctx, hand, stack);
+}
+
+/// Uses up `count` of the used stack: nothing when a plugin put another into the hand meanwhile.
+pub(super) fn use_up(ctx: &mut PlayContext<'_>, hand: Hand, count: i32) {
+    let i = slot_of(ctx, hand);
+    if let Some(stack) = ctx.inventory.used_mut(i) {
+        stack.shrink(count);
+    }
+}
+
+/// The inventory index of a hand.
+fn slot_of(ctx: &PlayContext<'_>, hand: Hand) -> usize {
+    match hand {
+        Hand::MainHand => ctx.inventory.selected,
+        Hand::OffHand => crate::inventory::OFFHAND,
+    }
 }
 
 /// `ItemUtils.createFilledResult(itemStack, player, filled)`: one of the held stack turns into
@@ -98,13 +111,11 @@ fn filled_result(ctx: &mut PlayContext<'_>, hand: Hand, mut filled: ItemStack) {
         }
         return;
     }
-    let mut stack = held(ctx, hand);
-    stack.shrink(1);
-    if stack.is_empty() {
+    use_up(ctx, hand, 1);
+    if held(ctx, hand).is_empty() {
         set_held(ctx, hand, filled);
         return;
     }
-    set_held(ctx, hand, stack);
     if !ctx.inventory.add(None, &mut filled, false) {
         ctx.drops.push(Drop {
             stack: filled,
@@ -505,9 +516,7 @@ fn honeycomb(ctx: &mut PlayContext<'_>, click: Click) -> Used {
     ctx.trigger_at(TriggerKind::ITEM_USED_ON_BLOCK, pos, |state| {
         Event::ItemUsedOnBlock(pos, state, stack)
     });
-    let mut stack = held(ctx, click.hand);
-    stack.shrink(1);
-    set_held(ctx, click.hand, stack);
+    use_up(ctx, click.hand, 1);
     lend_change(ctx, pos, waxed, player);
     let Some(level) = ctx.level.level_mut() else {
         return Used::Success;
@@ -612,9 +621,7 @@ fn fire_charge(ctx: &mut PlayContext<'_>, click: Click) -> Used {
         Some(false) => return Used::Fail,
         Some(true) => {}
     }
-    let mut stack = held(ctx, click.hand);
-    stack.shrink(1);
-    set_held(ctx, click.hand, stack);
+    use_up(ctx, click.hand, 1);
     Used::Success
 }
 
@@ -908,11 +915,7 @@ fn spawn_egg_in_liquid(
         return Used::Fail;
     }
     level.game_event_at(player, events().entity_place, pos);
-    if !ctx.actor.creative() {
-        let mut left = stack.clone();
-        left.shrink(1);
-        set_held(ctx, hand, left);
-    }
+    consume_held(ctx, hand);
     used_stat(ctx, stack.item);
     Used::Success
 }

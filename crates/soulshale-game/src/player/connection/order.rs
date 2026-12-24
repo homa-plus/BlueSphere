@@ -10,6 +10,7 @@ use soulshale_protocol::sets::ServerboundPlay;
 use soulshale_protocol::Inbound;
 
 use super::{ChatContext, Connection, EntityAction, Handled, PlayerState};
+use crate::hooks::ItemUse;
 use crate::player::movement::Kick;
 use crate::player::movement::MoveContext;
 use crate::player::play::PlayContext;
@@ -79,7 +80,19 @@ impl Connection {
             let dropped = play.drops.len();
             #[cfg(feature = "test-support")]
             let block_use = matches!(inbound.packet, ServerboundPlay::UseItemOn(_));
-            if let Err(Kick(reason)) = self.handle(inbound.packet, state, ctx, chat, play) {
+            let uses = matches!(
+                inbound.packet,
+                ServerboundPlay::UseItem(_) | ServerboundPlay::UseItemOn(_)
+            );
+            if uses {
+                play.hooks.item_use(play.actor.uuid, ItemUse::Starts);
+            }
+            let handled = self.handle(inbound.packet, state, ctx, chat, play);
+            if uses {
+                let ends = ItemUse::Ends(play.hook_world());
+                play.hooks.item_use(play.actor.uuid, ends);
+            }
+            if let Err(Kick(reason)) = handled {
                 return Handled::Kick(reason);
             }
             let mode_changed = play.actor.game_mode != mode;

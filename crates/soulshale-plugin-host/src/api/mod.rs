@@ -339,6 +339,11 @@ pub trait Owned {
     /// point, but those to the slots of an acting player whose inventory it lends
     /// ([`write_behind::WriteBehind::apply_to_player`]).
     fn apply_waiting(&mut self) {}
+    /// Whether this view can make writes to `subject` now; one that cannot leaves them to the
+    /// world's next apply point.
+    fn writes_now(&self, _subject: &Subject) -> bool {
+        true
+    }
     /// The stamp of what a taking write takes, as it is now (an entity's identity and
     /// generation, a slot's contents, a block's state); `None` when this world cannot tell.
     fn stamp(&self, _take: &write_behind::Take) -> Option<u64> {

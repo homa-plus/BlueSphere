@@ -12,6 +12,24 @@ pub const fn abi_kind(kind: EventKind) -> u32 {
     kind.code()
 }
 
+/// The blocks of an event as the host passes them; `None` for the kinds without.
+pub(crate) fn planned_blocks(
+    blocks: &[soulshale_game::hooks::PlannedBlock],
+) -> Option<soulshale_plugin_host::PlannedBlocks> {
+    (!blocks.is_empty()).then(|| soulshale_plugin_host::PlannedBlocks {
+        blocks: blocks
+            .iter()
+            .map(|b| soulshale_abi::BlockPos {
+                x: b.pos.x,
+                y: b.pos.y,
+                z: b.pos.z,
+            })
+            .collect(),
+        states: blocks.iter().map(|b| u32::from(b.state.0)).collect(),
+        keep: blocks.iter().map(|b| u32::from(b.keep)).collect(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{HashMap, HashSet};

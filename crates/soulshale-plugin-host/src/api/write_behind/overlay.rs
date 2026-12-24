@@ -91,6 +91,17 @@ impl Aspect {
         }
     }
 
+    /// The entity whose slot it is; `None` for a slot of a block or a menu.
+    pub(super) fn slot_owner(&self) -> Option<u128> {
+        match self {
+            Aspect::Slot(entity, _) => Some(*entity),
+            Aspect::HolderSlot(key, _) if key.kind == abi::inventories::holder::ENTITY => {
+                Some(key.entity)
+            }
+            _ => None,
+        }
+    }
+
     /// The aspect of a block.
     pub fn block(pos: BlockPos) -> Aspect {
         Aspect::Block(pos.x, pos.y, pos.z)
