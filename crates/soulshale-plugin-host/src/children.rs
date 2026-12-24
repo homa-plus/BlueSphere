@@ -137,8 +137,7 @@ impl Inner {
             ..Plugin::new(manifest, (local, abi_id), data_dir, sha256, info)
         }));
         drop(plugins);
-        // Its plugins run threads of their own: the first one may ask for a world while the
-        // handler that waits for it runs already.
+        // As for the plugins of `set_hosted`.
         parent.threads.store(true, Ordering::Relaxed);
         self.unlist(&key);
         Ok(abi_id)

@@ -1428,6 +1428,11 @@ impl PluginHost {
 impl Inner {
     /// Replaces the plugins `local` hosts.
     pub(crate) fn set_hosted(&self, local: u32, entries: Vec<PluginEntry>) {
+        // They run threads of their own: the first one may ask for a world while the handler
+        // that waits for it runs already.
+        if let Some(plugin) = self.plugin(local) {
+            plugin.threads.store(true, Ordering::Relaxed);
+        }
         let mut hosted = self.hosted.write().unwrap_or_else(PoisonError::into_inner);
         hosted.retain(|(p, _)| *p != local);
         if !entries.is_empty() {

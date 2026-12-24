@@ -109,9 +109,10 @@ fn during_event<R: Send>(
         plugin: &plugin,
     };
     assert!(api.subscribe(&spec).is_ok());
+    // It hosts plugins, so its worlds open before its first thread asks for one.
+    host.inner.set_hosted(plugin.local, Vec::new());
     std::thread::scope(|scope| {
         let holder = scope.spawn(|| {
-            crate::context::thread_ctx(&plugin);
             while !shared.waits.load(Ordering::Acquire) {
                 std::thread::yield_now();
             }
@@ -119,9 +120,6 @@ fn during_event<R: Send>(
             shared.locked.store(false, Ordering::Release);
             result
         });
-        while !plugin.threads.load(Ordering::Acquire) {
-            std::thread::yield_now();
-        }
         let mut spawn = GameEvent {
             kind: event::ENTITY_SPAWN,
             world: OTHER.index,
