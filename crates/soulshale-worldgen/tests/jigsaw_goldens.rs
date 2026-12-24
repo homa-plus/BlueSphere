@@ -103,7 +103,7 @@ fn piece_json(piece: &dyn StructurePiece) -> Value {
         .collect();
     let element = &pool.element;
     json!([
-        bb_json(piece.bounding_box()),
+        bb_json(&piece.bounding_box()),
         rotation_name(pool.rotation),
         pool.position.x,
         pool.position.y,
@@ -853,7 +853,7 @@ fn decorate_area(
                 generator.structures().structure(*id).kind,
                 StructureKind::Jigsaw(_)
             ) {
-                for piece in start.pieces().iter() {
+                for piece in start.pieces() {
                     jigsaw_boxes.push(piece.bounding_box().inflated_by(1, 1, 1));
                 }
             }

@@ -167,7 +167,7 @@ pub fn jigsaw_pieces(
 /// keepJigsaws)` of every piece.
 pub fn place_jigsaw(
     generator: &TerrainGenerator,
-    pieces: &mut [Box<dyn StructurePiece>],
+    pieces: &[Box<dyn StructurePiece>],
     region: &mut WorldGenRegion<'_>,
     random: &mut DecorationRandom,
     pos: BlockPos,

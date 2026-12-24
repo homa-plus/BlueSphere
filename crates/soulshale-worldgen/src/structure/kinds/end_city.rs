@@ -225,7 +225,7 @@ impl<R: RandomSource> CityGenerator<'_, R> {
         let parent_depth = pieces[parent].base().gen_depth;
         for child in &mut children {
             child.base_mut().gen_depth = child_tag;
-            if let Some(index) = find_collision_piece_in(pieces, child.bounding_box())
+            if let Some(index) = find_collision_piece_in(pieces, &child.bounding_box())
                 && pieces[index].base().gen_depth != parent_depth
             {
                 return false;
@@ -602,17 +602,22 @@ impl StructurePiece for EndCityPiece {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
         reference: BlockPos,
     ) {
         let rotation = self.template.settings.rotation;
-        self.template
-            .place(ctx, chunk_bb, reference, |marker, pos, ctx, chunk_bb| {
+        self.template.place(
+            ctx,
+            chunk_bb,
+            self.template.template_position,
+            reference,
+            |marker, pos, ctx, chunk_bb| {
                 handle_data_marker(rotation, marker, pos, ctx, chunk_bb);
-            });
+            },
+        );
     }
 }
 

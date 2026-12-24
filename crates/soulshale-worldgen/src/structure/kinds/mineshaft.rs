@@ -216,7 +216,6 @@ impl Generator<'_> {
             let kind = MineshaftKind::Corridor {
                 has_rails,
                 spider_corridor,
-                has_placed_spider: false,
                 num_sections,
             };
             (bb, kind)
@@ -585,6 +584,9 @@ fn find_stairs(
     builder.find_collision_piece(&bb).is_none().then_some(bb)
 }
 
+/// `hasPlacedSpider` of a corridor, in its [`PieceBase::placed`].
+const SPIDER: u8 = 1;
+
 /// The concrete piece class and its own state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MineshaftKind {
@@ -599,8 +601,6 @@ pub enum MineshaftKind {
         has_rails: bool,
         /// `spiderCorridor`: cobwebs and a cave spider spawner.
         spider_corridor: bool,
-        /// `hasPlacedSpider`.
-        has_placed_spider: bool,
         /// `numSections`: 5 blocks each.
         num_sections: i32,
     },
@@ -914,15 +914,14 @@ impl MineshaftPiece {
         level: &mut WorldGenRegion<'_>,
         random: &mut DecorationRandom,
         bb: &BoundingBox,
-    ) -> bool {
+    ) {
         let MineshaftKind::Corridor {
             has_rails,
             spider_corridor,
-            mut has_placed_spider,
             num_sections,
         } = self.kind
         else {
-            return false;
+            return;
         };
         let air = ids::CAVE_AIR.default_state();
         let length = num_sections * 5 - 1;
@@ -954,11 +953,13 @@ impl MineshaftPiece {
             if random.next_int_bounded(100) == 0 {
                 self.create_minecart_chest(level, bb, random, 0, 0, z + 1);
             }
-            if spider_corridor && !has_placed_spider {
+            if spider_corridor && !self.base.placed.is_done(SPIDER) {
                 let new_z = z - 1 + random.next_int_bounded(3);
                 let pos = self.world_pos(1, 0, new_z);
-                if bb.is_inside(pos) && self.is_interior(level, 1, 0, new_z, bb) {
-                    has_placed_spider = true;
+                if bb.is_inside(pos)
+                    && self.is_interior(level, 1, 0, new_z, bb)
+                    && self.base.placed.set_done(SPIDER)
+                {
                     place_spawner(level, pos, names::entity_type::CAVE_SPIDER);
                 }
             }
@@ -988,7 +989,6 @@ impl MineshaftPiece {
                 }
             }
         }
-        has_placed_spider
     }
 
     /// `MineShaftCorridor.createChest`: a rail with a chest minecart on it. The minecart is
@@ -1263,12 +1263,11 @@ impl StructurePiece for MineshaftPiece {
             MineshaftKind::Corridor {
                 has_rails,
                 spider_corridor,
-                has_placed_spider,
                 num_sections,
             } => {
                 tag.insert("hr", Tag::Byte(i8::from(*has_rails)));
                 tag.insert("sc", Tag::Byte(i8::from(*spider_corridor)));
-                tag.insert("hps", Tag::Byte(i8::from(*has_placed_spider)));
+                tag.insert("hps", Tag::Byte(i8::from(self.base.placed.is_done(SPIDER))));
                 tag.insert("Num", Tag::Int(*num_sections));
             }
             MineshaftKind::Crossing {
@@ -1337,7 +1336,7 @@ impl StructurePiece for MineshaftPiece {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
@@ -1352,15 +1351,7 @@ impl StructurePiece for MineshaftPiece {
             MineshaftKind::Room { .. } => self.post_process_room(level, bb),
             MineshaftKind::Crossing { .. } => self.post_process_crossing(level, bb),
             MineshaftKind::Stairs => self.post_process_stairs(level, bb),
-            MineshaftKind::Corridor { .. } => {
-                let placed = self.post_process_corridor(level, ctx.random, bb);
-                if let MineshaftKind::Corridor {
-                    has_placed_spider, ..
-                } = &mut self.kind
-                {
-                    *has_placed_spider = placed;
-                }
-            }
+            MineshaftKind::Corridor { .. } => self.post_process_corridor(level, ctx.random, bb),
         }
     }
 }

@@ -463,7 +463,7 @@ impl StructurePiece for OceanRuinPiece {
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
@@ -481,10 +481,14 @@ impl StructurePiece for OceanRuinPiece {
         )
         .offset(p.x, p.y, p.z);
         let y = self.height(p, ctx.level, corner);
-        self.template.template_position = BlockPos::new(p.x, y, p.z);
+        let position = BlockPos::new(p.x, y, p.z);
+        self.template
+            .base
+            .placed
+            .settle(self.template.settled_at(position));
         let is_large = self.is_large;
         self.template
-            .place(ctx, chunk_bb, reference, |marker, pos, ctx, _| {
+            .place(ctx, chunk_bb, position, reference, |marker, pos, ctx, _| {
                 // `handleDataMarker`.
                 match marker {
                     "chest" => {

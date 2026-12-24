@@ -10,7 +10,7 @@ mod brief;
 mod event;
 mod inbox;
 pub mod mailbox;
-pub use brief::lock_briefly;
+pub use brief::{lock_briefly, lock_within};
 pub use event::{Event, Listener};
 pub use inbox::Inbox;
 

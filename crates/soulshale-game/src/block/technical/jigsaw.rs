@@ -177,7 +177,6 @@ pub fn handle_generate(level: &mut Level, p: &JigsawGenerate, editor: &Editor<'_
             return;
         }
     };
-    let mut pieces = pieces;
     let (mut min, mut max) = (start.chunk(), start.chunk());
     for piece in &pieces {
         let bb = piece.bounding_box();
@@ -191,7 +190,7 @@ pub fn handle_generate(level: &mut Level, p: &JigsawGenerate, editor: &Editor<'_
     area.run_pieces(level, &generator, |region| {
         wgp::place_jigsaw(
             &generator,
-            &mut pieces,
+            &pieces,
             region,
             &mut random,
             start,

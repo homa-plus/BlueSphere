@@ -159,7 +159,7 @@ fn piece_json(piece: &dyn StructurePiece) -> Value {
     };
     json!([
         piece.base().kind,
-        box_json(piece.bounding_box()),
+        box_json(&piece.bounding_box()),
         orientation.map(direction_name),
         piece.gen_depth(),
         rotation,

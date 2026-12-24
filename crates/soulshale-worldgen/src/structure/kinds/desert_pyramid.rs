@@ -1,5 +1,6 @@
 //! Desert pyramids (`DesertPyramidStructure`, `DesertPyramidPiece`).
 
+use arc_swap::ArcSwap;
 use serde_json::Value;
 use soulshale_base::jcast;
 use soulshale_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource};
@@ -54,14 +55,17 @@ impl StructureType for DesertPyramidStructure {
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &BoundingBox,
         _chunk_pos: ChunkPos,
-        pieces: &mut [Box<dyn StructurePiece>],
+        pieces: &[Box<dyn StructurePiece>],
     ) {
         // `SortedArraySet.create(Vec3i::compareTo)`: y, then z, then x.
         let mut unique: Vec<BlockPos> = Vec::new();
-        for piece in pieces.iter() {
+        for piece in pieces {
             if let Some(pyramid) = (**piece).downcast_ref::<DesertPyramidPiece>() {
-                unique.extend_from_slice(&pyramid.potential_suspicious_sand);
-                place_suspicious_sand(ctx.level, chunk_bb, pyramid.random_collapsed_roof_pos);
+                pyramid.add_suspicious_sand(&mut unique);
+                if pyramid.scattered.base.placed.settled().is_some() {
+                    let roof = pyramid.random_collapsed_roof_pos(ctx.level.seed());
+                    place_suspicious_sand(ctx.level, chunk_bb, roof);
+                }
             }
         }
         unique.sort_by_key(|p| (p.y, p.z, p.x));
@@ -102,17 +106,31 @@ fn place_suspicious_sand(level: &mut WorldGenRegion<'_>, chunk_bb: &BoundingBox,
 }
 
 /// `DesertPyramidPiece` (`minecraft:tedp`).
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct DesertPyramidPiece {
     pub scattered: ScatteredPiece,
-    /// `hasPlacedChest`, by `Direction.get2DDataValue`.
-    pub has_placed_chest: [bool; 4],
-    /// `potentialSuspiciousSandWorldPositions` (grows with every chunk the cellar is placed in,
-    /// as in Vanilla).
-    pub potential_suspicious_sand: Vec<BlockPos>,
-    /// `randomCollapsedRoofPos`.
-    pub random_collapsed_roof_pos: BlockPos,
+    /// The heights (lowest block of the box) the piece was placed at: one, but where the ground
+    /// is below zero it settles again in every chunk. Vanilla's
+    /// `potentialSuspiciousSandWorldPositions` are the cellar's at each of them.
+    placed_at: ArcSwap<Vec<i32>>,
 }
+
+impl Clone for DesertPyramidPiece {
+    fn clone(&self) -> Self {
+        Self {
+            scattered: self.scattered.clone(),
+            placed_at: ArcSwap::new(self.placed_at.load_full()),
+        }
+    }
+}
+
+/// `hasPlacedChest[index]`, in [`PieceBase::placed`]; `index` is `Direction.get2DDataValue`.
+fn chest(index: usize) -> u8 {
+    1 << index
+}
+
+/// `roomCenter` of the cellar.
+const CELLAR: BlockPos = BlockPos::new(16, -4, 13);
 
 impl DesertPyramidPiece {
     /// `new DesertPyramidPiece(random, west, north)` with the direction already drawn.
@@ -128,17 +146,14 @@ impl DesertPyramidPiece {
                 21,
                 direction,
             ),
-            has_placed_chest: [false; 4],
-            potential_suspicious_sand: Vec::new(),
-            random_collapsed_roof_pos: BlockPos::ZERO,
+            placed_at: ArcSwap::default(),
         }
     }
 
     /// `addCellar(level, chunkBB)`.
-    fn add_cellar(&mut self, level: &mut WorldGenRegion<'_>, bb: &BoundingBox) {
-        let room = BlockPos::new(16, -4, 13);
-        self.add_cellar_stairs(room, level, bb);
-        self.add_cellar_room(room, level, bb);
+    fn add_cellar(&self, level: &mut WorldGenRegion<'_>, bb: &BoundingBox) {
+        self.add_cellar_stairs(CELLAR, level, bb);
+        self.add_cellar_room(CELLAR, level, bb);
     }
 
     /// `addCellarStairs(roomCenter, level, chunkBB)`.
@@ -298,12 +313,7 @@ impl DesertPyramidPiece {
     }
 
     /// `addCellarRoom(roomCenter, level, chunkBB)`.
-    fn add_cellar_room(
-        &mut self,
-        room: BlockPos,
-        level: &mut WorldGenRegion<'_>,
-        bb: &BoundingBox,
-    ) {
+    fn add_cellar_room(&self, room: BlockPos, level: &mut WorldGenRegion<'_>, bb: &BoundingBox) {
         let (x, y, z) = (room.x, room.y, room.z);
         let cut = ids::CUT_SANDSTONE.default_state();
         let chiseled = ids::CHISELED_SANDSTONE.default_state();
@@ -360,7 +370,6 @@ impl DesertPyramidPiece {
             cut,
             true,
         );
-        self.place_sand_box(x - 2, y + 1, z - 2, x + 2, y + 3, z + 2);
         self.place_collapsed_roof(level, bb, x - 2, y + 4, z - 2, x + 2, z + 2);
         let orange = ids::ORANGE_TERRACOTTA.default_state();
         let blue = ids::BLUE_TERRACOTTA.default_state();
@@ -374,46 +383,56 @@ impl DesertPyramidPiece {
         self.place_block(level, orange, x, y, z + 2, bb);
         self.place_block(level, orange, x, y, z - 2, bb);
         self.place_block(level, orange, x + 3, y, z, bb);
-        self.place_sand(x + 3, y + 1, z);
-        self.place_sand(x + 3, y + 2, z);
         self.place_block(level, cut, x + 4, y + 1, z, bb);
         self.place_block(level, chiseled, x + 4, y + 2, z, bb);
         self.place_block(level, orange, x - 3, y, z, bb);
-        self.place_sand(x - 3, y + 1, z);
-        self.place_sand(x - 3, y + 2, z);
         self.place_block(level, cut, x - 4, y + 1, z, bb);
         self.place_block(level, chiseled, x - 4, y + 2, z, bb);
         self.place_block(level, orange, x, y, z + 3, bb);
-        self.place_sand(x, y + 1, z + 3);
-        self.place_sand(x, y + 2, z + 3);
         self.place_block(level, orange, x, y, z - 3, bb);
-        self.place_sand(x, y + 1, z - 3);
-        self.place_sand(x, y + 2, z - 3);
         self.place_block(level, cut, x, y + 1, z - 4, bb);
         self.place_block(level, chiseled, x, -2, z - 4, bb);
     }
 
-    /// `placeSand(x, y, z)`.
-    fn place_sand(&mut self, x: i32, y: i32, z: i32) {
-        let pos = self.world_pos(x, y, z);
-        self.potential_suspicious_sand.push(pos);
-    }
-
-    /// `placeSandBox(x0, y0, z0, x1, y1, z1)`.
-    fn place_sand_box(&mut self, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32) {
-        for y in y0..=y1 {
-            for x in x0..=x1 {
-                for z in z0..=z1 {
-                    self.place_sand(x, y, z);
+    /// The positions `placeSand` and `placeSandBox` collect in `addCellarRoom`, for every height
+    /// the piece was placed at.
+    fn add_suspicious_sand(&self, out: &mut Vec<BlockPos>) {
+        let BlockPos { x, y, z } = CELLAR;
+        for &min_y in self.placed_at.load().iter() {
+            let mut base = self.scattered.base.clone();
+            let dy = min_y - base.bounding_box.min_y();
+            base.bounding_box.translate(0, dy, 0);
+            for dy in 1..=3 {
+                for dx in -2..=2 {
+                    out.extend((-2..=2).map(|dz| base.world_pos(x + dx, y + dy, z + dz)));
                 }
             }
+            for (dx, dz) in [(3, 0), (-3, 0), (0, 3), (0, -3)] {
+                out.extend([1, 2].map(|dy| base.world_pos(x + dx, y + dy, z + dz)));
+            }
         }
+    }
+
+    /// `randomCollapsedRoofPos` (`placeCollapsedRoof` over the cellar) where the piece stands.
+    fn random_collapsed_roof_pos(&self, seed: i64) -> BlockPos {
+        let mut base = self.scattered.base.clone();
+        base.bounding_box = base.bounding_box();
+        let (x0, x1) = (CELLAR.x - 2, CELLAR.x + 2);
+        let (z0, z1) = (CELLAR.z - 2, CELLAR.z + 2);
+        let y = CELLAR.y + 4;
+        let corner = base.world_pos(x0, y, z0);
+        let mut random = LegacyRandom::new(seed)
+            .fork_positional()
+            .at(corner.x, corner.y, corner.z);
+        let roof_x = random.next_int_between_inclusive(x0, x1);
+        let roof_z = random.next_int_between_inclusive(z0, z1);
+        base.world_pos(roof_x, y, roof_z)
     }
 
     /// `placeCollapsedRoof(level, chunkBB, x0, y0, z0, x1, z1)`.
     #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn place_collapsed_roof(
-        &mut self,
+        &self,
         level: &mut WorldGenRegion<'_>,
         bb: &BoundingBox,
         x0: i32,
@@ -433,18 +452,6 @@ impl DesertPyramidPiece {
                 self.place_block(level, state, x, y0, z, bb);
             }
         }
-        let corner = self.world_pos(x0, y0, z0);
-        let mut random = LegacyRandom::new(level.seed())
-            .fork_positional()
-            .at(corner.x, corner.y, corner.z);
-        let roof_x = random.next_int_between_inclusive(x0, x1);
-        let roof_z = random.next_int_between_inclusive(z0, z1);
-        let base = self.base();
-        self.random_collapsed_roof_pos = BlockPos::new(
-            base.world_x(roof_x, roof_z),
-            base.world_y(y0),
-            base.world_z(roof_x, roof_z),
-        );
     }
 
     /// `postProcess`, part 1: the stepped body, the corner towers and the entrance.
@@ -750,35 +757,60 @@ impl StructurePiece for DesertPyramidPiece {
     }
 
     fn height_settled(&self) -> bool {
-        self.scattered.height_position >= 0
+        self.scattered.height_position() >= 0
     }
 
     /// `addAdditionalSaveData`.
     fn additional_save_data(&self) -> Option<Compound> {
         let mut tag = self.scattered.save_data();
-        for (i, placed) in self.has_placed_chest.iter().enumerate() {
-            tag.insert(format!("hasPlacedChest{i}"), *placed);
+        for i in 0..4 {
+            let placed = self.scattered.base.placed.is_done(chest(i));
+            tag.insert(format!("hasPlacedChest{i}"), placed);
         }
         Some(tag)
     }
 
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         _chunk_pos: ChunkPos,
         _reference: BlockPos,
     ) {
+        let offset = -ctx.random.next_int_bounded(3);
+        let Some(scattered) = self
+            .scattered
+            .update_height_position_to_lowest_ground_height(ctx.level, offset)
+        else {
+            return;
+        };
+        let min_y = scattered.base.bounding_box.min_y();
+        if !self.placed_at.load().contains(&min_y) {
+            self.placed_at.rcu(|heights| {
+                let mut heights = Vec::clone(heights);
+                if !heights.contains(&min_y) {
+                    heights.push(min_y);
+                }
+                heights
+            });
+        }
+        let own = Self {
+            scattered,
+            placed_at: ArcSwap::default(),
+        };
+        own.place(ctx, chunk_bb);
+        self.scattered
+            .base
+            .placed
+            .add_done(&own.scattered.base.placed);
+    }
+}
+
+impl DesertPyramidPiece {
+    /// `postProcess` of the settled piece.
+    fn place(&self, ctx: &mut PieceContext<'_, '_>, bb: &BoundingBox) {
         let level = &mut *ctx.level;
         let random = &mut *ctx.random;
-        let offset = -random.next_int_bounded(3);
-        if !self
-            .scattered
-            .update_height_position_to_lowest_ground_height(level, offset)
-        {
-            return;
-        }
-        let bb: &BoundingBox = chunk_bb;
         self.build_base_and_towers(level, bb);
         self.build_interior(level, bb);
         self.build_facades(level, bb);
@@ -829,11 +861,13 @@ impl StructurePiece for DesertPyramidPiece {
         self.place_block(level, chiseled, 10, -10, 13, bb);
         self.place_block(level, cut, 10, -11, 13, bb);
         for direction in HORIZONTAL {
-            let index = data_2d(direction);
-            if !self.has_placed_chest[index] {
-                let [sx, _, sz] = direction.normal();
-                self.has_placed_chest[index] =
-                    self.create_chest(level, bb, random, 10 + sx * 2, -11, 10 + sz * 2, CHEST_LOOT);
+            let bit = chest(data_2d(direction));
+            let placed = &self.scattered.base.placed;
+            let [sx, _, sz] = direction.normal();
+            if !placed.is_done(bit)
+                && self.create_chest(level, bb, random, 10 + sx * 2, -11, 10 + sz * 2, CHEST_LOOT)
+            {
+                placed.set_done(bit);
             }
         }
         self.add_cellar(level, bb);

@@ -17,6 +17,7 @@ use soulshale_chunk::HeightmapKind;
 use soulshale_data::block::{BlockState, flags, ids};
 use soulshale_nbt::{Compound, Tag};
 
+use super::placed::Placed;
 use crate::feature::kinds::terrain::schedule_fluid_tick;
 use crate::feature::region::WorldGenRegion;
 use crate::generator::TerrainGenerator;
@@ -64,8 +65,10 @@ pub struct PieceContext<'r, 'a> {
 pub struct PieceBase {
     /// `StructurePieceType` registry id (e.g. `minecraft:tesh` for swamp huts).
     pub kind: &'static str,
-    /// `boundingBox` (pieces may change it while they are placed).
+    /// `boundingBox` as generated; [`Self::bounding_box`] is where the piece settled.
     pub bounding_box: BoundingBox,
+    /// What placing the piece changed.
+    pub placed: Placed,
     /// `genDepth`.
     pub gen_depth: i32,
     orientation: Option<Direction>,
@@ -79,11 +82,21 @@ impl PieceBase {
         Self {
             kind,
             bounding_box,
+            placed: Placed::default(),
             gen_depth,
             orientation: None,
             mirror: Mirror::None,
             rotation: Rotation::None,
         }
+    }
+
+    /// `getBoundingBox()`: at the height the piece settled at, if it did.
+    pub fn bounding_box(&self) -> BoundingBox {
+        let mut bb = self.bounding_box;
+        if let Some(at) = self.placed.settled() {
+            bb.translate(0, at.min_y - bb.min_y(), 0);
+        }
+        bb
     }
 
     /// `getOrientation()`.
@@ -176,9 +189,11 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
     /// `postProcess(level, structureManager, generator, random, chunkBB, chunkPos,
     /// referencePos)`: places the part of the piece inside `chunk_bb`. The box is the one
     /// `placeInChunk` received for this start; a piece may grow it (as nether fossils and
-    /// ruined portals do), which the later pieces of the start and `afterPlace` see.
+    /// ruined portals do), which the later pieces of the start and `afterPlace` see. What the
+    /// piece changes about itself goes into its [`Placed`]: other threads place the same piece
+    /// in other chunks meanwhile.
     fn post_process(
-        &mut self,
+        &self,
         ctx: &mut PieceContext<'_, '_>,
         chunk_bb: &mut BoundingBox,
         chunk_pos: ChunkPos,
@@ -216,8 +231,8 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
     }
 
     /// `getBoundingBox()`.
-    fn bounding_box(&self) -> &BoundingBox {
-        &self.base().bounding_box
+    fn bounding_box(&self) -> BoundingBox {
+        self.base().bounding_box()
     }
 
     /// `getGenDepth()`.
@@ -767,7 +782,7 @@ pub fn set_loot_table(level: &mut WorldGenRegion<'_>, pos: BlockPos, loot_table:
 pub fn create_bounding_box(pieces: &[Box<dyn StructurePiece>]) -> Option<BoundingBox> {
     let mut result: Option<BoundingBox> = None;
     for piece in pieces {
-        let bb = *piece.bounding_box();
+        let bb = piece.bounding_box();
         match &mut result {
             Some(r) => r.encapsulate(&bb),
             None => result = Some(bb),
