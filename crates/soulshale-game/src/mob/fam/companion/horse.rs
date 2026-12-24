@@ -165,6 +165,11 @@ pub fn handle_start_jump(
     }
 }
 
+/// `SkeletonHorse.isTrap`.
+pub(crate) fn is_trap(m: &MobData) -> bool {
+    m.kind == Kind::SkeletonHorse && st(m).trap
+}
+
 /// `registerGoals` and `addBehaviourGoals` of the horses (not the llamas).
 pub fn register_goals(m: &mut MobData) {
     let kind = m.kind;

@@ -160,7 +160,7 @@ pub use fam::wildlife::fish::max_school_size;
 pub use fam::wildlife::{st as wildlife_st, st_mut as wildlife_st_mut};
 pub use fam::{FamGoal, SpawnContext, SpawnReason, perform_ranged_attack};
 pub use goals::plugin as plugin_goals;
-pub use goals::{Goal, MeleeKind, Slot};
+pub use goals::{GOAL_CLASSES, Goal, GoalClass, MeleeKind, Slot, class_of};
 pub use item_components::{class_components, entity_component};
 pub use kinds::{
     FarmClimate, experience_reward, explode_creeper, finalize_spawn, max_head_x_rot,

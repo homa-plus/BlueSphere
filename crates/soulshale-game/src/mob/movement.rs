@@ -294,22 +294,6 @@ fn destroy_progress(t: &mut Tick<'_, '_>, pos: BlockPos, progress: i32) {
     });
 }
 
-/// The powder snow a mob stands in (`isInPowderSnow` / `wasInPowderSnow`).
-fn in_powder_snow(t: &Tick<'_, '_>) -> bool {
-    let b = t.aabb().inflate(-1.0e-5, -1.0e-5, -1.0e-5);
-    let floor = soulshale_base::math::floor;
-    for x in floor(b.min_x)..=floor(b.max_x) {
-        for y in floor(b.min_y)..=floor(b.max_y) {
-            for z in floor(b.min_z)..=floor(b.max_z) {
-                if t.level.block(BlockPos::new(x, y, z)).block() == ids::POWDER_SNOW {
-                    return true;
-                }
-            }
-        }
-    }
-    false
-}
-
 /// `BreathAirGoal.findAirPosition`: the first block of the column (and its four sides) up to
 /// 8 above that gives air, else 8 above.
 fn find_air_position(t: &mut Tick<'_, '_>) {
@@ -424,19 +408,7 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut MoveGoal) -> bool {
             t.on_ground() && !in_liquid
         }
         MoveGoal::BreathAir => t.mob_ref().air < 140,
-        MoveGoal::ClimbOnTopOfPowderSnow => {
-            use super::Kind;
-            let walkable = matches!(
-                t.mob_ref().kind,
-                Kind::Rabbit | Kind::Endermite | Kind::Silverfish | Kind::Fox
-            );
-            if !walkable || !in_powder_snow(t) {
-                return false;
-            }
-            let b = t.block_pos();
-            let above = t.level.block(BlockPos::new(b.x, b.y + 1, b.z));
-            above.block() == ids::POWDER_SNOW || above.collision_shape().is_empty()
-        }
+        MoveGoal::ClimbOnTopOfPowderSnow => super::fam::companion::climb_powder_snow_can_use(t),
         MoveGoal::OpenDoor { door, .. } => door_can_use(t, door),
         MoveGoal::BreakDoor { door, valid, .. } => {
             if !door_can_use(t, door) || !t.env.rules.bool(Rule::MOB_GRIEFING) {

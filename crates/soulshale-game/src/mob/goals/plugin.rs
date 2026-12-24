@@ -213,7 +213,11 @@ pub fn request_remove(ents: &mut Entities, mob: EntityId, key: &str) -> bool {
     let Some(m) = ents.mob(mob) else {
         return false;
     };
-    let has = |s: &super::GoalSelector| s.slots.iter().any(|g| super::vanilla_key(&g.goal) == key);
+    let has = |s: &super::GoalSelector| {
+        s.slots
+            .iter()
+            .any(|g| super::class_of(m, &g.goal).is_some_and(|c| c.is(key)))
+    };
     let (goals, targets) = (has(&m.goals), has(&m.targets));
     if !goals && !targets {
         return false;
@@ -254,8 +258,11 @@ pub fn list(ents: &Entities, mob: EntityId) -> Option<Vec<GoalEntry>> {
     for which in [Which::Goals, Which::Targets] {
         let target = which == Which::Targets;
         for s in &super::selector_of(m, which).slots {
+            let Some(class) = super::class_of(m, &s.goal) else {
+                continue;
+            };
             out.push(GoalEntry {
-                key: super::vanilla_key(&s.goal),
+                key: class.key(),
                 id: 0,
                 priority: i32::from(s.priority),
                 flags: s.goal.flags(),

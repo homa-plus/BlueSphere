@@ -1,0 +1,181 @@
+{
+  "description": "An iron golem defends a villager a player keeps hitting (DefendVillageTargetGoal), chases the player and strikes.",
+  "tier": "fast",
+  "time": 6000,
+  "difficulty": "easy",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 300,
+  "setup": [],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        9.5,
+        -60.0,
+        9.5
+      ],
+      "rot": [
+        90.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:cobblestone",
+          32
+        ],
+        [
+          1,
+          "minecraft:bone_meal",
+          8
+        ],
+        [
+          2,
+          "minecraft:golden_apple",
+          2
+        ],
+        [
+          3,
+          "minecraft:diamond_shovel",
+          1
+        ]
+      ],
+      "food": 18
+    },
+    {
+      "name": "m0",
+      "type": "minecraft:villager",
+      "pos": [
+        8.5,
+        -60,
+        11.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "seed": 16945,
+      "finalize": false
+    },
+    {
+      "name": "m1",
+      "type": "minecraft:creeper",
+      "pos": [
+        7.5,
+        -60,
+        13.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "seed": 343134
+    },
+    {
+      "name": "m2",
+      "type": "minecraft:iron_golem",
+      "pos": [
+        7.5,
+        -60,
+        9.5
+      ],
+      "rot": [
+        180.0,
+        0.0
+      ],
+      "seed": 319449,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_status_only",
+      "data": "01",
+      "what": "MovePlayerStatusOnly { flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "p",
+      "packet": "attack",
+      "data": "00",
+      "what": "Attack { entity_id: 0 }",
+      "target": "m0"
+    },
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 14,
+      "op": "packet",
+      "entity": "p",
+      "packet": "attack",
+      "data": "00",
+      "what": "Attack { entity_id: 0 }",
+      "target": "m0"
+    },
+    {
+      "tick": 29,
+      "op": "packet",
+      "entity": "p",
+      "packet": "attack",
+      "data": "00",
+      "what": "Attack { entity_id: 0 }",
+      "target": "m0"
+    },
+    {
+      "tick": 29,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 40,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4023000000000000c04e000000000000402300000000000001",
+      "what": "MovePlayerPos { x: 9.5, y: -60.0, z: 9.5, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 42,
+      "op": "packet",
+      "entity": "p",
+      "packet": "attack",
+      "data": "00",
+      "what": "Attack { entity_id: 0 }",
+      "target": "m0"
+    },
+    {
+      "tick": 42,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    }
+  ]
+}
