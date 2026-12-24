@@ -214,18 +214,22 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// A number with a point of 16 bits.
+/// A number with a point of 16 bits, exactly: every one of them is a double too.
 fn half(bits: u16) -> f64 {
     let sign = if bits & 0x8000 == 0 { 1.0 } else { -1.0 };
-    let exponent = i32::from((bits >> 10) & 0x1f);
-    let fraction = f64::from(bits & 0x3ff);
+    let exponent = u64::from((bits >> 10) & 0x1f);
+    let fraction = bits & 0x3ff;
     sign * match exponent {
-        0 => fraction * 2f64.powi(-24),
-        31 if fraction == 0.0 => f64::INFINITY,
+        0 => f64::from(fraction) / SMALLEST_HALF_INVERSE,
+        31 if fraction == 0 => f64::INFINITY,
         31 => f64::NAN,
-        _ => (fraction + 1024.0) * 2f64.powi(exponent - 25),
+        // The same number with the wider exponent (bias 1023, not 15) and fraction (52 bits, not 10).
+        _ => f64::from_bits((exponent + 1023 - 15) << 52 | u64::from(fraction) << 42),
     }
 }
+
+/// 2^24: the smallest number of 16 bits above zero is 2^-24.
+const SMALLEST_HALF_INVERSE: f64 = 16_777_216.0;
 
 #[cfg(test)]
 mod tests {
@@ -265,7 +269,9 @@ mod tests {
     fn shorter_numbers_with_a_point_are_read() {
         for (bytes, value) in [
             (&[0xf9, 0x3e, 0x00][..], 1.5),
-            (&[0xf9, 0x00, 0x01], 2f64.powi(-24)),
+            (&[0xf9, 0x00, 0x01], 1.0 / 16_777_216.0),
+            (&[0xf9, 0x7b, 0xff], 65504.0),
+            (&[0xf9, 0x84, 0x00], -1.0 / 16_384.0),
             (&[0xf9, 0xfc, 0x00], f64::NEG_INFINITY),
             (&[0xfa, 0xc0, 0x20, 0, 0], -2.5),
         ] {

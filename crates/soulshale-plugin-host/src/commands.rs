@@ -948,6 +948,7 @@ mod tests {
 
     #[test]
     fn removed_trees_leave_nothing_behind() {
+        const TOGGLES: u64 = if cfg!(miri) { 100 } else { 100_000 };
         let host = PluginHost::empty();
         let commands = &host.inner.commands;
         push(&host, "async", false);
@@ -961,7 +962,7 @@ mod tests {
         assert!(!host.async_suggestions(), "no provider may wait any more");
         assert_eq!(host.command_trees()[0].root.executes, kept);
 
-        for _ in 0..100_000 {
+        for _ in 0..TOGGLES {
             push(&host, "toggled", true);
             assert!(commands.remove(0, "toggled"));
         }
@@ -972,7 +973,7 @@ mod tests {
         push(&host, "again", true);
         let late = host.late_command_trees().expect("a late tree");
         assert_eq!(late.len(), 1);
-        assert_eq!(late[0].root.executes, Some(100_002 << 16 | 1));
+        assert_eq!(late[0].root.executes, Some((TOGGLES + 2) << 16 | 1));
         assert!(commands.code(&host.inner, 2).is_none(), "a removed tree");
     }
 
