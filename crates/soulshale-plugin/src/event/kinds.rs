@@ -1286,7 +1286,10 @@ impl EventKind for CookieResponse {
 ///  (`PermissionsEvent`); the player got its
 ///  command tree again. Since 1.69 also when the permission provider announces that
 ///  any of them may have changed (`commands.permissions_changed`): the node is empty.
-///  Runs on the global owner.
+///  Since 1.72 also in this way when the player became an operator, is none any more or
+///  got another operator level, however that happened (commands, plugins, `ops.json`
+///  read again); the permission provider need not announce that. Once per tick and
+///  player for all announcements together. Runs on the global owner.
 #[derive(Debug)]
 pub enum PermissionsChanged {}
 
