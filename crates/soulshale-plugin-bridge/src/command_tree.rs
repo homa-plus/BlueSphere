@@ -307,14 +307,16 @@ mod tests {
                 tree("teleport", 1),
                 tree("time", 2),
                 tree("version", 3),
+                tree("stop", 4),
+                tree("op", 5),
             ];
             register(&mut dispatcher, &trees, CommandId::Plugin);
             let run = |line: &str| dispatcher.parse_command(line, &Op).map(|p| p.command).ok();
             let plugin = |number: u64| Some(CommandId::Plugin(number << 16 | 1));
-            for (number, name) in (0..).zip(["tp", "teleport", "time", "version"]) {
+            for (number, name) in (0..).zip(["tp", "teleport", "time", "version", "stop", "op"]) {
                 assert_eq!(run(&format!("{name} x")), plugin(number), "{name}");
             }
-            for line in ["tp 1 2 3", "teleport 1 2 3", "time set day"] {
+            for line in ["tp 1 2 3", "teleport 1 2 3", "time set day", "stop", "op x"] {
                 let vanilla = server.parse_command(line, &Op).expect("parses");
                 let moved = run(&format!("minecraft:{line}"));
                 assert_eq!(moved, Some(vanilla.command), "{line}");
@@ -350,8 +352,13 @@ mod tests {
             }
 
             // An entry of `commands.blocked` is meant for both.
-            soulshale_command_exec::block(&mut dispatcher, &["time".to_owned()]);
-            for line in ["time x", "minecraft:time set day"] {
+            soulshale_command_exec::block(&mut dispatcher, &["time".to_owned(), "stop".to_owned()]);
+            for line in [
+                "time x",
+                "minecraft:time set day",
+                "stop x",
+                "minecraft:stop",
+            ] {
                 assert!(dispatcher.parse_command(line, &Op).is_err(), "{line} runs");
             }
         }
