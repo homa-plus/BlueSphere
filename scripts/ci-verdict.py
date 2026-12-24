@@ -102,6 +102,9 @@ def main():
                 run = next((r for r in runs if r["head_sha"] == sha), None)
                 if run:
                     say(f"GitHub checks {sha[:9]}: {run['html_url']}")
+                elif told is None:
+                    get(f"commits/{sha}")  # an error for a commit that was never pushed
+                    told = ""
             if run:
                 # The state of the run first: a run that ended before its jobs were read is whole.
                 ended = get(f"actions/runs/{run['id']}")["status"] == "completed"
