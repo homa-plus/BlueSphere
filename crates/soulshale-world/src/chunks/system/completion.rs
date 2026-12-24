@@ -203,13 +203,17 @@ impl ChunkSystem {
             Ok(value) => value.unwrap_or_default(),
             Err(e) => return self.refuse(pos, "POI", &e, port),
         };
-        if result.is_none() && (entities.is_some() || poi.value.is_some()) {
+        // POI alone are no sign of lost terrain: they only repeat what the blocks say, and Vanilla
+        // writes them for chunks at the edge of its generation whose terrain it never saves (a
+        // bee nest on a neighbour's tree). The chunk is generated, and its POI are checked against
+        // its blocks when it goes live, both like Vanilla.
+        if result.is_none() && entities.is_some() {
             return self.refuse(
                 pos,
                 "terrain",
                 &io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "missing terrain with stored entities or POI",
+                    "missing terrain with stored entities",
                 ),
                 port,
             );

@@ -1,10 +1,13 @@
 //! A stored chunk from before 1.20 that is not upgraded inside a newer world: it is refused,
-//! never generated again and never saved over its record.
+//! never generated again and never saved over its record. So is one with stored entities but no
+//! terrain; one with only POI is generated.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use soulshale_base::ChunkPos;
+use soulshale_chunk::ProtoChunk;
 use soulshale_chunk::slots::{ChunkCodec, ChunkStatus, RecordMeta, TooOldRecord, WorldInfo};
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_storage::region::RegionFile;
@@ -64,17 +67,7 @@ fn refused(block: &str, old_chunks: OldChunks) {
     region.sync().expect("sync");
     drop(region);
 
-    let info = WorldInfo {
-        dimension: "minecraft:overworld".to_owned(),
-        dir: dir.clone(),
-        min_y: 0,
-        height: 16,
-        seed: 0,
-        has_sky_light: true,
-        biomes: Arc::from(["minecraft:plains".to_owned()]),
-        default_biome: 0,
-        air: 0,
-    };
+    let info = blank_world(&dir);
     let codec = Arc::new(KeepUnreadable::new(
         AnvilCodec::new(&info, Compression::Deflate).with_old_chunks(old_chunks),
         dir.join("unreadable"),
@@ -89,24 +82,7 @@ fn refused(block: &str, old_chunks: OldChunks) {
         "{error}"
     );
 
-    let io = IoPool::new(1).expect("io pool");
-    let store = RegionStore::new(
-        dir.clone(),
-        WorldFormat::Anvil,
-        StoreSettings {
-            sync: false,
-            ..StoreSettings::default()
-        },
-        io.clone(),
-    );
-    let slots = ChunkSlots {
-        store: Arc::new(store),
-        codec,
-        generator: Arc::new(Blank(info.clone())),
-        light: Arc::new(NoLight),
-        executor: Arc::new(InlineExecutor),
-    };
-    let mut chunks = Chunks::new(info, ChunkSettings::default(), slots);
+    let (mut chunks, io) = world_in(info, codec);
     let ticket = chunks.add_ticket(pos, FULL_LEVEL);
     let deadline = Instant::now() + Duration::from_secs(20);
     while !chunks.blocked_by_refusal(pos) {
@@ -179,4 +155,85 @@ fn refused(block: &str, old_chunks: OldChunks) {
         "a refused record is no unreadable one"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Vanilla writes POI of chunks at the edge of its generation whose terrain it never saves.
+#[test]
+fn a_chunk_with_only_poi_is_generated_and_one_with_entities_is_refused() {
+    soulshale_chunk::facts::install_vanilla(&[], &[], 1);
+    let dir = std::env::temp_dir().join(format!("soulshale-only-poi-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (only_poi, with_entities) = (ChunkPos::new(0, 0), ChunkPos::new(20, 0));
+    let info = blank_world(&dir);
+    let codec = Arc::new(AnvilCodec::new(&info, Compression::Deflate));
+    let mut chunk = ProtoChunk::empty(only_poi, &info);
+    let mut poi = Vec::new();
+    let sections = Compound::new().with("Sections", Compound::new());
+    soulshale_nbt::write::write_stored_compound(&sections, &mut poi).expect("nbt");
+    chunk.poi = Some(poi.into());
+    let poi = codec.encode_poi(&chunk).expect("poi").1;
+    let entities = codec
+        .encode_entities(&ProtoChunk::empty(with_entities, &info))
+        .expect("entities")
+        .1;
+    for (folder, pos, record) in [
+        ("poi", only_poi, poi),
+        ("entities", with_entities, entities),
+    ] {
+        std::fs::create_dir_all(dir.join(folder)).expect("dir");
+        let file = dir.join(folder).join("r.0.0.mca");
+        let mut region = RegionFile::open(&file, true).expect("open").expect("file");
+        region.write_record(pos, &record).expect("write");
+        region.sync().expect("sync");
+    }
+    let (mut chunks, io) = world_in(info, codec);
+    chunks.add_ticket(only_poi, FULL_LEVEL);
+    chunks.add_ticket(with_entities, FULL_LEVEL);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !chunks.is_loaded_full(only_poi) || !chunks.blocked_by_refusal(with_entities) {
+        assert!(Instant::now() < deadline, "not generated or not refused");
+        chunks.tick();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(!chunks.blocked_by_refusal(only_poi));
+    let stored = chunks.chunk(only_poi).expect("chunk").poi.is_some();
+    assert!(stored, "the stored POI go to the game");
+    drop(chunks);
+    io.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn blank_world(dir: &Path) -> WorldInfo {
+    WorldInfo {
+        dimension: "minecraft:overworld".to_owned(),
+        dir: dir.to_owned(),
+        min_y: 0,
+        height: 16,
+        seed: 0,
+        has_sky_light: true,
+        biomes: Arc::from(["minecraft:plains".to_owned()]),
+        default_biome: 0,
+        air: 0,
+    }
+}
+
+fn world_in(info: WorldInfo, codec: Arc<dyn ChunkCodec>) -> (Chunks, IoPool) {
+    let io = IoPool::new(1).expect("io pool");
+    let store = RegionStore::new(
+        info.dir.clone(),
+        WorldFormat::Anvil,
+        StoreSettings {
+            sync: false,
+            ..StoreSettings::default()
+        },
+        io.clone(),
+    );
+    let slots = ChunkSlots {
+        store: Arc::new(store),
+        codec,
+        generator: Arc::new(Blank(info.clone())),
+        light: Arc::new(NoLight),
+        executor: Arc::new(InlineExecutor),
+    };
+    (Chunks::new(info, ChunkSettings::default(), slots), io)
 }
