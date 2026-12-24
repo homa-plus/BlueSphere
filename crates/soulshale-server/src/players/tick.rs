@@ -1077,7 +1077,7 @@ fn player_events(
         *players = level.entities.lend_players();
         return;
     };
-    soulshale_game::gameplay_actions::player_chunks(hooks, HookWorld::of(level), uuid, chunks);
+    level.player_chunk_events(hooks, uuid, chunks);
     let prepared = level.entities.player(id).and_then(|p| {
         p.inventory
             .craft_prepared(level.game_data(), hooks, HookWorld::of(level), uuid)
