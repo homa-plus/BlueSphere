@@ -440,6 +440,8 @@ fn hostile_entities() -> Vec<Hostile> {
                         numbered(8_000, &|i| format!("p{i}=1"))
                     ))
                     .into_iter()
+                    // More are refused: the old text stays next to the new particle.
+                    .take(8)
                     .map(|particle| {
                         Tag::Compound(
                             Compound::new()
@@ -739,6 +741,22 @@ fn deepest_records(version: i32) {
             upgrade_deep(Entity, version, tag);
         }
     }
+    // Levels only a fix makes, of a text: JSON in a name, SNBT in a particle.
+    let json = format!("{}\"a\"{}", "{\"extra\":[".repeat(60), "]}".repeat(60));
+    let snbt = format!(
+        "item pig_spawn_egg{{EntityTag:{}{{id:pig}}{}}}",
+        "{id:pig,Passengers:[".repeat(250),
+        "]}".repeat(250)
+    );
+    for (field, text) in [("CustomName", json), ("Particle", snbt)] {
+        for around in [0, 30] {
+            let cloud = entity("minecraft:area_effect_cloud", field, text.as_str());
+            let tag = (0..around).fold(cloud, |tag, _| {
+                entity("minecraft:pig", "Passengers", list(tag))
+            });
+            upgrade_deep(Entity, version, tag);
+        }
+    }
 }
 
 /// The deepest record a reader takes may come out as deep, but not deeper.
@@ -787,6 +805,27 @@ fn the_largest_records_take_bounded_memory() {
             full("chest", "Items", r#"{id:"a",Count:1b}"#, 110_000 / share),
         ),
         (
+            "signs a fix copies",
+            Entity,
+            bytes(&c().with("id", "trident").with(
+                "Trident",
+                old_item(
+                    "chest",
+                    c().with(
+                        "BlockEntityTag",
+                        c().with("id", "chest").with(
+                            "Items",
+                            List(vec![
+                                snbt::parse(r#"{id:"oak_sign",Count:1b,tag:{BlockEntityTag:{}}}"#)
+                                    .unwrap();
+                                20_000 / share
+                            ]),
+                        ),
+                    ),
+                ),
+            )),
+        ),
+        (
             "signs",
             BlockEntity,
             full(
@@ -804,7 +843,7 @@ fn the_largest_records_take_bounded_memory() {
             nbt.len(),
             start.elapsed()
         );
-        assert!(memory < (512 << 20) / share, "{name}: {memory}");
+        assert!(memory < (240 << 20) / share, "{name}: {memory}");
     }
 }
 
@@ -858,9 +897,9 @@ fn copies_of_copies_are_limited() {
     // The largest that pass.
     for each in 4..40 {
         let (_, result, memory) = upgrade(each, 20_000);
-        assert!(memory < 128 << 20, "{each}: {memory} bytes");
+        assert!(memory < 32 << 20, "{each}: {memory} bytes");
         if result.is_err() {
-            assert!(each > 8, "{each}");
+            assert!(each > 5, "{each}");
             return;
         }
     }

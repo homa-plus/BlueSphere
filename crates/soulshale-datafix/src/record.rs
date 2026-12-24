@@ -22,9 +22,11 @@ use super::{
 
 /// The largest record in bytes.
 pub const MAX_NBT: usize = 1 << 21;
-/// What a record may take in memory (estimated like Vanilla's `NbtAccounter`), and what the
-/// copies some fixes leave behind may take on top of it.
+/// What a record may take in memory (estimated like Vanilla's `NbtAccounter`).
 const MAX_MEMORY: u64 = 32 << 20;
+/// What the copies some fixes leave behind may take on top of it, before the later fixes make
+/// more of them. Far above what a game has in the slots they are of.
+const MAX_COPIES: u64 = 8 << 20;
 
 /// What a record holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +48,8 @@ pub enum RecordError {
     Invalid(Cow<'static, str>),
     /// It, or what the fixes would make of it, is too large or nested too deep.
     Limit(&'static str),
+    /// The system starts no thread for a deep record now; nothing is wrong with the record.
+    Thread(String),
 }
 
 impl fmt::Display for RecordError {
@@ -58,6 +62,7 @@ impl fmt::Display for RecordError {
             ),
             Self::Invalid(why) => f.write_str(why),
             Self::Limit(what) => f.write_str(what),
+            Self::Thread(why) => write!(f, "no thread for a deeply nested record: {why}"),
         }
     }
 }
@@ -93,7 +98,7 @@ pub fn upgrade_record(
     std::thread::scope(|scope| {
         let upgraded = thread
             .spawn_scoped(scope, || upgrade(kind, data_version, nbt))
-            .map_err(|_| RecordError::Limit("no thread for a deeply nested record"))?;
+            .map_err(|e| RecordError::Thread(e.to_string()))?;
         upgraded.join().unwrap_or_else(|panic| resume_unwind(panic))
     })
 }
@@ -130,7 +135,7 @@ fn upgrade(kind: RecordKind, data_version: i32, nbt: &[u8]) -> Result<Cow<'_, [u
     {
         return Err(RecordError::Invalid("the item stack has no Count".into()));
     }
-    let mut left = MAX_MEMORY;
+    let mut left = MAX_COPIES;
     if !charge_copies(&record, [0; COPIED.len()], &mut left) {
         return Err(RecordError::Limit(
             "the record nests entities and items so that upgrading it takes too much memory",

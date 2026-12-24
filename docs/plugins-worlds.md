@@ -390,10 +390,12 @@ In other languages: `blocks.upgrade_state` (`soulshale.blocks` 1.18), `data.upgr
   a block does not exist.
 - **Errors**: `UNSUPPORTED` for a version outside the range or an unknown kind, `INVALID_ARGUMENT`
   for data that is not what it should be (no NBT, no `id`, an item stack from before 1.20.5
-  without `Count`, a text that is no block state), `LIMIT` for a record that is too large. Keep the
+  without `Count`, a text that is no block state), `LIMIT` for a record that is too large, `ERROR`
+  when the system starts no thread for a deeply nested record (try again later). Keep the
   original on every error, and whenever something is missing from the result.
-- **Limits**: a record has at most 2 MiB, takes at most 32 MiB in memory and is nested at most 512
-  levels deep; the result may be larger than 2 MiB, but not deeper.
+- **Limits**: a record has at most 2 MiB, takes at most 32 MiB in memory when it is read and is
+  nested at most 512 levels deep; the result may be larger than 2 MiB, but not deeper. The upgrade
+  itself needs more memory than that, see **Time and memory**.
 - **Save the text of a block state, never its number**: a `BlockState` is valid until the server
   stops.
 - **Newer data** is refused. A plugin may pass the server's version for it instead: then nothing
@@ -401,7 +403,7 @@ In other languages: `blocks.upgrade_state` (`soulshale.blocks` 1.18), `data.upgr
 - **What a single record cannot know**: some fixes of 1.13 look at the block and its block entity
   together. The colour of a 1.12 bed is in its block entity, so its state gives a red bed; a
   trapped chest from before 1.13.1 has the id of a normal one.
-- **Time**: tens of microseconds for a common record, but one to two seconds and 200 MiB of memory
+- **Time and memory**: tens of microseconds for a common record, but one to two seconds and 200 MiB of memory
   for the worst one within the limits, several seconds on a slow or busy machine. A few small
   records are fine in a callback; whatever comes from players or in bulk belongs into
   `scheduler::run_async`. A WebAssembly plugin's record and result count towards its memory limit

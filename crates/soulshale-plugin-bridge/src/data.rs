@@ -194,6 +194,7 @@ pub(crate) fn record_error(error: &RecordError) -> Error {
         RecordError::Version(_) => status::UNSUPPORTED,
         RecordError::Invalid(_) => status::INVALID_ARGUMENT,
         RecordError::Limit(_) => status::LIMIT,
+        RecordError::Thread(_) => status::ERROR,
     };
     Error::new(code, error.to_string())
 }

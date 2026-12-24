@@ -138,7 +138,8 @@ pub fn item_type(item: Key) -> Result<abi::data::ItemTypeInfo> {
 /// Data of an unknown block, item or field, e.g. of a mod, comes back unchanged and without an
 /// error. On an error keep the original data: `Unsupported` for a version the server cannot
 /// upgrade (also a newer one), `InvalidArgument` for data that is not what it should be,
-/// `Limit` for a record that is too large or nested too deep.
+/// `Limit` for a record that is too large or nested too deep, `Other` when the system starts no
+/// thread for a deep one now.
 ///
 /// Every function works on any thread. Upgrade at most a few small records in a callback;
 /// whatever comes from players or in bulk belongs into

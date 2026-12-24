@@ -63,7 +63,7 @@ as the records of a chunk, but may come from a player, so more is checked:
   instead, and moves a nested value rather than copying it on every level.
 - Vanilla leaves some old fields next to the new ones (`Trident`, `ArmorItems`, ...). Nested in each
   other they multiply what is in them; `COPIED` in `record.rs` lists them, and a record whose copies
-  would take more than 32 MiB is refused before any fix runs. **A new fix that leaves a copy
+  would take more than 8 MiB is refused before any fix runs. **A new fix that leaves a copy
   behind belongs into that list.**
 
 `tests/records.rs` holds a hostile record for each of these, the fuzz target `record_upgrade` looks
