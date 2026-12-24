@@ -145,6 +145,10 @@ version shows its section.
   [Removing chosen chunks](docs/plugins-worlds.md#removing-chosen-chunks).
 - Undoing a trim puts each chunk back once. Before, undoing the same trim again after the chunk was
   removed a second time brought back what players had taken out of it.
+- `/trim confirm` works again. It stopped the server for a minute and then said that the world is not
+  loaded. The trim plugin itself needs no update.
+- A crash during a trim can no longer bring old chunks back later: what is still in the world leaves
+  the undo store when the world opens.
 - Plugins read, spawn and remove many entities with all their data in one call
   (`World::read_entity_list`, `spawn_entity_list`, `remove_entity_list`, plugin ABI
   `soulshale.entities` 1.30), for world editors, schematics and rollbacks. Riders, leashes and the

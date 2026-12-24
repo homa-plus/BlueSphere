@@ -276,15 +276,20 @@ fn same_format(run: &RunDir, now: WorldFormat) -> Result<()> {
 }
 
 impl TrimPorts for Frame {
+    /// Not from the world's owner: `/trim confirm` of the trim plugin asks on it, and would wait
+    /// for itself.
     fn world(&self, world: WorldId) -> Result<TrimWorld> {
-        let (_, facts) = self.trim_target(world)?;
+        let format = self.operator.trim.format(world)?;
+        let distances = self.global.world.dimensions.distances(world);
+        let (view_distance, _) =
+            distances.ok_or_else(|| Error::not_found("the world is not loaded"))?;
         Ok(TrimWorld {
             size: soulshale_abi::size_of::<TrimWorld>(),
-            format: match self.operator.trim.format(world)? {
+            format: match format {
                 WorldFormat::Anvil => trim_format::ANVIL,
                 WorldFormat::Soulshale => trim_format::SOULSHALE,
             },
-            view_distance: facts.view_distance,
+            view_distance: i32::from(view_distance),
             plugin_generator: u32::from(!self.trim_generator(world).is_empty()),
             backups: u32::from(self.operator.trim.backups.load(Ordering::Relaxed)),
             free_bytes: free_space(&self.trim_root())

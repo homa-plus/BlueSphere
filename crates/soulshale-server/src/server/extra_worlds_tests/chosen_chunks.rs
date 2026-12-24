@@ -293,6 +293,23 @@ fn a_menu_over_a_removed_chest_closes() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// The trim plugin's `/trim confirm` asks for the facts and the trims on the thread that owns the
+/// world, while nothing ticks: they come at once.
+#[test]
+fn the_owner_gets_the_facts_at_once() {
+    let (dir, server) = start("chosen-facts", "");
+    let since = Instant::now();
+    let facts = TrimPorts::world(&**server.frame(), HOME).unwrap();
+    assert_eq!(facts.view_distance, 2);
+    assert_eq!(
+        server.frame().runs(EDITOR, HOME).unwrap(),
+        <[&str; 0]>::default()
+    );
+    assert!(since.elapsed() < std::time::Duration::from_secs(10));
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Two plugins with trims in one world: neither sees, reads, deletes or restores the other's,
 /// and `run.json` keeps its owner. A trim of an older server, which names none, is everybody's.
 #[test]
