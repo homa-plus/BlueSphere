@@ -539,7 +539,7 @@ impl Tasks {
         }
         let tick = inner.tick.load(Ordering::Acquire);
         for task in self.take_due(Queue::GlobalBetween, u64::MAX) {
-            let ran = run_with(inner, &task, task.run, None);
+            let ran = run_global_task(inner, &task, worlds);
             self.finish(inner, task, Queue::GlobalBetween, tick, ran);
         }
         let due = self.take_due(Queue::ExclusiveBetween, u64::MAX);
@@ -659,8 +659,8 @@ impl Tasks {
         drop_task(inner, task);
     }
 
-    /// Runs the due global tasks (without worlds), then the due exclusive ones, with every
-    /// world lent before the first of those runs; then finds the worlds of the entity tasks
+    /// Runs the due global tasks (without borrowing worlds for them), then the due exclusive ones,
+    /// with every world lent before the first of those runs; then finds the worlds of the entity tasks
     /// that wait for theirs.
     pub(crate) fn run_global(&self, inner: &Inner, tick: u64, worlds: &mut dyn GlobalWorlds) {
         let turn = self.now(inner, Queue::Global);
@@ -675,7 +675,7 @@ impl Tasks {
                 }
                 continue;
             }
-            let ran = run_with(inner, &task, task.run, None);
+            let ran = run_global_task(inner, &task, worlds);
             self.finish(inner, task, Queue::Global, turn, ran);
         }
         self.report_slow(false);
@@ -989,6 +989,14 @@ fn run_with(
     };
     let mut ctx = CallCtx::new(world, &plugin);
     call_task(&plugin, task, f, &mut ctx)
+}
+
+/// Runs a task of the global owner. Its thread may have worlds all the same (dimensions that tick
+/// one after another, the joint input phase): they are open for the task's calls.
+fn run_global_task(inner: &Inner, task: &Task, worlds: &mut dyn GlobalWorlds) -> Status {
+    let mut ran = status::NOT_FOUND;
+    worlds.open(&mut || ran = run_with(inner, task, task.run, None));
+    ran
 }
 
 /// Calls one of a task's functions with a context.

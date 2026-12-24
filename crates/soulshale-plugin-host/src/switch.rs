@@ -138,12 +138,13 @@ impl Plugin {
 
     /// The plugin's `disable` on the global owner, also of a plugin that takes no calls.
     pub(crate) fn call_disable(&self, worlds: &mut dyn GlobalWorlds) {
-        let mut ctx = context::CallCtx::lifecycle(worlds, self);
-        self.call_always("disable", || {
-            context::open_call(&mut ctx, |raw| {
-                // SAFETY: validated entry; the context lives for the call.
-                unsafe { (self.info.disable)(raw) }
-            })
+        context::CallCtx::lifecycle(worlds, self, &mut |ctx| {
+            self.call_always("disable", || {
+                context::open_call(ctx, |raw| {
+                    // SAFETY: validated entry; the context lives for the call.
+                    unsafe { (self.info.disable)(raw) }
+                })
+            });
         });
     }
 }
@@ -152,16 +153,15 @@ impl Inner {
     /// The plugin's `enable` on the global owner; tells the console and the other plugins when
     /// it succeeded.
     pub(crate) fn call_enable(&self, plugin: &Plugin, worlds: &mut dyn GlobalWorlds) -> Status {
-        // On the heap: a plugin that keeps the pointer past `enable` never finds a later
-        // callback's context (on the stack) at its address.
-        let mut ctx = Box::new(context::CallCtx::lifecycle(worlds, plugin));
-        let result = plugin.call("enable", || {
-            context::open_call(&mut ctx, |raw| {
-                // SAFETY: validated entry; the context lives for the call.
-                unsafe { (plugin.info.enable)(raw) }
-            })
+        let mut result = status::NOT_FOUND;
+        context::CallCtx::lifecycle(worlds, plugin, &mut |ctx| {
+            result = plugin.call("enable", || {
+                context::open_call(ctx, |raw| {
+                    // SAFETY: validated entry; the context lives for the call.
+                    unsafe { (plugin.info.enable)(raw) }
+                })
+            });
         });
-        drop(ctx);
         if result == status::OK {
             log::info!(
                 "{} plugin {} {}",
