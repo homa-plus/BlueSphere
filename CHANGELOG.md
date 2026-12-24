@@ -562,6 +562,10 @@ version shows its section.
   (`CrafterCraftEvent`), also when it sets a result there: nothing comes out, and what is left in the
   crafter stays. Before, ingredients the plugin dropped were there beside the result, as on Paper.
   Moved ingredients, a changed result and added items work as before.
+- Plugins hear of what a crafter puts into a container in front of it (`InventoryMoveItemEvent`,
+  `event::InventoryMoveItem`), once per stack, and can cancel or change it as on Paper: cancelled,
+  it drops. If a plugin takes the ingredients out in that event, nothing is crafted. The event also
+  says whether the source pushes the item or a hopper pulls it (plugin ABI `soulshale.events` 1.72).
 - When a plugin puts the items a hopper or hopper minecart is about to pick up into it itself, none is
   lost if several lie there.
 - A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone

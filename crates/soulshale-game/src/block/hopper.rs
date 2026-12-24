@@ -240,7 +240,7 @@ fn eject_items(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
             continue;
         }
         let writes = level.plugin_writes();
-        let Some(moved) = move_event(level, source, target, &stack, None) else {
+        let Some(moved) = move_event(level, source, target, &stack, None, true) else {
             return false;
         };
         if !unchanged_by_plugins(level, writes, (source, slot, &stack), target) {
@@ -287,18 +287,32 @@ fn give_back(
 /// Asks plugins about a hopper (or the hopper minecart `minecart`) moving one item of `stack`
 /// from `from` into `to` (`INVENTORY_MOVE_ITEM`, Bukkit's `InventoryMoveItemEvent`): the stack
 /// to put into `to`, which the handlers may change, or `None` when they cancelled the move.
-/// Droppers ask it as well. The level is lent writable to the handlers: the caller checks
-/// [`unchanged_by_plugins`] before it goes on.
+/// Droppers ask it as well. `pushes`: `from` moves it, not `to`. The level is lent writable to
+/// the handlers: the caller checks [`unchanged_by_plugins`] before it goes on.
 pub(super) fn move_event(
     level: &mut Level,
     from: ContainerRef,
     to: ContainerRef,
     stack: &ItemStack,
     minecart: Option<soulshale_world::entity::EntityId>,
+    pushes: bool,
 ) -> Option<ItemStack> {
-    let one = stack.with_count(1);
+    let (moved, cancelled) = ask_move(level, from, to, stack.with_count(1), minecart, pushes);
+    (!cancelled).then_some(moved)
+}
+
+/// [`move_event`] about the whole stack `moved`: what the handlers left of it, and whether they
+/// cancelled the move.
+pub(super) fn ask_move(
+    level: &mut Level,
+    from: ContainerRef,
+    to: ContainerRef,
+    moved: ItemStack,
+    minecart: Option<soulshale_world::entity::EntityId>,
+    pushes: bool,
+) -> (ItemStack, bool) {
     let Some(hooks) = level.hooks_for(EventKind::InventoryMoveItem) else {
-        return Some(one);
+        return (moved, false);
     };
     let at = |c: ContainerRef| match c {
         ContainerRef::Block(p) | ContainerRef::Double(p, _) | ContainerRef::Composter(p, _) => {
@@ -316,15 +330,13 @@ pub(super) fn move_event(
         entity: minecart
             .and_then(|id| level.entities.store.get(id))
             .map_or(0, |e| e.uuid()),
-        item: crate::hooks::item_snbt(&one),
+        item: crate::hooks::item_snbt(&moved),
+        value: i64::from(pushes),
         ..crate::hooks::Event::new(EventKind::InventoryMoveItem)
     };
     hooks.event_level(&mut crate::hooks::LentLevel::of(level), &mut ev);
-    if ev.cancelled {
-        return None;
-    }
     let changed = ev.item_out.as_deref().and_then(crate::hooks::parse_item);
-    Some(changed.unwrap_or(one))
+    (changed.unwrap_or(moved), ev.cancelled)
 }
 
 /// After [`move_event`]: whether the move may go on with what it read before the event.
@@ -431,7 +443,7 @@ fn suck(level: &mut Level, me: ContainerRef, point: Vec3, grid_aligned: bool) ->
                 _ => None,
             };
             let writes = level.plugin_writes();
-            let Some(moved) = move_event(level, source, me, &stack, minecart) else {
+            let Some(moved) = move_event(level, source, me, &stack, minecart, false) else {
                 return false;
             };
             if !unchanged_by_plugins(level, writes, (source, slot, &stack), me) {

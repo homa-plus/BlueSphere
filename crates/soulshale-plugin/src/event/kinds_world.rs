@@ -102,7 +102,8 @@ impl EventKind for FurnaceExtract {
     type Event<'a> = FurnaceExtractEvent<'a>;
 }
 
-///  A hopper or hopper minecart moves an item (`ItemMoveEvent`); cancellable.
+///  A hopper, hopper minecart or dropper moves an item, since 1.72 also a crafter what it
+///  crafted (`ItemMoveEvent`); cancellable.
 #[derive(Debug)]
 pub enum InventoryMoveItem {}
 
