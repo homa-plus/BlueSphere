@@ -224,6 +224,9 @@ decl! {
             /// Since 1.70. Its state; what it was for a bed or respawn anchor, which is gone.
             /// [`block_state::NONE`] without a block or when unknown.
             pub source_state: BlockState,
+            /// Since 1.72. The type of `direct`, which can be gone, as an end crystal is;
+            /// [`key::NONE`] for none.
+            pub direct_kind: Key,
         }
         /// `ENTITY_DEATH`.
         pub struct EntityDeathEvent {

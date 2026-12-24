@@ -140,6 +140,12 @@ impl<'a> EntityDamageEvent<'a> {
     pub fn source_state(&self) -> abi::BlockState {
         self.raw.source_state
     }
+
+    ///  Since 1.72. The type of `direct`, which can be gone, as an end crystal is;
+    ///  `key::NONE` for none.
+    pub fn direct_kind(&self) -> abi::Key {
+        self.raw.direct_kind
+    }
 }
 
 ///  `ENTITY_DEATH`.

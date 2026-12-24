@@ -61,7 +61,7 @@ pub struct TakenPlayer {
 impl Entities {
     /// The UUID and type of an entity that deals damage: one of the level, or the source of the
     /// explosion whose damage waits, also when it is gone.
-    pub(crate) fn damager_ident(
+    pub fn damager_ident(
         &self,
         id: EntityId,
     ) -> Option<(u128, soulshale_data::entity::EntityTypeId)> {

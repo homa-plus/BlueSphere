@@ -128,7 +128,7 @@ fn damage_event(
     let (uuid, name) = (e.uuid(), e.kind().name());
     let entities = (
         ents.damager(source.cause),
-        ents.damager(source.event_direct()),
+        source.event_direct().and_then(|e| ents.damager_ident(e)),
     );
     let level = world.read().level;
     let by = crate::hooks::DamagedBy::of(source, entities, |at| level.map(|l| l.block(at)));
@@ -274,7 +274,7 @@ pub fn hurt(
     let attackers = if player::wants_attackers(env.hooks) {
         (
             ents.damager(source.cause),
-            ents.damager(source.event_direct()),
+            source.event_direct().and_then(|e| ents.damager_ident(e)),
         )
     } else {
         (None, None)

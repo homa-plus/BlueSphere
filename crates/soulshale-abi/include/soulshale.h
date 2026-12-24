@@ -3548,6 +3548,11 @@ struct SoulEntityDamageEvent {
      * `block_state::NONE` without a block or when unknown.
      */
     SoulBlockState source_state;
+    /**
+     * Since 1.72. The type of `direct`, which can be gone, as an end crystal is;
+     * `key::NONE` for none.
+     */
+    SoulKey direct_kind;
 };
 
 /**

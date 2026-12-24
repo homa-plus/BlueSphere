@@ -999,7 +999,7 @@ struct PickItemEvent size=96 align=8
   include_data: Bool @80
   target_slot: i32 @84
   source_slot: i32 @88
-struct EntityDamageEvent size=136 align=8
+struct EntityDamageEvent size=144 align=8
   header: EventHeader @0
   world: WorldHandle @12
   entity: Uuid @24
@@ -1018,6 +1018,7 @@ struct EntityDamageEvent size=136 align=8
   has_source: Bool @116
   source: BlockPos @120
   source_state: BlockState @132
+  direct_kind: Key @136
 struct EntityDeathEvent size=64 align=8
   header: EventHeader @0
   world: WorldHandle @12

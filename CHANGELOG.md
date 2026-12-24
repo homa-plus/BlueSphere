@@ -319,6 +319,10 @@ version shows its section.
   plugin cancels keeps its leaves, and mud above dripstone asks the form event before it turns to clay.
 - The bolt of a skeleton trap that springs asks the lightning event, with the cause `TRAP`. The
   strike of a thunderstorm that brings the trap horse now has the cause `WEATHER`, as on Paper.
+- The damage event names the type of the entity that hit (`direct_kind`), also of an end crystal that is
+  gone when its explosion hurts.
+- Fireballs, wither skulls and wind charges turn towards their flight like in Vanilla. Their pitch was
+  wrong on the server and in plugin events.
 - The event of a blooming sculk catalyst names the block where the charge starts (`start`).
 - The drops of an explosion a plugin makes follow the entity it names as the source, as on Paper: without
   one every block drops, with TNT the rule for TNT counts, with any other the rule for mobs.
