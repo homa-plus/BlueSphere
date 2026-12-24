@@ -14,7 +14,9 @@ use super::{
     SLOW_READ, Subject, WAITED_READ_LEVEL, on_owner, on_owner_or_queue, read_inventory_on_owner,
     read_on_owner,
 };
-use crate::api::write_behind::{self, QueuedWrite, WriteBehind, keep::CallArgs};
+use crate::api::write_behind::{
+    self, Aspect, QueuedWrite, Seen, WriteBehind, keep::CallArgs, overlay,
+};
 use crate::api::{self, Caller, Error, Owned, Result, World};
 use crate::context::CallCtx;
 use crate::lockcheck::CheckedMutex;
@@ -624,13 +626,23 @@ fn a_world_waiting_for_the_lock_queues_writes_and_counts_what_it_cannot_serve() 
         // hanging in the scope's join.
         let release = Free(&free, waker_of_b.recv().expect("waker"));
         let mut ctx = CallCtx::new(None, &plugin);
-        let block = Subject::Block(OTHER, BlockPos { x: 1, y: 2, z: 3 });
+        let pos = BlockPos { x: 1, y: 2, z: 3 };
+        let block = Subject::Block(OTHER, pos);
         let queued = on_owner_or_queue(&mut ctx, &block, port_write, |_, _| {
             let write: QueuedWrite = Box::new(|_| Ok(()));
-            Ok(((), (None, Vec::new(), write)))
+            let seen = vec![(Aspect::block(pos), Seen::Block(7))];
+            Ok(((), (None, seen, write)))
         });
         assert!(queued.is_ok());
         assert!(behind.is_pending());
+        // Its next read of that world has the write.
+        let mut state = None;
+        let read = read_on_owner(&mut ctx, &block, |w| {
+            state = overlay::block(w, OTHER, pos).transpose()?;
+            Ok(())
+        });
+        assert!(read.is_ok());
+        assert_eq!(state, Some(7));
         // The owner leaves the lend of its view and is back in its wait for the lock: a request
         // it saw while still lending would be declined as a wait cycle instead.
         let seen = checks.load(Ordering::Acquire);

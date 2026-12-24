@@ -38,6 +38,14 @@ impl Handover for Services {
         f: &mut dyn FnMut(&mut dyn World, bool),
     ) -> Result<(), Refused> {
         let slot = self.slot(index).ok_or(Refused::Closed)?;
+        // A world lent whole keeps no queue: the writes that wait there apply before the call,
+        // which else read what they change as it was, and its own write made them come too late.
+        let f = &mut |world: &mut dyn World, lent_whole: bool| {
+            if lent_whole && slot.writes.is_pending() {
+                slot.writes.apply(world, true, None);
+            }
+            f(world, lent_whole);
+        };
         if let Some(frame) = self.frame.upgrade() {
             // Sequential dimensions: a world that waits for its turn while this thread ticks
             // another one is this thread's to use at once, held whole for the call.
