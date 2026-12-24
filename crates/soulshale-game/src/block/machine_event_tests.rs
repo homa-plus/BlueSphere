@@ -324,7 +324,7 @@ fn a_crafter_asks_before_its_result_goes_into_a_container() {
 
 #[test]
 fn a_composter_takes_one_item_of_what_a_crafter_ejects() {
-    use soulshale_block::{PosExt, StateExt};
+    use soulshale_block::PosExt;
     use soulshale_data::block::property::{LEVEL, ORIENTATION};
     use soulshale_data::block::values::FrontAndTop;
     let mut level = level(blocks::CRAFTER, On(EventKind::InventoryMoveItem, |_, _| {}));
