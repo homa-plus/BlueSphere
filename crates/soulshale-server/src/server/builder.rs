@@ -6,6 +6,7 @@ use soulshale_datapack::LoadedPacks;
 
 mod level_setup;
 mod setup;
+pub(super) use setup::command_tree;
 use setup::{MemoryHooks, load_config, log_slot, start_compute};
 
 /// Configures and starts a server. Slots are filled here before startup; whatever is not
@@ -885,22 +886,6 @@ struct GlobalParts<'a> {
     host: &'a crate::Host,
     level_setup: &'a crate::level::LevelSetup,
     spawn_table: Option<&'a Arc<soulshale_game::mob::SpawnTable>>,
-}
-
-/// The commands of the server and its plugins, without what `blocked` lists.
-pub(super) fn command_tree(
-    config: &soulshale_config::Config,
-    plugins: &[soulshale_plugin_host::CommandTree],
-    blocked: &[String],
-) -> crate::commands::CommandDispatcher {
-    let mut commands = crate::commands::build_dispatcher(command_limits(config), config);
-    crate::plugins::command_tree::register(
-        &mut commands,
-        plugins,
-        soulshale_command_exec::syntax::CommandId::Plugin,
-    );
-    crate::commands::block(&mut commands, blocked);
-    commands
 }
 
 /// The shared random sequences of the worlds and `/random`.
