@@ -3,8 +3,8 @@
 use soulshale_abi::advancements::ToastSpec;
 use soulshale_abi::client::server_link;
 use soulshale_abi::players::{
-    ChatSpec, ClientInfo, ParticleSpec, PlayerInfo, PlayerPosition, PlayerState, ResourcePackSpec,
-    SoundSpec, TitleSpec,
+    ChatSpec, ClientInfo, ClientMod, ParticleSpec, PlayerInfo, PlayerPosition, PlayerState,
+    ResourcePackSpec, SoundSpec, TitleSpec,
 };
 use soulshale_abi::{self as abi, Location, Uuid, Vec3};
 
@@ -77,6 +77,12 @@ impl Player {
     /// The hand currently using an item (one of `hand`), or none while idle.
     pub fn item_use_hand(&self) -> Result<Option<u32>> {
         raw::players::item_use_hand(self.0).map(|hand| u32::try_from(hand).ok())
+    }
+
+    /// The mods its client says it has (`minecraft:mod_list`), by id with their properties (each
+    /// copied out by `f`); `NOT_FOUND` when it sent no list.
+    pub fn client_mods(&self, mut f: impl FnMut(&ClientMod)) -> Result<()> {
+        raw::players::client_mods(self.0, &mut |m| f(m))
     }
 
     /// Its client: edition, protocol, version, brand, address (copied out).

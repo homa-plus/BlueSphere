@@ -683,6 +683,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-datafix"
+version = "0.1.0-beta.38"
+dependencies = [
+ "serde_json",
+ "soulshale-data",
+ "soulshale-nbt",
+ "soulshale-platform",
+]
+
+[[package]]
 name = "soulshale-datagen"
 version = "0.1.0-beta.38"
 dependencies = [
@@ -700,6 +710,8 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "serde_json",
+ "soulshale-data",
+ "soulshale-datafix",
  "soulshale-multiversion",
  "soulshale-nbt",
  "soulshale-protocol",

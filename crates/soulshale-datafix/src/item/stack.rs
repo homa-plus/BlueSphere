@@ -1,5 +1,7 @@
 //! Upgrade of one item stack: legacy tag fields become data components.
 
+use std::collections::{HashMap, HashSet};
+
 use super::super::{
     bool_or, double_or, dye_color, empty, get_str, id_of, int_or, list_of, number, tag_eq, text,
 };
@@ -133,14 +135,15 @@ impl Stack {
         }
         if self.is("minecraft:filled_map") {
             self.move_to("map", "minecraft:map_id");
-            let mut decorations = Compound::new();
+            let mut decorations = Vec::new();
+            let mut seen = HashSet::new();
             if let Some(Tag::List(list)) = self.tag.remove("Decorations") {
                 for decoration in &list.0 {
                     let Tag::Compound(decoration) = decoration else {
                         continue;
                     };
-                    let id = get_str(decoration, "id").unwrap_or("").to_owned();
-                    if decorations.get(&id).is_some() {
+                    let id = get_str(decoration, "id").unwrap_or("");
+                    if !seen.insert(id) {
                         continue;
                     }
                     let mut value = Compound::new();
@@ -148,11 +151,14 @@ impl Stack {
                     value.insert("x", double_or(decoration.get("x"), 0.0));
                     value.insert("z", double_or(decoration.get("z"), 0.0));
                     value.insert("rotation", double_or(decoration.get("rot"), 0.0) as f32);
-                    decorations.insert(id, value);
+                    decorations.push((id.to_owned(), Tag::Compound(value)));
                 }
             }
             if !decorations.is_empty() {
-                self.set("minecraft:map_decorations", decorations);
+                self.set(
+                    "minecraft:map_decorations",
+                    Compound::from_unique(decorations),
+                );
             }
         }
         if matches!(
@@ -360,8 +366,7 @@ impl Stack {
 
     fn enchantments(&mut self, key: &str, component: &str, hide: bool) {
         let raw = self.tag.remove(key);
-        let mut levels = Compound::new();
-        let mut any = false;
+        let mut levels = Vec::new();
         for entry in raw
             .as_ref()
             .and_then(|t| match t {
@@ -380,13 +385,13 @@ impl Stack {
             };
             let level = (level as i32).clamp(0, 255);
             if level > 0 {
-                levels.insert(id, level);
-                any = true;
+                levels.push((id.to_owned(), Tag::Int(level)));
             }
         }
+        let any = !levels.is_empty();
         if any || hide {
             let mut value = Compound::new();
-            value.insert("levels", levels);
+            value.insert("levels", Compound::from_entries(levels));
             if hide {
                 value.insert("show_in_tooltip", false);
             }
@@ -491,6 +496,8 @@ impl Stack {
             Some(Tag::Compound(map)) => map,
             _ => Compound::new(),
         };
+        // The last value of a name wins, as in a lookup.
+        let filtered: HashMap<&str, &Tag> = filtered.iter().collect();
         if pages.is_empty() {
             return None;
         }
@@ -498,7 +505,10 @@ impl Stack {
             .into_iter()
             .enumerate()
             .map(|(i, page)| {
-                let filtered = get_str(&filtered, &i.to_string()).map(str::to_owned);
+                let filtered = filtered
+                    .get(i.to_string().as_str())
+                    .and_then(|page| page.as_str())
+                    .map(str::to_owned);
                 Tag::Compound(filtered_text(page, filtered))
             })
             .collect();

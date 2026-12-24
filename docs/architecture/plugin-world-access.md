@@ -143,6 +143,14 @@ flowchart TD
   Events fired by the applied writes fire there, on the owner, as their own events. Writes the
   handlers of those events queue apply in the same apply point, at most 64 rounds; the rest is
   dropped with an error line.
+- **The acting player's slots.** An event of a packet may lend the inventory of the player whose
+  packet it is read-only, and the next one of the same packet writable. The game reads what the
+  player holds right after such an event, so a write there cannot wait behind an older one, as a
+  write to a chest does. Instead the older ones apply first: before the handlers of an event that
+  lends the inventory writable run, and after each of their writes, whose own events may have queued
+  some (`Owned::apply_waiting`, `WriteBehind::apply_to_player`; one relaxed load while nothing
+  waits). Handlers then read and write what is there. A write that this event cannot make (a mob's
+  spawn) stays queued with all after it, except the ones to the slots of this player.
 - **Subjects that leave.** Writes that wait apply before their subject leaves the world with a copy
   of its data: before a player is saved at its quit (`WorldPlayers::leave_end`), and before a
   player or entity goes to another world (`ServerWorld::apply_waiting_writes`,
@@ -335,6 +343,17 @@ flowchart TD
   whole world, and so do the points after chunk work (light, chunk sending) and after entity
   tracking. Saving has no safe point: an entity moved between two chunk captures could be
   written twice. Between ticks the slot wakes its owner with a world task.
+- **Turns.** An owner lends its world for one millisecond at most, then goes on itself, however
+  many threads ask again at once (plugin threads that read blocks without a pause;
+  `soulshale-handover`, module `turn`). A single call is never cut short; a lease between calls
+  ends then too. Between ticks the requests left wake the owner again, once for all of them, so the
+  next tick or the stop comes in between. Inside a tick the callers a safe point served rest for
+  nine times as long as they had the world, so they get a tenth of the tick at most. For callers
+  others wait for (threads that own worlds, the server's thread, chunk jobs, holders of a plugin's
+  lock another thread waits for) it is as long as they had it. A caller not served yet in that time
+  gets its call at the next safe point. In an owner's waits a turn is as long and nobody rests: the
+  wait looks at its own condition after it. A host call that waits for its open worlds goes before
+  the threads that take them.
 - **Chunk loads that wait.** While a synchronous chunk load of the level waits for its chunk
   jobs, it lends the level as the view of its step (`GameHooks::while_loading`,
   `Slot::hold_for_generators`) to generator code only: generators, populators, structure events

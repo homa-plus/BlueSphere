@@ -552,7 +552,7 @@ pub fn java_binary(plugins: &Path) -> Option<PathBuf> {
 fn configured_java_home_path(layer: &Path) -> Option<PathBuf> {
     fs::read_to_string(layer.join("config.toml"))
         .ok()
-        .and_then(|text| text.parse::<soulshale_config::toml::Table>().ok())
+        .and_then(|text| soulshale_config::parse_toml(&text).ok())
         .and_then(|table| {
             table
                 .get("jvm")?

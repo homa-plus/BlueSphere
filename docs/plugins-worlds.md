@@ -494,6 +494,56 @@ first, then rotated clockwise as seen from above. It works on any thread and nee
 `BlockState::NONE` stays as it is; an unknown state is an error and nothing is written. Only the
 states turn: move the positions, block entity data (such as a jigsaw's) and entities yourself.
 
+## Data of older versions
+
+What a plugin saves itself (schematics, kits, shops, an undo history) is not upgraded with the
+world. Save the server's data version with it (`DataVersion::current()`), and on reading let the
+server bring the data to its version: the fixes are the ones worlds get.
+
+```rust
+let saved = DataVersion(file.data_version);            // e.g. 2586, Minecraft 1.16.5
+let state = saved.block_state("minecraft:grass_path")?; // Some(dirt_path); None: block is gone
+let biome = saved.biome("minecraft:mountains")?;       // minecraft:windswept_hills
+let chest = saved.block_entity(&nbt)?;                 // binary NBT with its `id`
+let zombie = saved.entity(&nbt)?;                      // with its passengers
+let stack = saved.item(&nbt)?;                         // an ItemStack
+```
+
+In other languages: `blocks.upgrade_state` (`soulshale.blocks` 1.18), `data.upgrade_nbt` and
+`data.upgrade_biome` (`soulshale.data` 1.9). They work on any thread, also in `load`; only the
+`ItemStack` of `item` needs the running server.
+
+- **Versions**: from 1.12 (data version 1139) to the server's. Numeric block and item ids (1.12
+  schematics) are not covered; block states have the names 1.12 gave them
+  (`minecraft:stone[variant=granite]`).
+- **Data of the server's own version** goes through the same checks and comes back as it was, so
+  call these functions for every file and you find a mistake before the next Minecraft update does.
+- **Success** means that every fix the server knows was applied, not that it knows the content.
+  Block entities, items and fields of mods come back unchanged. Only `block_state` tells that
+  a block does not exist.
+- **Errors**: `UNSUPPORTED` for a version outside the range or an unknown kind, `INVALID_ARGUMENT`
+  for data that is not what it should be (no NBT, no `id`, an item stack from before 1.20.5
+  without `Count`, a text that is no block state), `LIMIT` for a record that is too large, `ERROR`
+  when the system starts no thread for a deeply nested record (try again later). Keep the
+  original on every error, and whenever something is missing from the result.
+- **Limits**: a record has at most 2 MiB, takes at most 32 MiB in memory when it is read and is
+  nested at most 512 levels deep; the result may be larger than 2 MiB, but not deeper. The upgrade
+  itself needs more memory than that, see **Time and memory**.
+- **Save the text of a block state, never its number**: a `BlockState` is valid until the server
+  stops.
+- **Newer data** is refused. A plugin may pass the server's version for it instead: then nothing
+  is changed, and what the older server does not know is lost when the data is used.
+- **What a single record cannot know**: some fixes of 1.13 look at the block and its block entity
+  together. The colour of a 1.12 bed is in its block entity, so its state gives a red bed; a
+  trapped chest from before 1.13.1 has the id of a normal one.
+- **Time and memory**: tens of microseconds for a common record, but one to two seconds and 200 MiB of memory
+  for the worst one within the limits, several seconds on a slow or busy machine. A few small
+  records are fine in a callback; whatever comes from players or in bulk belongs into
+  `scheduler::run_async`. A WebAssembly plugin's record and result count towards its memory limit
+  (64 MiB by default); the time inside the server does not count towards its deadline, but a
+  callback on a world thread ends after 10 seconds in all, and a plugin that holds up ticks for too
+  long is stopped.
+
 ## Maps
 
 `raw::maps` reads and changes a map by its id (scale, centre, dimension, tracking, lock),
@@ -504,7 +554,7 @@ colours of its own for that map, and the plugin sends its pixels and cursors wit
 
 ## Trimming chunks
 
-`raw::trim` (`soulshale.trim` 1.0) is the world storage side of removing barely visited
+`raw::trim` (`soulshale.trim` 1.1) is the world storage side of removing barely visited
 chunks; the trim plugin (`soulshale-trim`) is its user. A plugin never writes region
 files: `scan_region` judges the stored chunks of a region (time players spent near them, block
 entities and entities of players, unknown or unreadable data) and gives each a fingerprint of
@@ -514,9 +564,44 @@ the server reads them again, keeps every chunk whose records changed since the s
 the rules keep now, writes the others into the undo store (`trim/` in the server folder) and
 syncs it, and only then deletes, on the world's thread, those that are not loaded, have no
 player near and were not saved meanwhile. `restore` puts an undo file back where the world
-holds no chunk now; `run_create`, `runs`, `run_read`, `run_write` and `run_remove` keep a
-trim's state (`run.json`), `backup` makes a named backup, `busy` tells when ticks are slow.
-Worlds of plugin generators are refused.
+holds no chunk now, each chunk once; `run_create`, `runs`, `run_read`, `run_write` and
+`run_remove` keep a trim's state (`run.json`), `backup` makes a named backup, `busy` tells when
+ticks are slow. A trim belongs to the plugin that made it: no other plugin sees, restores or
+deletes it. Worlds of plugin generators are refused.
+
+### Removing chosen chunks
+
+`remove_chosen` (since 1.1) removes exactly the chunks an operator chose, so that new terrain is
+generated there (`//delchunks` of a world editor): up to 1024 chunks of one region per call, with
+everything in them, buildings and full containers too. It saves and unloads those that are still
+loaded, puts the chunk, entity and POI records into the undo store and then deletes them.
+`results` says for each chunk what happened:
+
+| `trim_keep` | The chunk |
+| --- | --- |
+| `NONE` | was removed |
+| `PLAYER` | stays: a player is within the view distance and two chunks |
+| `LOADED` | stays: a ticket keeps it loaded (`/forceload`, a portal, a plugin; also the ring of chunks around it), or it did not unload within some seconds, e.g. with `/save-off` or while the server does not tick |
+| `CHANGED` | stays: it was saved in between, try again |
+| `UNREADABLE` | stays: a record of it cannot be read, so it could not be put back |
+| `MISSING` | was not stored: nothing to do |
+
+- **The server asks nobody.** Give the command a permission of its own and a confirmation that
+  shows the number of chunks.
+- **Call it from a thread of the plugin's own.** It waits for the world and the disk, some seconds
+  for a region of loaded chunks, which unload in small groups. It needs a server that ticks.
+- **Use one trim per command**, `run_remove` it when nobody will undo the command any more, and
+  compare `world().free_bytes` with the size of the chunks (`scan_region`) first: the undo store is
+  a full copy.
+- **Beds, last positions of offline players, lit portals and lodestones are not protected.**
+  `places` and `poi_places` name them; warn before removing them.
+- **New terrain does not match its old neighbours exactly:** trees, double chests and portals can
+  be cut at the border, and generated chests have new loot.
+- **The End's exit portal does not come back.** Its chunks (around 0 0) are generated without it, and
+  the dragon fight places it only when a dragon dies or is summoned again. Keep those chunks.
+- **A crash or a stop in the middle (`gone`) loses and doubles nothing.** The world is saved before
+  the undo store is written. A chunk that is in both afterwards is taken out of the undo store when
+  the world opens again, before anybody can change it.
 
 ## AI
 

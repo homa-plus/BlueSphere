@@ -1286,4 +1286,17 @@ fn one_long_tick_in_any_repeated_run_is_red() {
     let built = json!({"status": "ok", "mspt": {"max": 61.0}});
     assert!(long_ticks(&limits, "light", "soulshale", &built).is_some());
     assert_eq!(long_ticks(&limits, "tnt", "soulshale", &built), None);
+    // `paths` is red for a stall in any pattern, not for the ticks its chunk load causes.
+    let paths = |look: f64| {
+        json!({"status": "ok", "steps": [
+            {"movement": "hop:3000:15", "mspt": {"max": 157.4}},
+            {"movement": "look", "mspt": {"max": look}},
+            {"movement": "mix", "mspt": {"max": 232.1}}
+        ]})
+    };
+    assert!(long_ticks(&limits, "paths", "soulshale-paper", &paths(2528.8)).is_some());
+    assert_eq!(
+        long_ticks(&limits, "paths", "soulshale-paper", &paths(510.6)),
+        None
+    );
 }

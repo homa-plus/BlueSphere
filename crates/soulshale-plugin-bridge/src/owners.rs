@@ -268,13 +268,26 @@ impl Owned for LevelView<'_> {
         self.on_whole(subject, f)
     }
 
-    fn apply_waiting(&mut self) {
-        self.on_level(&mut |level| level.apply_waiting());
-    }
-
     fn write_behind(&self) -> Option<&WriteBehind> {
         // Only a view of the world's own step: one that reads its entities.
         self.behind.filter(|_| self.entities().is_ok())
+    }
+
+    fn apply_waiting(&mut self) {
+        // A command's view has the whole level.
+        if self.on_level(&mut |level| level.apply_waiting()) {
+            return;
+        }
+        // One relaxed load while no write waits.
+        let Some(behind) = self.behind.filter(|b| b.is_pending()) else {
+            return;
+        };
+        if let Some(player) = self.writable_player() {
+            // As at an apply point: what the view cannot make stays in the queue.
+            self.behind = None;
+            behind.apply_to_player(self, soulshale_abi::Uuid::from_u128(player));
+            self.behind = Some(behind);
+        }
     }
 
     fn stamp(&self, take: &Take) -> Option<u64> {

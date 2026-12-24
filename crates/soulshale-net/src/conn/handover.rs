@@ -31,6 +31,7 @@ pub(crate) struct Adopted {
     info: ClientInfo,
     protocol: i32,
     brand: Option<String>,
+    mods: Option<crate::ClientMods>,
     virtual_host: Option<String>,
     /// Unix milliseconds at which the old server stopped serving the player.
     started: u64,
@@ -90,6 +91,7 @@ pub(crate) fn adopt(shared: &Arc<Shared>, handed: Handed, started: u64) {
         protocol,
         info,
         brand,
+        mods,
         standing,
         client_version,
         threshold,
@@ -126,6 +128,7 @@ pub(crate) fn adopt(shared: &Arc<Shared>, handed: Handed, started: u64) {
         info,
         protocol,
         brand,
+        mods,
         virtual_host,
         started,
         adopting: Adopting::new(shared),
@@ -196,6 +199,7 @@ impl Conn {
             protocol: self.details.protocol(),
             info,
             brand: self.details.brand().map(str::to_owned),
+            mods: self.details.mods(),
             standing: self.standing,
             client_version: self.client_version,
             threshold,
@@ -221,6 +225,7 @@ impl Conn {
             info,
             protocol,
             brand,
+            mods,
             virtual_host,
             started,
             adopting,
@@ -228,6 +233,9 @@ impl Conn {
         self.details.set_protocol(protocol);
         if let Some(brand) = &brand {
             self.details.set_brand(brand);
+        }
+        if let Some(mods) = mods {
+            self.details.set_mods(mods);
         }
         if let Some((host, port)) = virtual_host
             .as_deref()

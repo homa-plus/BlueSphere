@@ -80,6 +80,9 @@ mspt_p99 = 10
 # run red, whatever the medians say. A tick lasts 50 ms, players notice a longer one. Only
 # scenarios whose ticks stay clearly below it (nights from 16 to 23 December 2026): weak 30 ms
 # (since the stalls of 290 ms were fixed), light 33, fluids 29, redstone 27, hoppers 9, smelters 9.
+# paths generates chunks for 30 players at once and has ticks of up to 511 ms with unchanged code:
+# its limit only catches a stall, such as a tick that waits for a chunk behind all others (2.5 to
+# 6.7 s in 4 of 29 results).
 # Not listed: cramming (45) and farm (72) come too close or exceed it with unchanged code; tnt and
 # the scenarios with many players exceed it in most or all runs; the others have no tick times or
 # no recent nights.
@@ -90,6 +93,7 @@ fluids = 50
 redstone = 50
 hoppers = 50
 smelters = 50
+paths = 1000
 
 # Known limits of a server in a scenario (decision for Beta.35, 12/2026): exactly these findings
 # do not make a run red. The gate still prints each of them with its value and reason ("known

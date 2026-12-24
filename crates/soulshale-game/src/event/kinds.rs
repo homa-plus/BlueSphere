@@ -458,7 +458,8 @@ event_kinds! {
     FurnaceBurn = 0x609,
     /// A player takes results out of a furnace.
     FurnaceExtract = 0x60A,
-    /// A hopper or hopper minecart moves an item; cancellable.
+    /// A hopper, hopper minecart or dropper moves an item, or a crafter puts what it crafted
+    /// into a container; cancellable.
     InventoryMoveItem = 0x60B,
     /// A player enchants an item at an enchanting table; cancellable.
     EnchantItem = 0x60C,

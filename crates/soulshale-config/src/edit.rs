@@ -318,6 +318,11 @@ pub fn parse_value(path: &KeyPath, text: &str) -> Result<toml::Value, String> {
             .ok_or_else(|| fail(&format!("unknown profile {text:?}")));
     };
     let shape = info.value;
+    let shown = if info.secret {
+        "this".to_owned()
+    } else {
+        format!("{text:?}")
+    };
     let unquoted = text
         .strip_prefix('"')
         .and_then(|t| t.strip_suffix('"'))
@@ -337,22 +342,21 @@ pub fn parse_value(path: &KeyPath, text: &str) -> Result<toml::Value, String> {
         match text.to_ascii_lowercase().as_str() {
             "true" => toml::Value::Boolean(true),
             "false" => toml::Value::Boolean(false),
-            _ => return Err(fail(&format!("{text:?} is not a boolean"))),
+            _ => return Err(fail(&format!("{shown} is not a boolean"))),
         }
     } else {
         // A number (or a list): TOML's own syntax.
-        format!("v = {text}")
-            .parse::<toml::Table>()
+        soulshale_toml::parse(&format!("v = {text}"))
             .ok()
             .and_then(|mut t| t.remove("v"))
-            .ok_or_else(|| fail(&format!("{text:?} is not a valid value")))?
+            .ok_or_else(|| fail(&format!("{shown} is not a valid value")))?
     };
     if !shape.choices.is_empty()
         && !candidate
             .as_str()
             .is_some_and(|s| shape.choices.contains(&s))
     {
-        return Err(fail(&format!("{text:?} is not allowed")));
+        return Err(fail(&format!("{shown} is not allowed")));
     }
     canonical(info.key, &candidate).map_err(|e| fail(&e))
 }
@@ -386,7 +390,7 @@ pub fn shown(path: &KeyPath, value: &toml::Value) -> String {
 
 /// The value of `path` in the file text, if it sets it.
 pub fn file_value(text: &str, path: &KeyPath) -> Option<toml::Value> {
-    let table: toml::Table = text.parse().ok()?;
+    let table = soulshale_toml::parse(text).ok()?;
     lookup(&table, &path.toml_path()).cloned()
 }
 
@@ -435,7 +439,7 @@ fn expected(mut table: toml::Table, path: &[String], value: Option<&toml::Value>
 /// the generated file) is uncommented, any other key is added to its table.
 pub fn set_in_text(text: &str, path: &KeyPath, value: &toml::Value) -> Result<String, String> {
     let parts = path.toml_path();
-    let old: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let old = soulshale_toml::parse(text)?;
     let want = expected(old, &parts, Some(value));
     let repr = value.to_string();
     let candidates = [
@@ -443,12 +447,12 @@ pub fn set_in_text(text: &str, path: &KeyPath, value: &toml::Value) -> Result<St
         uncomment(text, &parts, &repr),
     ];
     for candidate in candidates.into_iter().flatten() {
-        if candidate.parse::<toml::Table>().ok().as_ref() == Some(&want) {
+        if soulshale_toml::parse(&candidate).ok().as_ref() == Some(&want) {
             return Ok(candidate);
         }
     }
     let edited = insert(text, &parts, &repr)?;
-    match edited.parse::<toml::Table>() {
+    match soulshale_toml::parse(&edited) {
         Ok(table) if table == want => Ok(edited),
         _ => Err(format!(
             "cannot write {} into {}",
@@ -466,18 +470,18 @@ pub fn reset_in_text(
     default: Option<&toml::Value>,
 ) -> Result<Option<String>, String> {
     let parts = path.toml_path();
-    let old: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let old = soulshale_toml::parse(text)?;
     if lookup(&old, &parts).is_none() {
         return Ok(None);
     }
     let want = expected(old, &parts, None);
     if let Some(candidate) = comment_out(text, &parts, default)
-        && candidate.parse::<toml::Table>().ok().as_ref() == Some(&want)
+        && soulshale_toml::parse(&candidate).ok().as_ref() == Some(&want)
     {
         return Ok(Some(candidate));
     }
     let edited = remove(text, &parts)?;
-    match edited.parse::<toml::Table>() {
+    match soulshale_toml::parse(&edited) {
         Ok(table) if table == want => Ok(Some(edited)),
         _ => Err(format!(
             "cannot remove {} from {}",
@@ -490,7 +494,7 @@ pub fn reset_in_text(
 /// The file text without the key at `parts`, which no rule reads any more; `None` if the file
 /// does not set it.
 pub(crate) fn drop_in_text(text: &str, parts: &[String]) -> Result<Option<String>, String> {
-    let old: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let old = soulshale_toml::parse(text)?;
     if lookup(&old, parts).is_none() {
         return Ok(None);
     }
@@ -506,7 +510,7 @@ pub(crate) fn rename_in_text(
     old: &str,
     new: &str,
 ) -> Result<Option<String>, String> {
-    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| format!("{e}"))?;
+    let mut doc = soulshale_toml::document(text)?;
     let mut table: &mut dyn toml_edit::TableLike = doc.as_table_mut();
     for part in parent {
         let Some(inner) = table
@@ -633,8 +637,10 @@ fn comment_out(text: &str, parts: &[String], default: Option<&toml::Value>) -> O
 }
 
 fn insert(text: &str, parts: &[String], repr: &str) -> Result<String, String> {
-    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| format!("{e}"))?;
-    let value: toml_edit::Value = repr.parse().map_err(|e| format!("{e}"))?;
+    let mut doc = soulshale_toml::document(text)?;
+    let value: toml_edit::Value = repr
+        .parse()
+        .map_err(|_| "the new value is no TOML value".to_owned())?;
     let (last, parents) = parts.split_last().ok_or("empty key")?;
     let mut table: &mut dyn toml_edit::TableLike = doc.as_table_mut();
     for part in parents {
@@ -652,7 +658,7 @@ fn insert(text: &str, parts: &[String], repr: &str) -> Result<String, String> {
 }
 
 fn remove(text: &str, parts: &[String]) -> Result<String, String> {
-    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| format!("{e}"))?;
+    let mut doc = soulshale_toml::document(text)?;
     let (last, parents) = parts.split_last().ok_or("empty key")?;
     let mut table: &mut dyn toml_edit::TableLike = doc.as_table_mut();
     for part in parents {
@@ -668,7 +674,7 @@ fn remove(text: &str, parts: &[String]) -> Result<String, String> {
 /// Checks that `text` is a valid `soulshale.toml` (with this process's environment
 /// overrides left out).
 pub fn validate(text: &str) -> Result<(), String> {
-    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let table = soulshale_toml::parse(text)?;
     Config::from_parts(ServerProperties::default(), table, &EnvOverrides::default()).map(|_| ())
 }
 

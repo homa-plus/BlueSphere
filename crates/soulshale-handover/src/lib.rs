@@ -13,6 +13,11 @@
 //!   thread uses it at once. It ends when the caller has been idle for [`IDLE_LEASE`], when
 //!   other callers wait and the caller is between calls, or when the caller ends its leases
 //!   ([`end_leases`], at the end of its callback). Then the owner serves the next caller.
+//! - **Turns.** An owner lends for a bounded time, then goes on itself, however many threads ask
+//!   again at once. Between ticks the requests left wake it anew ([`Slot::serve`]), after what
+//!   else it was sent; inside a tick a caller that was served rests for a multiple of the time it
+//!   had the world ([`Slot::serve_in_tick`]). Threads that read without a pause so slow neither
+//!   the tick much nor hold up a stop.
 //! - **Waits that serve.** Every blocking wait of an owner goes through [`owner_wait`] (lint
 //!   `owner_waits` of `cargo xtask lints`). While it waits it lends the worlds this thread holds
 //!   in a [`Slot::hold`] scope: what it can share at that moment. So every waiting owner keeps
@@ -68,7 +73,8 @@ pub use bell::{
     owner_wait_or_help, owner_wait_or_refuse, thread_token, waker,
 };
 pub use lend::{
-    Back, Owned, Slot, as_generator, as_job, as_part, away, back, end_leases, generating, withdraw,
+    Back, Owned, Slot, as_generator, as_job, as_part, as_server, away, back, end_leases,
+    generating, withdraw,
 };
 
 use sync::Duration;

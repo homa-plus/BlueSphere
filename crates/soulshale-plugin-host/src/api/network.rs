@@ -6,6 +6,7 @@
     reason = "the generated code names the types of the definition"
 )]
 use soulshale_abi::network::*;
+use soulshale_abi::players::ClientMod;
 #[allow(
     unused_imports,
     clippy::wildcard_imports,

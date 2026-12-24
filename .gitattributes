@@ -11,3 +11,6 @@ lib.rs merge=soulshale
 mod.rs merge=soulshale
 main.rs merge=soulshale
 crates/soulshale-config/src/catalogue.rs merge=soulshale
+# Every change adds its entry at the same place. git's own driver keeps the lines of both sides
+# and needs no installation.
+CHANGELOG.md merge=union

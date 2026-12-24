@@ -577,7 +577,10 @@ impl<'a> FurnaceExtractEvent<'a> {
     }
 }
 
-///  `INVENTORY_MOVE_ITEM`.
+///  `INVENTORY_MOVE_ITEM`: a hopper, hopper minecart or dropper moves one item. Since 1.72
+///  also a crafter that puts a stack it crafted (the result, then each remainder) into the
+///  container in front: cancelled, the stack drops there; its ingredients are used up either
+///  way.
 ///
 /// The record of [`InventoryMoveItem`](super::super::InventoryMoveItem).
 #[derive(Debug)]
@@ -632,6 +635,12 @@ impl<'a> ItemMoveEvent<'a> {
     ///  its item then.
     pub fn item(&self) -> crate::event::ItemRef<'a> {
         crate::event::ItemRef::new(self.raw.item)
+    }
+
+    ///  Since 1.72. Whether the source moves it (a hopper, dropper or crafter that puts it
+    ///  into the target), not a hopper that takes it out of the source.
+    pub fn pushed(&self) -> bool {
+        self.raw.pushed != 0
     }
 }
 

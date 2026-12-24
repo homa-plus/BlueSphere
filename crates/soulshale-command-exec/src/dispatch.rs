@@ -430,7 +430,7 @@ pub fn execute(
             let profiles = profiles(env, source, parsed)?;
             exec::whitelist_change(source, global, &profiles, false)
         }
-        CommandId::WhitelistReload => Ok(exec::whitelist_reload(source, global)),
+        CommandId::WhitelistReload => Ok(exec::whitelist_reload(source, global, env.frame)),
         CommandId::Execute(ExecuteOp::Test { condition, unless }) => {
             super::execute::run_condition(condition, unless, &parsed.args, source, env)
         }

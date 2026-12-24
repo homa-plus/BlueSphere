@@ -9,6 +9,8 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 
 use super::BlockBehaviour;
+use super::container::ContainerRef;
+use crate::hooks::EventKind;
 use crate::item::{self, ItemStack};
 use crate::recipe::CraftingInput;
 use crate::state::level::Level;
@@ -264,6 +266,10 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
         level.level_event(None, 1050, pos, 0);
         return;
     };
+    let grid = [EventKind::CrafterCraft, EventKind::InventoryMoveItem]
+        .iter()
+        .any(|&kind| level.wants_hook(kind))
+        .then(|| c.items.clone());
     let mut result = data.recipes.assemble(level.game_data(), recipe, &input);
     let recipe_id = data
         .recipes
@@ -273,7 +279,7 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
         .unwrap_or_default();
     // Bukkit's `CrafterCraftEvent`: a cancelled craft does nothing; plugins may change the
     // result.
-    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::CrafterCraft) {
+    if let Some(hooks) = level.hooks_for(EventKind::CrafterCraft) {
         let writes = level.plugin_writes();
         match crate::inventory_events::crafter_craft(&*hooks, level, pos, &recipe_id, result) {
             Some(r) => result = r,
@@ -282,10 +288,11 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
         if writes != level.plugin_writes() {
             // What the handlers left in the crafter is used up and leaves remainders, as the
             // result stays the event's.
-            let Some(BlockEntity::Crafter(c)) = level.block_entity(pos) else {
+            let Some(left) = ingredients_left(level, &data, pos, recipe, &input, grid.as_deref())
+            else {
                 return;
             };
-            input = c.craft_input();
+            input = left;
             state = level.block(pos);
         }
     }
@@ -293,80 +300,163 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
         level.level_event(None, 1050, pos, 0);
         return;
     }
-    let remainders = data.recipes.remainders(Some(recipe), &input);
+    let writes = level.plugin_writes();
     if let Some(BlockEntity::Crafter(c)) = level.block_entity_mut(pos) {
         c.crafting_ticks = 6;
     }
     level.set_block(pos, state.set(CRAFTING, true), 2);
     // `onCraftedBySystem` → `onCraftedPostProcess`.
     crate::map::on_crafted(level, &mut result);
-    dispense_item(level, pos, state, result, &recipe_id);
+    let direction = front(state);
+    let result = offer(level, pos, direction, result);
+    if writes != level.plugin_writes() {
+        // As after `CrafterCraftEvent`: nothing came out so far.
+        let Some(left) = ingredients_left(level, &data, pos, recipe, &input, grid.as_deref())
+        else {
+            return;
+        };
+        input = left;
+    }
+    let remainders = data.recipes.remainders(Some(recipe), &input);
+    // From here on the result is out. Handlers that hear of it (the item that spawns, the
+    // remainders that move) find the ingredients used up, so they cannot hand them out as well.
+    let used = level.has_hooks().then(|| use_up(level, pos));
+    eject(level, pos, direction, result, &recipe_id, used.as_deref());
     for rest in remainders {
         if !rest.is_empty() {
-            dispense_item(level, pos, state, rest, &recipe_id);
+            let rest = offer(level, pos, direction, rest);
+            eject(level, pos, direction, rest, &recipe_id, used.as_deref());
         }
     }
-    if let Some(BlockEntity::Crafter(c)) = level.block_entity_mut(pos) {
-        for stack in &mut c.items {
-            if !stack.is_empty() {
-                stack.shrink(1);
-            }
-        }
+    if used.is_none() {
+        use_up(level, pos);
     }
     super::container::set_changed(level, pos);
     level.block_entities.touch(pos.chunk());
 }
 
-/// `dispenseItem`: into the container in front, the rest as an item entity.
-fn dispense_item(
+/// Takes one item out of every slot; what the slots held before.
+fn use_up(level: &mut Level, pos: BlockPos) -> Box<[ItemStack]> {
+    let Some(BlockEntity::Crafter(c)) = level.block_entity_mut(pos) else {
+        return Box::default();
+    };
+    let before = c.items.clone();
+    for stack in &mut c.items {
+        if !stack.is_empty() {
+            stack.shrink(1);
+        }
+    }
+    before
+}
+
+/// What the crafter at `pos` crafts from after plugins wrote the world in an event about it.
+/// `None` when the crafter or its ingredients (`input`, in the slots `grid`) are gone, then it
+/// fails: a handler may have handed them out (Paper crafts all the same, which doubles them).
+fn ingredients_left(
     level: &mut Level,
+    data: &soulshale_gamedata::GameData,
     pos: BlockPos,
-    state: BlockState,
-    result: ItemStack,
-    recipe: &str,
-) {
-    use super::container::ContainerRef;
-    let direction = front(state);
+    recipe: usize,
+    input: &CraftingInput,
+    grid: Option<&[ItemStack]>,
+) -> Option<CraftingInput> {
+    let Some(BlockEntity::Crafter(c)) = level.block_entity(pos) else {
+        return None;
+    };
+    let left = c.craft_input();
+    let kept = grid.is_some_and(|grid| {
+        let mut slots = grid.iter().zip(&c.items);
+        slots.all(|(was, now)| was.is_empty() || super::brewing::same_kind(now, was))
+    });
+    if kept || makes_the_same(level, data, recipe, input, &left) {
+        return Some(left);
+    }
+    level.level_event(None, 1050, pos, 0);
+    None
+}
+
+/// Whether `left`, which plugins changed, still is the `recipe` of `input` and makes the same of
+/// it: moved or equal ingredients, but not an empty shulker box for a full one.
+fn makes_the_same(
+    level: &Level,
+    data: &soulshale_gamedata::GameData,
+    recipe: usize,
+    input: &CraftingInput,
+    left: &CraftingInput,
+) -> bool {
+    let recipes = &data.recipes;
+    let made = |input| recipes.assemble(level.game_data(), recipe, input);
+    recipes.crafting_for_in(left, &|m| crate::map::info(level, m).map(|i| i.scale)) == Some(recipe)
+        && made(left) == made(input)
+}
+
+/// What a crafter is about to eject, after plugins had their say.
+struct Ejected {
+    stack: ItemStack,
+    /// The container it goes into; without one it drops.
+    into: Option<ContainerRef>,
+    /// Whether it goes in one by one.
+    singly: bool,
+}
+
+/// `dispenseItem` up to Paper's `InventoryMoveItemEvent`, which is about the whole stack. A
+/// cancelled stack drops, as on Paper.
+fn offer(level: &mut Level, pos: BlockPos, direction: Direction, stack: ItemStack) -> Ejected {
     // `HopperBlockEntity.getContainerAt`: the block container (a composter too), else a
     // random container entity at the block's centre.
-    let front = pos.relative(direction);
-    let into = ContainerRef::at_point(
-        level,
-        soulshale_base::Vec3::new(
-            f64::from(front.x) + 0.5,
-            f64::from(front.y) + 0.5,
-            f64::from(front.z) + 0.5,
-        ),
-    );
+    let front = super::furnace::center(pos.relative(direction));
+    let Some(into) = ContainerRef::at_point(level, front) else {
+        return Ejected {
+            stack,
+            into: None,
+            singly: false,
+        };
+    };
+    let block = match into {
+        ContainerRef::Block(p) => level.block_entity(p),
+        _ => None,
+    };
+    let container_max = match (into, block) {
+        (ContainerRef::Composter(..), _) | (_, Some(BlockEntity::ChiseledBookshelf(_))) => 1,
+        _ => crate::state::menu::CONTAINER_MAX,
+    };
+    let singly = matches!(block, Some(BlockEntity::Crafter(_)))
+        || stack.count > container_max.min(item::max_stack_size(&stack));
+    let from = ContainerRef::Block(pos);
+    let (stack, cancelled) = super::hopper::ask_move(level, from, into, stack, None, true);
+    Ejected {
+        stack,
+        into: (!cancelled && into.is_present(level)).then_some(into),
+        singly,
+    }
+}
+
+/// The rest of `dispenseItem`: into the container in front, what does not fit as an item entity.
+/// `used`: what the crafter held before the craft, if its ingredients are used up already.
+fn eject(
+    level: &mut Level,
+    pos: BlockPos,
+    direction: Direction,
+    ejected: Ejected,
+    recipe: &str,
+    used: Option<&[ItemStack]>,
+) {
     let from = Some(ContainerRef::Block(pos));
     let face = Some(direction.opposite());
-    let mut remaining = result;
-    if let Some(into) = into {
-        let into_crafter = matches!(
-            into,
-            ContainerRef::Block(p) if matches!(level.block_entity(p), Some(BlockEntity::Crafter(_)))
-        );
-        let into_bookshelf = matches!(
-            into,
-            ContainerRef::Block(p)
-                if matches!(level.block_entity(p), Some(BlockEntity::ChiseledBookshelf(_)))
-        );
-        let container_max = if into_bookshelf {
-            1
-        } else {
-            crate::state::menu::CONTAINER_MAX
-        };
-        if into_crafter || remaining.count > container_max.min(item::max_stack_size(&remaining)) {
-            while !remaining.is_empty() {
+    let mut remaining = ejected.stack;
+    if let Some(into) = ejected.into {
+        while !remaining.is_empty() {
+            if ejected.singly {
                 let one = remaining.with_count(1);
-                let rest = super::hopper::add_item(level, from, into, one, face);
-                if !rest.is_empty() {
+                if !super::hopper::add_item(level, from, into, one, face).is_empty() {
                     break;
                 }
                 remaining.shrink(1);
-            }
-        } else {
-            while !remaining.is_empty() {
+                // `ComposterBlock.InputContainer.changed`: it takes one item, the others drop.
+                if matches!(into, ContainerRef::Composter(..)) {
+                    break;
+                }
+            } else {
                 let before = remaining.count;
                 remaining = super::hopper::add_item(level, from, into, remaining, face);
                 if before == remaining.count {
@@ -392,10 +482,13 @@ fn dispense_item(
             .entities
             .store
             .for_each_in(&area, true, |p| players.push(p));
-        if !players.is_empty()
-            && let Some(BlockEntity::Crafter(c)) = level.block_entity(pos)
-        {
-            let items = c.items.to_vec();
+        let held = match (used, level.block_entity(pos)) {
+            _ if players.is_empty() => None,
+            (Some(used), _) => Some(used.to_vec()),
+            (None, Some(BlockEntity::Crafter(c))) => Some(c.items.to_vec()),
+            _ => None,
+        };
+        if let Some(items) = held {
             for p in players {
                 level.trigger(
                     p,

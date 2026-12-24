@@ -336,7 +336,8 @@ pub trait Owned {
     /// that gets it, or goes on after a call whose events wrote, finds them made, as on Paper. So
     /// does the view of a plugin's command ([`Self::lends_whole`]), but for the writes that need
     /// what its level does not have. Every other view of a step leaves them to its next apply
-    /// point.
+    /// point, but those to the slots of an acting player whose inventory it lends
+    /// ([`write_behind::WriteBehind::apply_to_player`]).
     fn apply_waiting(&mut self) {}
     /// The stamp of what a taking write takes, as it is now (an entity's identity and
     /// generation, a slot's contents, a block's state); `None` when this world cannot tell.

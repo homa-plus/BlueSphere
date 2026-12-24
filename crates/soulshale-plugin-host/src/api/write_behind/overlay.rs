@@ -127,9 +127,9 @@ impl Overlay {
         self.0.get(aspect).map(|(seen, _)| seen)
     }
 
-    /// Keeps what the writes from order number `first` on changed: the earlier ones applied.
-    pub(super) fn retain_from(&mut self, first: u64) {
-        self.0.retain(|_, (_, seq)| *seq >= first);
+    /// Keeps what the writes whose order numbers still wait changed: the others applied.
+    pub(super) fn retain(&mut self, waits: impl Fn(u64) -> bool) {
+        self.0.retain(|_, (_, seq)| waits(*seq));
     }
 
     /// Takes what the write of order number `seq` changed.

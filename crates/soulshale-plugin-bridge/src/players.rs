@@ -6,9 +6,9 @@ use soulshale_data::names;
 use std::sync::Arc;
 
 use soulshale_abi::players::{
-    BlockChange, ChatSpec, ClientInfo, EquipmentItem, KnownPlayer, ParticleSpec, PlayTimes,
-    PlayerInfo, PlayerPosition, PlayerState, ResourcePackSpec, SignSpec, SoundSpec, TitleSpec,
-    client_edition, client_flag, input_key, player_flag, position_flag, sound_source,
+    BlockChange, ChatSpec, ClientInfo, ClientMod, EquipmentItem, KnownPlayer, ParticleSpec,
+    PlayTimes, PlayerInfo, PlayerPosition, PlayerState, ResourcePackSpec, SignSpec, SoundSpec,
+    TitleSpec, client_edition, client_flag, input_key, player_flag, position_flag, sound_source,
 };
 use soulshale_abi::{
     Aabb, BlockPos as AbiPos, ItemStack as Handle, Location, Str, Uuid as AbiUuid, Vec3 as AbiVec3,
@@ -315,6 +315,17 @@ impl PlayersGlobal for Services {
                 .map_or(0, u32::from),
             ping: i32::try_from(latency).unwrap_or(i32::MAX),
         })
+    }
+
+    fn client_mods(
+        &self,
+        _caller: &Caller<'_>,
+        player: AbiUuid,
+        out: &mut dyn FnMut(&ClientMod),
+    ) -> Result<()> {
+        let entry = self.entry(player)?;
+        let mods = entry.details.as_ref().and_then(|d| d.mods());
+        super::network::each_mod(mods.as_ref(), out)
     }
 
     fn client(

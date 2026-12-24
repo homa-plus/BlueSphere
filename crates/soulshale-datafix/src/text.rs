@@ -163,13 +163,12 @@ fn from_json(value: &serde_json::Value) -> Option<Tag> {
         Value::String(s) => Tag::String(s.clone()),
         Value::Array(items) => super::list_of(items.iter().filter_map(from_json).collect()),
         Value::Object(map) => {
-            let mut c = Compound::with_capacity(map.len());
-            for (key, value) in map {
-                if let Some(value) = from_json(value) {
-                    c.insert(key.as_str(), value);
-                }
-            }
-            Tag::Compound(c)
+            // The names of a JSON map are distinct.
+            Tag::Compound(Compound::from_unique(
+                map.iter()
+                    .filter_map(|(key, value)| Some((key.clone(), from_json(value)?)))
+                    .collect(),
+            ))
         }
     })
 }
@@ -281,19 +280,20 @@ fn hover_and_click_event(c: &mut Compound) {
         match get_str(&event, "action").unwrap_or("") {
             "show_text" => rename(&mut event, "contents", "value"),
             "show_item" => {
-                if let Some(Tag::Compound(contents)) = event.remove("contents") {
+                if let Some(Tag::Compound(mut contents)) = event.remove("contents") {
                     for field in ["id", "count", "components"] {
-                        if let Some(value) = contents.get(field) {
-                            event.insert(field, value.clone());
+                        if let Some(value) = contents.remove(field) {
+                            event.insert(field, value);
                         }
                     }
                 }
             }
             "show_entity" => {
-                if let Some(Tag::Compound(contents)) = event.remove("contents") {
+                // Moved, not copied: the name may hold the next hover event.
+                if let Some(Tag::Compound(mut contents)) = event.remove("contents") {
                     for (from, to) in [("id", "uuid"), ("type", "id"), ("name", "name")] {
-                        if let Some(value) = contents.get(from) {
-                            event.insert(to, value.clone());
+                        if let Some(value) = contents.remove(from) {
+                            event.insert(to, value);
                         }
                     }
                 }

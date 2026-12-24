@@ -167,6 +167,11 @@ changed (commands 1.12, from any thread). Only the registered provider may do so
 - Each gets its command tree again once. When many players are concerned, the trees go out over
   several ticks.
 
+The server announces a changed operator level itself, in the same way (events 1.72): after `/op` and
+`/deop` from any source, `OfflinePlayer::set_op` and an `ops.json` that `/whitelist reload` read
+again. A permission provider that keeps answers of its own per operator renews them in a handler of
+the event with the priority `LOWEST`, so that the plugins after it already get the new ones.
+
 A plugin that remembers answers of `has_permission` forgets those of the player when the node is
 empty, and else only the one of the node:
 

@@ -526,15 +526,7 @@ fn typed_names(settings: &mut Compound, cx: Ctx) {
     let mut fix = |kind: Name, name: &mut String| {
         ensure_namespaced(name);
         match kind {
-            Name::Biome => {
-                for key in [2552_0, 2553_0, 2838_0, 2843_0] {
-                    if cx.runs(key)
-                        && let Some(new) = biome_rename(key, name)
-                    {
-                        new.clone_into(name);
-                    }
-                }
-            }
+            Name::Biome => biome_name(name, cx),
             Name::Block => block::block_name(name, block_cx),
             Name::Preset => {
                 if cx.runs(3440_0) && name == "minecraft:overworld_update_1_20" {
@@ -616,6 +608,17 @@ fn generator_names(generator: &mut Compound, fix: &mut dyn FnMut(Name, &mut Stri
             }
         }
         _ => {}
+    }
+}
+
+/// A namespaced biome name (`BIOME`) with the renames of every version since `cx`.
+pub(in crate::pre120) fn biome_name(name: &mut String, cx: Ctx) {
+    for key in [2552_0, 2553_0, 2838_0, 2843_0] {
+        if cx.runs(key)
+            && let Some(new) = biome_rename(key, name)
+        {
+            new.clone_into(name);
+        }
     }
 }
 

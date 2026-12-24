@@ -261,7 +261,7 @@ impl Accepted {
                 .find(|v| v.names.contains(&name))
                 .ok_or_else(|| {
                     format!(
-                        "unsupported version `{name}`; supported: {}",
+                        "it names an unsupported version; supported: {}",
                         SUPPORTED
                             .iter()
                             .flat_map(|v| v.names.iter().copied())

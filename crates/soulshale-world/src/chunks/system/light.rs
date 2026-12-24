@@ -306,10 +306,10 @@ impl ChunkSystem {
         let job = Box::new(move || {
             let start = soulshale_platform::time::now();
             let mut read = read;
-            let blocks: Vec<BlockPos> = changes
-                .iter()
-                .flat_map(|(_, blocks)| blocks.iter())
-                .collect();
+            let mut blocks: Vec<BlockPos> = Vec::with_capacity(count);
+            for (_, changed) in &changes {
+                changed.copy_to(&mut blocks);
+            }
             let area = Neighbours::new(&mut read);
             let light = if part {
                 light.relight_part(&blocks, &area)

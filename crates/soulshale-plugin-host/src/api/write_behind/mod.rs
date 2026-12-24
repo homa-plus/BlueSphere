@@ -90,6 +90,12 @@ impl Write {
     fn callback(&self) -> u64 {
         self.caller.map_or(0, |caller| caller.callback)
     }
+
+    /// Whose slots it changes; `None` when it changes none.
+    fn slots_of(&self) -> Option<SlotsOf> {
+        let slot = |(a, _): &(Aspect, _)| matches!(a, Aspect::Slot(..) | Aspect::HolderSlot(..));
+        SlotsOf::of(&self.subject).filter(|_| self.guard.iter().any(slot))
+    }
 }
 
 /// The queue and its overlay, under the lock of [`WriteBehind`].
@@ -99,6 +105,8 @@ struct PluginWrites {
     overlay: overlay::Overlay,
     /// Entities a queued spawn adds: writes to them wait for the spawn.
     drafts: rustc_hash::FxHashSet<u128>,
+    /// What holds the slots the writes that wait change ([`WriteBehind::slots_wait`]).
+    slots: rustc_hash::FxHashSet<SlotsOf>,
     /// The callbacks whose take came too late, while writes wait.
     too_late: TooLate,
     /// Whether a write that waits may take an entity with what it carried
@@ -106,6 +114,34 @@ struct PluginWrites {
     carries: bool,
     /// The order number of the next write.
     next: u64,
+}
+
+impl PluginWrites {
+    /// No write waits any more.
+    fn settled(&mut self) {
+        self.overlay.clear();
+        self.drafts.clear();
+        self.slots.clear();
+        self.too_late.clear();
+        self.carries = false;
+    }
+}
+
+/// An entity or a block of the queue's world with item slots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum SlotsOf {
+    Entity(u128),
+    Block(i32, i32, i32),
+}
+
+impl SlotsOf {
+    fn of(subject: &Subject) -> Option<SlotsOf> {
+        match subject {
+            Subject::Entity(e) => Some(SlotsOf::Entity(e.to_u128())),
+            Subject::Block(_, p) => Some(SlotsOf::Block(p.x, p.y, p.z)),
+            _ => None,
+        }
+    }
 }
 
 /// One world's plugin writes waiting for its next apply point. The world owns it; any thread
@@ -188,19 +224,7 @@ impl WriteBehind {
 
     /// Whether a write to slots of `subject` waits.
     pub(crate) fn slots_wait(&self, subject: &Subject) -> bool {
-        let same = |other: &Subject| match (subject, other) {
-            (Subject::Block(_, a), Subject::Block(_, b)) => (a.x, a.y, a.z) == (b.x, b.y, b.z),
-            (Subject::Entity(a), Subject::Entity(b)) => a.to_u128() == b.to_u128(),
-            _ => false,
-        };
-        let slot =
-            |(aspect, _): &(Aspect, _)| matches!(aspect, Aspect::Slot(..) | Aspect::HolderSlot(..));
-        self.is_pending()
-            && self
-                .lock()
-                .writes
-                .iter()
-                .any(|w| same(&w.subject) && w.guard.iter().any(slot))
+        self.is_pending() && SlotsOf::of(subject).is_some_and(|of| self.lock().slots.contains(&of))
     }
 
     fn lock(&self) -> crate::lockcheck::CheckedMutexGuard<'_, PluginWrites> {
@@ -364,6 +388,26 @@ impl WriteBehind {
     /// point with the whole world. So do the writes to `held`, an entity the step still holds
     /// out of the world (the player whose packets are handled), and every write after them.
     pub fn apply(&self, world: &mut dyn World, whole: bool, held: Option<u128>) {
+        self.apply_for(world, whole, held, None);
+    }
+
+    /// Applies the queued writes on the view of an event that lends the inventory of `player`,
+    /// whose packet is handled, when one of them changes its slots: before a plugin reads or
+    /// writes them there, so no later write passes them. From the first write the view cannot make
+    /// on, only the writes to the slots of `player` apply; the others stay queued in order.
+    pub fn apply_to_player(&self, world: &mut dyn World, player: Uuid) {
+        if self.slots_wait(&Subject::Entity(player)) {
+            self.apply_for(world, false, None, Some(player.to_u128()));
+        }
+    }
+
+    fn apply_for(
+        &self,
+        world: &mut dyn World,
+        whole: bool,
+        held: Option<u128>,
+        player: Option<u128>,
+    ) {
         for _ in 0..MAX_ROUNDS {
             if !self.is_pending() {
                 return;
@@ -377,7 +421,7 @@ impl WriteBehind {
                     std::mem::take(&mut queue.too_late),
                 )
             };
-            let rest = self.apply_writes(writes, &mut too_late, world, whole, held);
+            let rest = self.apply_writes(writes, &mut too_late, world, whole, held, player);
             let stop = rest.is_some();
             let mut queue = self.lock();
             queue.too_late = too_late;
@@ -386,14 +430,16 @@ impl WriteBehind {
                 queue.writes = rest;
             }
             // What reads see stays only for the writes that still wait.
-            if let Some(first) = queue.writes.first().map(|w| w.seq) {
-                queue.overlay.retain_from(first);
-                self.pending.store(true, Ordering::Relaxed);
+            let queue = &mut *queue;
+            if queue.writes.is_empty() {
+                queue.settled();
             } else {
-                queue.overlay.clear();
-                queue.drafts.clear();
-                queue.too_late.clear();
-                queue.carries = false;
+                let writes = &queue.writes;
+                queue
+                    .overlay
+                    .retain(|seq| writes.binary_search_by_key(&seq, |w| w.seq).is_ok());
+                queue.slots = writes.iter().filter_map(Write::slots_of).collect();
+                self.pending.store(true, Ordering::Relaxed);
             }
             if stop {
                 return;
@@ -401,10 +447,7 @@ impl WriteBehind {
         }
         let mut queue = self.lock();
         let dropped = std::mem::take(&mut queue.writes).len();
-        queue.overlay.clear();
-        queue.drafts.clear();
-        queue.too_late.clear();
-        queue.carries = false;
+        queue.settled();
         self.pending.store(false, Ordering::Relaxed);
         log::error!(
             "Plugins kept answering their own writes in events; {dropped} writes were dropped"
@@ -412,7 +455,7 @@ impl WriteBehind {
     }
 
     /// Applies `writes` on `world`; the writes from the first one `world` cannot make on, when there
-    /// is one.
+    /// is one, but with a `player` without the writes to its slots ([`Self::apply_to_player`]).
     fn apply_writes(
         &self,
         mut writes: Vec<Write>,
@@ -420,7 +463,10 @@ impl WriteBehind {
         world: &mut dyn World,
         whole: bool,
         held: Option<u128>,
+        player: Option<u128>,
     ) -> Option<Vec<Write>> {
+        let player = player.map(SlotsOf::Entity);
+        let mut waiting: Vec<Write> = Vec::new();
         // What the writes applied so far changed: their own changes are no game change.
         let mut written = rustc_hash::FxHashSet::default();
         for taken in writes.iter_mut().filter_map(|w| w.take.as_mut()) {
@@ -429,11 +475,15 @@ impl WriteBehind {
         too_late.note(&*world, &mut writes);
         let mut writes = writes.into_iter();
         while let Some(mut write) = writes.next() {
+            if !waiting.is_empty() && write.slots_of() != player {
+                waiting.push(write);
+                continue;
+            }
             if too_late.bars(&*world, &mut write) {
                 continue;
             }
             if matches!(write.subject, Subject::Entity(e) if Some(e.to_u128()) == held) {
-                return Some(kept(write, writes, &*world, &written));
+                return Some(kept(waiting, write, writes, &*world, &written));
             }
             if let Some(taken) = write
                 .take
@@ -481,7 +531,10 @@ impl WriteBehind {
                 Ok(()) => {}
                 Err(e) if e.code == abi::status::WRONG_OWNER && !whole => {
                     // Only a world with its ports makes it: it and every later write wait.
-                    return Some(kept(write, writes, &*world, &written));
+                    if player.is_none() || write.slots_of() == player {
+                        return Some(kept(waiting, write, writes, &*world, &written));
+                    }
+                    waiting.push(write);
                 }
                 // On Paper a write to an entity that is gone changes only the object the plugin holds.
                 Err(e) if e.code == abi::status::NOT_FOUND && gone(&*world, &write.subject) => {
@@ -506,7 +559,7 @@ impl WriteBehind {
                 ),
             }
         }
-        None
+        (!waiting.is_empty()).then(|| restamped(waiting, &*world, &written))
     }
 
     /// Moves `write`, whose entity left for world `index` or was never here (a player whose menu
@@ -534,6 +587,7 @@ impl WriteBehind {
         write.seq = queue.next;
         queue.next += 1;
         queue.carries |= write.take.as_ref().is_some_and(|t| t.carried.is_some());
+        queue.slots.extend(write.slots_of());
         for (aspect, seen) in seen {
             queue.overlay.set(aspect, seen, write.seq);
         }
@@ -568,15 +622,27 @@ fn gone(world: &dyn World, subject: &Subject) -> bool {
     !elsewhere
 }
 
-/// The writes that wait, from `first` on. What the applied writes changed (`written`) is
-/// their own change, not the game's: the waiting writes take it as their stamp.
+/// The writes that wait: those `before` the first one that keeps the others back, and all from it
+/// on.
 fn kept(
+    mut before: Vec<Write>,
     first: Write,
     rest: impl Iterator<Item = Write>,
     world: &dyn World,
     written: &rustc_hash::FxHashSet<Aspect>,
 ) -> Vec<Write> {
-    let mut kept: Vec<Write> = std::iter::once(first).chain(rest).collect();
+    before.push(first);
+    before.extend(rest);
+    restamped(before, world, written)
+}
+
+/// The writes `kept`, which wait on. What the applied writes changed (`written`) is their own
+/// change, not the game's: the waiting writes take it as their stamp.
+fn restamped(
+    mut kept: Vec<Write>,
+    world: &dyn World,
+    written: &rustc_hash::FxHashSet<Aspect>,
+) -> Vec<Write> {
     if !written.is_empty() {
         for (aspect, base) in kept.iter_mut().flat_map(|w| w.guard.iter_mut()) {
             if base.is_some() && written.contains(aspect) {
