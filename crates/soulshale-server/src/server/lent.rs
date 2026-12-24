@@ -940,7 +940,7 @@ pub(super) fn wake_owner(
         Route::Server => {
             let tasks = sender.clone();
             crate::plugins::wake_owner_with(global, id, move |t| {
-                drop(tasks.send(ServerMsg::WorldTask(id, t)));
+                drop(tasks.send(ServerMsg::WorldWake(id, t)));
             });
         }
     }

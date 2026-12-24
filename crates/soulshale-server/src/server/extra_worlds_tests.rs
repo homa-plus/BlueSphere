@@ -1206,6 +1206,9 @@ mod plugin_builds;
 #[path = "extra_worlds_tests/event_write_tests.rs"]
 mod event_write_tests;
 
+#[path = "extra_worlds_tests/unload_events.rs"]
+mod unload_events;
+
 #[path = "extra_worlds_tests/entity_lists.rs"]
 mod entity_lists;
 

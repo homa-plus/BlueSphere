@@ -58,8 +58,13 @@ enum ServerMsg {
     Console(console::ConsoleLine),
     Global(GlobalTask),
     Stop,
-    /// A task for a world owned by the server thread (sequential mode).
+    /// A task for a world owned by the server thread (sequential mode). It pins the world's
+    /// route, so the world stays loaded until it ran.
     WorldTask(WorldId, WorldTask),
+    /// Wakes a world owned by the server thread (sequential mode): chunks arrived or threads
+    /// wait for it. The world may be unloaded meanwhile: nothing is left to do then, as the
+    /// unload finished its writes and closed its slot.
+    WorldWake(WorldId, WorldTask),
     /// A world thread finished its tick (parallel mode).
     WorldTicked(WorldId, Vec<(WorldId, WorldTask)>),
     /// A world thread panicked.
@@ -123,7 +128,7 @@ fn attach_world(
             let dims = global.world.dimensions.clone();
             let generation = dims.generation(id);
             world.set_chunk_waker(Arc::new(move || {
-                let _ = wake.send(ServerMsg::WorldTask(
+                let _ = wake.send(ServerMsg::WorldWake(
                     id,
                     Box::new({
                         let dims = dims.clone();
@@ -1209,6 +1214,7 @@ impl Server {
             ServerMsg::Stop => self.running = false,
             ServerMsg::Console(_) | ServerMsg::Global(_) => self.global_queue.push_back(msg),
             ServerMsg::WorldTask(id, task) => self.run_in_world(id, task),
+            ServerMsg::WorldWake(id, task) => self.wake_world(id, task),
             ServerMsg::WorldCrashed(id) => self.world_crashed(id),
             ServerMsg::WorldTicked(id, _) => {
                 log::warn!("Unexpected tick completion of world {}", id.0);
@@ -1227,6 +1233,13 @@ impl Server {
         let global = Arc::clone(&self.global);
         let mut worlds = lent::LentWorlds::new(self);
         global.plugin.plugins.run_between_ticks(&mut worlds);
+    }
+
+    /// Runs a wake-up ([`ServerMsg::WorldWake`]); nothing when the world is unloaded.
+    fn wake_world(&mut self, id: WorldId, task: WorldTask) {
+        if let Worlds::Sequential(worlds) = &mut self.worlds {
+            crate::world::idle::run_on(&self.global, worlds, id.index(), task);
+        }
     }
 
     /// Runs a task on a world: directly in sequential mode, between its ticks on its thread in
