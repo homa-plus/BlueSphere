@@ -22,7 +22,7 @@ use soulshale_plugin_host::api::{
 };
 use soulshale_plugin_host::{Location as HostLocation, Text};
 
-use super::entity_props::AttributeWrite;
+use super::attribute_writes::{self, AttributeWrite, ModifierChange};
 use super::{
     LevelView, PluginWorld, ReadWorld, entity_actions, entity_lists, entity_objects, entity_ops,
     entity_props, player_props,
@@ -843,13 +843,14 @@ impl EntitiesWrite for PluginWorld<'_> {
 
     fn set_attribute_base(&mut self, entity: Uuid, attribute: Key, base: f64) -> Result<()> {
         let name = keys::require(attribute)?;
-        entity_props::set_attribute_base(self.0.entities_mut(), entity.to_u128(), name, base)
+        attribute_writes::set_attribute_base(self.0.entities_mut(), entity.to_u128(), name, base)
             .map_err(err)
     }
 
     fn touch_attribute(&mut self, entity: Uuid, attribute: Key) -> Result<()> {
         let name = keys::require(attribute)?;
-        entity_props::touch_attribute(self.0.entities_mut(), entity.to_u128(), name).map_err(err)
+        attribute_writes::touch_attribute(self.0.entities_mut(), entity.to_u128(), name)
+            .map_err(err)
     }
 
     fn add_modifier(
@@ -859,13 +860,31 @@ impl EntitiesWrite for PluginWorld<'_> {
         modifier: &AttributeModifier,
     ) -> Result<()> {
         let name = keys::require(attribute)?;
-        let (id, change) = modifier_change(modifier)?;
-        entity_props::attribute_modifier(
+        let (id, change) = modifier_change(modifier, persistent::key)?;
+        attribute_writes::attribute_modifier(
             self.0.entities_mut(),
             entity.to_u128(),
             name,
             &id,
-            Some(change),
+            ModifierChange::Add(change.0, change.1),
+        )
+        .map_err(err)
+    }
+
+    fn add_transient_modifier(
+        &mut self,
+        entity: Uuid,
+        attribute: Key,
+        modifier: &AttributeModifier,
+    ) -> Result<()> {
+        let name = keys::require(attribute)?;
+        let (id, change) = modifier_change(modifier, persistent::key)?;
+        attribute_writes::attribute_modifier(
+            self.0.entities_mut(),
+            entity.to_u128(),
+            name,
+            &id,
+            ModifierChange::AddTransient(change.0, change.1),
         )
         .map_err(err)
     }
@@ -931,8 +950,14 @@ impl EntitiesWrite for PluginWorld<'_> {
     fn remove_modifier(&mut self, entity: Uuid, attribute: Key, id: &str) -> Result<()> {
         let name = keys::require(attribute)?;
         let id = persistent::key(id)?;
-        entity_props::attribute_modifier(self.0.entities_mut(), entity.to_u128(), name, &id, None)
-            .map_err(err)
+        attribute_writes::attribute_modifier(
+            self.0.entities_mut(),
+            entity.to_u128(),
+            name,
+            &id,
+            ModifierChange::Remove,
+        )
+        .map_err(err)
     }
 
     fn add_effect(&mut self, entity: Uuid, effect: &EffectSpec) -> Result<()> {
@@ -1004,8 +1029,10 @@ fn spawn_in_play(
         .map_err(|e| entity_ops::spawn_error(&e, "the spawn was refused"))
 }
 
-fn modifier_change(
+/// The full id of a modifier (from `key`), its amount and operation.
+pub(super) fn modifier_change(
     modifier: &AttributeModifier,
+    key: impl FnOnce(&str) -> Result<String>,
 ) -> Result<(String, (f64, soulshale_game::effect::Operation))> {
     use soulshale_abi::entities::attribute_op;
     use soulshale_game::effect::Operation;
@@ -1019,7 +1046,7 @@ fn modifier_change(
         return Err(Error::invalid("the amount is invalid"));
     }
     // SAFETY: the plugin's string is valid for the call.
-    let id = persistent::key(unsafe { str_of(modifier.id) }?)?;
+    let id = key(unsafe { str_of(modifier.id) }?)?;
     Ok((id, (modifier.amount, operation)))
 }
 
@@ -1072,7 +1099,7 @@ impl EntitiesWrite for LevelView<'_> {
     }
 
     fn set_attribute_base(&mut self, entity: Uuid, attribute: Key, base: f64) -> Result<()> {
-        entity_props::write_lent_attribute(
+        attribute_writes::write_lent_attribute(
             self,
             entity.to_u128(),
             keys::require(attribute)?,
@@ -1099,7 +1126,7 @@ impl EntitiesWrite for LevelView<'_> {
     }
 
     fn touch_attribute(&mut self, entity: Uuid, attribute: Key) -> Result<()> {
-        entity_props::write_lent_attribute(
+        attribute_writes::write_lent_attribute(
             self,
             entity.to_u128(),
             keys::require(attribute)?,
@@ -1114,23 +1141,39 @@ impl EntitiesWrite for LevelView<'_> {
         modifier: &AttributeModifier,
     ) -> Result<()> {
         let name = keys::require(attribute)?;
-        let (id, change) = modifier_change(modifier)?;
-        entity_props::write_lent_attribute(
+        let (id, change) = modifier_change(modifier, persistent::key)?;
+        attribute_writes::write_lent_attribute(
             self,
             entity.to_u128(),
             name,
-            AttributeWrite::Modifier(&id, Some(change)),
+            AttributeWrite::Modifier(&id, ModifierChange::Add(change.0, change.1)),
+        )
+    }
+
+    fn add_transient_modifier(
+        &mut self,
+        entity: Uuid,
+        attribute: Key,
+        modifier: &AttributeModifier,
+    ) -> Result<()> {
+        let name = keys::require(attribute)?;
+        let (id, change) = modifier_change(modifier, persistent::key)?;
+        attribute_writes::write_lent_attribute(
+            self,
+            entity.to_u128(),
+            name,
+            AttributeWrite::Modifier(&id, ModifierChange::AddTransient(change.0, change.1)),
         )
     }
 
     fn remove_modifier(&mut self, entity: Uuid, attribute: Key, id: &str) -> Result<()> {
         let name = keys::require(attribute)?;
         let id = persistent::key(id)?;
-        entity_props::write_lent_attribute(
+        attribute_writes::write_lent_attribute(
             self,
             entity.to_u128(),
             name,
-            AttributeWrite::Modifier(&id, None),
+            AttributeWrite::Modifier(&id, ModifierChange::Remove),
         )
     }
 

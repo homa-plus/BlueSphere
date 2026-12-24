@@ -582,8 +582,9 @@ impl ServerWorld {
                 // The world of the death decides, not this one: `keep_inventory` may differ.
                 let died_in = global.world.values(traveller.from);
                 let keep = died_in.rules.bool(Rule::KEEP_INVENTORY);
-                if traveller.asked || crate::plugins::java_plugins(global) {
-                    data.restore_all_but_inventory(keep);
+                let java = crate::plugins::java_plugins(global);
+                if traveller.asked || java {
+                    data.restore_all_but_inventory(keep, java);
                 } else {
                     data.restore_after_death(keep);
                 }

@@ -158,7 +158,7 @@ impl PlayerData {
     /// death screen.
     pub fn restore_after_death(&mut self, keep_rule: bool) {
         self.clear_unkept_inventory(keep_rule);
-        self.restore_all_but_inventory(keep_rule);
+        self.restore_all_but_inventory(keep_rule, false);
     }
 
     fn keeps_inventory(&self, keep_rule: bool) -> bool {
@@ -179,9 +179,11 @@ impl PlayerData {
         }
     }
 
-    /// The second half of [`Self::restore_after_death`].
-    pub fn restore_all_but_inventory(&mut self, keep_rule: bool) {
-        self.survival = self.survival.respawned(self.keeps_inventory(keep_rule));
+    /// The second half of [`Self::restore_after_death`]; `keep_modifiers` as for
+    /// [`Survival::respawned`](crate::survival::Survival::respawned).
+    pub fn restore_all_but_inventory(&mut self, keep_rule: bool, keep_modifiers: bool) {
+        let keep = self.keeps_inventory(keep_rule);
+        self.survival = self.survival.respawned(keep, keep_modifiers);
         self.set_using_item(None);
     }
 
