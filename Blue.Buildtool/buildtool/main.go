@@ -197,8 +197,8 @@ func run() error {
 		return nil
 	}
 
-	// Buildtool never launches the server itself. In supervisor mode it hands
-	// the configured command to Blue.Restartutl using a temporary script.
+	// Under Blue.Restartutl, hand the run command to the supervisor instead
+	// of launching the server in this process.
 	if *codeBluesphere == 0 {
 		if *restartFile == "" {
 			return fmt.Errorf("-blu 0 requires -restart-file")
@@ -207,9 +207,13 @@ func run() error {
 			return err
 		}
 		say(3, "run command handed to Blue.Restartutl: %s", prof.Run.Command)
+		return nil
 	}
 
-	return nil
+	// Preserve standalone Buildtool behavior when no supervisor is active.
+	r.Env = append(r.Env, "BT_ARTIFACT="+artifact)
+	say(3, "launch: %s", prof.Run.Command)
+	return r.Interactive(prof.Run.Command, distDir)
 }
 
 // build пытается открыть пакеты через WinFsp/cgofuse. При любой ошибке
