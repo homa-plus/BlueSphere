@@ -45,6 +45,26 @@ pub(crate) fn world_hooks(global: &Global, world: WorldId) -> WorldHooks {
     WorldHooks::new(&global.plugin, &global.world, world)
 }
 
+/// Attaches the plugins to the level of `world`: its events, apply points and slot. Worlds built
+/// while no plugin runs go without; the server attaches them when one is turned on
+/// (`LentWorlds::lend`) or when the world gets its owner.
+pub(crate) fn attach_level(
+    global: &Global,
+    level: &mut soulshale_game::level::Level,
+    world: WorldId,
+) {
+    let hooks = world_hooks(global, world)
+        .with_own_spawn(level.own_spawn.clone())
+        .with_terrain(level.generation.clone(), (level.min_y(), level.max_y()));
+    level.set_hooks(Arc::new(hooks));
+}
+
+/// Whether Paper or Spigot plugins run on this server, also ones added since the start
+/// (`soulshale plugins reload`): what they expect of Paper applies where it differs from Vanilla.
+pub(crate) fn java_plugins(global: &Global) -> bool {
+    global.world.level.java_plugins() || global.plugin.plugins.hosts_plugins(OPENBUKKIT_ID)
+}
+
 /// Fires a game event of `world` from outside its tick ([`soulshale_plugin_bridge::fire_detached`]).
 pub(crate) fn fire_detached(
     global: &Global,

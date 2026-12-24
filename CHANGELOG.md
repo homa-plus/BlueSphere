@@ -495,6 +495,13 @@ version shows its section.
 - A restart that keeps the players connected (`restart.keep-players`) no longer disconnects everyone
   when the connection of one player cannot be taken over. Only that player has to join again, and
   the console says who it was and why.
+- A plugin turned on with `/soulshale plugins enable` works in every world when no other plugin ran
+  at the start. Before, it got no events of the worlds and could not keep chunks loaded until the
+  next restart.
+- A server no longer goes to sleep with a plugin that must keep running when that plugin was turned
+  on after the start. When the last such plugin is turned off, the server can sleep again.
+- Java plugins added with `/soulshale plugins reload` to a server that started without any see a
+  respawn and a change of worlds as on Paper right away, not only after a restart.
 - `/plugins` shows operators of level 3 and above why a plugin failed. Everyone else sees that it
   failed.
 - Frostbites no longer spawn on Peaceful, and those already there disappear, as in Vanilla.

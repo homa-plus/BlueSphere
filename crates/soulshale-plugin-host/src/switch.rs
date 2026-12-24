@@ -763,7 +763,7 @@ impl PluginHost {
     }
 
     /// Enables a plugin whose `load` returned.
-    fn finish_start(
+    pub(crate) fn finish_start(
         &self,
         loaded: Result<Arc<Plugin>, String>,
         package: &loader::Package,

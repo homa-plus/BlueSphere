@@ -118,7 +118,7 @@ fn world_loop(
 ) {
     // The thread owns its world outside of holds: its own calls on it are refused instead of
     // waiting for itself, and its synchronous chunk loads decline the generators they wait for.
-    let _owned = crate::plugins::own_worlds(global, slot.as_deref().into_iter());
+    let mut owned = crate::plugins::own_worlds(global, slot.as_deref().into_iter());
     for msg in receiver {
         heartbeat.enter(&global.ticking.clock);
         let Some(world) = slot.as_deref_mut() else {
@@ -154,6 +154,10 @@ fn world_loop(
                     *slot = lent::lend(lent, reply, || heartbeat.leave());
                     if slot.is_none() {
                         return;
+                    }
+                    // The first plugin was turned on meanwhile: the world has its slot now.
+                    if owned.is_empty() {
+                        owned = crate::plugins::own_worlds(global, slot.as_deref().into_iter());
                     }
                 }
             }

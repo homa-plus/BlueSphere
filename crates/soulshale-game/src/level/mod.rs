@@ -274,6 +274,11 @@ impl Level {
         self.hooks = Some(hooks);
     }
 
+    /// Whether plugins are attached to this level ([`Level::set_hooks`]).
+    pub fn has_hooks(&self) -> bool {
+        self.hooks.is_some()
+    }
+
     /// An apply point of plugin writes (`docs/architecture/plugin-world-access.md`): called
     /// after each step of the world (a scheduled tick with its updates, a block event, a block
     /// entity, a random tick, an entity's tick) where no borrow of the step is alive. The

@@ -1195,6 +1195,9 @@ mod plugin_builds;
 #[path = "extra_worlds_tests/entity_lists.rs"]
 mod entity_lists;
 
+#[path = "extra_worlds_tests/late_plugins.rs"]
+mod late_plugins;
+
 #[path = "extra_worlds_tests/join_placement.rs"]
 mod join_placement;
 
