@@ -10,6 +10,7 @@ use soulshale_protocol::packets::play::serverbound::{self as psb};
 
 impl Session {
     pub(crate) fn java_health(&mut self, h: &pcb::SetHealth) {
+        self.block_uses.full = h.food >= 20;
         let own = self.own_runtime();
         let health = h.health.clamp(0.0, 1024.0);
         let food = f32_of(f64::from(h.food.clamp(0, 20)));

@@ -9,6 +9,7 @@ use soulshale_protocol::packets::play::clientbound::GameMode;
 use soulshale_protocol::packets::play::serverbound::{self as psb, DigAction, Hand};
 use soulshale_protocol::types::BlockPos;
 
+use super::item_use::{Click, placed_on_water, rotation_along};
 use super::{EYE, Kind, Session, f3, rid};
 use crate::AttackIndicator as CooldownIndicator;
 use crate::entity;
@@ -35,9 +36,7 @@ const REPEAT_TICKS: u64 = 10;
 #[derive(Debug, Clone, Copy)]
 pub(super) struct OffhandUse {
     sequence: i32,
-    pos: [i32; 3],
-    face: i32,
-    click: [f32; 3],
+    click: Click,
     /// The state of the used block (the server sends it after every use).
     state: Option<u32>,
     /// The server opened a screen or an editor: the main hand consumed the use.
@@ -103,6 +102,11 @@ impl Combat {
             indicator,
             ..Self::default()
         }
+    }
+
+    /// Client ticks so far.
+    pub(super) fn ticks(&self) -> u64 {
+        self.ticks
     }
 }
 
@@ -185,7 +189,7 @@ fn click_only(item: u16) -> bool {
 
 /// Whether a block reacts to a use without an item (the 26.3 blocks overriding
 /// `useWithoutItem` that succeed without further conditions).
-fn interactive(state: u32) -> bool {
+pub(super) fn interactive(state: u32) -> bool {
     use BlockKind as K;
     let Ok(s) = u16::try_from(state) else {
         return false;
@@ -406,18 +410,10 @@ impl Session {
     // ---- Off hand -----------------------------------------------------------------------
 
     /// After a main-hand use on a block: whether the off hand may follow.
-    pub(super) fn offhand_after_block_use(
-        &mut self,
-        sequence: i32,
-        pos: [i32; 3],
-        face: i32,
-        click: [f32; 3],
-    ) {
+    pub(super) fn offhand_after_block_use(&mut self, sequence: i32, click: Click) {
         self.combat.offhand =
             (self.held(45) != 0 && passive(self.main_hand_item())).then_some(OffhandUse {
                 sequence,
-                pos,
-                face,
                 click,
                 state: None,
                 consumed: false,
@@ -545,7 +541,7 @@ impl Session {
     /// A block update: the state of the block a pending off-hand use was on.
     pub(super) fn offhand_block(&mut self, pos: [i32; 3], state: u32) {
         if let Some(u) = &mut self.combat.offhand
-            && u.pos == pos
+            && u.click.pos == pos
             && u.state.is_none()
         {
             u.state = Some(state);
@@ -575,35 +571,40 @@ impl Session {
         let Some(w) = &self.world else {
             return;
         };
-        let (sneaking, yaw, pitch) = (w.sneaking, w.yaw, w.pitch);
-        if u.consumed || (!sneaking && interactive(state)) {
+        if u.consumed || (!w.sneaking && interactive(state)) {
             return;
         }
         let sequence = self.next_sequence();
         self.java_send(&psb::UseItemOn {
             hand: Hand::OffHand,
             pos: BlockPos {
-                x: u.pos[0],
-                y: u.pos[1],
-                z: u.pos[2],
+                x: u.click.pos[0],
+                y: u.click.pos[1],
+                z: u.click.pos[2],
             },
-            face: u.face,
-            cursor_x: u.click[0],
-            cursor_y: u.click[1],
-            cursor_z: u.click[2],
+            face: u.click.face,
+            cursor_x: u.click.at[0],
+            cursor_y: u.click.at[1],
+            cursor_z: u.click.at[2],
             inside: false,
             world_border_hit: false,
             sequence,
         });
-        // A block item placed itself; other items get their use like on Java.
-        if ItemId(self.held(45)).info().block == u16::MAX {
+        // A block item placed itself, a cauldron took the bucket; other items get their use like
+        // on Java.
+        let item = ItemId(self.held(45));
+        if (item.info().block == u16::MAX || placed_on_water(item))
+            && !self.takes_offhand(state, item, u.click.face)
+        {
+            let (y_rot, x_rot) = self.aim(u.click);
             let sequence = self.next_sequence();
             self.java_send(&psb::UseItem {
                 hand: Hand::OffHand,
                 sequence,
-                y_rot: yaw,
-                x_rot: pitch,
+                y_rot,
+                x_rot,
             });
+            self.predicted_use(sequence, u.click, 45);
         }
     }
 
@@ -765,6 +766,7 @@ impl Session {
             self.stop_camera();
         }
         self.combat.offhand = None;
+        self.block_uses.clear();
     }
 
     // ---- Firework boost ------------------------------------------------------------------
@@ -935,14 +937,11 @@ impl Session {
             ];
         }
         let origin_y = w.pos[1] + if l.from_anchor == 1 { EYE } else { 0.0 };
-        let (dx, dy, dz) = (
+        let (yaw, pitch) = rotation_along([
             target[0] - w.pos[0],
             target[1] - origin_y,
             target[2] - w.pos[2],
-        );
-        let horizontal = (dx * dx + dz * dz).sqrt();
-        let pitch = crate::num::f32_of(-dy.atan2(horizontal).to_degrees());
-        let yaw = crate::num::f32_of(dz.atan2(dx).to_degrees() - 90.0);
+        ]);
         let pos = w.pos;
         if let Some(w) = &mut self.world {
             w.yaw = yaw;

@@ -607,6 +607,13 @@ version shows its section.
 - A session recording (`debug.session-recording`) starts at most every ten minutes and not when the
   disk has too little space for the copy of the worlds.
 
+### Bedrock
+
+- Bedrock players can empty and fill buckets: water, lava and buckets with animals, glass
+  bottles, lily pads, frogspawn, boats, and spawn eggs on water work on the place they click or
+  touch, as for Java players. A chest, door or lever takes the click without using the item too,
+  and if the server or a plugin refuses, the client gets the block and the item back.
+
 ### Fixes
 
 - **Beds and respawn anchors explode properly again when a player clicks them.** Outside the End
