@@ -598,6 +598,9 @@ version shows its section.
   die, as on Paper. Without it they lose them, as in Vanilla.
 - Java plugins can add attribute modifiers to a mob before it spawns (`World.spawn` with a function,
   `createEntity`), for example more health. Before, that failed (with the next Open Bukkit Layer).
+- **The server no longer hangs when a plugin's event handler waits for one of the plugin's own
+  threads.** With LevelledMobs, many mobs spawning at once could stop the server until the watchdog
+  ended it after 60 seconds.
 
 ### Tunnel
 

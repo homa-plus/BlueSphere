@@ -133,9 +133,12 @@ impl Inner {
             parent: Some(Arc::clone(parent)),
             group,
             loading: AtomicBool::new(true),
+            threads: AtomicBool::new(true),
             ..Plugin::new(manifest, (local, abi_id), data_dir, sha256, info)
         }));
         drop(plugins);
+        // As for the plugins of `set_hosted`.
+        parent.threads.store(true, Ordering::Relaxed);
         self.unlist(&key);
         Ok(abi_id)
     }

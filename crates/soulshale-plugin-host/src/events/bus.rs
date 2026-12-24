@@ -623,7 +623,14 @@ impl Inner {
                     continue;
                 }
                 let took = self.with_plugin(subscriber.plugin, |plugin| {
-                    call_handler(plugin, kind, subscriber, &mut scope, header, may_take)
+                    call_handler(
+                        self,
+                        (plugin, subscriber),
+                        kind,
+                        &mut scope,
+                        header,
+                        may_take,
+                    )
                 });
                 if took == Some(true) || subscriber.flags & ev::subscribe_flag::SOLE != 0 {
                     break;
@@ -644,9 +651,9 @@ impl Inner {
 /// Runs one handler; whether it took the rest of the dispatch (`events.take_stages`,
 /// allowed when `last_plugin`: no other plugin's handler comes after it).
 fn call_handler(
-    plugin: &Plugin,
+    inner: &Inner,
+    (plugin, subscriber): (&Plugin, &Subscriber),
     kind: u32,
-    subscriber: &Subscriber,
     scope: &mut Scope<'_>,
     header: *mut abi::EventHeader,
     last_plugin: bool,
@@ -691,10 +698,13 @@ fn call_handler(
             | event::VOICE_SPEAK
     );
     let locked = !ownerless || subscriber.flags & ev::subscribe_flag::CONCURRENT == 0;
+    // The handler may wait for a lock of its plugin whose holder waits for this world.
     let result = plugin.call_event(kind, nested, locked, &mut ctx, |ctx| {
-        // SAFETY: the plugin's handler and user data live as long as its library (the data
-        // as long as this snapshot); the record and context are valid for the call.
-        unsafe { (subscriber.callback)(subscriber.user.ptr(), ctx.as_raw(), header) }
+        crate::context::open_event(inner, ctx, |raw| {
+            // SAFETY: the plugin's handler and user data live as long as its library (the
+            // data as long as this snapshot); the record and context are valid for the call.
+            unsafe { (subscriber.callback)(subscriber.user.ptr(), raw, header) }
+        })
     });
     let outcome = if subscriber.priority >= abi::priority::MONITOR {
         // Monitors observe the outcome; they cannot change it.
