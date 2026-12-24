@@ -117,62 +117,8 @@ pub struct SeenConnection {
     pub simulation_distance: Option<u8>,
 }
 
-/// The acting player's connection fields while the connection handles its own packets: those
-/// the handlers read, and what a connection that stands for it needs ([`Stand`]).
-#[derive(Clone, Copy, Debug)]
-pub struct LentConnection {
-    /// The fields the handlers read.
-    pub seen: SeenConnection,
-    /// Where [`SeenConnection::teleport`] leads.
-    pub teleport_to: Option<soulshale_base::Vec3>,
-    /// Whether the player is changing its dimension.
-    pub changing_dimension: bool,
-    /// Whether the player rides a vehicle.
-    pub passenger: bool,
-    /// `getKnownMovement`: the client's last move of this client tick.
-    pub known_movement: soulshale_base::Vec3,
-    /// The entity a spectator watches through.
-    pub camera: Option<soulshale_world::entity::EntityId>,
-    /// The last action of the player.
-    pub last_action: soulshale_platform::time::Instant,
-    /// The connection's sprint changes so far.
-    pub sprint_changes: u32,
-    /// A connection in memory; a virtual one.
-    pub kind: (bool, bool),
-    /// `PaperPlayer`'s `transferred`, `jumping`, `no_jump_delay` and `flying_fall_damage`.
-    pub paper: (bool, bool, u8, Option<bool>),
-    /// Where the handled packets put the player: its entity follows after them. `None` where
-    /// the entity stands there already.
-    pub body: Option<crate::state::player::movement::Body>,
-}
-
-impl std::ops::Deref for LentConnection {
-    type Target = SeenConnection;
-
-    fn deref(&self) -> &SeenConnection {
-        &self.seen
-    }
-}
-
-impl std::ops::DerefMut for LentConnection {
-    fn deref_mut(&mut self) -> &mut SeenConnection {
-        &mut self.seen
-    }
-}
-
-/// What a player has besides its action's pieces: who it is, and a connection of its own to its
-/// client ([`LentPlay::stand_in`]).
-#[derive(Debug)]
-pub struct Stand {
-    /// Its profile.
-    pub profile: crate::state::profile::GameProfile,
-    /// A connection to its client, new but for the client's end; what it is like now comes from
-    /// the lent one.
-    pub connection: crate::state::player::connection::Connection,
-}
-
-/// Finds the [`Stand`] of a player by its UUID.
-pub type Stands<'a> = dyn FnMut(u128) -> Option<Stand> + 'a;
+/// Finds what a player has besides its action's pieces ([`WorldTypes::Stand`]) by its UUID.
+pub type Stands<'a, C = World> = dyn FnMut(u128) -> Option<<C as WorldTypes>::Stand> + 'a;
 
 /// Access to the statistics held by a play handler during a synchronous plugin call.
 pub trait LentStats: std::fmt::Debug {
@@ -284,7 +230,7 @@ pub trait LentPlay<C: WorldTypes = World> {
     /// Runs `f` on the whole level, the acting player (with its inventory, open menu and
     /// carried stack) and those around it standing in it like the others. `false`, with
     /// nothing done, where the action cannot let go of all of it: `f` has to wait then.
-    fn stand_in(&mut self, _stands: &mut Stands<'_>, _f: &mut dyn FnMut(&mut C::Level)) -> bool {
+    fn stand_in(&mut self, _stands: &mut Stands<'_, C>, _f: &mut dyn FnMut(&mut C::Level)) -> bool {
         false
     }
 }

@@ -84,5 +84,6 @@ pub(crate) mod chunks;
 pub(crate) mod connection;
 pub(crate) mod facts;
 pub(crate) mod floating;
+pub(crate) mod lent;
 pub(crate) mod movement;
 pub(crate) mod play;

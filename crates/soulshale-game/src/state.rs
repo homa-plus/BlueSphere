@@ -51,6 +51,7 @@ impl callback::WorldTypes for callback::World {
     type Survival = survival::player::Survival;
     type Env<'a> = context::Env<'a>;
     type MobContext = context::MobContext;
+    type Stand = player::lent::Stand;
 
     fn entities(level: &Level) -> &Entities {
         &level.entities

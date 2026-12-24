@@ -28,9 +28,10 @@ use crate::state::block::container::access::ContainerRef;
 
 pub use crate::state::hooks::{
     BlockPlaced, Click, DamageReductions, DamageWorld, DamagedBy, GameHooks, HeldEntity, HookWorld,
-    InteractBlock, ItemUse, LentAttributes, LentConnection, LentLevel, LentMenu, LentPlay,
-    LentStats, LentWrites, PluginGoal, SeenConnection, Stand, Stands,
+    InteractBlock, ItemUse, LentAttributes, LentLevel, LentMenu, LentPlay,
+    LentStats, LentWrites, PluginGoal, SeenConnection, Stands,
 };
+pub use crate::state::player::lent::{LentConnection, Stand};
 
 impl LentStats for std::cell::RefCell<&mut crate::stats::StatsCounter> {
     fn get(&self, stat: crate::stats::Stat) -> i32 {
