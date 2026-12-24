@@ -46,7 +46,9 @@ impl World {
     }
 
     /// The loaded world with a dimension key (`minecraft:the_nether`) or a folder name (`world`,
-    /// an extra world's folder).
+    /// an extra world's folder). The default world's Nether and End also answer to Bukkit's
+    /// names, `<level name>_nether` and `<level name>_the_end` (`world_nether`), unless another
+    /// world has that name.
     pub fn find(name: &str) -> Result<World> {
         raw::worlds::find(name).map(World)
     }

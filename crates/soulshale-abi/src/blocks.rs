@@ -256,7 +256,7 @@ interface! {
     /// Blocks on their owner. States are numeric ([`BlockState`]); `parse_state` and
     /// `state_text` convert them from and to text. Block arrays over a [`BlockBox`] are indexed
     /// `((y - min.y) * size_z + (z - min.z)) * size_x + (x - min.x)`.
-    pub interface Blocks = "soulshale.blocks" (1, 17), export soulshale_blocks {
+    pub interface Blocks = "soulshale.blocks" (1, 18), export soulshale_blocks {
         /// The state of a text (`minecraft:stone`, `minecraft:oak_log[axis=x]`).
         /// Also in `load`.
         fn parse_state(plugin: PluginId, text: Str) -> BlockState [global];
@@ -409,6 +409,21 @@ interface! {
         /// nothing is written then. Reads no world. It turns only the states: positions, block
         /// entity data (e.g. the text of a sign, a jigsaw's joint) and entities are the caller's.
         fn transform_states(plugin: PluginId, states: Items<BlockState>, rotation: u32, mirror: u32, out: ItemsMut<BlockState>) [global];
+        /// Since 1.18. The state this server has for the text of a block state saved with an
+        /// older data version (`minecraft:stone[variant=granite]`), with all properties as that
+        /// version saved them. Properties the block no longer has are ignored, missing ones get
+        /// their default, as Vanilla reads saved states.
+        ///
+        /// [`status::NOT_FOUND`]: valid text, but there is no such block now.
+        /// [`status::INVALID_ARGUMENT`]: no block state text (`name` or
+        /// `name[key=value,key=value]`; without a namespace `minecraft`).
+        /// [`status::UNSUPPORTED`]: a data version below 1139 (Minecraft 1.12) or above the
+        /// server's. [`status::LIMIT`]: more than 4096 bytes. The form is checked alike for
+        /// every data version.
+        ///
+        /// The number is valid until the server stops, like every [`BlockState`]: on disk
+        /// belongs the text, with the data version (`Data::game`). Any thread; also in `load`.
+        fn upgrade_state(plugin: PluginId, data_version: i32, text: Str) -> BlockState [global];
     }
 }
 

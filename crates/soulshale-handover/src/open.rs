@@ -8,7 +8,7 @@ use super::{
     run,
 };
 use crate::bell::Doorbell;
-use crate::sync::{Arc, AtomicPtr, AtomicU8, Ordering, fence};
+use crate::sync::{Arc, AtomicBool, AtomicPtr, AtomicU8, Ordering, fence};
 
 /// [`Gate::state`]: the thread that opened worlds runs its own code (a host call, or before
 /// or after [`away`]); nobody else may use them.
@@ -24,6 +24,9 @@ pub(super) const TAKEN: u8 = 2;
 #[derive(Debug)]
 pub(crate) struct Gate {
     state: AtomicU8,
+    /// Whether the holder waits to shut it ([`shut`]): nobody takes a world then, or threads that
+    /// take one after another would leave the holder no moment to.
+    wanted: AtomicBool,
     /// The thread that opened the worlds: a taker rings it when it gives a world back.
     holder: Arc<Doorbell>,
 }
@@ -54,6 +57,7 @@ impl<L: Lend> Slot<L> {
                 Arc::clone(gate.get_or_insert_with(|| {
                     Arc::new(Gate {
                         state: AtomicU8::new(SHUT),
+                        wanted: AtomicBool::new(false),
                         holder: bell::bell(),
                     })
                 }))
@@ -98,6 +102,7 @@ impl<L: Lend> Slot<L> {
         let open = state.open.iter().rev().find(|o| {
             (o.whole || !whole)
                 && !Arc::ptr_eq(&o.gate.holder, &me)
+                && !o.gate.wanted.load(Ordering::Relaxed)
                 && o.gate
                     .state
                     .compare_exchange(AWAY, TAKEN, Ordering::Acquire, Ordering::Relaxed)
@@ -392,6 +397,7 @@ fn shut(gate: &Gate) {
     if try_shut(gate) {
         return;
     }
+    gate.wanted.store(true, Ordering::Relaxed);
     bell::wait_for(Wait::Lent, None, None, || {
         if try_shut(gate) {
             Check::Done(())
@@ -399,6 +405,8 @@ fn shut(gate: &Gate) {
             Check::Sleep(crate::REPORT_AFTER)
         }
     });
+    // A thread that found it wanted waits for the ring of `reopen`.
+    gate.wanted.store(false, Ordering::Relaxed);
 }
 
 /// Rings the callers that wait for the world of `core`.

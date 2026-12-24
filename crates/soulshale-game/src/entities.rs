@@ -1079,8 +1079,7 @@ impl Entities {
             .unwrap_or(20)
     }
 
-    /// [`Entities::despawn`] of an entity that lives on elsewhere (unloaded into its chunk,
-    /// moved to another world): it keeps its scores.
+    /// [`Entities::despawn`] of an entity that unloads into its chunk: it keeps its scores.
     pub fn despawn_kept(&mut self, id: EntityId) -> Option<Removed> {
         self.note_gone(id);
         crate::gameplay_actions::removed_from_world(
@@ -1089,6 +1088,13 @@ impl Entities {
             id,
             crate::gameplay_actions::remove_cause::UNLOAD,
         );
+        self.take_out(id)
+    }
+
+    /// [`Entities::despawn_kept`] of an entity that moves to another world.
+    pub fn despawn_moved(&mut self, id: EntityId) -> Option<Removed> {
+        self.note_gone(id);
+        crate::gameplay_actions::moved_from_world(self, id);
         self.take_out(id)
     }
 

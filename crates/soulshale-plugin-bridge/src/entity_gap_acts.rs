@@ -381,7 +381,7 @@ fn hanging_refresh(w: &mut PluginWorld<'_>, entity: u128, check: bool) -> Result
             items: RawBytes(items),
         })
     });
-    for viewer in w.0.seen_by(id) {
+    for viewer in w.0.ports()?.seen_by(id) {
         if let Some(p) = ents.player(*viewer) {
             p.connection.sink.send_shared(&add);
             if let Some(d) = &data {

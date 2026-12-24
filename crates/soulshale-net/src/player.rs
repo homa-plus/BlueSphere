@@ -2,6 +2,7 @@
 //! finished configuration and enters play.
 
 use crate::limits::Via;
+use crate::mods::ClientMods;
 use crate::outbound::Outbound;
 use std::collections::VecDeque;
 use std::net::SocketAddr;
@@ -178,6 +179,8 @@ impl Injector {
 pub struct ClientDetails {
     protocol: AtomicI32,
     brand: OnceLock<String>,
+    /// [`ClientDetails::mods`].
+    mods: Mutex<Option<Box<ClientMods>>>,
     /// The plain `host:port` and the one the client sent ([`ClientDetails::handshake_host`]).
     virtual_host: OnceLock<(String, String)>,
     resumed: OnceLock<std::time::Duration>,
@@ -194,6 +197,7 @@ impl ClientDetails {
         ClientDetails {
             protocol: AtomicI32::new(soulshale_protocol::PROTOCOL_VERSION),
             brand: OnceLock::new(),
+            mods: Mutex::new(None),
             virtual_host: OnceLock::new(),
             resumed: OnceLock::new(),
             received: AtomicU64::new(0),
@@ -259,6 +263,24 @@ impl ClientDetails {
     /// The brand the client sent in configuration (`minecraft:brand`).
     pub fn brand(&self) -> Option<&str> {
         self.brand.get().map(String::as_str)
+    }
+
+    /// The mods the client sent (`minecraft:mod_list`); `None` when it sent no list.
+    pub fn mods(&self) -> Option<ClientMods> {
+        let mods = self.mods.lock().unwrap_or_else(PoisonError::into_inner);
+        mods.as_deref().cloned()
+    }
+
+    /// Adds a `minecraft:mod_list` payload of the client.
+    pub(crate) fn append_mods(&self, payload: &[u8]) -> soulshale_protocol::Result<()> {
+        let mut mods = self.mods.lock().unwrap_or_else(PoisonError::into_inner);
+        mods.get_or_insert_default().append(payload)
+    }
+
+    /// The list a previous server process handed over.
+    pub(crate) fn set_mods(&self, list: ClientMods) {
+        let mut mods = self.mods.lock().unwrap_or_else(PoisonError::into_inner);
+        *mods = Some(Box::new(list));
     }
 
     /// The `host:port` the client connected to, from its handshake ([`plain_host`]).

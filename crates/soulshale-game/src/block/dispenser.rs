@@ -183,7 +183,7 @@ fn move_into(
 ) -> Option<ItemStack> {
     let container = ContainerRef::Block(source.pos);
     let writes = level.plugin_writes();
-    let moved = super::hopper::move_event(level, container, into, &stack, None);
+    let moved = super::hopper::move_event(level, container, into, &stack, None, true);
     // Plugins that wrote the world during the event: the slot keeps what they left there, no
     // stale copy goes back.
     if !super::hopper::unchanged_by_plugins(level, writes, (container, source.slot, &stack), into) {

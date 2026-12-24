@@ -580,7 +580,8 @@ fn spawner_data(c: &mut Compound) {
             continue;
         };
         let weight = int_or(old.get("Weight"), 1);
-        let mut data = old.clone();
+        // Moved, not copied: the entity may be a spawner again.
+        let mut data = std::mem::take(old);
         data.remove("Weight");
         let entity = data.remove("Entity");
         if let Some(entity) = entity {

@@ -10,7 +10,7 @@ use soulshale_protocol::text::Component;
 use soulshale_command_exec::engine::{self, Accumulator, Callback};
 use soulshale_command_exec::{CommandSource, Env, SourceKind, select, send_error};
 
-use crate::{PluginFrame, PluginPorts};
+use crate::{PluginFrame, PluginLevel};
 
 /// How deep commands a plugin runs from inside a running command nest.
 const MAX_DEPTH: u32 = 16;
@@ -61,7 +61,7 @@ pub enum Refused {
 /// Runs `line` now on `world` as `sender`, with no other world at hand: what `execute in`
 /// sends elsewhere continues on that world later.
 pub fn run(
-    world: &mut dyn PluginPorts,
+    world: &mut dyn PluginLevel,
     global: &dyn PluginFrame,
     sender: Sender,
     line: &str,
@@ -112,7 +112,7 @@ pub fn add_late_plugin_commands(global: &dyn PluginFrame) {
 }
 
 fn source(
-    world: &dyn PluginPorts,
+    world: &dyn PluginLevel,
     global: &dyn PluginFrame,
     sender: Sender,
 ) -> Option<CommandSource> {
@@ -184,7 +184,7 @@ fn source(
 }
 
 fn run_as(
-    world: &mut dyn PluginPorts,
+    world: &mut dyn PluginLevel,
     global: &dyn PluginFrame,
     source: &CommandSource,
     line: &str,

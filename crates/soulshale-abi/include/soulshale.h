@@ -258,6 +258,8 @@ typedef struct SoulSoundSpec SoulSoundSpec;
 typedef struct SoulParticleSpec SoulParticleSpec;
 typedef struct SoulPlayerInfo SoulPlayerInfo;
 typedef struct SoulClientInfo SoulClientInfo;
+typedef struct SoulClientMod SoulClientMod;
+typedef struct SoulModProperty SoulModProperty;
 typedef struct SoulPlayerState SoulPlayerState;
 typedef struct SoulBlockChange SoulBlockChange;
 typedef struct SoulSignSpec SoulSignSpec;
@@ -543,6 +545,9 @@ typedef struct SoulItems_MapCursor { const SoulMapCursor *ptr; size_t len; } Sou
 typedef struct SoulItems_MerchantOffer { const SoulMerchantOffer *ptr; size_t len; } SoulItems_MerchantOffer;
 
 /** An array the caller passes. */
+typedef struct SoulItems_ModProperty { const SoulModProperty *ptr; size_t len; } SoulItems_ModProperty;
+
+/** An array the caller passes. */
 typedef struct SoulItems_PatternKey { const SoulPatternKey *ptr; size_t len; } SoulItems_PatternKey;
 
 /** An array the caller passes. */
@@ -655,6 +660,9 @@ typedef struct SoulListSink_BossBarInfo { uint32_t size; void *state; void (*pus
 
 /** Receives a list one element after another. */
 typedef struct SoulListSink_ClientInfo { uint32_t size; void *state; void (*push)(void *state, const SoulClientInfo *item); } SoulListSink_ClientInfo;
+
+/** Receives a list one element after another. */
+typedef struct SoulListSink_ClientMod { uint32_t size; void *state; void (*push)(void *state, const SoulClientMod *item); } SoulListSink_ClientMod;
 
 /** Receives a list one element after another. */
 typedef struct SoulListSink_CriterionProgress { uint32_t size; void *state; void (*push)(void *state, const SoulCriterionProgress *item); } SoulListSink_CriterionProgress;
@@ -6351,7 +6359,10 @@ struct SoulBlockExpEvent {
 };
 
 /**
- * `INVENTORY_MOVE_ITEM`.
+ * `INVENTORY_MOVE_ITEM`: a hopper, hopper minecart or dropper moves one item. Since 1.72
+ * also a crafter that puts a stack it crafted (the result, then each remainder) into the
+ * container in front: cancelled, the stack drops there; its ingredients are used up either
+ * way.
  */
 struct SoulItemMoveEvent {
     /**
@@ -6380,6 +6391,11 @@ struct SoulItemMoveEvent {
      * its item then.
      */
     SoulItemStack item;
+    /**
+     * Since 1.72. Whether the source moves it (a hopper, dropper or crafter that puts it
+     * into the target), not a hopper that takes it out of the source.
+     */
+    SoulBool pushed;
 };
 
 /**
@@ -8737,6 +8753,39 @@ struct SoulClientInfo {
      * present when `size` covers it.
      */
     SoulStr handshake_host;
+};
+
+/**
+ * Since 1.28. A mod a client says it has (`client_mods`). The record and its texts are
+ * valid for the call that gets it.
+ */
+struct SoulClientMod {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its id, `namespace:path`.
+     */
+    SoulStr name;
+    /**
+     * What the client told of it, by key; none for a mod with only its id.
+     */
+    SoulItems_ModProperty properties;
+};
+
+/**
+ * Since 1.28. A property of a `ClientMod`.
+ */
+struct SoulModProperty {
+    /**
+     * Its name, `namespace:path`.
+     */
+    SoulStr key;
+    /**
+     * Its value.
+     */
+    SoulStr value;
 };
 
 /**
@@ -13040,7 +13089,11 @@ struct SoulPlaceholderSpec {
      * The namespace: 1 to 64 bytes of ASCII letters, digits, `-` and `.`, compared
      * without case (`%<namespace>_<params>%`).
      */
+#ifdef __cplusplus
+    SoulStr namespace_;
+#else
     SoulStr namespace;
+#endif
     /**
      * Passed to `resolve`.
      */
@@ -13807,7 +13860,7 @@ struct SoulLifecycle {
 /* Tier: core. */
 #define SOUL_DATA_NAME "soulshale.data"
 #define SOUL_DATA_MAJOR 1
-#define SOUL_DATA_MINOR 8
+#define SOUL_DATA_MINOR 10
 struct SoulData {
     uint32_t size;
     uint16_t major;
@@ -13951,6 +14004,45 @@ struct SoulData {
      * version; one element.
      */
     SoulStatus (*game)(SoulPluginId plugin, const SoulListSink_GameInfo *out);
+    /**
+     * Since 1.9. A record of an older data version in this server's format, with all items,
+     * entities, block entities and texts in it; `kind` from `upgrade_kind`. `nbt` and the
+     * result are binary NBT (an uncompressed compound with an empty name); a record of the
+     * server's own version is checked like any other and comes back as it was. Data in,
+     * data out: nothing enters a world, and UUIDs stay.
+     *
+     * OK means that every fix the server knows was applied, not that it knows the content:
+     * unknown ids and fields, e.g. of mods, come back unchanged.
+     *
+     * `status::UNSUPPORTED`: an unknown kind, or a data version below 1139 (Minecraft
+     * 1.12) or above the server's. `status::INVALID_ARGUMENT`: no NBT, no `id`, or an
+     * item stack from before 1.20.5 without `Count`. `status::LIMIT`: more than
+     * `upgrade_limits::MAX_NBT` bytes, more than 32 MiB in memory (estimated as Vanilla
+     * does), or nested deeper than 512 levels; also for the result's depth, and when the
+     * copies some fixes leave behind take more than 8 MiB. `status::ERROR`: the system
+     * starts no thread for a deeply nested record now; try again later. Keep the original
+     * on every error.
+     *
+     * The caller waits until it is done: tens of microseconds for a common record, one to
+     * two seconds and 200 MiB of memory for the worst one within the limits, several
+     * seconds on a slow or busy machine. Upgrade at most a few small records in a
+     * callback; whatever comes from players or in bulk belongs into a background task. Any
+     * thread, several at once; also in `load`.
+     */
+    SoulStatus (*upgrade_nbt)(SoulPluginId plugin, uint32_t kind, int32_t data_version, SoulBytes nbt, const SoulByteSink *out);
+    /**
+     * Since 1.9. The name a biome of an older data version has now, always with its
+     * namespace (`plains` is `minecraft:plains`). A name no version renamed stays, also
+     * one the server does not know. `status::INVALID_ARGUMENT` for text that is no valid
+     * name, `status::UNSUPPORTED` as for `upgrade_nbt`. Any thread; also in `load`.
+     */
+    SoulStatus (*upgrade_biome)(SoulPluginId plugin, int32_t data_version, SoulStr biome, SoulStrBuf *out);
+    /**
+     * Since 1.10. This start does not look for `name` in the world's `datapacks` folder, in
+     * `load` only: a pack put there after a server like Paper would have read the folder.
+     * The first reload finds it. A pack the world enabled before is loaded all the same.
+     */
+    SoulStatus (*defer_data_pack)(SoulPluginId plugin, SoulStr name);
 };
 
 /**
@@ -13959,7 +14051,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 71
+#define SOUL_EVENTS_MINOR 72
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -14214,7 +14306,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 27
+#define SOUL_PLAYERS_MINOR 28
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -14633,6 +14725,13 @@ struct SoulPlayers {
      * not online.
      */
     SoulStatus (*hidden_from)(SoulPluginId plugin, SoulUuid viewer, const SoulListSink_Uuid *out);
+    /**
+     * Since 1.28. The mods the online player's client says it has (`minecraft:mod_list`),
+     * by id: a claim of the client, not checked. No element when it sent an empty list, as
+     * a Vanilla client does. `status::NOT_FOUND` when it sent no list, and for a player
+     * that is not online.
+     */
+    SoulStatus (*client_mods)(SoulPluginId plugin, SoulUuid player, const SoulListSink_ClientMod *out);
 };
 
 /**
@@ -15017,7 +15116,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 30
+#define SOUL_ENTITIES_MINOR 31
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
@@ -15348,6 +15447,11 @@ struct SoulEntities {
      * `entity_limits::MAX_LIST_ENTITIES`, nothing is removed then.
      */
     SoulStatus (*remove_list)(SoulContext *ctx, SoulWorldHandle world, SoulItems_Uuid entities, uint32_t flags, uint32_t *out);
+    /**
+     * Since 1.31. The entity of the world with this network id, the number packets name it
+     * with; `status::NOT_FOUND` without one.
+     */
+    SoulStatus (*by_network_id)(SoulContext *ctx, SoulWorldHandle world, int32_t id, SoulUuid *out);
 };
 
 /**
@@ -15813,7 +15917,7 @@ struct SoulWorlds {
 /* Tier: common. */
 #define SOUL_BLOCKS_NAME "soulshale.blocks"
 #define SOUL_BLOCKS_MAJOR 1
-#define SOUL_BLOCKS_MINOR 17
+#define SOUL_BLOCKS_MINOR 18
 struct SoulBlocks {
     uint32_t size;
     uint16_t major;
@@ -16054,6 +16158,23 @@ struct SoulBlocks {
      * entity data (e.g. the text of a sign, a jigsaw's joint) and entities are the caller's.
      */
     SoulStatus (*transform_states)(SoulPluginId plugin, SoulItems_BlockState states, uint32_t rotation, uint32_t mirror, SoulItemsMut_BlockState out);
+    /**
+     * Since 1.18. The state this server has for the text of a block state saved with an
+     * older data version (`minecraft:stone[variant=granite]`), with all properties as that
+     * version saved them. Properties the block no longer has are ignored, missing ones get
+     * their default, as Vanilla reads saved states.
+     *
+     * `status::NOT_FOUND`: valid text, but there is no such block now.
+     * `status::INVALID_ARGUMENT`: no block state text (`name` or
+     * `name[key=value,key=value]`; without a namespace `minecraft`).
+     * `status::UNSUPPORTED`: a data version below 1139 (Minecraft 1.12) or above the
+     * server's. `status::LIMIT`: more than 4096 bytes. The form is checked alike for
+     * every data version.
+     *
+     * The number is valid until the server stops, like every `BlockState`: on disk
+     * belongs the text, with the data version (`Data::game`). Any thread; also in `load`.
+     */
+    SoulStatus (*upgrade_state)(SoulPluginId plugin, int32_t data_version, SoulStr text, SoulBlockState *out);
 };
 
 /**
@@ -16880,7 +17001,7 @@ struct SoulScheduler {
 /* Tier: common. */
 #define SOUL_NETWORK_NAME "soulshale.network"
 #define SOUL_NETWORK_MAJOR 1
-#define SOUL_NETWORK_MINOR 6
+#define SOUL_NETWORK_MINOR 7
 struct SoulNetwork {
     uint32_t size;
     uint16_t major;
@@ -17041,6 +17162,12 @@ struct SoulNetwork {
      * `status::NOT_FOUND` once it is closed or closing.
      */
     SoulStatus (*http_close)(SoulPluginId plugin, uint64_t connection);
+    /**
+     * Since 1.7. The mods the client of a connection says it has, as
+     * `soulshale.players`' `client_mods`, already while it is in configuration.
+     * `status::NOT_FOUND` when it sent no list (yet), and for a closed connection.
+     */
+    SoulStatus (*connection_mods)(SoulPluginId plugin, uint64_t connection, const SoulListSink_ClientMod *out);
 };
 
 /**
@@ -17609,7 +17736,7 @@ struct SoulStructures {
      * The structure file of a template, gzip compressed as `.nbt` files are, with the
      * server's data version.
      */
-    SoulStatus (*save)(SoulPluginId plugin, uint64_t template, const SoulByteSink *out);
+    SoulStatus (*save)(SoulPluginId plugin, uint64_t template_, const SoulByteSink *out);
     /**
      * The template the server knows by a key, e.g. `minecraft:igloo/top`: one stored with
      * `Structures::store`, one in `generated/` of the main world, then the data packs'
@@ -17634,22 +17761,22 @@ struct SoulStructures {
      * 0.3 to 0.6 µs per block: `Structures::place_begin` places a large template in
      * parts.
      */
-    SoulStatus (*place)(SoulContext *ctx, SoulWorldHandle world, uint64_t template, const SoulPlaceSpec *spec, SoulBool *out);
+    SoulStatus (*place)(SoulContext *ctx, SoulWorldHandle world, uint64_t template_, const SoulPlaceSpec *spec, SoulBool *out);
     /**
      * What a template holds.
      */
-    SoulStatus (*info)(SoulPluginId plugin, uint64_t template, SoulTemplateInfo *out);
+    SoulStatus (*info)(SoulPluginId plugin, uint64_t template_, SoulTemplateInfo *out);
     /**
      * Frees a template's handle.
      */
-    SoulStatus (*release)(SoulPluginId plugin, uint64_t template);
+    SoulStatus (*release)(SoulPluginId plugin, uint64_t template_);
     /**
      * Makes a template the one the server knows by a key (Bukkit's
      * `registerStructure`), for `Structures::find`, `/place template`, structure
      * blocks and jigsaws, until it is forgotten or the server stops; with
      * `store_flag::SAVE` also writes its file. The handle stays the plugin's.
      */
-    SoulStatus (*store)(SoulPluginId plugin, SoulStr key, uint64_t template, uint32_t flags);
+    SoulStatus (*store)(SoulPluginId plugin, SoulStr key, uint64_t template_, uint32_t flags);
     /**
      * The server forgets what it knows by a key (the next `find` reads the files again);
      * with `forget_flag::DELETE` also deletes its file in `generated/`.
@@ -17663,7 +17790,7 @@ struct SoulStructures {
      * world does not change yet. Fails as `Structures::place` does, and with
      * `status::LIMIT` while too many placements are held.
      */
-    SoulStatus (*place_begin)(SoulContext *ctx, SoulWorldHandle world, uint64_t template, const SoulPlaceSpec *spec, uint64_t *out);
+    SoulStatus (*place_begin)(SoulContext *ctx, SoulWorldHandle world, uint64_t template_, const SoulPlaceSpec *spec, uint64_t *out);
     /**
      * Since 1.1. Places the next part of a placement in its world: about `max_blocks`
      * blocks, or entities once the blocks are done. Writes whether the placement is
@@ -17698,7 +17825,7 @@ struct SoulStructures {
 /* Tier: extension. */
 #define SOUL_TRIM_NAME "soulshale.trim"
 #define SOUL_TRIM_MAJOR 1
-#define SOUL_TRIM_MINOR 0
+#define SOUL_TRIM_MINOR 1
 struct SoulTrim {
     uint32_t size;
     uint16_t major;
@@ -17740,7 +17867,10 @@ struct SoulTrim {
      */
     SoulStatus (*poi_places)(SoulPluginId plugin, SoulWorldHandle world, int32_t x, int32_t z, int32_t protect_radius, const SoulListSink_TrimArea *out);
     /**
-     * Makes a new trim in the world's undo store and writes its id.
+     * Makes a new trim in the world's undo store and writes its id. It belongs to the
+     * plugin: for any other plugin it is not in `Trim::runs` and every function answers
+     * `status::NOT_FOUND`. Trims of servers before 1.1 belong to nobody and are
+     * everybody's.
      */
     SoulStatus (*run_create)(SoulPluginId plugin, SoulWorldHandle world, SoulStrBuf *out);
     /**
@@ -17758,7 +17888,7 @@ struct SoulTrim {
     SoulStatus (*run_read)(SoulPluginId plugin, SoulWorldHandle world, SoulStr run, const SoulByteSink *out);
     /**
      * Replaces a trim's `run.json` atomically with a JSON object (at most 64 MiB); the
-     * server keeps its own keys in it (`format`). `status::INVALID_ARGUMENT` for anything
+     * server keeps its own keys in it (`format`, `plugin`). `status::INVALID_ARGUMENT` for anything
      * but a JSON object.
      */
     SoulStatus (*run_write)(SoulPluginId plugin, SoulWorldHandle world, SoulStr run, SoulBytes json);
@@ -17784,7 +17914,8 @@ struct SoulTrim {
     SoulStatus (*undo_files)(SoulPluginId plugin, SoulWorldHandle world, SoulStr run, uint32_t *out);
     /**
      * Puts back the chunks of undo file `index` of trim `run` where the world holds none
-     * now, on the world's owner, where they are not loaded and have no player near.
+     * now, on the world's owner, where they are not loaded and have no player near. Each
+     * comes back once: the file does not hold it any more afterwards.
      * `status::ERROR` when the world's format changed since the trim.
      */
     SoulStatus (*restore)(SoulPluginId plugin, SoulWorldHandle world, SoulStr run, uint32_t index, SoulTrimRestored *out);
@@ -17799,6 +17930,27 @@ struct SoulTrim {
      * Whether the last ticks used most of their time: a trim waits then.
      */
     SoulStatus (*busy)(SoulPluginId plugin, SoulBool *out);
+    /**
+     * Since 1.1. Removes `chunks` (packed as in `Trim::remove`, all of one region, at most
+     * 1024) into trim `run` because an operator chose them, whatever they hold: buildings,
+     * containers, entities of players. Loaded chunks no ticket keeps are saved and unloaded
+     * first; then the chunk, entity and POI records go as in `Trim::remove`, into the
+     * undo store before anything is deleted.
+     *
+     * `results` (as many as `chunks`) gets a `trim_keep` for each chunk:
+     * `trim_keep::NONE` when it was removed, else `trim_keep::PLAYER` (within the view
+     * distance and two chunks), `trim_keep::LOADED`, `trim_keep::CHANGED`,
+     * `trim_keep::MISSING` or `trim_keep::UNREADABLE`. It has no meaning when
+     * `TrimRemoved::gone` is set: the chunks may be in the world, in the undo store or in
+     * both.
+     *
+     * The server asks nobody: a command that calls this needs a permission of its own and a
+     * confirmation that shows the number of chunks. Beds, last positions of players, lit
+     * portals and lodestones are not protected (`Trim::places`, `Trim::poi_places` name
+     * them). `status::INVALID_ARGUMENT` as for `Trim::remove`, and for a chunk named
+     * twice or `results` of another length.
+     */
+    SoulStatus (*remove_chosen)(SoulPluginId plugin, SoulWorldHandle world, SoulStr run, SoulItems_i64 chunks, SoulItemsMut_u32 results, SoulTrimRemoved *out);
 };
 
 /**
@@ -17819,7 +17971,7 @@ struct SoulServices {
     /**
      * Removes the plugin's provider of a namespace.
      */
-    SoulStatus (*placeholder_unregister)(SoulPluginId plugin, SoulStr namespace);
+    SoulStatus (*placeholder_unregister)(SoulPluginId plugin, SoulStr namespace_);
     /**
      * Replaces the placeholders in `text` (`%<namespace>_<params>%`, with
      * `placeholder_flag::BRACKETS` `{<namespace>_<params>}`) for `player` (null: none).
@@ -17829,7 +17981,7 @@ struct SoulServices {
     /**
      * The value of one placeholder; `status::NOT_FOUND` when nobody resolves it.
      */
-    SoulStatus (*placeholder_value)(SoulPluginId plugin, SoulStr namespace, SoulStr params, const SoulUuid *player, SoulStrBuf *out);
+    SoulStatus (*placeholder_value)(SoulPluginId plugin, SoulStr namespace_, SoulStr params, const SoulUuid *player, SoulStrBuf *out);
     /**
      * Becomes an economy provider; replaces the plugin's earlier one.
      */
@@ -18367,6 +18519,18 @@ struct SoulInterop {
 #define SOUL_MOB_CATEGORY_WATER_CREATURE 5u
 #define SOUL_MOB_CATEGORY_WATER_AMBIENT 6u
 #define SOUL_MOB_CATEGORY_MISC 7u
+
+/**
+ * What `upgrade_nbt` upgrades. Since 1.9.
+ */
+#define SOUL_UPGRADE_KIND_ENTITY 0u
+#define SOUL_UPGRADE_KIND_BLOCK_ENTITY 1u
+#define SOUL_UPGRADE_KIND_ITEM 2u
+
+/**
+ * Limits of `upgrade_nbt`. Since 1.9.
+ */
+#define SOUL_UPGRADE_LIMITS_MAX_NBT 2097152u
 
 /**
  * Flags of `EntityTypeInfo`. Since 1.3.
@@ -20641,6 +20805,9 @@ struct SoulInterop {
 #define SOUL_TRIM_KEEP_PLAYER 6u
 #define SOUL_TRIM_KEEP_UNKNOWN_DATA 7u
 #define SOUL_TRIM_KEEP_UNREADABLE 8u
+#define SOUL_TRIM_KEEP_LOADED 9u
+#define SOUL_TRIM_KEEP_CHANGED 10u
+#define SOUL_TRIM_KEEP_MISSING 11u
 
 /**
  * The record folders of a dimension (`Trim::regions`).

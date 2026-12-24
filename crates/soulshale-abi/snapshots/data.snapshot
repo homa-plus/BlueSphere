@@ -1,4 +1,4 @@
-abi 1.8
+abi 1.10
 type RegistryEntryFn = unsafeextern"C"fn(user:*mutc_void,registry:Str,entry:Str,json:Str,out:*constTextOut,)->Status
 const block_type_flag::AIR: u32 = 1
 const block_type_flag::SOLID: u32 = 2
@@ -33,6 +33,10 @@ const mob_category::UNDERGROUND_WATER_CREATURE: u32 = 4
 const mob_category::WATER_CREATURE: u32 = 5
 const mob_category::WATER_AMBIENT: u32 = 6
 const mob_category::MISC: u32 = 7
+const upgrade_kind::ENTITY: u32 = 0
+const upgrade_kind::BLOCK_ENTITY: u32 = 1
+const upgrade_kind::ITEM: u32 = 2
+const upgrade_limits::MAX_NBT: u32 = 2097152
 const entity_type_flag::FIRE_IMMUNE: u32 = 1
 const entity_type_flag::SUMMONABLE: u32 = 2
 const entity_type_flag::FIXED_SIZE: u32 = 4
@@ -97,7 +101,7 @@ struct BlockStateInfo size=52 align=4
   place_sound: Key @40
   hit_sound: Key @44
   fall_sound: Key @48
-struct Data size=200 align=8
+struct Data size=224 align=8
   config_load(plugin:PluginId,defaults:Str) [host] @8
   config_string(plugin:PluginId,key:Str)->Str [host] @16
   config_int(plugin:PluginId,key:Str)->i64 [host] @24
@@ -122,3 +126,6 @@ struct Data size=200 align=8
   attribute(plugin:PluginId,attribute:Key)->AttributeInfo [global] @176
   modify_registry(plugin:PluginId,spec:In<RegistryModifierSpec>) [host] @184
   game(plugin:PluginId)->Each<GameInfo> [host] @192
+  upgrade_nbt(plugin:PluginId,kind:u32,data_version:i32,nbt:Bytes)->Bytes [global] @200
+  upgrade_biome(plugin:PluginId,data_version:i32,biome:Str)->Str [global] @208
+  defer_data_pack(plugin:PluginId,name:Str) [host] @216

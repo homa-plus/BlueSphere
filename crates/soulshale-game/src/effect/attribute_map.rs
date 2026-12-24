@@ -279,14 +279,19 @@ fn with_instances<R>(
 }
 
 /// `AttributeMap.getInstance` of an attribute the entity's type has: its instance exists from
-/// now on (saved), at the current base. Nothing else changes.
+/// now on (saved), at the current base. Nothing else changes. One a plugin registered exists
+/// already and is not saved.
 pub fn touch(ents: &mut Entities, id: EntityId, attribute: Attribute) -> Result<()> {
     let kind = ents.store.get(id).ok_or(AttributeError::NotLiving)?.kind();
     if ents.player(id).is_none() && ents.mob(id).is_none() {
         return Err(AttributeError::NotLiving);
     }
     if !has_attribute(kind, attribute) {
-        return Err(AttributeError::NoAttribute);
+        return if registered(ents, id, attribute) {
+            Ok(())
+        } else {
+            Err(AttributeError::NoAttribute)
+        };
     }
     let base = base_of(ents, id, kind, attribute);
     with_instances(ents, id, attribute, base, |_| ());
@@ -564,6 +569,22 @@ pub use crate::player_size::scale_of;
 mod tests {
     use super::*;
     use soulshale_config::GameMode;
+
+    /// Reading an attribute's instance also works for one a plugin registered, which the type
+    /// does not have, and saves nothing of it.
+    #[test]
+    fn a_registered_attribute_has_an_instance() {
+        let mut level = crate::level::tests::flat_level();
+        let at = soulshale_base::Vec3::new(0.5, 1.0, 0.5);
+        let id = crate::block::spawner_tests::add_player(&mut level, at, GameMode::Survival);
+        let ents = &mut level.entities;
+        let attribute = Attribute::FOLLOW_RANGE;
+        assert_eq!(touch(ents, id, attribute), Err(AttributeError::NoAttribute));
+        register(ents, id, attribute).unwrap();
+        assert_eq!(touch(ents, id, attribute), Ok(()));
+        let saved = &ents.player(id).unwrap().survival.attributes;
+        assert!(saved.0.iter().all(|a| a.attribute != attribute));
+    }
 
     /// Creative mode's reach and sprinting show as modifiers and count in the value, as
     /// Vanilla's transient modifiers do; none of them is saved, and one added under the same id

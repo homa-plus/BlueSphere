@@ -103,23 +103,25 @@ impl WorldSlot {
     /// entity the step still holds out of the world (its writes wait). The queued writes
     /// apply, then the threads that wait for the world get it in turn, unless the step holds
     /// an entity out of it: they wait for the next apply point. So do they while a write waits
-    /// for the whole world, which the level of the step would not show them.
+    /// for the whole world, which the level of the step would not show them. Threads that ask
+    /// again and again rest in between ([`Slot::serve_in_tick`]).
     pub fn safe_point(&self, world: &mut dyn World, whole: bool, held: Option<u128>) {
         // Phase boundaries also look for callers that need the whole world: a step's apply
         // point can serve only those its level can answer.
-        let due = self.due.swap(false, Ordering::Relaxed);
+        let due = self.due.swap(false, Ordering::Acquire);
         if !due
             && !(whole && (self.phase.swap(false, Ordering::Relaxed) || self.handover.pending()))
         {
             return;
         }
         self.writes.apply(world, whole, held);
-        if held.is_some() {
-            if self.handover.pending() {
-                self.due.store(true, Ordering::Relaxed);
-            }
-        } else if whole || !self.writes.is_pending() {
-            self.handover.serve(world, whole);
+        let again = if held.is_some() {
+            self.handover.pending()
+        } else {
+            (whole || !self.writes.is_pending()) && self.handover.serve_in_tick(world, whole)
+        };
+        if again {
+            self.due.store(true, Ordering::Relaxed);
         }
         // Writes and callers the step could not serve wait for the next phase boundary.
         if !whole && (self.writes.is_pending() || self.handover.pending()) {

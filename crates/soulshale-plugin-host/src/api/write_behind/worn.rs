@@ -11,7 +11,7 @@
 use soulshale_abi::Uuid;
 
 use super::super::World;
-use super::{Aspect, Take, WriteBehind, overlay};
+use super::{Aspect, WriteBehind, overlay};
 
 /// An item about to lose durability: its owner and the stamp of its stack
 /// ([`super::super::Owned::stamp`]).
@@ -31,42 +31,6 @@ impl Wearing {
             _ => false,
         }
     }
-}
-
-/// The stamp of slots from the stamps of each ([`Take::Slots`]).
-pub fn slots_stamp(slots: impl IntoIterator<Item = u64>) -> u64 {
-    slots
-        .into_iter()
-        .fold(0, |all, one| all.rotate_left(5) ^ one)
-}
-
-/// The stamps of the range `take` once the item `wearing` in one of its slots wears to `after`:
-/// one for each slot that holds the same stack. Empty when the range is not as `accepted` says.
-fn worn_ranges(
-    world: &dyn World,
-    take: &Take,
-    accepted: impl Fn(u64) -> bool,
-    wearing: Wearing,
-    after: [u64; 2],
-) -> Vec<u64> {
-    let Take::Slots(holder, first, count) = take else {
-        return Vec::new();
-    };
-    let slots: Option<Vec<u64>> = (0..*count)
-        .map(|i| world.stamp(&Take::Slots(*holder, first.checked_add(i)?, 1)))
-        .collect();
-    let Some(slots) = slots.filter(|s| accepted(slots_stamp(s.iter().copied()))) else {
-        return Vec::new();
-    };
-    let worn = |at: usize, after: u64| {
-        slots_stamp(
-            (slots.iter().enumerate()).map(|(i, stamp)| if i == at { after } else { *stamp }),
-        )
-    };
-    (0..slots.len())
-        .filter(|&i| slots[i] == wearing.stamp)
-        .flat_map(|i| after.map(|after| worn(i, after)))
-        .collect()
 }
 
 impl WriteBehind {
@@ -103,18 +67,6 @@ impl WriteBehind {
                         .extend(after.map(|after| (aspect.clone(), after)));
                 }
             }
-            let Some(taken) = &mut write.take else {
-                continue;
-            };
-            if !wearing.is_slot(&taken.take.aspect()) {
-                continue;
-            }
-            let accepted = |stamp| taken.stamp == Some(stamp) || taken.worn.contains(&stamp);
-            let more = match &taken.take {
-                Take::Slot(..) if accepted(wearing.stamp) => after.to_vec(),
-                take => worn_ranges(world, take, accepted, wearing, after),
-            };
-            taken.worn.extend(more);
         }
     }
 

@@ -1203,6 +1203,9 @@ mod plugin_reads;
 #[path = "extra_worlds_tests/plugin_builds.rs"]
 mod plugin_builds;
 
+#[path = "extra_worlds_tests/event_write_tests.rs"]
+mod event_write_tests;
+
 #[path = "extra_worlds_tests/entity_lists.rs"]
 mod entity_lists;
 
@@ -1212,11 +1215,23 @@ mod growth_blocks;
 #[path = "extra_worlds_tests/permission_provider.rs"]
 mod permission_provider;
 
+#[path = "extra_worlds_tests/operator_changes.rs"]
+mod operator_changes;
+
 #[path = "extra_worlds_tests/late_plugins.rs"]
 mod late_plugins;
 
+#[path = "extra_worlds_tests/player_commands.rs"]
+mod player_commands;
+
+#[path = "extra_worlds_tests/command_writes.rs"]
+mod command_writes;
+
 #[path = "extra_worlds_tests/join_placement.rs"]
 mod join_placement;
+
+#[path = "extra_worlds_tests/chosen_chunks.rs"]
+mod chosen_chunks;
 
 /// With the worlds ticking in parallel, another world can get to its tick before the overworld
 /// advanced the shared game time: it still runs on the advanced time, like after the overworld in

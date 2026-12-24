@@ -290,6 +290,21 @@ impl Compound {
         Self(entries)
     }
 
+    /// A compound of `entries` as [`Compound::insert`] of each in turn makes it (the last value
+    /// of a name, at its first place), in linear time.
+    pub fn from_entries(entries: Vec<(String, Tag)>) -> Self {
+        if entries.len() <= SCANNED {
+            let mut compound = Self::with_capacity(entries.len());
+            for (name, value) in entries {
+                compound.insert(name, value);
+            }
+            return compound;
+        }
+        let mut compound = Self(entries);
+        compound.settle();
+        compound
+    }
+
     /// Appends without checking for an existing entry (used by readers).
     pub(crate) fn push_unchecked(&mut self, name: String, value: Tag) {
         self.0.push((name, value));

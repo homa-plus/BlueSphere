@@ -276,6 +276,8 @@ pub(crate) struct Plugin {
     pub(crate) writes: AtomicU64,
     /// What the host gate counts of its calls to other worlds.
     pub(crate) gate: api::route::Counts,
+    /// The calls its commands were refused.
+    pub(crate) refusals: commands::Refusals,
     /// It holds an empty server awake (`lifecycle.keep_awake`), counted while it is enabled.
     pub(crate) keeps_awake: AtomicBool,
     /// The keys a child plugin made ([`quota::key`]).
@@ -321,6 +323,7 @@ impl Plugin {
             removed: AtomicBool::new(false),
             writes: AtomicU64::new(0),
             gate: api::route::Counts::default(),
+            refusals: commands::Refusals::default(),
             keeps_awake: AtomicBool::new(false),
             new_keys: AtomicU32::new(0),
             manifest,
@@ -525,6 +528,8 @@ pub(crate) struct Inner {
     pub(crate) announced_permissions: permissions::Announced,
     /// The loaded packages with a data pack ([`PluginHost::data_packs`]).
     pub(crate) data_packs: CheckedMutex<Vec<(String, PathBuf)>>,
+    /// World packs the start leaves for the first reload ([`PluginHost::deferred_packs`]).
+    pub(crate) deferred_packs: CheckedMutex<Vec<String>>,
     /// Cookie requests (`client.request_cookie`) the clients have not answered yet.
     pub(crate) cookie_requests: CheckedMutex<Vec<(u128, String)>>,
     /// Services by registration order.
@@ -729,6 +734,7 @@ impl PluginHost {
             announced_permissions: permissions::Announced::default(),
             cookie_requests: CheckedMutex::new("host.cookie_requests", Vec::new()),
             data_packs: CheckedMutex::new("host.data_packs", Vec::new()),
+            deferred_packs: CheckedMutex::new("host.deferred_packs", Vec::new()),
             services: CheckedRwLock::new("host.services", Vec::new()),
             contracts: services::Services::new(),
             interop: interop::Interop::default(),
@@ -863,6 +869,15 @@ impl PluginHost {
     /// and package (directory or `.soul` file). The server enables them as `plugin/<id>`.
     pub fn data_packs(&self) -> Vec<(String, PathBuf)> {
         self.inner.data_packs.lock().map_or_default(|p| p.clone())
+    }
+
+    /// The names in the world's `datapacks` folder the start does not look for
+    /// (`data.defer_data_pack`).
+    pub fn deferred_packs(&self) -> Vec<String> {
+        self.inner
+            .deferred_packs
+            .lock()
+            .map_or_default(|p| p.clone())
     }
 
     /// Lists a package that did not load as disabled, unless it is listed already (its `load`

@@ -73,4 +73,13 @@ impl Builder {
             body()
         })
     }
+    /// A thread of `scope`: it ends before the scope does, so the group does not count it, and a
+    /// panic goes to the thread that joins it.
+    pub fn spawn_scoped<'scope, 'env, T: Send + 'scope>(
+        self,
+        scope: &'scope std::thread::Scope<'scope, 'env>,
+        body: impl FnOnce() -> T + Send + 'scope,
+    ) -> std::io::Result<std::thread::ScopedJoinHandle<'scope, T>> {
+        self.0.spawn_scoped(scope, body)
+    }
 }

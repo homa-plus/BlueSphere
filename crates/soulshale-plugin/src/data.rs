@@ -5,8 +5,10 @@ use std::path::PathBuf;
 use soulshale_abi as abi;
 
 use crate::error::{ErrorCode, Result};
+use crate::item::ItemStack;
 use crate::key::Key;
 use crate::raw;
+use crate::world::BlockState;
 
 /// The plugin's `config.toml` ([`Load::config`](crate::Load::config)); keys are dotted paths
 /// (`menu.title`).
@@ -114,6 +116,81 @@ pub fn block_type(block: Key) -> Result<abi::data::BlockTypeInfo> {
 /// Facts about an item type.
 pub fn item_type(item: Key) -> Result<abi::data::ItemTypeInfo> {
     raw::data::item_type(item.raw())
+}
+
+/// The data version a plugin's data was saved with (`DataVersion` in Vanilla's files), to
+/// upgrade blocks, biomes, block entities, entities and items of older Minecraft versions, back
+/// to 1.12 (1139). Save [`DataVersion::current`] next to such data.
+///
+/// ```no_run
+/// # use soulshale_plugin::{BlockState, DataVersion, Result};
+/// # fn palette(saved_version: i32, texts: &[String], air: BlockState) -> Result<Vec<BlockState>> {
+/// let saved = DataVersion(saved_version);
+/// let mut palette = Vec::new();
+/// for text in texts {
+///     // `None`: the block is gone.
+///     palette.push(saved.block_state(text)?.unwrap_or(air));
+/// }
+/// # Ok(palette)
+/// # }
+/// ```
+///
+/// Data of an unknown block, item or field, e.g. of a mod, comes back unchanged and without an
+/// error. On an error keep the original data: `Unsupported` for a version the server cannot
+/// upgrade (also a newer one), `InvalidArgument` for data that is not what it should be,
+/// `Limit` for a record that is too large or nested too deep, `Other` when the system starts no
+/// thread for a deep one now.
+///
+/// Every function works on any thread. Upgrade at most a few small records in a callback;
+/// whatever comes from players or in bulk belongs into
+/// [`scheduler::run_async`](crate::scheduler::run_async).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DataVersion(pub i32);
+
+impl DataVersion {
+    /// The server's.
+    pub fn current() -> Result<DataVersion> {
+        let mut version = None;
+        raw::data::game(&mut |info: &abi::data::GameInfo| {
+            version = Some(DataVersion(info.data_version));
+        })?;
+        version.ok_or_else(|| ErrorCode::NotFound.into())
+    }
+
+    /// The state the server has now for the text of a saved one (`minecraft:oak_log[axis=y]`),
+    /// `None` when there is no such block any more. Save the text, never the state's number.
+    pub fn block_state(self, text: &str) -> Result<Option<BlockState>> {
+        match raw::blocks::upgrade_state(self.0, text) {
+            Ok(state) => Ok(Some(BlockState(state))),
+            Err(e) if e.code() == ErrorCode::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The name a biome has now, with its namespace.
+    pub fn biome(self, name: &str) -> Result<String> {
+        raw::data::upgrade_biome(self.0, name)
+    }
+
+    /// A block entity (binary NBT with its `id`) in the server's format.
+    pub fn block_entity(self, nbt: &[u8]) -> Result<Vec<u8>> {
+        raw::data::upgrade_nbt(abi::data::upgrade_kind::BLOCK_ENTITY, self.0, nbt)
+    }
+
+    /// An entity (binary NBT with its `id`) and its passengers in the server's format.
+    pub fn entity(self, nbt: &[u8]) -> Result<Vec<u8>> {
+        raw::data::upgrade_nbt(abi::data::upgrade_kind::ENTITY, self.0, nbt)
+    }
+
+    /// The stack of a saved item (binary NBT, [`ItemStack::to_nbt`]).
+    /// Not in `load`: stacks need the running server.
+    pub fn item(self, nbt: &[u8]) -> Result<ItemStack> {
+        ItemStack::from_nbt(&raw::data::upgrade_nbt(
+            abi::data::upgrade_kind::ITEM,
+            self.0,
+            nbt,
+        )?)
+    }
 }
 
 /// The loaded plugins: (id, version).

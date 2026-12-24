@@ -9,8 +9,8 @@ use soulshale_command::error::CommandError;
 use soulshale_command::{Args, Parsed, SuggestionsBuilder};
 use soulshale_command_exec::syntax::{CommandId, suggest};
 use soulshale_command_exec::{
-    AfterSave, CommandFrame, CommandSource, Env, Parts, SourceKind, SurvivalAction, UnknownCommand,
-    WorldPorts, WorldTask,
+    AfterSave, CommandFrame, CommandSource, Env, LevelPorts, Parts, SourceKind, SurvivalAction,
+    UnknownCommand, WorldPorts, WorldTask,
 };
 use soulshale_game::entities::Entities;
 use soulshale_game::level::Level;
@@ -231,7 +231,7 @@ impl CommandFrame for Frame {
 
     fn plugin_command(
         &self,
-        level: &Level,
+        level: &mut Level,
         world: WorldId,
         command: u64,
         sender: &soulshale_plugin_host::Sender,
@@ -239,7 +239,7 @@ impl CommandFrame for Frame {
         args: &[soulshale_plugin_host::Arg],
     ) -> Option<i32> {
         let hooks = crate::plugins::hooks_of_world(&self.global, world);
-        let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
+        let mut view = hooks.command_view(level, self);
         self.global
             .plugin
             .plugins
@@ -435,7 +435,7 @@ impl CommandFrame for Frame {
     }
 }
 
-impl WorldPorts for ServerWorld {
+impl LevelPorts for ServerWorld {
     fn id(&self) -> WorldId {
         ServerWorld::id(self)
     }
@@ -460,7 +460,9 @@ impl WorldPorts for ServerWorld {
         let (level, frame) = ServerWorld::level_and_frame(self);
         (level, &**frame)
     }
+}
 
+impl WorldPorts for ServerWorld {
     fn idle(&mut self, f: &mut dyn FnMut(&dyn CommandFrame)) {
         let frame = Arc::clone(ServerWorld::frame(self));
         crate::plugins::holding(&frame.global, self, || f(&*frame));

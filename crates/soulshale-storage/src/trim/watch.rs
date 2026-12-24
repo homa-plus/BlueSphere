@@ -8,7 +8,10 @@
 //! uncontended lock per batch.
 
 use std::io;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::time::Duration;
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashSet;
@@ -16,15 +19,35 @@ use soulshale_chunk::store::{
     ChunkStore, CompletionTarget, Priority, RoundView, StoreOp, Stream, Token,
 };
 
+use super::trash::RunDir;
+
 #[derive(Debug, Default)]
 struct State {
     watched: FxHashSet<ChunkPos>,
     touched: FxHashSet<ChunkPos>,
 }
 
+/// An undo file whose note ([`super::trash::mark_doubt`]) is still there although it is known
+/// what became of its chunks: the world could not be saved, or the file not be written.
+#[derive(Debug)]
+pub(super) struct Unsettled {
+    /// The undo file.
+    pub(super) file: PathBuf,
+    /// Its chunks that are in the world.
+    pub(super) in_world: FxHashSet<ChunkPos>,
+    /// The world changed: its files must have that first.
+    pub(super) changed: bool,
+}
+
 /// The chunks a trim works on in one world, shared with the world's [`WatchedStore`].
 pub struct Watch {
     state: Mutex<State>,
+    /// Held by whoever changes the world's stored chunks or its undo stores ([`Watch::alone`]).
+    changing: Mutex<Vec<Unsettled>>,
+    /// Held while files of the world or its undo stores are written ([`Watch::files`]).
+    writing: Mutex<()>,
+    /// The world goes or is gone ([`Watch::close`]).
+    closed: AtomicBool,
     /// The wrapped store: the trim's own writes bypass the watch.
     inner: Arc<dyn ChunkStore>,
 }
@@ -38,6 +61,57 @@ impl std::fmt::Debug for Watch {
 impl Watch {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// One removal, undo or deletion of an undo store at a time: two of them would end each
+    /// other's claims and rewrite each other's undo files. Held before any other lock, never on
+    /// the world's owner. It holds the undo files still to settle.
+    pub(super) fn alone(&self) -> MutexGuard<'_, Vec<Unsettled>> {
+        self.changing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// [`Watch::alone`] that gives up after `limit`.
+    fn alone_within(&self, limit: Duration) -> Option<MutexGuard<'_, Vec<Unsettled>>> {
+        let since = soulshale_platform::time::now();
+        loop {
+            match self.changing.try_lock() {
+                Ok(alone) => return Some(alone),
+                Err(TryLockError::Poisoned(e)) => return Some(e.into_inner()),
+                Err(TryLockError::WouldBlock) if since.elapsed() > limit => return None,
+                Err(TryLockError::WouldBlock) => {
+                    soulshale_platform::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        }
+    }
+
+    /// Deletes `run` and its undo store, not under a removal: that deletes chunks because the
+    /// undo store has them.
+    ///
+    /// # Errors
+    /// When the folder cannot be deleted, or a removal or undo does not end within `limit`.
+    pub fn remove_run(&self, run: &RunDir, limit: Duration) -> io::Result<()> {
+        let busy = || io::Error::new(io::ErrorKind::TimedOut, "a trim or undo of the world runs");
+        let mut unsettled = self.alone_within(limit).ok_or_else(busy)?;
+        self.files(|| run.remove())
+            .unwrap_or_else(|| Err(io::Error::other("the world is being unloaded")))?;
+        unsettled.retain(|u| !u.file.starts_with(&run.path));
+        Ok(())
+    }
+
+    /// Runs `write`, which writes files of the world or its undo stores; `None` once the world
+    /// is closed: the files may belong to the same world opened again.
+    pub(super) fn files<T>(&self, write: impl FnOnce() -> T) -> Option<T> {
+        let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        (!self.closed.load(Ordering::Acquire)).then(write)
+    }
+
+    /// The world goes: no trim changes it, its files or its undo stores any more once this
+    /// returns. It waits for one file being written, not for a trim.
+    pub fn close(&self) {
+        let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        let _state = self.lock();
+        self.closed.store(true, Ordering::Release);
     }
 
     /// Watches `positions` from now on (before they are read).
@@ -69,6 +143,9 @@ impl Watch {
         to: CompletionTarget,
     ) -> Vec<ChunkPos> {
         let state = self.lock();
+        if self.closed.load(Ordering::Acquire) {
+            return Vec::new();
+        }
         let free: Vec<ChunkPos> = positions
             .iter()
             .copied()
@@ -100,6 +177,9 @@ impl WatchedStore {
     pub fn wrap(inner: Arc<dyn ChunkStore>) -> (Arc<dyn ChunkStore>, Arc<Watch>) {
         let watch = Arc::new(Watch {
             state: Mutex::default(),
+            changing: Mutex::default(),
+            writing: Mutex::default(),
+            closed: AtomicBool::new(false),
             inner: Arc::clone(&inner),
         });
         let store = Arc::new(WatchedStore {

@@ -18,14 +18,15 @@ fn at(pos: AbiPos) -> soulshale_base::BlockPos {
 }
 
 /// Whether the world is hardcore (`LevelData.isHardcore`), as its players see it.
-pub(super) fn hardcore(w: &PluginWorld<'_>) -> Value {
-    flag(w.0.hardcore())
+pub(super) fn hardcore(w: &PluginWorld<'_>) -> Result<Value> {
+    Ok(flag(w.0.ports()?.hardcore()))
 }
 
 /// `World.setHardcore`: players who join or respawn see the new flag; a hardcore death
 /// respawns as a spectator.
 pub(super) fn set_hardcore(w: &mut PluginWorld<'_>, value: &Value) -> Result<()> {
-    w.0.set_hardcore(boolean(value).map_err(|_| Error::invalid("not a boolean"))?);
+    w.0.ports_mut()?
+        .set_hardcore(boolean(value).map_err(|_| Error::invalid("not a boolean"))?);
     Ok(())
 }
 

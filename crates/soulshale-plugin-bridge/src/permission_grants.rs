@@ -1,7 +1,7 @@
 //! `commands.grant`/`revoke` for plugins: grants the host answers before the permission
 //! provider. A change sends the player its command tree again and fires
 //! `PERMISSIONS_CHANGED` on the global owner. So does what the provider itself announces
-//! (`commands.permissions_changed`), once per tick.
+//! (`commands.permissions_changed`) and a changed operator level, once per tick.
 
 use std::collections::{HashSet, VecDeque};
 
@@ -80,24 +80,28 @@ pub fn expire(global: &dyn PluginFrame, tick: u64) {
     }
 }
 
-/// Tells the plugins which players' permissions the provider announced as changed, and sends
-/// the next of those `waiting` for their command tree theirs. On the global owner, once per
-/// tick; one atomic load while there is nothing.
+/// Tells the plugins which players' permissions the provider announced as changed or got
+/// another operator level (its command tree went out with the change), and sends the next of
+/// those `waiting` for their command tree theirs. On the global owner, once per tick; two
+/// atomic loads while there is nothing.
 pub fn announced(global: &dyn PluginFrame, waiting: &mut VecDeque<u128>) {
     let plugins = &global.plugin().plugins;
     let announced = plugins.take_announced_permissions();
-    if announced.is_none() && waiting.is_empty() {
+    let operators = global.parts().roster.access.take_operator_changes();
+    if announced.is_none() && operators.is_empty() && waiting.is_empty() {
         return;
     }
     let online = global.parts().roster.players.snapshot();
-    if let Some(announced) = announced {
+    if announced.is_some() || !operators.is_empty() {
+        let announced = announced.unwrap_or_default();
         // A player who still waits keeps its place: it gets one tree, with the latest answers.
         let already: HashSet<u128> = waiting.iter().copied().collect();
         for player in online.iter().map(|p| p.uuid.0) {
-            let Some(tree) = announced.concerns(player) else {
+            let tree = announced.concerns(player);
+            if tree.is_none() && !operators.contains(&player) {
                 continue;
-            };
-            if tree && !already.contains(&player) {
+            }
+            if tree == Some(true) && !already.contains(&player) {
                 waiting.push_back(player);
             }
             plugins.permissions_changed(player, "", permission_change::ANNOUNCED);

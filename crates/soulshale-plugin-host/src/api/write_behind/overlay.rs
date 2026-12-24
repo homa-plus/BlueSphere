@@ -80,6 +80,17 @@ pub enum Aspect {
 }
 
 impl Aspect {
+    /// The slot of the world `world` it is; `None` for anything else.
+    pub(super) fn slot(&self, world: WorldHandle) -> Option<super::Take> {
+        match self {
+            Aspect::Slot(entity, name) => {
+                Some(super::Take::Slot(Uuid::from_u128(*entity), name.clone()))
+            }
+            Aspect::HolderSlot(key, slot) => Some(super::Take::Slots(key.holder(world), *slot, 1)),
+            _ => None,
+        }
+    }
+
     /// The aspect of a block.
     pub fn block(pos: BlockPos) -> Aspect {
         Aspect::Block(pos.x, pos.y, pos.z)
@@ -121,9 +132,9 @@ impl Overlay {
         self.0.get(aspect).map(|(seen, _)| seen)
     }
 
-    /// Keeps what the writes from order number `first` on changed: the earlier ones applied.
-    pub(super) fn retain_from(&mut self, first: u64) {
-        self.0.retain(|_, (_, seq)| *seq >= first);
+    /// Keeps what the writes whose order numbers still wait changed: the others applied.
+    pub(super) fn retain(&mut self, waits: impl Fn(u64) -> bool) {
+        self.0.retain(|_, (_, seq)| waits(*seq));
     }
 
     /// Takes what the write of order number `seq` changed.
@@ -492,12 +503,7 @@ pub(crate) fn aspect_stamp(world: &dyn api::World, aspect: &Aspect) -> Option<u6
                 .ok()
                 .map(u64::from)
         }
-        Aspect::Slot(entity, name) => {
-            world.stamp(&super::Take::Slot(Uuid::from_u128(*entity), name.clone()))
-        }
-        Aspect::HolderSlot(key, slot) => {
-            world.stamp(&super::Take::Slots(key.holder(world.handle()), *slot, 1))
-        }
+        Aspect::Slot(..) | Aspect::HolderSlot(..) => world.stamp(&aspect.slot(world.handle())?),
         Aspect::Data(..) | Aspect::BlockData(..) => None,
     }
 }

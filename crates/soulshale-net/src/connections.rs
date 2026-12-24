@@ -4,7 +4,7 @@
 //! give a logging-in connection its profile (Floodgate).
 
 use crate::outbound::Outbound;
-use crate::player::Injector;
+use crate::player::{ClientDetails, Injector};
 use soulshale_protocol::types::GameProfile;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -137,6 +137,7 @@ struct Entry {
     injector: Injector,
     holds: Arc<Holds>,
     login: Arc<LoginProfile>,
+    details: Arc<ClientDetails>,
 }
 
 /// What the open connections hold in memory ([`Connections::memory`]).
@@ -167,6 +168,7 @@ impl Connections {
         injector: Injector,
         holds: Arc<Holds>,
         login: Arc<LoginProfile>,
+        details: Arc<ClientDetails>,
     ) {
         self.0
             .lock()
@@ -178,6 +180,7 @@ impl Connections {
                     injector,
                     holds,
                     login,
+                    details,
                 },
             );
     }
@@ -258,6 +261,11 @@ impl Connections {
         profile: GameProfile,
     ) -> Result<(), ConnectionError> {
         self.with(connection, |e| e.login.set(profile))
+    }
+
+    /// The mods the connection's client sent ([`ClientDetails::mods`]).
+    pub fn mods(&self, connection: u64) -> Result<Option<crate::ClientMods>, ConnectionError> {
+        self.with(connection, |e| Ok(e.details.mods()))
     }
 
     /// Releases `plugin`'s hold on the connection; nothing when it holds none.

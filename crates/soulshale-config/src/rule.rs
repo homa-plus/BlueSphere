@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use soulshale_toml::kind;
+
 /// What a rule is about. Decides how a deviation from Vanilla is judged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -189,21 +191,11 @@ impl RuleInfo {
         }
     }
 
-    /// An error about a value of this rule as it may appear in a log: without the value for a
-    /// secret rule (the messages name the value they reject).
-    pub fn redact_error(&self, error: String) -> String {
-        if self.secret {
-            "the value (<redacted>) is not valid for this rule".to_owned()
-        } else {
-            error
-        }
-    }
-
     /// Checks a value against the rule's range.
     pub fn check_range(&self, value: Option<f64>) -> Result<(), String> {
         match (self.range, value) {
             (Some((min, max)), Some(v)) if v < min || v > max => {
-                Err(format!("{v} is out of range ({min}..={max})"))
+                Err(format!("out of range ({min}..={max})"))
             }
             _ => Ok(()),
         }
@@ -225,11 +217,19 @@ pub trait RuleSet: Clone + fmt::Debug + Send + Sync + 'static {
     fn get(&self, key: &str) -> Option<toml::Value>;
 }
 
+/// What a rule with a fixed set of words got instead.
+fn other(value: &toml::Value) -> &'static str {
+    match value {
+        toml::Value::String(_) => "something else",
+        value => kind(value),
+    }
+}
+
 /// A type that can be the value of a rule.
 pub trait RuleValue: Sized {
     /// The accepted form of the value.
     const SHAPE: ValueShape;
-    /// Parses the value from TOML.
+    /// Parses the value from TOML. The error goes to the log, so it never shows the value.
     fn from_toml(value: &toml::Value) -> Result<Self, String>;
     /// Renders the value as TOML.
     fn to_toml(&self) -> toml::Value;
@@ -244,7 +244,7 @@ impl RuleValue for bool {
     fn from_toml(value: &toml::Value) -> Result<Self, String> {
         value
             .as_bool()
-            .ok_or_else(|| format!("expected true or false, found {value}"))
+            .ok_or_else(|| format!("expected true or false, found {}", kind(value)))
     }
     fn to_toml(&self) -> toml::Value {
         toml::Value::Boolean(*self)
@@ -258,9 +258,9 @@ macro_rules! integer_rule_value {
             fn from_toml(value: &toml::Value) -> Result<Self, String> {
                 let raw = value
                     .as_integer()
-                    .ok_or_else(|| format!("expected an integer, found {value}"))?;
+                    .ok_or_else(|| format!("expected an integer, found {}", kind(value)))?;
                 <$ty>::try_from(raw).map_err(|_| {
-                    format!("{raw} is out of range ({}..={})", <$ty>::MIN, <$ty>::MAX)
+                    format!("out of range ({}..={})", <$ty>::MIN, <$ty>::MAX)
                 })
             }
             fn to_toml(&self) -> toml::Value {
@@ -289,7 +289,7 @@ impl RuleValue for f64 {
                 reason = "an integer written for a number option means its nearest double"
             )]
             toml::Value::Integer(i) => Ok(*i as f64),
-            _ => Err(format!("expected a number, found {value}")),
+            _ => Err(format!("expected a number, found {}", kind(value))),
         }
     }
     fn to_toml(&self) -> toml::Value {
@@ -306,7 +306,7 @@ impl RuleValue for String {
         value
             .as_str()
             .map(str::to_owned)
-            .ok_or_else(|| format!("expected a string, found {value}"))
+            .ok_or_else(|| format!("expected a string, found {}", kind(value)))
     }
     fn to_toml(&self) -> toml::Value {
         toml::Value::String(self.clone())
@@ -443,7 +443,10 @@ impl RuleValue for StorageLayout {
         match value.as_str().map(str::trim) {
             Some(s) if s.eq_ignore_ascii_case("vanilla") => Ok(StorageLayout::Vanilla),
             Some(s) if s.eq_ignore_ascii_case("spigot") => Ok(StorageLayout::Spigot),
-            _ => Err(format!("expected \"vanilla\" or \"spigot\", found {value}")),
+            _ => Err(format!(
+                "expected \"vanilla\" or \"spigot\", found {}",
+                other(value)
+            )),
         }
     }
     fn to_toml(&self) -> toml::Value {
@@ -475,7 +478,8 @@ impl RuleValue for RedstoneImplementation {
                 Ok(RedstoneImplementation::AlternateCurrent)
             }
             _ => Err(format!(
-                "expected \"vanilla\" or \"alternate-current\", found {value}"
+                "expected \"vanilla\" or \"alternate-current\", found {}",
+                other(value)
             )),
         }
     }
@@ -509,7 +513,8 @@ impl RuleValue for PluginRuntime {
             Some(s) if s.eq_ignore_ascii_case("gnu") => Ok(PluginRuntime::Gnu),
             Some(s) if s.eq_ignore_ascii_case("static") => Ok(PluginRuntime::Static),
             _ => Err(format!(
-                "expected \"auto\", \"gnu\" or \"static\", found {value}"
+                "expected \"auto\", \"gnu\" or \"static\", found {}",
+                other(value)
             )),
         }
     }
@@ -545,7 +550,8 @@ impl RuleValue for WorldFormat {
             }
             Some(s) if s.eq_ignore_ascii_case("anvil") => Ok(WorldFormat::Anvil),
             _ => Err(format!(
-                "expected \"soulshale\" or \"anvil\", found {value}"
+                "expected \"soulshale\" or \"anvil\", found {}",
+                other(value)
             )),
         }
     }
@@ -577,7 +583,8 @@ impl RuleValue for JournalCut {
             Some(s) if s.eq_ignore_ascii_case("incremental") => Ok(JournalCut::Incremental),
             Some(s) if s.eq_ignore_ascii_case("full") => Ok(JournalCut::Full),
             _ => Err(format!(
-                "expected \"incremental\" or \"full\", found {value}"
+                "expected \"incremental\" or \"full\", found {}",
+                other(value)
             )),
         }
     }
@@ -611,7 +618,8 @@ impl RuleValue for ExtraData {
             Some(s) if s.eq_ignore_ascii_case("spigot") => Ok(ExtraData::Spigot),
             Some(s) if s.eq_ignore_ascii_case("paper") => Ok(ExtraData::Paper),
             _ => Err(format!(
-                "expected \"soulshale\", \"spigot\" or \"paper\", found {value}"
+                "expected \"soulshale\", \"spigot\" or \"paper\", found {}",
+                other(value)
             )),
         }
     }
@@ -642,7 +650,8 @@ impl RuleValue for BackupFormat {
             Some(s) if s.eq_ignore_ascii_case("incremental") => Ok(BackupFormat::Incremental),
             Some(s) if s.eq_ignore_ascii_case("zip") => Ok(BackupFormat::Zip),
             _ => Err(format!(
-                "expected \"incremental\" or \"zip\", found {value}"
+                "expected \"incremental\" or \"zip\", found {}",
+                other(value)
             )),
         }
     }
@@ -687,7 +696,7 @@ impl RuleValue for UpdateChannel {
             .map_or_else(
                 || {
                     log::warn!(
-                        "updates.channel = {value} is no channel (\"release\", \"beta\" or \
+                        "updates.channel is no channel (\"release\", \"beta\" or \
                          \"dev\"): \"beta\" is used"
                     );
                     UpdateChannel::Beta
@@ -724,7 +733,8 @@ impl RuleValue for AttackIndicator {
             Some(s) if s.eq_ignore_ascii_case("title") => Ok(AttackIndicator::Title),
             Some(s) if s.eq_ignore_ascii_case("off") => Ok(AttackIndicator::Off),
             _ => Err(format!(
-                "expected \"actionbar\", \"title\" or \"off\", found {value}"
+                "expected \"actionbar\", \"title\" or \"off\", found {}",
+                other(value)
             )),
         }
     }
@@ -769,7 +779,7 @@ impl RuleValue for GeneratorEngine {
         value
             .as_str()
             .and_then(GeneratorEngine::parse)
-            .ok_or_else(|| format!("expected \"exact\", found {value}"))
+            .ok_or_else(|| format!("expected \"exact\", found {}", other(value)))
     }
     fn to_toml(&self) -> toml::Value {
         toml::Value::String(self.name().to_owned())
@@ -809,7 +819,8 @@ impl RuleValue for ColdChunks {
             Some("lz4") => Ok(ColdChunks::Lz4),
             Some("zstd") => Ok(ColdChunks::Zstd),
             _ => Err(format!(
-                "expected \"off\", \"lz4\" or \"zstd\", found {value}"
+                "expected \"off\", \"lz4\" or \"zstd\", found {}",
+                other(value)
             )),
         }
     }
@@ -847,7 +858,10 @@ impl RuleValue for FullRingShape {
         {
             Some("square") => Ok(FullRingShape::Square),
             Some("circle") => Ok(FullRingShape::Circle),
-            _ => Err(format!("expected \"square\" or \"circle\", found {value}")),
+            _ => Err(format!(
+                "expected \"square\" or \"circle\", found {}",
+                other(value)
+            )),
         }
     }
     fn to_toml(&self) -> toml::Value {
@@ -897,7 +911,8 @@ impl RuleValue for HardwareClass {
             Some("normal") => Ok(HardwareClass::Normal),
             Some("strong") => Ok(HardwareClass::Strong),
             _ => Err(format!(
-                "expected \"auto\", \"weak\", \"normal\" or \"strong\", found {value}"
+                "expected \"auto\", \"weak\", \"normal\" or \"strong\", found {}",
+                other(value)
             )),
         }
     }
@@ -939,7 +954,8 @@ impl RuleValue for HugePages {
             Some("system") => Ok(HugePages::System),
             Some("off") => Ok(HugePages::Off),
             _ => Err(format!(
-                "expected \"auto\", \"system\" or \"off\", found {value}"
+                "expected \"auto\", \"system\" or \"off\", found {}",
+                other(value)
             )),
         }
     }
@@ -959,7 +975,7 @@ impl RuleValue for Vec<String> {
                 .map(|item| {
                     item.as_str()
                         .map(|s| s.trim().to_owned())
-                        .ok_or_else(|| format!("expected a list of strings, found {item}"))
+                        .ok_or_else(|| format!("expected a list of strings, found {}", kind(item)))
                 })
                 .collect(),
             toml::Value::String(s) => Ok(s
@@ -968,7 +984,7 @@ impl RuleValue for Vec<String> {
                 .filter(|s| !s.is_empty())
                 .map(str::to_owned)
                 .collect()),
-            _ => Err(format!("expected a list of strings, found {value}")),
+            _ => Err(format!("expected a list of strings, found {}", kind(value))),
         }
     }
     fn to_toml(&self) -> toml::Value {
@@ -999,11 +1015,13 @@ impl RuleValue for AntiXrayMode {
                 "hide" => Ok(AntiXrayMode::Hide),
                 "obfuscate" => Ok(AntiXrayMode::Obfuscate),
                 _ => Err(format!(
-                    "expected \"disabled\", \"hide\" or \"obfuscate\", found {value}"
+                    "expected \"disabled\", \"hide\" or \"obfuscate\", found {}",
+                    other(value)
                 )),
             },
             _ => Err(format!(
-                "expected \"disabled\", \"hide\" or \"obfuscate\", found {value}"
+                "expected \"disabled\", \"hide\" or \"obfuscate\", found {}",
+                other(value)
             )),
         }
     }
@@ -1209,10 +1227,8 @@ macro_rules! rules {
                 $($(
                     if key == Self::RULES[index].key {
                         let rule = &Self::RULES[index];
-                        let parsed: $ty = $crate::RuleValue::from_toml(value)
-                            .map_err(|e| rule.redact_error(e))?;
-                        rule.check_range($crate::RuleValue::numeric(&parsed))
-                            .map_err(|e| rule.redact_error(e))?;
+                        let parsed: $ty = $crate::RuleValue::from_toml(value)?;
+                        rule.check_range($crate::RuleValue::numeric(&parsed))?;
                         self.$group.$field = parsed;
                         return Ok(true);
                     }

@@ -16,7 +16,7 @@ pub const TRIM_PLUGIN: &str = "soulshale-trim";
 /// with one line in the log. Returns the text (unchanged if it does not parse, has no
 /// `[trim]` or the move fails, with a warning then: the section stays until a later start).
 pub(crate) fn move_to_plugin(dir: &Path, path: &Path, text: String) -> String {
-    let Ok(table) = text.parse::<toml::Table>() else {
+    let Ok(table) = soulshale_toml::parse(&text) else {
         return text;
     };
     let Some(trim) = table.get("trim").and_then(toml::Value::as_table) else {

@@ -29,6 +29,7 @@ const CRATE_LAYERS: [(&str, &[&str]); 7] = [
             "soulshale-platform",
             "soulshale-plugin",
             "soulshale-release",
+            "soulshale-toml",
         ],
     ),
     (

@@ -66,6 +66,8 @@ pub(crate) struct Handed {
     pub(crate) protocol: i32,
     pub(crate) info: ClientInfo,
     pub(crate) brand: Option<String>,
+    /// The mods it sent.
+    pub(crate) mods: Option<crate::ClientMods>,
     pub(crate) standing: Option<Standing>,
     /// The client's own protocol number, as a Soulshale proxy told it.
     pub(crate) client_version: Option<i32>,
@@ -293,6 +295,16 @@ impl Package {
         for c in &self.connections {
             out.extend_from_slice(&c.client_version.unwrap_or(-1).to_be_bytes());
         }
+        // The mods of each client, empty for one that sent no list.
+        for c in &self.connections {
+            let mods = c
+                .mods
+                .as_ref()
+                .map(crate::ClientMods::encode)
+                .unwrap_or_default();
+            write_len(&mut out, mods.len());
+            out.extend_from_slice(&mods);
+        }
         let names = self.connections.iter().map(|c| c.profile.name.as_str());
         write_index(&mut out, lengths.into_iter().zip(names));
         out
@@ -384,6 +396,19 @@ impl Package {
                 c.client_version = version;
             }
         }
+        // Missing in packages of versions before 0.1.0-beta.39.
+        let mut r = Reader::new(before_index(r.rest()));
+        for c in &mut connections {
+            let mods = r
+                .len_prefix("mod list", usize::MAX, 1)
+                .and_then(|len| r.take(len))
+                .unwrap_or_default();
+            if let Some(c) = c
+                && !mods.is_empty()
+            {
+                c.mods = crate::ClientMods::decode(mods).ok();
+            }
+        }
         package.connections = connections.into_iter().flatten().collect();
         Ok(package)
     }
@@ -403,6 +428,18 @@ fn write_index<'a>(out: &mut Vec<u8>, connections: impl Iterator<Item = (usize, 
     let len = out.len().saturating_sub(start);
     out.extend_from_slice(&u32::try_from(len).unwrap_or(u32::MAX).to_be_bytes());
     out.extend_from_slice(INDEX);
+}
+
+/// `data`, the end of a package, without the index.
+#[cfg(target_os = "linux")]
+fn before_index(data: &[u8]) -> &[u8] {
+    data.strip_suffix(INDEX)
+        .and_then(|d| d.split_last_chunk::<4>())
+        .and_then(|(head, len)| {
+            let len = usize::try_from(u32::from_be_bytes(*len)).ok()?;
+            head.get(..head.len().checked_sub(len)?)
+        })
+        .unwrap_or_default()
 }
 
 /// The index of `count` connections at the end of `data`, which starts with the connections;
@@ -475,6 +512,7 @@ fn read_connection(
         protocol,
         info,
         brand: (!brand.is_empty()).then_some(brand),
+        mods: None,
         standing: (standing != 0xFF).then(|| Standing::from_bits(standing)),
         client_version: None,
         threshold,

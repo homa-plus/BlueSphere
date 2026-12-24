@@ -364,7 +364,7 @@ fn cached_score(dir: &Path, limits: &Limits) -> (u32, String) {
     let fingerprint = fingerprint(limits);
     let cached: Option<toml::Table> = soulshale_platform::fs::read_to_string(&path)
         .ok()
-        .and_then(|text| text.parse().ok())
+        .and_then(|text| soulshale_config::parse_toml(&text).ok())
         .filter(|t: &toml::Table| {
             t.get("fingerprint").and_then(toml::Value::as_str) == Some(fingerprint.as_str())
         });
