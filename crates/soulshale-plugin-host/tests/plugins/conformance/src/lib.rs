@@ -478,6 +478,7 @@ mod scheduler {
 mod network {
     use super::*;
     use soulshale_abi::network::*;
+    use soulshale_abi::players::ClientMod;
 
     #[allow(unused_variables, reason = "interfaces without context functions")]
     pub(super) fn call(

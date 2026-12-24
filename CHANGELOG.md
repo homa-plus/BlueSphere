@@ -72,6 +72,10 @@ version shows its section.
   containers of the chunk are readable, and changes are saved with it, for Java, native and WASM
   plugins (`ChunkUnloadEvent`). Before, reading failed there. Reading also works in
   `EntitiesUnloadEvent` and `PlayerChunkUnloadEvent`.
+- **Plugins see which mods a client says it has.** Modded clients can send a list of their mods with
+  properties such as the version (Java plugins: `Player.getModList`, also before the player joins;
+  plugin ABI `soulshale.players` 1.28 and `soulshale.network` 1.7). A list longer than 32 KiB no
+  longer disconnects the client.
 - **Protection plugins see every block a sticky piston pulls.** The event of a retracting piston
   named no blocks. Now it names exactly those that move or break.
 - **Plugins can keep an ender dragon from destroying blocks.** The blocks it flies through come as

@@ -111,6 +111,10 @@ Messages go both ways in the play state; a configuration-state exchange uses the
 listeners and `raw::network::send_connection`, `hold_configuration` and
 `release_configuration`.
 
+Modded clients can tell which mods they have. `Player::client_mods` gives each mod with its
+properties, `raw::network::connection_mods` does so for a connection in configuration. The list is
+what the client claims: do not rely on it against cheats.
+
 ## Services off the tick
 
 A plugin may run its own servers next to the game: a UDP socket for voice, an HTTP server for a

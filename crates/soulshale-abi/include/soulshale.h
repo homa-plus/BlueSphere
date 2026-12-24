@@ -258,6 +258,8 @@ typedef struct SoulSoundSpec SoulSoundSpec;
 typedef struct SoulParticleSpec SoulParticleSpec;
 typedef struct SoulPlayerInfo SoulPlayerInfo;
 typedef struct SoulClientInfo SoulClientInfo;
+typedef struct SoulClientMod SoulClientMod;
+typedef struct SoulModProperty SoulModProperty;
 typedef struct SoulPlayerState SoulPlayerState;
 typedef struct SoulBlockChange SoulBlockChange;
 typedef struct SoulSignSpec SoulSignSpec;
@@ -543,6 +545,9 @@ typedef struct SoulItems_MapCursor { const SoulMapCursor *ptr; size_t len; } Sou
 typedef struct SoulItems_MerchantOffer { const SoulMerchantOffer *ptr; size_t len; } SoulItems_MerchantOffer;
 
 /** An array the caller passes. */
+typedef struct SoulItems_ModProperty { const SoulModProperty *ptr; size_t len; } SoulItems_ModProperty;
+
+/** An array the caller passes. */
 typedef struct SoulItems_PatternKey { const SoulPatternKey *ptr; size_t len; } SoulItems_PatternKey;
 
 /** An array the caller passes. */
@@ -655,6 +660,9 @@ typedef struct SoulListSink_BossBarInfo { uint32_t size; void *state; void (*pus
 
 /** Receives a list one element after another. */
 typedef struct SoulListSink_ClientInfo { uint32_t size; void *state; void (*push)(void *state, const SoulClientInfo *item); } SoulListSink_ClientInfo;
+
+/** Receives a list one element after another. */
+typedef struct SoulListSink_ClientMod { uint32_t size; void *state; void (*push)(void *state, const SoulClientMod *item); } SoulListSink_ClientMod;
 
 /** Receives a list one element after another. */
 typedef struct SoulListSink_CriterionProgress { uint32_t size; void *state; void (*push)(void *state, const SoulCriterionProgress *item); } SoulListSink_CriterionProgress;
@@ -8740,6 +8748,39 @@ struct SoulClientInfo {
 };
 
 /**
+ * Since 1.28. A mod a client says it has (`client_mods`). The record and its texts are
+ * valid for the call that gets it.
+ */
+struct SoulClientMod {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its id, `namespace:path`.
+     */
+    SoulStr name;
+    /**
+     * What the client told of it, by key; none for a mod with only its id.
+     */
+    SoulItems_ModProperty properties;
+};
+
+/**
+ * Since 1.28. A property of a `ClientMod`.
+ */
+struct SoulModProperty {
+    /**
+     * Its name, `namespace:path`.
+     */
+    SoulStr key;
+    /**
+     * Its value.
+     */
+    SoulStr value;
+};
+
+/**
  * A player's movement state as the server holds it (`state`). Fields marked
  * "detailed" are only filled with `player_flag::DETAILED`.
  */
@@ -14245,7 +14286,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 27
+#define SOUL_PLAYERS_MINOR 28
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -14664,6 +14705,13 @@ struct SoulPlayers {
      * not online.
      */
     SoulStatus (*hidden_from)(SoulPluginId plugin, SoulUuid viewer, const SoulListSink_Uuid *out);
+    /**
+     * Since 1.28. The mods the online player's client says it has (`minecraft:mod_list`),
+     * by id: a claim of the client, not checked. No element when it sent an empty list, as
+     * a Vanilla client does. `status::NOT_FOUND` when it sent no list, and for a player
+     * that is not online.
+     */
+    SoulStatus (*client_mods)(SoulPluginId plugin, SoulUuid player, const SoulListSink_ClientMod *out);
 };
 
 /**
@@ -16928,7 +16976,7 @@ struct SoulScheduler {
 /* Tier: common. */
 #define SOUL_NETWORK_NAME "soulshale.network"
 #define SOUL_NETWORK_MAJOR 1
-#define SOUL_NETWORK_MINOR 6
+#define SOUL_NETWORK_MINOR 7
 struct SoulNetwork {
     uint32_t size;
     uint16_t major;
@@ -17089,6 +17137,12 @@ struct SoulNetwork {
      * `status::NOT_FOUND` once it is closed or closing.
      */
     SoulStatus (*http_close)(SoulPluginId plugin, uint64_t connection);
+    /**
+     * Since 1.7. The mods the client of a connection says it has, as
+     * `soulshale.players`' `client_mods`, already while it is in configuration.
+     * `status::NOT_FOUND` when it sent no list (yet), and for a closed connection.
+     */
+    SoulStatus (*connection_mods)(SoulPluginId plugin, uint64_t connection, const SoulListSink_ClientMod *out);
 };
 
 /**
