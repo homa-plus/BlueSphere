@@ -2,7 +2,7 @@ diff --git a/crates/soulshale-chunk/src/packet.rs b/crates/soulshale-chunk/src/p
 index fcdc735..4c3487f 100644
 --- a/crates/soulshale-chunk/src/packet.rs
 +++ b/crates/soulshale-chunk/src/packet.rs
-@@ -162,7 +162,7 @@ fn write_filtered_arrays(out: &mut Vec<u8>, layers: &[LightNibbles], mask: &Sect
+@@ -177,7 +177,7 @@ fn write_filtered_arrays(out: &mut Vec<u8>, layers: &[LightNibbles], mask: &Sect
          }
          write_varint(out, NIBBLE_BYTES as u32);
          match layer {
@@ -11,7 +11,7 @@ index fcdc735..4c3487f 100644
              LightNibbles::Uniform(level) => {
                  out.resize(out.len() + NIBBLE_BYTES, (level & 15) * 0x11);
              }
-@@ -220,7 +220,7 @@ fn write_arrays(out: &mut Vec<u8>, layers: &[LightNibbles]) {
+@@ -235,7 +235,7 @@ fn write_arrays(out: &mut Vec<u8>, layers: &[LightNibbles]) {
          match layer {
              LightNibbles::Data(data) => {
                  write_varint(out, NIBBLE_BYTES as u32);
