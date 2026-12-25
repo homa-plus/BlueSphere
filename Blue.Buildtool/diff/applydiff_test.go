@@ -327,3 +327,25 @@ func TestApplyRelocationRejectsUnanchoredInsertionHunk(t *testing.T) {
 		t.Fatalf("expected an unanchored-hunk diagnostic, got %v", err)
 	}
 }
+
+
+func TestApplyRelocatesCRLFSource(t *testing.T) {
+	src := []byte("header\\r\\none\\r\\ntwo\\r\\nthree\\r\\nfour\\r\\n")
+	patch := []byte(`--- a/f.txt
++++ b/f.txt
+@@ -2,3 +2,3 @@
+ two
+-three
++THREE
+ four
+`)
+	want := "header\\r\\none\\r\\ntwo\\r\\nTHREE\\r\\nfour\\r\\n"
+
+	got, err := Apply(src, patch)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if string(got) != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
