@@ -402,7 +402,7 @@ func TestParseTraditionalUnifiedPathsAndFileOperations(t *testing.T) {
 +++ b/src/renamed.txt
 @@ -1 +1 @@
 -old
-+renamed
++diff --git a/not-a-patch b/not-a-patch
 --- /dev/null
 +++ b/generated/new.txt
 @@ -0,0 +1 @@
