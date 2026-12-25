@@ -45,7 +45,7 @@ func Parse(patch []byte) ([]*FilePatch, error) {
 	}
 
 	traditionalNames := [][2]string(nil)
-	if !bytes.Contains(patch, []byte("diff --git ")) {
+	if !hasGitDiffHeaders(patch) {
 		traditionalNames = traditionalFileNames(patch)
 	}
 	result := make([]*FilePatch, 0, len(files))
@@ -131,6 +131,15 @@ func apply(src []byte, f *gitdiff.File, opts ...gitdiff.ApplyOption) ([]byte, er
 		return nil, fmt.Errorf("apply patch after automatic relocation: %w", err)
 	}
 	return out, nil
+}
+
+func hasGitDiffHeaders(patch []byte) bool {
+	for _, line := range strings.Split(string(patch), "\n") {
+		if strings.HasPrefix(line, "diff --git ") {
+			return true
+		}
+	}
+	return false
 }
 
 func traditionalFileNames(patch []byte) [][2]string {
