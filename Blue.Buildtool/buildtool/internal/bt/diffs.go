@@ -109,10 +109,12 @@ func ApplyDiffs(buildDir string, order []*Package, parse DiffParser, say Printer
 
 				var src []byte
 				var sourceCreated time.Time
+				sourceExists := false
 				if oldRel != "" {
 					sourcePath := packageSourcePath(buildDir, pkg.ID, oldRel)
 					info, statErr := os.Stat(sourcePath)
 					if statErr == nil {
+						sourceExists = true
 						sourceCreated = FileCreationTime(info)
 					} else if !errors.Is(statErr, fs.ErrNotExist) {
 						return nil, fmt.Errorf("%s: diff %s: stat source %s: %w", pkg.ID, name, oldRel, statErr)
@@ -126,6 +128,11 @@ func ApplyDiffs(buildDir string, order []*Package, parse DiffParser, say Printer
 					}
 				}
 
+				pathChanged := oldRel != "" && newRel != "" && oldRel != newRel
+				if !change.IsNew && (change.IsRename || change.IsCopy || pathChanged) && !sourceExists {
+					return nil, fmt.Errorf("%s: diff %s: source file %s for rename/copy does not exist", pkg.ID, name, oldRel)
+				}
+
 				if change.IsNew {
 					targetPath := packageSourcePath(buildDir, pkg.ID, newRel)
 					if _, statErr := os.Stat(targetPath); statErr == nil {
@@ -133,7 +140,7 @@ func ApplyDiffs(buildDir string, order []*Package, parse DiffParser, say Printer
 					} else if !errors.Is(statErr, fs.ErrNotExist) {
 						return nil, fmt.Errorf("%s: diff %s: stat new target %s: %w", pkg.ID, name, newRel, statErr)
 					}
-				} else if oldRel != "" && newRel != "" && oldRel != newRel {
+				} else if pathChanged {
 					targetPath := packageSourcePath(buildDir, pkg.ID, newRel)
 					if _, statErr := os.Stat(targetPath); statErr == nil {
 						return nil, fmt.Errorf("%s: diff %s: cannot move %s to %s because the target already exists", pkg.ID, name, oldRel, newRel)
@@ -176,7 +183,7 @@ func ApplyDiffs(buildDir string, order []*Package, parse DiffParser, say Printer
 					newPath: newRel,
 					content: content,
 					deleted: change.IsDelete,
-					renamed: !change.IsCopy && oldRel != "" && newRel != "" && oldRel != newRel,
+					renamed: !change.IsCopy && pathChanged,
 					created: created,
 				})
 			}
