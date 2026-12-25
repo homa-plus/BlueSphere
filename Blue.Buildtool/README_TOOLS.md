@@ -42,7 +42,7 @@ go build -o packdir ./packdir
 Рекурсивно проверяет файлы с расширениями `.diff` и `.patch`: проверяет счётчики строк в каждом hunk, затем передаёт патч парсеру `go-gitdiff`.
 
 ```sh
-go run ./diff_validate -src ../../Blue.Meloncore/diff
+go run ./diff_validate -src ../../Blue.Server/diff
 ```
 
 Параметры:
