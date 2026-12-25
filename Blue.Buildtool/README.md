@@ -33,24 +33,26 @@ replace selfdata => ./path/to/Blue.Buildtool/slfdata
 Пакет `applydiff` разбирает unified diff и git diff и применяет изменения к содержимому файлов в памяти. Файловая система не затрагивается.
 
 ```go
-import "diffapply"
+import (
+    "fmt"
 
-// Для diff, содержащего изменения нескольких файлов:
-files, err := applydiff.Parse(patch)
-if err != nil {
-    return err
-}
-for _, file := range files {
-    source := load(file.OldPath)
-    result, err := file.Apply(source)
+    "diffapply"
+)
+
+func inspectPatch(patch []byte) error {
+    // Parse возвращает все файловые секции, а не только первую.
+    files, err := applydiff.Parse(patch)
     if err != nil {
         return err
     }
-    save(file.NewPath, result)
+    for _, file := range files {
+        fmt.Printf("%s -> %s\n", file.OldPath, file.NewPath)
+    }
+    return nil
 }
 
-// Apply остаётся удобной обёрткой для diff ровно одного файла.
-result, err := applydiff.Apply(source, singleFilePatch)
+// Apply остаётся удобной обёрткой для diff ровно одного файла:
+// result, err := applydiff.Apply(source, singleFilePatch)
 ```
 
 `Parse` возвращает по одной записи на каждую файловую секцию diff. У записи доступны `OldPath`, `NewPath`, признаки создания, удаления, копирования и переименования, а также метод `Apply` для содержимого исходного файла.
