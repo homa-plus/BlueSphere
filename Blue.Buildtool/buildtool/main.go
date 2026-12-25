@@ -16,7 +16,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -252,15 +251,10 @@ func buildInDir(r *bt.Runner, prof bt.Profile, workDir, distDir string, pkgs, or
 	if err := bt.RunTools(r, workDir, order, bt.PhasePrepare, say); err != nil {
 		return err
 	}
-	// До применения патчей запоминаем CreationTime исходника через текущий view.
-	// На смонтированной ФС os.Stat получает его из атрибутов, возвращённых Getattr.
-	patchTimes, err := diffCreationTimes(workDir, order)
+	// ApplyDiffs определяет целевые файлы по заголовкам diff и возвращает
+	// CreationTime для результатов, которые нужно сохранить после записи.
+	patchTimes, err := bt.ApplyDiffs(workDir, order, parseDiff, say)
 	if err != nil {
-		return err
-	}
-	// ApplyDiffs меняет только содержимое. Виртуальная ФС сама отдаст нужные
-	// временные атрибуты через Getattr, физический fallback выставляет их на диске.
-	if err := bt.ApplyDiffs(workDir, order, applyPatch, say); err != nil {
 		return err
 	}
 	if pin != nil {
@@ -285,48 +279,6 @@ func buildInDir(r *bt.Runner, prof bt.Profile, workDir, distDir string, pkgs, or
 	}
 	say(3, "completed: %s, distinfo injected", dst)
 	return nil
-}
-
-// diffCreationTimes calculates the creation time that each diff result must expose.
-// The later of the diff package time and the current source file creation time wins.
-func diffCreationTimes(workDir string, order []*bt.Package) (map[string]time.Time, error) {
-	times := make(map[string]time.Time)
-	for _, pkg := range order {
-		for _, entry := range pkg.Entries {
-			name := strings.ReplaceAll(entry.Name, "\\", "/")
-			ext := filepath.Ext(name)
-			if !strings.HasPrefix(name, "diff/") || (ext != ".diff" && ext != ".patch") {
-				continue
-			}
-
-			rel := strings.TrimSuffix(strings.TrimPrefix(name, "diff/"), ext)
-			key := filepath.ToSlash(filepath.Join(pkg.ID, "source", filepath.FromSlash(rel)))
-			target := filepath.Join(workDir, filepath.FromSlash(key))
-
-			var sourceCreated time.Time
-			info, err := os.Stat(target)
-			switch {
-			case err == nil:
-				sourceCreated = bt.FileCreationTime(info)
-			case errors.Is(err, fs.ErrNotExist):
-				// Diff creates a new file.
-			default:
-				return nil, fmt.Errorf("%s: stat diff source %s: %w", pkg.ID, rel, err)
-			}
-
-			created := pkg.Timestamp
-			if sourceCreated.After(created) {
-				created = sourceCreated
-			}
-			if previous := times[key]; previous.After(created) {
-				created = previous
-			}
-			if !created.IsZero() {
-				times[key] = created
-			}
-		}
-	}
-	return times, nil
 }
 
 func packageIDs(pkgs []*bt.Package) []string {
