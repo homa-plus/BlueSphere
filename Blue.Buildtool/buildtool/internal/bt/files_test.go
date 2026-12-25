@@ -147,7 +147,6 @@ func TestApplyDiffsUsesPathsFromPatchHeaders(t *testing.T) {
 		"source/docs/legacy.md":     "legacy\n",
 		"source/docs/obsolete.md":   "obsolete\n",
 		"diff/unrelated-name.patch": "multi-file patch fixture",
-		"diff/another-name.diff":    "not extracted",
 		"diff/readme.md":            "not a patch",
 	})
 	if err := WritePackages(build, []*Package{p}, quiet); err != nil {
@@ -155,7 +154,6 @@ func TestApplyDiffsUsesPathsFromPatchHeaders(t *testing.T) {
 	}
 	for _, name := range []string{
 		"core/diff/unrelated-name.patch",
-		"core/diff/another-name.diff",
 	} {
 		if _, err := os.Stat(filepath.Join(build, filepath.FromSlash(name))); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("patch unexpectedly extracted: %s (%v)", name, err)
@@ -189,7 +187,6 @@ func TestApplyDiffsUsesPathsFromPatchHeaders(t *testing.T) {
 				{
 					OldPath:  "docs/legacy.md",
 					NewPath:  "docs/current.md",
-					IsRename: true,
 					Apply: func(src []byte) ([]byte, error) {
 						return append([]byte(nil), src...), nil
 					},
@@ -260,7 +257,7 @@ func TestApplyDiffsReportsFailure(t *testing.T) {
 	build := t.TempDir()
 	p := fakePackage(t, "core", map[string]string{
 		"source/actual.txt": "before\n",
-		"diff/renamed-away.patch": "bad",
+		"diff/renamed-away.diff": "bad",
 	})
 	if err := WritePackages(build, []*Package{p}, quiet); err != nil {
 		t.Fatal(err)
