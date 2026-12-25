@@ -24,6 +24,8 @@
     <ProjectGuid>{a4e49da8-a7ac-4c0e-aa44-0affcde8b2d1}</ProjectGuid>
     <RootNamespace>BlueRestart</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <TargetName>bluesphere</TargetName>
+    <OutDir>$(ProjectDir)..\bin\</OutDir>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
