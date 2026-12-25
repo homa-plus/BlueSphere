@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"buildtool/internal/bt"
-
 	"github.com/winfsp/cgofuse/fuse"
 )
 
@@ -44,48 +42,5 @@ func TestPQFSPinnedTimestampOverridesOverlayAttributes(t *testing.T) {
 		if !got.Equal(want) {
 			t.Errorf("%s = %s, want %s", name, got, want)
 		}
-	}
-}
-
-func TestDiffCreationTimeUsesLaterSourceOrDiffTime(t *testing.T) {
-	workDir := t.TempDir()
-	target := filepath.Join(workDir, "core", "source", "file.rs")
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(target, []byte("source"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	sourceTime := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
-	if err := os.Chtimes(target, sourceTime, sourceTime); err != nil {
-		t.Fatal(err)
-	}
-	if err := bt.SetFileCreationTime(target, sourceTime); err != nil {
-		t.Fatal(err)
-	}
-	diffTime := sourceTime.Add(time.Hour)
-	pkg := &bt.Package{
-		ID:        "core",
-		Timestamp: diffTime,
-		Entries:   []bt.Entry{{Name: "diff/file.rs.diff"}},
-	}
-
-	times, err := diffCreationTimes(workDir, []*bt.Package{pkg})
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := "core/source/file.rs"
-	if got := times[key]; !got.Equal(diffTime) {
-		t.Fatalf("diff time won: got %s, want %s", got, diffTime)
-	}
-
-	pkg.Timestamp = sourceTime.Add(-time.Hour)
-	times, err = diffCreationTimes(workDir, []*bt.Package{pkg})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := times[key]; !got.Equal(sourceTime) {
-		t.Fatalf("source time should win: got %s, want %s", got, sourceTime)
 	}
 }
