@@ -5,12 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"time"
-
-	applydiff "diffapply"
 	"packq"
+	"path/filepath"
 	"selfdata"
+	"time"
 
 	"buildtool/internal/bt"
 )
