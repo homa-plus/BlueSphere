@@ -100,10 +100,10 @@ func relocateTextFragments(src []byte, f *gitdiff.File) error {
 			return fmt.Errorf("fragment %d has no old-side lines to anchor its position", i+1)
 		}
 
-		oldSide := make([]string, 0, fragment.OldLines)
+		oldSide := make([][]byte, 0, fragment.OldLines)
 		for _, line := range fragment.Lines {
 			if line.Old() {
-				oldSide = append(oldSide, line.Line)
+				oldSide = append(oldSide, []byte(line.Line))
 			}
 		}
 		if int64(len(oldSide)) != fragment.OldLines {
@@ -163,28 +163,24 @@ func relocateTextFragments(src []byte, f *gitdiff.File) error {
 
 // splitSourceLines preserves each line ending, including a final line without
 // a newline, so comparisons use the exact bytes that gitdiff applies.
-func splitSourceLines(src []byte) []string {
+func splitSourceLines(src []byte) [][]byte {
 	if len(src) == 0 {
 		return nil
 	}
-	rawLines := bytes.SplitAfter(src, []byte{'\n'})
-	if len(rawLines) > 0 && len(rawLines[len(rawLines)-1]) == 0 {
-		rawLines = rawLines[:len(rawLines)-1]
-	}
-	lines := make([]string, len(rawLines))
-	for i, line := range rawLines {
-		lines[i] = string(line)
+	lines := bytes.SplitAfter(src, []byte{'\n'})
+	if len(lines) > 0 && len(lines[len(lines)-1]) == 0 {
+		lines = lines[:len(lines)-1]
 	}
 	return lines
 }
 
-func matchesLineSequenceAt(source []string, start int64, sequence []string) bool {
+func matchesLineSequenceAt(source [][]byte, start int64, sequence [][]byte) bool {
 	if start < 0 || start > int64(len(source)) || int64(len(sequence)) > int64(len(source))-start {
 		return false
 	}
 	offset := int(start)
 	for i, line := range sequence {
-		if source[offset+i] != line {
+		if !bytes.Equal(source[offset+i], line) {
 			return false
 		}
 	}
@@ -193,7 +189,7 @@ func matchesLineSequenceAt(source []string, start int64, sequence []string) bool
 
 // findLineSequence returns the first matching zero-based line position and the
 // number of matches, stopping as soon as the result is known to be ambiguous.
-func findLineSequence(source, sequence []string) (int64, int) {
+func findLineSequence(source, sequence [][]byte) (int64, int) {
 	if len(sequence) == 0 || len(sequence) > len(source) {
 		return 0, 0
 	}
@@ -201,7 +197,7 @@ func findLineSequence(source, sequence []string) (int64, int) {
 	var first int64
 	matches := 0
 	for start := 0; start <= len(source)-len(sequence); start++ {
-		if source[start] != sequence[0] || !matchesLineSequenceAt(source, int64(start), sequence) {
+		if !bytes.Equal(source[start], sequence[0]) || !matchesLineSequenceAt(source, int64(start), sequence) {
 			continue
 		}
 		if matches == 0 {
