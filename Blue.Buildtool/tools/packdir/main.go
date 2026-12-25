@@ -97,8 +97,8 @@ func build(source, output string, meta packq.MetaData, minifyJSON bool) error {
 		}
 		relSlash := filepath.ToSlash(rel)
 
-		// .gitignore files are configuration, never archive content.
-		if entry.Name() == ".gitignore" {
+		// Ignore files are configuration, never archive content.
+		if entry.Name() == ".gitignore" || entry.Name() == ".pqignore" {
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}
@@ -161,27 +161,52 @@ func build(source, output string, meta packq.MetaData, minifyJSON bool) error {
 	return nil
 }
 
-// loadScope reads the .gitignore in dirPath, if there is one, and stores it
-// under relDir. A missing file is not an error.
+// loadScope combines .gitignore and .pqignore from dirPath, removes
+// duplicate rules, and stores the resulting filter under relDir.
+// .gitignore rules come first; .pqignore rules follow and can override them.
 func loadScope(dirPath, relDir string, scopes map[string]*gitignore.GitIgnore) error {
-	data, err := os.ReadFile(filepath.Join(dirPath, ".gitignore"))
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("read .gitignore in %s: %w", dirPath, err)
+	var combined strings.Builder
+	seen := make(map[string]struct{})
+	found := false
+
+	for _, name := range []string{".gitignore", ".pqignore"} {
+		data, err := os.ReadFile(filepath.Join(dirPath, name))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("read %s in %s: %w", name, dirPath, err)
+		}
+		found = true
+
+		for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
+			rule := strings.TrimSpace(line)
+			if rule == "" || strings.HasPrefix(rule, "#") {
+				continue
+			}
+			if _, exists := seen[rule]; exists {
+				continue
+			}
+			seen[rule] = struct{}{}
+			combined.WriteString(rule)
+			combined.WriteByte('\n')
+		}
 	}
 
-	filter, err := gitignore.New(data)
+	if !found {
+		return nil
+	}
+
+	filter, err := gitignore.New([]byte(combined.String()))
 	if err != nil {
-		return fmt.Errorf("parse .gitignore in %s: %w", dirPath, err)
+		return fmt.Errorf("parse ignore rules in %s: %w", dirPath, err)
 	}
 	scopes[relDir] = filter
 	return nil
 }
 
-// ignored reports whether relSlash is excluded. It checks the .gitignore of
-// every ancestor directory, deepest first, each against the path relative to
+// ignored reports whether relSlash is excluded. It checks the combined ignore
+// rules of every ancestor directory, deepest first, against the path relative to
 // that directory. The first file with a matching rule decides.
 func ignored(relSlash string, isDir bool, scopes map[string]*gitignore.GitIgnore) bool {
 	parts := strings.Split(relSlash, "/")
