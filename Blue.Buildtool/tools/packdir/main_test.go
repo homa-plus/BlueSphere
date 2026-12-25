@@ -65,6 +65,53 @@ func TestBuildRejectsInvalidJSONWhenMinificationEnabled(t *testing.T) {
 	}
 }
 
+
+func TestBuildCombinesGitignoreAndPQIgnore(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	if err := os.MkdirAll(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	files := map[string]string{
+		".gitignore": "*.tmp\n",
+		".pqignore":  "*.log\n*.tmp\n!important.tmp\n",
+		"drop.tmp":   "ignored by gitignore",
+		"drop.log":   "ignored by pqignore",
+		"keep.txt":   "included",
+		"important.tmp": "re-included by the later negation rule",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(source, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	output := filepath.Join(root, "combined.pq")
+	if err := build(source, output, packq.MetaData{}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	archive, err := packq.ReadPQ(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := make(map[string]bool)
+	for _, file := range archive.Files {
+		found[file.Name] = true
+	}
+	for _, name := range []string{"keep.txt", "important.tmp"} {
+		if !found[name] {
+			t.Errorf("expected %q in archive", name)
+		}
+	}
+	for _, name := range []string{"drop.tmp", "drop.log", ".gitignore", ".pqignore"} {
+		if found[name] {
+			t.Errorf("did not expect %q in archive", name)
+		}
+	}
+}
+
 func readPackedFile(t *testing.T, archivePath, name string) string {
 	t.Helper()
 	archive, err := packq.ReadPQ(archivePath)
