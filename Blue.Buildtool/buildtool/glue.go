@@ -40,7 +40,7 @@ func embeddedEquals(artifact string, info []byte) bool {
 
 // parseDiff exposes the paths declared by each file section in a patch.
 // The archive entry's own name is deliberately not involved in path selection.
-func parseDiff(data []byte) ([]bt.PatchFile, error) {
+var parseDiff bt.DiffParser = func(data []byte) ([]bt.PatchFile, error) {
 	parsed, err := applydiff.Parse(data)
 	if err != nil {
 		return nil, err
@@ -60,7 +60,6 @@ func parseDiff(data []byte) ([]bt.PatchFile, error) {
 	}
 	return result, nil
 }
-
 
 // loadPQ открывает .pq-архив и разбирает его манифест. Данные файлов не распаковываются,
 // пока они не понадобятся (Read).
