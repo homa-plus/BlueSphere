@@ -1,6 +1,6 @@
-// Package applydiff applies a unified diff or git diff to an in-memory file.
-// Input and output are byte slices, so it can be embedded in other tools
-// without touching the filesystem.
+// Package applydiff applies unified diffs and git diffs to in-memory files.
+// Input and output are byte slices, so the package can be embedded in other
+// tools without touching the filesystem.
 package applydiff
 
 import (
@@ -13,11 +13,62 @@ import (
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 )
 
+// FilePatch describes the changes to one file inside a parsed patch.
+// Names are relative paths with the conventional Git a/ and b/ prefixes removed.
+type FilePatch struct {
+	OldPath string
+	NewPath string
+
+	IsNew    bool
+	IsDelete bool
+	IsCopy   bool
+	IsRename bool
+
+	file *gitdiff.File
+}
+
+// Parse parses a unified diff or git diff and returns every file change in it.
+// Unlike Apply, Parse accepts patches that contain changes to multiple files.
+//
+// For traditional unified diffs, the conventional a/ and b/ prefixes are
+// removed when the patch uses them. Git diffs already have those prefixes
+// removed by go-gitdiff.
+func Parse(patch []byte) ([]*FilePatch, error) {
+	patch = patchToLF(patch)
+	files, _, err := gitdiff.Parse(bytes.NewReader(patch))
+	if err != nil {
+		return nil, fmt.Errorf("parse patch: %w", err)
+	}
+	if len(files) == 0 {
+		return nil, errors.New("parse patch: no file changes found")
+	}
+
+	stripTraditionalPrefixes := !bytes.Contains(patch, []byte("diff --git ")) && hasTraditionalABPrefixes(patch)
+	result := make([]*FilePatch, 0, len(files))
+	for _, file := range files {
+		oldPath, newPath := file.OldName, file.NewName
+		if stripTraditionalPrefixes {
+			oldPath = stripABPrefix(oldPath)
+			newPath = stripABPrefix(newPath)
+		}
+		result = append(result, &FilePatch{
+			OldPath:  oldPath,
+			NewPath:  newPath,
+			IsNew:    file.IsNew,
+			IsDelete: file.IsDelete,
+			IsCopy:   file.IsCopy,
+			IsRename: file.IsRename,
+			file:     file,
+		})
+	}
+	return result, nil
+}
+
 // Apply applies a patch that describes changes to exactly one file to src and
 // returns the resulting content. src is not modified.
 //
-// patch may be a unified diff (as produced by `diff -u`) or a git diff
-// (`git diff`, `git show`, `git format-patch`), including binary patches.
+// patch may be a unified diff (as produced by diff -u) or a git diff
+// (git diff, git show, git format-patch), including binary patches.
 // For a file creation, src may be empty; for a deletion, the result is empty.
 //
 // If src uses CRLF line endings throughout, the patch is matched against it
@@ -44,8 +95,18 @@ func Apply(src, patch []byte, opts ...gitdiff.ApplyOption) ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("parse patch: expected changes to 1 file, got %d", len(files))
 	}
-	f := files[0]
+	return apply(src, files[0], opts...)
+}
 
+// Apply applies this file's part of a parsed patch to src.
+func (p *FilePatch) Apply(src []byte) ([]byte, error) {
+	if p == nil || p.file == nil {
+		return nil, errors.New("apply patch: nil file patch")
+	}
+	return apply(src, p.file)
+}
+
+func apply(src []byte, f *gitdiff.File, opts ...gitdiff.ApplyOption) ([]byte, error) {
 	if !f.IsBinary && isCRLF(src) {
 		toCRLFFragments(f)
 	}
@@ -62,11 +123,35 @@ func Apply(src, patch []byte, opts ...gitdiff.ApplyOption) ([]byte, error) {
 		return nil, fmt.Errorf("%w (automatic relocation failed: %v)", applyErr, err)
 	}
 
-	out, err = applyFile(src, f, opts...)
+	out, err := applyFile(src, f, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("apply patch after automatic relocation: %w", err)
 	}
 	return out, nil
+}
+
+func hasTraditionalABPrefixes(patch []byte) bool {
+	lines := bytes.Split(patch, []byte{'\n'})
+	for i := 0; i+1 < len(lines); i++ {
+		oldLine, newLine := string(lines[i]), string(lines[i+1])
+		if !strings.HasPrefix(oldLine, "--- ") || !strings.HasPrefix(newLine, "+++ ") {
+			continue
+		}
+		oldName := strings.TrimPrefix(oldLine, "--- ")
+		newName := strings.TrimPrefix(newLine, "+++ ")
+		if (strings.HasPrefix(oldName, "a/") && (strings.HasPrefix(newName, "b/") || strings.HasPrefix(newName, "/dev/null"))) ||
+			(strings.HasPrefix(oldName, "/dev/null") && strings.HasPrefix(newName, "b/")) {
+			return true
+		}
+	}
+	return false
+}
+
+func stripABPrefix(name string) string {
+	if strings.HasPrefix(name, "a/") || strings.HasPrefix(name, "b/") {
+		return name[2:]
+	}
+	return name
 }
 
 func applyFile(src []byte, f *gitdiff.File, opts ...gitdiff.ApplyOption) ([]byte, error) {
