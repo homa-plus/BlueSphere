@@ -11,7 +11,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"time"
 )
+
+// outputWaitDelay — сколько ждать закрытия пайпов вывода после выхода команды.
+const outputWaitDelay = 5 * time.Second
 
 // Printer печатает сообщение о ходе сборки.
 type Printer func(lvl int, format string, args ...any)
@@ -37,7 +41,16 @@ func (r *Runner) exec(argv []string, dir string, stdout, stderr io.Writer) error
 	cmd.Env = r.Env
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	return cmd.Run()
+	// Фоновые процессы (mspdbsrv, vctip, sccache) наследуют пайпы вывода и живут
+	// после команды: без WaitDelay Run ждал бы и их.
+	cmd.WaitDelay = outputWaitDelay
+	err := cmd.Run()
+	// ErrWaitDelay возвращается, только если сама команда завершилась успешно.
+	if errors.Is(err, exec.ErrWaitDelay) {
+		fmt.Fprintf(stderr, "buildtool: a background process still holds the output of %q; continuing\n", argv[len(argv)-1])
+		return nil
+	}
+	return err
 }
 
 // Shell выполняет команду через оболочку и пишет её вывод в Stdout и Stderr.
