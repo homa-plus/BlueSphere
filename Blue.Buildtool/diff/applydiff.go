@@ -168,6 +168,9 @@ func splitSourceLines(src []byte) []string {
 		return nil
 	}
 	rawLines := bytes.SplitAfter(src, []byte{'\n'})
+	if len(rawLines) > 0 && len(rawLines[len(rawLines)-1]) == 0 {
+		rawLines = rawLines[:len(rawLines)-1]
+	}
 	lines := make([]string, len(rawLines))
 	for i, line := range rawLines {
 		lines[i] = string(line)
