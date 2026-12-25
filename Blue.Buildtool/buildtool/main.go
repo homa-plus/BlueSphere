@@ -25,6 +25,28 @@ import (
 	"buildtool/internal/bt"
 )
 
+// parseDiff converts parsed file sections into the buildtool patch interface.
+func parseDiff(data []byte) ([]bt.PatchFile, error) {
+	parsed, err := applydiff.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]bt.PatchFile, 0, len(parsed))
+	for _, file := range parsed {
+		parsedFile := file
+		result = append(result, bt.PatchFile{
+			OldPath:  parsedFile.OldPath,
+			NewPath:  parsedFile.NewPath,
+			IsNew:    parsedFile.IsNew,
+			IsDelete: parsedFile.IsDelete,
+			IsCopy:   parsedFile.IsCopy,
+			IsRename: parsedFile.IsRename,
+			Apply:    parsedFile.Apply,
+		})
+	}
+	return result, nil
+}
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "buildtool:", err)
