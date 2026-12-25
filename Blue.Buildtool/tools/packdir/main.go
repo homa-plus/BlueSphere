@@ -205,8 +205,8 @@ func loadScope(dirPath, relDir string, scopes map[string]*gitignore.GitIgnore) e
 	return nil
 }
 
-// ignored reports whether relSlash is excluded. It checks the .gitignore of
-// every ancestor directory, deepest first, each against the path relative to
+// ignored reports whether relSlash is excluded. It checks the combined ignore
+// rules of every ancestor directory, deepest first, against the path relative to
 // that directory. The first file with a matching rule decides.
 func ignored(relSlash string, isDir bool, scopes map[string]*gitignore.GitIgnore) bool {
 	parts := strings.Split(relSlash, "/")
