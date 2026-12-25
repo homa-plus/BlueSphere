@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"os"
+	"path/filepath"
 	"time"
 
 	applydiff "diffapply"
@@ -38,10 +38,29 @@ func embeddedEquals(artifact string, info []byte) bool {
 	return err == nil && bytes.Equal(data, info)
 }
 
-// applyPatch применяет один патч к одному файлу в памяти.
-func applyPatch(src, patch []byte) ([]byte, error) {
-	return applydiff.Apply(src, patch)
+// parseDiff exposes the paths declared by each file section in a patch.
+// The archive entry's own name is deliberately not involved in path selection.
+func parseDiff(data []byte) ([]bt.PatchFile, error) {
+	parsed, err := applydiff.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]bt.PatchFile, 0, len(parsed))
+	for _, file := range parsed {
+		parsedFile := file
+		result = append(result, bt.PatchFile{
+			OldPath:  parsedFile.OldPath,
+			NewPath:  parsedFile.NewPath,
+			IsNew:    parsedFile.IsNew,
+			IsDelete: parsedFile.IsDelete,
+			IsCopy:   parsedFile.IsCopy,
+			IsRename: parsedFile.IsRename,
+			Apply:    parsedFile.Apply,
+		})
+	}
+	return result, nil
 }
+
 
 // loadPQ открывает .pq-архив и разбирает его манифест. Данные файлов не распаковываются,
 // пока они не понадобятся (Read).

@@ -7,7 +7,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
-const distinfoFormat = 2
+const distinfoFormat = 3
 
 // Distinfo is a deterministic build fingerprint. It is assembled from package
 // manifests and archive entry metadata; package files are not extracted.

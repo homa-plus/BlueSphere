@@ -349,3 +349,83 @@ func TestApplyRelocatesCRLFSource(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+
+func TestParseMultipleGitFilesAndApply(t *testing.T) {
+	patch := []byte(`diff --git a/src/main.txt b/src/main.txt
+index 1111111..2222222 100644
+--- a/src/main.txt
++++ b/src/main.txt
+@@ -1 +1 @@
+-before
++after
+diff --git a/config/feature.cfg b/config/feature.cfg
+index 3333333..4444444 100644
+--- a/config/feature.cfg
++++ b/config/feature.cfg
+@@ -1 +1 @@
+-disabled
++enabled
+`)
+	files, err := Parse(patch)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(files) != 2 {
+		t.Fatalf("got %d file patches, want 2", len(files))
+	}
+	if files[0].OldPath != "src/main.txt" || files[0].NewPath != "src/main.txt" {
+		t.Fatalf("unexpected first paths: %q -> %q", files[0].OldPath, files[0].NewPath)
+	}
+	if files[1].OldPath != "config/feature.cfg" || files[1].NewPath != "config/feature.cfg" {
+		t.Fatalf("unexpected second paths: %q -> %q", files[1].OldPath, files[1].NewPath)
+	}
+
+	got, err := files[0].Apply([]byte("before\n"))
+	if err != nil {
+		t.Fatalf("apply first file: %v", err)
+	}
+	if string(got) != "after\n" {
+		t.Fatalf("first result = %q", got)
+	}
+	got, err = files[1].Apply([]byte("disabled\n"))
+	if err != nil {
+		t.Fatalf("apply second file: %v", err)
+	}
+	if string(got) != "enabled\n" {
+		t.Fatalf("second result = %q", got)
+	}
+}
+
+func TestParseTraditionalUnifiedPathsAndFileOperations(t *testing.T) {
+	patch := []byte(`--- a/src/old.txt
++++ b/src/renamed.txt
+@@ -1 +1 @@
+-old
++diff --git a/not-a-patch b/not-a-patch
+--- /dev/null
++++ b/generated/new.txt
+@@ -0,0 +1 @@
++created
+--- a/obsolete.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-obsolete
+`)
+	files, err := Parse(patch)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(files) != 3 {
+		t.Fatalf("got %d file patches, want 3", len(files))
+	}
+	if files[0].OldPath != "src/old.txt" || files[0].NewPath != "src/renamed.txt" {
+		t.Fatalf("unexpected rename paths: %q -> %q", files[0].OldPath, files[0].NewPath)
+	}
+	if files[1].NewPath != "generated/new.txt" || !files[1].IsNew {
+		t.Fatalf("unexpected creation: %#v", files[1])
+	}
+	if files[2].OldPath != "obsolete.txt" || !files[2].IsDelete {
+		t.Fatalf("unexpected deletion: %#v", files[2])
+	}
+}
