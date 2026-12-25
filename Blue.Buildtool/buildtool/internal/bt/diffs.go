@@ -133,7 +133,7 @@ func ApplyDiffs(buildDir string, order []*Package, parse DiffParser, say Printer
 					} else if !errors.Is(statErr, fs.ErrNotExist) {
 						return nil, fmt.Errorf("%s: diff %s: stat new target %s: %w", pkg.ID, name, newRel, statErr)
 					}
-				} else if (change.IsRename || change.IsCopy) && oldRel != newRel {
+				} else if oldRel != "" && newRel != "" && oldRel != newRel {
 					targetPath := packageSourcePath(buildDir, pkg.ID, newRel)
 					if _, statErr := os.Stat(targetPath); statErr == nil {
 						return nil, fmt.Errorf("%s: diff %s: cannot move %s to %s because the target already exists", pkg.ID, name, oldRel, newRel)
@@ -168,7 +168,7 @@ func ApplyDiffs(buildDir string, order []*Package, parse DiffParser, say Printer
 					newPath: newRel,
 					content: content,
 					deleted: change.IsDelete,
-					renamed: change.IsRename && oldRel != newRel,
+					renamed: !change.IsCopy && oldRel != "" && newRel != "" && oldRel != newRel,
 					created: created,
 				})
 			}
@@ -179,6 +179,7 @@ func ApplyDiffs(buildDir string, order []*Package, parse DiffParser, say Printer
 					if err := os.Remove(packageSourcePath(buildDir, pkg.ID, applied.oldPath)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 						return nil, fmt.Errorf("%s: diff %s: removing %s: %w", pkg.ID, name, applied.oldPath, err)
 					}
+					delete(times, filepath.ToSlash(filepath.Join(pkg.ID, "source", filepath.FromSlash(applied.oldPath))))
 					say(3, "applied diff %s: removed %s", pkg.ID, filepath.ToSlash(applied.oldPath))
 					continue
 				}
@@ -194,6 +195,7 @@ func ApplyDiffs(buildDir string, order []*Package, parse DiffParser, say Printer
 					if err := os.Remove(packageSourcePath(buildDir, pkg.ID, applied.oldPath)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 						return nil, fmt.Errorf("%s: diff %s: removing renamed source %s: %w", pkg.ID, name, applied.oldPath, err)
 					}
+					delete(times, filepath.ToSlash(filepath.Join(pkg.ID, "source", filepath.FromSlash(applied.oldPath))))
 				}
 
 				key := filepath.ToSlash(filepath.Join(pkg.ID, "source", filepath.FromSlash(applied.newPath)))
