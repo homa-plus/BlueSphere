@@ -277,6 +277,31 @@ func TestApplyDiffsReportsFailure(t *testing.T) {
 	}
 }
 
+
+func TestApplyDiffsRejectsMissingRenameSource(t *testing.T) {
+	build := t.TempDir()
+	p := fakePackage(t, "core", map[string]string{"diff/rename.patch": "rename"})
+	if err := WritePackages(build, []*Package{p}, quiet); err != nil {
+		t.Fatal(err)
+	}
+	parse := func([]byte) ([]PatchFile, error) {
+		return []PatchFile{{
+			OldPath:  "missing.txt",
+			NewPath:  "renamed.txt",
+			IsRename: true,
+			Apply: func(src []byte) ([]byte, error) {
+				return append([]byte(nil), src...), nil
+			},
+		}}, nil
+	}
+	if _, err := ApplyDiffs(build, []*Package{p}, parse, quiet); err == nil {
+		t.Fatal("expected rename from a missing source to be rejected")
+	}
+	if _, err := os.Stat(filepath.Join(build, "core", "source", "renamed.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("rename target should not have been created: %v", err)
+	}
+}
+
 func TestApplyDiffsRejectsPathTraversal(t *testing.T) {
 	build := t.TempDir()
 	p := fakePackage(t, "core", map[string]string{"diff/escape.patch": "escape"})
