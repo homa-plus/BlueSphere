@@ -176,13 +176,6 @@ func parseTraditionalPath(value string) (string, error) {
 	return value, nil
 }
 
-func stripABPrefix(name string) string {
-	if strings.HasPrefix(name, "a/") || strings.HasPrefix(name, "b/") {
-		return name[2:]
-	}
-	return name
-}
-
 func applyFile(src []byte, f *gitdiff.File, opts ...gitdiff.ApplyOption) ([]byte, error) {
 	var out bytes.Buffer
 	if err := gitdiff.Apply(&out, bytes.NewReader(src), f, opts...); err != nil {
