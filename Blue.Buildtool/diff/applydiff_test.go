@@ -3,6 +3,7 @@ package applydiff
 import (
 	"errors"
 	"testing"
+	"strings"
 
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 )
@@ -244,5 +245,84 @@ func TestApplyMixedEndingsStillConflict(t *testing.T) {
 	var conflict *gitdiff.Conflict
 	if !errors.As(err, &conflict) {
 		t.Fatalf("expected *gitdiff.Conflict, got %T: %v", err, err)
+	}
+}
+
+
+func TestApplyRelocatesShiftedMultipleHunks(t *testing.T) {
+	src := []byte("header-a\nheader-b\none\ntwo\nthree\nfour\nfive\nsix\nmid-a\nmid-b\nmid-c\nseven\neight\nnine\nten\n")
+	patch := []byte(`--- a/f.txt
++++ b/f.txt
+@@ -2,3 +2,3 @@
+ two
+-three
++THREE
+ four
+@@ -8,3 +8,3 @@
+ eight
+-nine
++NINE
+ ten
+`)
+	want := "header-a\nheader-b\none\ntwo\nTHREE\nfour\nfive\nsix\nmid-a\nmid-b\nmid-c\nseven\neight\nNINE\nten\n"
+
+	got, err := Apply(src, patch)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if string(got) != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if string(src) == string(got) {
+		t.Fatal("expected a new result without modifying the source")
+	}
+}
+
+func TestApplyRelocationRejectsAmbiguousMatch(t *testing.T) {
+	src := []byte("prefix\nctx\nold\nsuffix\nmiddle\nctx\nold\nsuffix\n")
+	patch := []byte(`--- a/f.txt
++++ b/f.txt
+@@ -1,3 +1,3 @@
+ ctx
+-old
++new
+ suffix
+`)
+
+	_, err := Apply(src, patch)
+	if err == nil {
+		t.Fatal("expected an ambiguous relocation error")
+	}
+	var conflict *gitdiff.Conflict
+	if !errors.As(err, &conflict) {
+		t.Fatalf("expected *gitdiff.Conflict, got %T: %v", err, err)
+	}
+	if !strings.Contains(err.Error(), "ambiguous relocation") {
+		t.Fatalf("expected an ambiguity diagnostic, got %v", err)
+	}
+}
+
+func TestApplyRelocationRejectsUnanchoredInsertionHunk(t *testing.T) {
+	src := []byte("header\none\ntwo\nthree\n")
+	patch := []byte(`--- a/f.txt
++++ b/f.txt
+@@ -1,0 +2 @@
++inserted
+@@ -3,2 +4,2 @@
+-two
++TWO
+ three
+`)
+
+	_, err := Apply(src, patch)
+	if err == nil {
+		t.Fatal("expected an unanchored relocation error")
+	}
+	var conflict *gitdiff.Conflict
+	if !errors.As(err, &conflict) {
+		t.Fatalf("expected *gitdiff.Conflict, got %T: %v", err, err)
+	}
+	if !strings.Contains(err.Error(), "no old-side lines to anchor") {
+		t.Fatalf("expected an unanchored-hunk diagnostic, got %v", err)
 	}
 }
