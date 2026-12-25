@@ -155,6 +155,14 @@ func ApplyDiffs(buildDir string, order []*Package, parse DiffParser, say Printer
 				if sourceCreated.After(created) {
 					created = sourceCreated
 				}
+				// A previous diff in this package may already have established a
+				// later virtual creation time for the source path.
+				if oldRel != "" {
+					oldKey := filepath.ToSlash(filepath.Join(pkg.ID, "source", filepath.FromSlash(oldRel)))
+					if previous := times[oldKey]; previous.After(created) {
+						created = previous
+					}
+				}
 
 				if !change.IsDelete {
 					if _, exists := destinations[newRel]; exists {
