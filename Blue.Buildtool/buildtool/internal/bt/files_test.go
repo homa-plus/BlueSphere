@@ -139,51 +139,164 @@ func TestWritePackagesRemovesStaleFiles(t *testing.T) {
 	}
 }
 
-func TestApplyDiffsTargetsSameFile(t *testing.T) {
+func TestApplyDiffsUsesPathsFromPatchHeaders(t *testing.T) {
 	build := t.TempDir()
 	p := fakePackage(t, "core", map[string]string{
-		"source/src/main.txt":    "before",
-		"diff/src/main.txt.diff": "PATCH:",
-		"diff/new.txt.patch":     "CREATE",
-		"diff/readme.md":         "not a patch",
+		"source/src/main.txt":       "before\n",
+		"source/config/app.toml":    "enabled = false\n",
+		"source/docs/legacy.md":     "legacy\n",
+		"source/docs/obsolete.md":   "obsolete\n",
+		"diff/unrelated-name.patch": "multi-file patch fixture",
+		"diff/another-name.diff":    "not extracted",
+		"diff/readme.md":            "not a patch",
 	})
 	if err := WritePackages(build, []*Package{p}, quiet); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"core/diff/src/main.txt.diff", "core/diff/new.txt.patch"} {
+	for _, name := range []string{
+		"core/diff/unrelated-name.patch",
+		"core/diff/another-name.diff",
+	} {
 		if _, err := os.Stat(filepath.Join(build, filepath.FromSlash(name))); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("патч неожиданно извлечён: %s (%v)", name, err)
+			t.Fatalf("patch unexpectedly extracted: %s (%v)", name, err)
 		}
 	}
-	apply := func(src, patch []byte) ([]byte, error) {
-		return append(append([]byte{}, patch...), src...), nil
+
+	parse := func(patch []byte) ([]PatchFile, error) {
+		switch string(patch) {
+		case "multi-file patch fixture":
+			return []PatchFile{
+				{
+					OldPath: "src/main.txt",
+					NewPath: "src/main.txt",
+					Apply: func(src []byte) ([]byte, error) {
+						if string(src) != "before\n" {
+							t.Fatalf("main source = %q", src)
+						}
+						return []byte("after\n"), nil
+					},
+				},
+				{
+					OldPath: "config/app.toml",
+					NewPath: "config/app.toml",
+					Apply: func(src []byte) ([]byte, error) {
+						if string(src) != "enabled = false\n" {
+							t.Fatalf("config source = %q", src)
+						}
+						return []byte("enabled = true\n"), nil
+					},
+				},
+				{
+					OldPath:  "docs/legacy.md",
+					NewPath:  "docs/current.md",
+					IsRename: true,
+					Apply: func(src []byte) ([]byte, error) {
+						return append([]byte(nil), src...), nil
+					},
+				},
+				{
+					OldPath: "src/main.txt",
+					NewPath: "copy/main.txt",
+					IsCopy:  true,
+					Apply: func(src []byte) ([]byte, error) {
+						return append([]byte(nil), src...), nil
+					},
+				},
+				{
+					OldPath:  "docs/obsolete.md",
+					IsDelete: true,
+					Apply: func(src []byte) ([]byte, error) {
+						if string(src) != "obsolete\n" {
+							t.Fatalf("deleted source = %q", src)
+						}
+						return nil, nil
+					},
+				},
+				{
+					NewPath: "generated/new.txt",
+					IsNew:   true,
+					Apply: func([]byte) ([]byte, error) {
+						return []byte("created\n"), nil
+					},
+				},
+			}, nil
+		default:
+			return nil, errors.New("unexpected patch fixture: " + string(patch))
+		}
 	}
-	if err := ApplyDiffs(build, []*Package{p}, apply, quiet); err != nil {
+
+	_, err := ApplyDiffs(build, []*Package{p}, parse, quiet)
+	if err != nil {
 		t.Fatal(err)
 	}
-	got, _ := os.ReadFile(filepath.Join(build, "core", "source", "src", "main.txt"))
-	if string(got) != "PATCH:before" {
-		t.Fatalf("main.txt = %q", got)
+
+	assertFile := func(name, want string) {
+		t.Helper()
+		got, err := os.ReadFile(filepath.Join(build, "core", "source", filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatalf("reading %s: %v", name, err)
+		}
+		if string(got) != want {
+			t.Fatalf("%s = %q, want %q", name, got, want)
+		}
 	}
-	got, _ = os.ReadFile(filepath.Join(build, "core", "source", "new.txt"))
-	if string(got) != "CREATE" {
-		t.Fatalf("new.txt = %q", got)
+	assertFile("src/main.txt", "after\n")
+	assertFile("config/app.toml", "enabled = true\n")
+	assertFile("docs/current.md", "legacy\n")
+	assertFile("copy/main.txt", "before\n")
+	assertFile("generated/new.txt", "created\n")
+
+	for _, name := range []string{"docs/legacy.md", "docs/obsolete.md"} {
+		if _, err := os.Stat(filepath.Join(build, "core", "source", filepath.FromSlash(name))); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s should have been removed: %v", name, err)
+		}
 	}
-	if _, err := os.Stat(filepath.Join(build, "core", "source", "readme.md")); err == nil {
-		t.Fatal("readme.md не должен трактоваться как патч")
+	if _, err := os.Stat(filepath.Join(build, "core", "source", "readme.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("readme.md must not be treated as a patch: %v", err)
 	}
 }
 
 func TestApplyDiffsReportsFailure(t *testing.T) {
 	build := t.TempDir()
-	p := fakePackage(t, "core", map[string]string{"diff/a.diff": "bad"})
+	p := fakePackage(t, "core", map[string]string{
+		"source/actual.txt": "before\n",
+		"diff/renamed-away.patch": "bad",
+	})
 	if err := WritePackages(build, []*Package{p}, quiet); err != nil {
 		t.Fatal(err)
 	}
-	fail := func([]byte, []byte) ([]byte, error) { return nil, errors.New("конфликт") }
-	err := ApplyDiffs(build, []*Package{p}, fail, quiet)
-	if err == nil || !strings.Contains(err.Error(), "a.diff") {
-		t.Fatalf("ошибка должна называть патч: %v", err)
+	fail := func([]byte) ([]PatchFile, error) {
+		return []PatchFile{{
+			OldPath: "actual.txt",
+			NewPath: "actual.txt",
+			Apply: func([]byte) ([]byte, error) {
+				return nil, errors.New("конфликт")
+			},
+		}}, nil
+	}
+	_, err := ApplyDiffs(build, []*Package{p}, fail, quiet)
+	if err == nil || !strings.Contains(err.Error(), "renamed-away.patch") {
+		t.Fatalf("error should identify the archive patch: %v", err)
+	}
+}
+
+func TestApplyDiffsRejectsPathTraversal(t *testing.T) {
+	build := t.TempDir()
+	p := fakePackage(t, "core", map[string]string{"diff/escape.patch": "escape"})
+	if err := WritePackages(build, []*Package{p}, quiet); err != nil {
+		t.Fatal(err)
+	}
+	parse := func([]byte) ([]PatchFile, error) {
+		return []PatchFile{{
+			OldPath: "../outside.txt",
+			NewPath: "../outside.txt",
+			Apply: func(src []byte) ([]byte, error) {
+				return src, nil
+			},
+		}}, nil
+	}
+	if _, err := ApplyDiffs(build, []*Package{p}, parse, quiet); err == nil {
+		t.Fatal("expected path traversal to be rejected")
 	}
 }
 
