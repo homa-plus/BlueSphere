@@ -15,7 +15,7 @@ import (
 )
 
 // outputWaitDelay — сколько ждать закрытия пайпов вывода после выхода команды.
-const outputWaitDelay = 5 * time.Second
+const outputWaitDelay = 100 * time.Millisecond
 
 // Printer печатает сообщение о ходе сборки.
 type Printer func(lvl int, format string, args ...any)
