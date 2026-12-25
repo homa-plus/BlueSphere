@@ -1,6 +1,7 @@
 package bt
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -75,7 +76,8 @@ func (c *Config) SelectProfile(name string) (Profile, error) {
 }
 
 // LoadConfig берёт конфигурацию из файла path, если он задан. Иначе — из встроенной
-// (embedded возвращает nil, если её нет), затем из config.json в текущем каталоге.
+// (embedded возвращает nil, если её нет), затем из config.json рядом с исполняемым файлом
+// и, для режима разработки, из текущего каталога.
 // Возвращает конфигурацию и строку с описанием источника.
 func LoadConfig(path string, embedded func() ([]byte, error)) (*Config, string, error) {
 	if path != "" {
@@ -96,10 +98,28 @@ func LoadConfig(path string, embedded func() ([]byte, error)) (*Config, string, 
 		return c, "embedded configuration", err
 	}
 
+	// Prefer the config next to the executable so launchers can be started from
+	// any working directory. Keep a working-directory fallback for "go run".
+	if executable, execErr := os.Executable(); execErr == nil {
+		executableConfig := filepath.Join(filepath.Dir(executable), ConfigFileName)
+		data, readErr := os.ReadFile(executableConfig)
+		if readErr == nil {
+			c, parseErr := ParseConfig(data)
+			return c, executableConfig, parseErr
+		}
+		if !errors.Is(readErr, os.ErrNotExist) {
+			return nil, "", fmt.Errorf("reading %s: %w", executableConfig, readErr)
+		}
+	}
+
 	data, err = os.ReadFile(ConfigFileName)
 	if err != nil {
 		return nil, "", fmt.Errorf("no embedded configuration and %s was not found: %w", ConfigFileName, err)
 	}
+	absoluteConfig, absErr := filepath.Abs(ConfigFileName)
+	if absErr != nil {
+		return nil, "", absErr
+	}
 	c, err := ParseConfig(data)
-	return c, ConfigFileName, err
+	return c, absoluteConfig, err
 }

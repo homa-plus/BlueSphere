@@ -4,11 +4,10 @@
 //  1. читает конфигурацию: встроенную (selfdata), иначе config.json;
 //  2. запускает check_env (и setup_env при необходимости);
 //  3. находит core и plugins, читает манифесты и строит distinfo;
-//  4. сравнивает distinfo с вшитым в результат сборки: при совпадении сразу run;
-//  5. иначе монтирует пакеты как виртуальную ФС (при неудаче использует старую
-//     распаковку), применяет prepare-инструменты, diff и generate-инструменты,
-//     запускает build, копирует результат в dist и вшивает distinfo;
-//  6. запускает run.
+//  4. сравнивает distinfo с вшитым в результат сборки;
+//  5. при необходимости монтирует пакеты, применяет инструменты и diff,
+//     запускает build и обновляет артефакт в dist;
+//  6. в режиме Restartutl передаёт команду запуска supervisor-процессу.
 package main
 
 import (
@@ -19,6 +18,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -53,7 +53,8 @@ func run() error {
 	logLvl := flag.Int("log-lvl", 0, "Logging lvl")
 	enableVrFs := flag.Bool("vr-fs", true, "Enable virtual filesystem")
 
-	codeBluesphere := *flag.Int("blu", -1, "Bluesphere")
+	codeBluesphere := flag.Int("blu", -1, "Blue.Restartutl supervisor mode")
+	restartFile := flag.String("restart-file", "", "internal: write the configured run command for Blue.Restartutl")
 
 	//0 - только системные
 	//3 - базовая отладочная информация
@@ -74,18 +75,46 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	buildDir, err := filepath.Abs(cfg.Build)
+	baseDir := cwd
+	if *cfgPath != "" {
+		configPath := *cfgPath
+		if !filepath.IsAbs(configPath) {
+			configPath = filepath.Join(cwd, configPath)
+		}
+		baseDir = filepath.Dir(configPath)
+	} else if executable, execErr := os.Executable(); execErr == nil {
+		baseDir = filepath.Dir(executable)
+		if source != "embedded configuration" && filepath.IsAbs(source) {
+			baseDir = filepath.Dir(source)
+		}
+	}
+	resolvePath := func(path string) (string, error) {
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(baseDir, path)
+		}
+		return filepath.Abs(path)
+	}
+	corePattern, err := resolvePath(cfg.Core)
 	if err != nil {
 		return err
 	}
-	distDir, err := filepath.Abs(cfg.Dist)
+	pluginsDir, err := resolvePath(cfg.Plugins)
 	if err != nil {
 		return err
 	}
-	logPath, err := filepath.Abs(cfg.LogBuild)
+	buildDir, err := resolvePath(cfg.Build)
 	if err != nil {
 		return err
 	}
+	distDir, err := resolvePath(cfg.Dist)
+	if err != nil {
+		return err
+	}
+	logPath, err := resolvePath(cfg.LogBuild)
+	if err != nil {
+		return err
+	}
+	cwd = baseDir
 	for _, dir := range []string{buildDir, distDir, filepath.Dir(logPath)} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
@@ -101,10 +130,8 @@ func run() error {
 	out := lockedWriter{&mu, io.MultiWriter(os.Stdout, logFile)}
 	errOut := lockedWriter{&mu, io.MultiWriter(os.Stderr, logFile)}
 
-	onRestarted := (codeBluesphere == 2)
-
 	say := func(lvl int, format string, args ...any) {
-		if lvl <= *logLvl && !onRestarted {
+		if lvl <= *logLvl {
 			fmt.Fprintf(out, format+"\n", args...)
 		}
 	}
@@ -119,16 +146,12 @@ func run() error {
 		return err
 	}
 
-	if onRestarted {
-		return r.Interactive(prof.Run.Command, distDir)
-	}
-
 	// Шаг 2: главный файл и плагины. Core идёт первым, плагины — по имени файла.
-	corePath, coreVersion, err := bt.ResolveCore(cfg.Core)
+	corePath, coreVersion, err := bt.ResolveCore(corePattern)
 	if err != nil {
 		return err
 	}
-	pluginPaths, err := bt.DiscoverPlugins(cfg.Plugins, corePath)
+	pluginPaths, err := bt.DiscoverPlugins(pluginsDir, corePath)
 	if err != nil {
 		return err
 	}
@@ -174,13 +197,21 @@ func run() error {
 		return nil
 	}
 
-	if codeBluesphere == 0 {
-		os.Exit(7702)
+	// Under Blue.Restartutl, hand the run command to the supervisor instead
+	// of launching the server in this process.
+	if *codeBluesphere == 0 {
+		if *restartFile == "" {
+			return fmt.Errorf("-blu 0 requires -restart-file")
+		}
+		if err := writeRestartScript(*restartFile, prof.Run.Command, distDir, buildDir, *profileName, artifact); err != nil {
+			return err
+		}
+		say(3, "run command handed to Blue.Restartutl: %s", prof.Run.Command)
 		return nil
 	}
 
+	// Preserve standalone Buildtool behavior when no supervisor is active.
 	r.Env = append(r.Env, "BT_ARTIFACT="+artifact)
-
 	say(3, "launch: %s", prof.Run.Command)
 	return r.Interactive(prof.Run.Command, distDir)
 }
@@ -335,4 +366,36 @@ func packageIDs(pkgs []*bt.Package) []string {
 		ids = append(ids, p.ID)
 	}
 	return ids
+}
+
+
+func writeRestartScript(path, command, distDir, buildDir, profile, artifact string) error {
+	var script strings.Builder
+	if runtime.GOOS == "windows" {
+		script.WriteString("@echo off\r\n")
+		script.WriteString("set \"BT_BUILD=" + strings.ReplaceAll(buildDir, "%", "%%") + "\"\r\n")
+		script.WriteString("set \"BT_DIST=" + strings.ReplaceAll(distDir, "%", "%%") + "\"\r\n")
+		script.WriteString("set \"BT_PROFILE=" + strings.ReplaceAll(profile, "%", "%%") + "\"\r\n")
+		script.WriteString("set \"BT_ARTIFACT=" + strings.ReplaceAll(artifact, "%", "%%") + "\"\r\n")
+		script.WriteString("cd /d \"" + strings.ReplaceAll(distDir, "%", "%%") + "\"\r\n")
+		script.WriteString(command)
+		script.WriteString("\r\nexit /b %errorlevel%\r\n")
+	} else {
+		script.WriteString("#!/bin/sh\n")
+		script.WriteString("export BT_BUILD=" + shellQuote(buildDir) + "\n")
+		script.WriteString("export BT_DIST=" + shellQuote(distDir) + "\n")
+		script.WriteString("export BT_PROFILE=" + shellQuote(profile) + "\n")
+		script.WriteString("export BT_ARTIFACT=" + shellQuote(artifact) + "\n")
+		script.WriteString("cd " + shellQuote(distDir) + " || exit $?\n")
+		script.WriteString(command)
+		script.WriteString("\n")
+	}
+	if err := os.WriteFile(path, []byte(script.String()), 0o700); err != nil {
+		return fmt.Errorf("writing Restartutl handoff file: %w", err)
+	}
+	return nil
+}
+
+func shellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
 }
