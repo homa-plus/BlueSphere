@@ -12,7 +12,8 @@
 package main
 
 import (
-	"errors"
+	"buildtool/internal/bt"
+	applydiff "diffapply"
 	"flag"
 	"fmt"
 	"io"
@@ -21,8 +22,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"buildtool/internal/bt"
 )
 
 // parseDiff converts parsed file sections into the buildtool patch interface.
