@@ -253,9 +253,9 @@ func buildInDir(r *bt.Runner, prof bt.Profile, workDir, distDir string, pkgs, or
 	}
 	// ApplyDiffs определяет целевые файлы по заголовкам diff и возвращает
 	// CreationTime для результатов, которые нужно сохранить после записи.
-	patchTimes, err := bt.ApplyDiffs(workDir, order, parseDiff, say)
-	if err != nil {
-		return err
+	patchTimes, diffErr := bt.ApplyDiffs(workDir, order, parseDiff, say)
+	if diffErr != nil {
+		return diffErr
 	}
 	if pin != nil {
 		pin(patchTimes)
