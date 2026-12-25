@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
@@ -23,8 +24,13 @@ import (
 // as CRLF text and the result keeps CRLF, even if the patch uses LF. src is
 // never copied for this; only the parsed patch is rewritten.
 //
-// If the patch does not match src, the returned error wraps *gitdiff.Conflict.
-// Options are passed through to gitdiff.Apply.
+// If fragment positions are stale, Apply attempts an exact relocation: each
+// fragment's complete old-side line sequence must occur exactly once in src
+// (or already match at its declared position). Ambiguous, overlapping, and
+// unanchored fragments remain conflicts; no fuzzy or semantic edits are made.
+//
+// If the patch still does not match src, the returned error wraps
+// *gitdiff.Conflict. Options are passed through to gitdiff.Apply.
 func Apply(src, patch []byte, opts ...gitdiff.ApplyOption) ([]byte, error) {
 	patch = patchToLF(patch)
 	files, _, err := gitdiff.Parse(bytes.NewReader(patch))
@@ -44,11 +50,166 @@ func Apply(src, patch []byte, opts ...gitdiff.ApplyOption) ([]byte, error) {
 		toCRLFFragments(f)
 	}
 
+	out, applyErr := applyFile(src, f, opts...)
+	if applyErr == nil {
+		return out, nil
+	}
+	if f.IsBinary || len(f.TextFragments) == 0 || !errors.Is(applyErr, &gitdiff.Conflict{}) {
+		return nil, applyErr
+	}
+
+	if err := relocateTextFragments(src, f); err != nil {
+		return nil, fmt.Errorf("%w (automatic relocation failed: %v)", applyErr, err)
+	}
+
+	out, err = applyFile(src, f, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("apply patch after automatic relocation: %w", err)
+	}
+	return out, nil
+}
+
+func applyFile(src []byte, f *gitdiff.File, opts ...gitdiff.ApplyOption) ([]byte, error) {
 	var out bytes.Buffer
 	if err := gitdiff.Apply(&out, bytes.NewReader(src), f, opts...); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+type fragmentRelocation struct {
+	fragment       *gitdiff.TextFragment
+	originalStart  int64
+	relocatedStart int64
+	newPosition    int64
+}
+
+// relocateTextFragments moves only fragments whose complete old-side content
+// can be located exactly and unambiguously in the source. All locations are
+// calculated before mutating the parsed patch, so a failed relocation cannot
+// leave it partially adjusted.
+func relocateTextFragments(src []byte, f *gitdiff.File) error {
+	source := splitSourceLines(src)
+	relocations := make([]fragmentRelocation, 0, len(f.TextFragments))
+
+	for i, fragment := range f.TextFragments {
+		if err := fragment.Validate(); err != nil {
+			return fmt.Errorf("fragment %d is invalid: %w", i+1, err)
+		}
+		if fragment.OldPosition <= 0 || fragment.OldLines == 0 {
+			return fmt.Errorf("fragment %d has no old-side lines to anchor its position", i+1)
+		}
+
+		oldSide := make([]string, 0, fragment.OldLines)
+		for _, line := range fragment.Lines {
+			if line.Old() {
+				oldSide = append(oldSide, line.Line)
+			}
+		}
+		if int64(len(oldSide)) != fragment.OldLines {
+			return fmt.Errorf("fragment %d old-side line count is inconsistent", i+1)
+		}
+
+		originalStart := fragment.OldPosition - 1
+		relocatedStart := originalStart
+		if !matchesLineSequenceAt(source, originalStart, oldSide) {
+			matchStart, matchCount := findLineSequence(source, oldSide)
+			switch matchCount {
+			case 0:
+				return fmt.Errorf("fragment %d old-side context was not found in the source", i+1)
+			case 1:
+				relocatedStart = matchStart
+			default:
+				return fmt.Errorf("fragment %d old-side context matches the source %d times; refusing ambiguous relocation", i+1, matchCount)
+			}
+		}
+
+		delta := relocatedStart - originalStart
+		newPosition := fragment.NewPosition
+		if newPosition > 0 {
+			newPosition += delta
+			if newPosition <= 0 {
+				return fmt.Errorf("fragment %d relocation produces an invalid new position", i+1)
+			}
+		}
+
+		relocations = append(relocations, fragmentRelocation{
+			fragment:       fragment,
+			originalStart:  originalStart,
+			relocatedStart: relocatedStart,
+			newPosition:    newPosition,
+		})
+	}
+
+	// Preserve the patch's original hunk order. A relocation that reorders or
+	// overlaps hunks is unsafe even when each individual match is unique.
+	sort.Slice(relocations, func(i, j int) bool {
+		return relocations[i].originalStart < relocations[j].originalStart
+	})
+	var previousEnd int64
+	for i, relocation := range relocations {
+		if i > 0 && relocation.relocatedStart < previousEnd {
+			return fmt.Errorf("fragment %d would overlap or reorder an earlier fragment", i+1)
+		}
+		previousEnd = relocation.relocatedStart + relocation.fragment.OldLines
+	}
+
+	for _, relocation := range relocations {
+		relocation.fragment.OldPosition = relocation.relocatedStart + 1
+		relocation.fragment.NewPosition = relocation.newPosition
+	}
+	return nil
+}
+
+// splitSourceLines preserves each line ending, including a final line without
+// a newline, so comparisons use the exact bytes that gitdiff applies.
+func splitSourceLines(src []byte) []string {
+	if len(src) == 0 {
+		return nil
+	}
+	rawLines := bytes.SplitAfter(src, []byte{'\n'})
+	lines := make([]string, len(rawLines))
+	for i, line := range rawLines {
+		lines[i] = string(line)
+	}
+	return lines
+}
+
+func matchesLineSequenceAt(source []string, start int64, sequence []string) bool {
+	if start < 0 || start > int64(len(source)) || int64(len(sequence)) > int64(len(source))-start {
+		return false
+	}
+	offset := int(start)
+	for i, line := range sequence {
+		if source[offset+i] != line {
+			return false
+		}
+	}
+	return true
+}
+
+// findLineSequence returns the first matching zero-based line position and the
+// number of matches, stopping as soon as the result is known to be ambiguous.
+func findLineSequence(source, sequence []string) (int64, int) {
+	if len(sequence) == 0 || len(sequence) > len(source) {
+		return 0, 0
+	}
+
+	var first int64
+	matches := 0
+	for start := 0; start <= len(source)-len(sequence); start++ {
+		if source[start] != sequence[0] || !matchesLineSequenceAt(source, int64(start), sequence) {
+			continue
+		}
+		if matches == 0 {
+			first = int64(start)
+		}
+		matches++
+		if matches > 1 {
+			return first, matches
+		}
+	}
+	return first, matches
 }
 
 // patchToLF returns patch with CRLF line breaks changed to LF. A patch saved
