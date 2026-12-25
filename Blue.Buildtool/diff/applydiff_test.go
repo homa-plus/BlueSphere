@@ -2,8 +2,9 @@ package applydiff
 
 import (
 	"errors"
-	"testing"
+	"errors"
 	"strings"
+	"testing"
 
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 )
@@ -303,7 +304,7 @@ func TestApplyRelocationRejectsAmbiguousMatch(t *testing.T) {
 }
 
 func TestApplyRelocationRejectsUnanchoredInsertionHunk(t *testing.T) {
-	src := []byte("header\none\ntwo\nthree\n")
+	src := []byte("header\nextra\none\ntwo\nthree\n")
 	patch := []byte(`--- a/f.txt
 +++ b/f.txt
 @@ -1,0 +2 @@
