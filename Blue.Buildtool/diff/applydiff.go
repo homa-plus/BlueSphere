@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
@@ -43,13 +44,15 @@ func Parse(patch []byte) ([]*FilePatch, error) {
 		return nil, errors.New("parse patch: no file changes found")
 	}
 
-	stripTraditionalPrefixes := !bytes.Contains(patch, []byte("diff --git ")) && hasTraditionalABPrefixes(patch)
+	traditionalNames := [][2]string(nil)
+	if !bytes.Contains(patch, []byte("diff --git ")) {
+		traditionalNames = traditionalFileNames(patch)
+	}
 	result := make([]*FilePatch, 0, len(files))
-	for _, file := range files {
+	for i, file := range files {
 		oldPath, newPath := file.OldName, file.NewName
-		if stripTraditionalPrefixes {
-			oldPath = stripABPrefix(oldPath)
-			newPath = stripABPrefix(newPath)
+		if i < len(traditionalNames) {
+			oldPath, newPath = traditionalNames[i][0], traditionalNames[i][1]
 		}
 		result = append(result, &FilePatch{
 			OldPath:  oldPath,
@@ -130,21 +133,47 @@ func apply(src []byte, f *gitdiff.File, opts ...gitdiff.ApplyOption) ([]byte, er
 	return out, nil
 }
 
-func hasTraditionalABPrefixes(patch []byte) bool {
-	lines := bytes.Split(patch, []byte{'\n'})
-	for i := 0; i+1 < len(lines); i++ {
-		oldLine, newLine := string(lines[i]), string(lines[i+1])
-		if !strings.HasPrefix(oldLine, "--- ") || !strings.HasPrefix(newLine, "+++ ") {
+func traditionalFileNames(patch []byte) [][2]string {
+	lines := strings.Split(string(patch), "\n")
+	var names [][2]string
+	for i := 0; i+2 < len(lines); i++ {
+		if !strings.HasPrefix(lines[i], "--- ") ||
+			!strings.HasPrefix(lines[i+1], "+++ ") ||
+			!strings.HasPrefix(lines[i+2], "@@ -") {
 			continue
 		}
-		oldName := strings.TrimPrefix(oldLine, "--- ")
-		newName := strings.TrimPrefix(newLine, "+++ ")
-		if (strings.HasPrefix(oldName, "a/") && (strings.HasPrefix(newName, "b/") || strings.HasPrefix(newName, "/dev/null"))) ||
-			(strings.HasPrefix(oldName, "/dev/null") && strings.HasPrefix(newName, "b/")) {
-			return true
+		oldName, oldErr := parseTraditionalPath(strings.TrimPrefix(lines[i], "--- "))
+		newName, newErr := parseTraditionalPath(strings.TrimPrefix(lines[i+1], "+++ "))
+		if oldErr != nil || newErr != nil {
+			continue
 		}
+		oldName = strings.TrimPrefix(oldName, "a/")
+		newName = strings.TrimPrefix(newName, "b/")
+		if oldName == "/dev/null" {
+			oldName = ""
+		}
+		if newName == "/dev/null" {
+			newName = ""
+		}
+		names = append(names, [2]string{oldName, newName})
 	}
-	return false
+	return names
+}
+
+func parseTraditionalPath(value string) (string, error) {
+	value = strings.TrimSuffix(value, "\r")
+	if strings.HasPrefix(value, "\"") {
+		for i := 1; i < len(value); i++ {
+			if value[i] == '"' && value[i-1] != '\\' {
+				return strconv.Unquote(value[:i+1])
+			}
+		}
+		return "", errors.New("unterminated quoted filename")
+	}
+	if tab := strings.IndexByte(value, '\t'); tab >= 0 {
+		value = value[:tab]
+	}
+	return value, nil
 }
 
 func stripABPrefix(name string) string {
