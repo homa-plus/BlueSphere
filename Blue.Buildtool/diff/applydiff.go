@@ -127,6 +127,10 @@ func relocateTextFragments(src []byte, f *gitdiff.File) error {
 		delta := relocatedStart - originalStart
 		newPosition := fragment.NewPosition
 		if newPosition > 0 {
+			const maxInt64 = int64(1<<63 - 1)
+			if delta > 0 && newPosition > maxInt64-delta {
+				return fmt.Errorf("fragment %d relocation overflows its new position", i+1)
+			}
 			newPosition += delta
 			if newPosition <= 0 {
 				return fmt.Errorf("fragment %d relocation produces an invalid new position", i+1)
