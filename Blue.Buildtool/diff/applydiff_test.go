@@ -2,7 +2,6 @@ package applydiff
 
 import (
 	"errors"
-	"errors"
 	"strings"
 	"testing"
 
@@ -252,6 +251,7 @@ func TestApplyMixedEndingsStillConflict(t *testing.T) {
 
 func TestApplyRelocatesShiftedMultipleHunks(t *testing.T) {
 	src := []byte("header-a\nheader-b\none\ntwo\nthree\nfour\nfive\nsix\nmid-a\nmid-b\nmid-c\nseven\neight\nnine\nten\n")
+	srcBefore := string(src)
 	patch := []byte(`--- a/f.txt
 +++ b/f.txt
 @@ -2,3 +2,3 @@
@@ -274,8 +274,8 @@ func TestApplyRelocatesShiftedMultipleHunks(t *testing.T) {
 	if string(got) != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	if string(src) == string(got) {
-		t.Fatal("expected a new result without modifying the source")
+	if string(src) != srcBefore {
+		t.Fatalf("source was modified: %q", src)
 	}
 }
 
