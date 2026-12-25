@@ -38,29 +38,6 @@ func embeddedEquals(artifact string, info []byte) bool {
 	return err == nil && bytes.Equal(data, info)
 }
 
-// parseDiff exposes the paths declared by each file section in a patch.
-// The archive entry's own name is deliberately not involved in path selection.
-var parseDiff bt.DiffParser = func(data []byte) ([]bt.PatchFile, error) {
-	parsed, err := applydiff.Parse(data)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]bt.PatchFile, 0, len(parsed))
-	for _, file := range parsed {
-		parsedFile := file
-		result = append(result, bt.PatchFile{
-			OldPath:  parsedFile.OldPath,
-			NewPath:  parsedFile.NewPath,
-			IsNew:    parsedFile.IsNew,
-			IsDelete: parsedFile.IsDelete,
-			IsCopy:   parsedFile.IsCopy,
-			IsRename: parsedFile.IsRename,
-			Apply:    parsedFile.Apply,
-		})
-	}
-	return result, nil
-}
-
 // loadPQ открывает .pq-архив и разбирает его манифест. Данные файлов не распаковываются,
 // пока они не понадобятся (Read).
 func loadPQ(path, role string) (*bt.Package, error) {
