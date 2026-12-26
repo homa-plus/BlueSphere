@@ -161,12 +161,11 @@ func build(source, output string, meta packq.MetaData, minifyJSON bool) error {
 	return nil
 }
 
-// loadScope combines .gitignore and .pqignore from dirPath, removes
-// duplicate rules, and stores the resulting filter under relDir.
-// .gitignore rules come first; .pqignore rules follow and can override them.
+// loadScope combines .gitignore and .pqignore from dirPath and stores the
+// resulting filter under relDir. .gitignore rules come first; .pqignore rules
+// follow, so the last matching rule across both files wins.
 func loadScope(dirPath, relDir string, scopes map[string]*gitignore.GitIgnore) error {
-	var combined strings.Builder
-	seen := make(map[string]struct{})
+	var combined bytes.Buffer
 	found := false
 
 	for _, name := range []string{".gitignore", ".pqignore"} {
@@ -178,17 +177,8 @@ func loadScope(dirPath, relDir string, scopes map[string]*gitignore.GitIgnore) e
 			return fmt.Errorf("read %s in %s: %w", name, dirPath, err)
 		}
 		found = true
-
-		for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
-			rule := strings.TrimSpace(line)
-			if rule == "" || strings.HasPrefix(rule, "#") {
-				continue
-			}
-			if _, exists := seen[rule]; exists {
-				continue
-			}
-			seen[rule] = struct{}{}
-			combined.WriteString(rule)
+		combined.Write(data)
+		if len(data) > 0 && data[len(data)-1] != '\n' {
 			combined.WriteByte('\n')
 		}
 	}
@@ -197,7 +187,7 @@ func loadScope(dirPath, relDir string, scopes map[string]*gitignore.GitIgnore) e
 		return nil
 	}
 
-	filter, err := gitignore.New([]byte(combined.String()))
+	filter, err := gitignore.New(combined.Bytes())
 	if err != nil {
 		return fmt.Errorf("parse ignore rules in %s: %w", dirPath, err)
 	}
