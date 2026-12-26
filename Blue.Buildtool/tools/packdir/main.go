@@ -72,8 +72,8 @@ func build(source, output string, meta packq.MetaData, minifyJSON bool) error {
 		meta.Name = filepath.Base(filepath.Clean(root))
 	}
 
-	// Each directory may carry its own .gitignore. Its rules apply to paths
-	// below that directory, relative to it, as in git. Deeper files override
+	// Each directory may carry .gitignore and .pqignore files. Their rules
+	// apply to paths below that directory, relative to it, as in git. Deeper files override
 	// shallower ones. scopes is keyed by directory path relative to root
 	// ("" is root), and a directory's file is loaded before its children are
 	// visited because WalkDir visits a directory before its contents.
