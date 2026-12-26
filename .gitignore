@@ -10,3 +10,4 @@ tree.txt
 /Blue.Restartutl/*.user
 /.vscode/**
 /Blue.Server/diff/crates/BlueServer/**
+/ElcaServerLegacySRC/
