@@ -204,6 +204,43 @@ func TestBuildSupportsGlobstarAndNestedIgnoreScopes(t *testing.T) {
 	}
 }
 
+func TestBuildSkipsGitMetadata(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	files := map[string]string{
+		".git/HEAD":           "ref: refs/heads/main\n",
+		"nested/.git/config":  "nested repository",
+		"submodule/.git":      "gitdir: ../.git/modules/submodule\n",
+		"nested/keep.txt":     "included",
+		"submodule/keep.txt":  "included",
+	}
+	for name, content := range files {
+		path := filepath.Join(source, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	output := filepath.Join(root, "nogit.pq")
+	if err := build(source, output, packq.MetaData{}, true); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := packq.ReadPQ(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]bool)
+	for _, file := range archive.Files {
+		got[file.Name] = true
+	}
+	if len(got) != 2 || !got["nested/keep.txt"] || !got["submodule/keep.txt"] {
+		t.Fatalf("unexpected archive content: %v", got)
+	}
+}
+
 func readPackedFile(t *testing.T, archivePath, name string) string {
 	t.Helper()
 	archive, err := packq.ReadPQ(archivePath)

@@ -97,6 +97,15 @@ func build(source, output string, meta packq.MetaData, minifyJSON bool) error {
 		}
 		relSlash := filepath.ToSlash(rel)
 
+		// Git never lists its own metadata in .gitignore, so skip it here. In
+		// submodules and worktrees .git is a file rather than a directory.
+		if entry.Name() == ".git" {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+
 		// Ignore files are configuration, never archive content.
 		if entry.Name() == ".gitignore" || entry.Name() == ".pqignore" {
 			if entry.IsDir() {
