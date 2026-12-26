@@ -112,6 +112,98 @@ func TestBuildCombinesGitignoreAndPQIgnore(t *testing.T) {
 	}
 }
 
+func TestBuildPreservesIgnoreRuleOrderAcrossFiles(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	if err := os.MkdirAll(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	files := map[string]string{
+		".gitignore":   "*.tmp\n!important.tmp\n",
+		".pqignore":    "*.tmp\n",
+		"important.tmp": "must be ignored by the later duplicate rule",
+		"keep.txt":      "included",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(source, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	output := filepath.Join(root, "ordered-rules.pq")
+	if err := build(source, output, packq.MetaData{}, true); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := packq.ReadPQ(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := make(map[string]bool)
+	for _, file := range archive.Files {
+		found[file.Name] = true
+	}
+	if found["important.tmp"] {
+		t.Fatal("later duplicate rule in .pqignore must override earlier negation")
+	}
+	if !found["keep.txt"] {
+		t.Fatal("expected keep.txt in archive")
+	}
+}
+
+func TestBuildSupportsGlobstarAndNestedIgnoreScopes(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	for _, dir := range []string{"a/b/cache", "out", "nested"} {
+		if err := os.MkdirAll(filepath.Join(source, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	files := map[string]string{
+		".gitignore":         "**/cache/\nout/**\n!out/keep.txt\n*.log\n",
+		"a/b/cache/data.bin": "ignored by recursive globstar",
+		"out/drop.txt":       "ignored by out/**",
+		"out/keep.txt":       "re-included by negation",
+		"nested/.pqignore":   "!keep.log\n",
+		"nested/keep.log":    "re-included by deeper scope",
+		"nested/drop.log":    "still ignored by root rule",
+		"ordinary.txt":       "included",
+	}
+	for name, content := range files {
+		path := filepath.Join(source, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	output := filepath.Join(root, "globstar.pq")
+	if err := build(source, output, packq.MetaData{}, true); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := packq.ReadPQ(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := make(map[string]bool)
+	for _, file := range archive.Files {
+		found[file.Name] = true
+	}
+	for _, name := range []string{"out/keep.txt", "nested/keep.log", "ordinary.txt"} {
+		if !found[name] {
+			t.Errorf("expected %q in archive", name)
+		}
+	}
+	for _, name := range []string{"a/b/cache/data.bin", "out/drop.txt", "nested/drop.log"} {
+		if found[name] {
+			t.Errorf("did not expect %q in archive", name)
+		}
+	}
+}
+
 func readPackedFile(t *testing.T, archivePath, name string) string {
 	t.Helper()
 	archive, err := packq.ReadPQ(archivePath)
